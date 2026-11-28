@@ -4,11 +4,13 @@ import android.content.Intent
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.TextView
+import android.view.animation.AnimationUtils
 import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.comick.Comick
+import ani.dantotsu.connections.discord.Discord
 import ani.dantotsu.connections.discord.RPCManager
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.connections.mangabaka.MangaBaka
@@ -157,23 +159,86 @@ class SettingsAccountActivity : SettingsScreenActivity() {
                     settingsMALUsername.visibility = View.GONE
                 }
 
-                settingsDiscordAvatarContainer.visibility = View.GONE
-                settingsDiscordUsername.visibility = View.VISIBLE
-                if (RPCManager.isAvailable(context)) {
-                    settingsDiscordUsername.setText(R.string.discord_rich_presence)
-                    settingsDiscordLogin.visibility = View.GONE
+                fun bindStatusSwitcher() {
                     settingsPresenceSwitcher.visibility = View.VISIBLE
-                    settingsPresenceSwitcher.setImageResource(R.drawable.ic_round_settings_24)
+                    var currentStatus = when (PrefManager.getVal<String>(PrefName.DiscordStatus)) {
+                        "online" -> R.drawable.discord_status_online
+                        "idle" -> R.drawable.discord_status_idle
+                        "dnd" -> R.drawable.discord_status_dnd
+                        "invisible" -> R.drawable.discord_status_invisible
+                        else -> R.drawable.discord_status_online
+                    }
+                    settingsPresenceSwitcher.setImageResource(currentStatus)
+                    val zoomIn = AnimationUtils.loadAnimation(context, R.anim.bounce_zoom)
                     settingsPresenceSwitcher.setOnClickListener {
+                        val (nextStatus, nextIcon) = when (currentStatus) {
+                            R.drawable.discord_status_online -> "idle" to R.drawable.discord_status_idle
+                            R.drawable.discord_status_idle -> "dnd" to R.drawable.discord_status_dnd
+                            R.drawable.discord_status_dnd -> "invisible" to R.drawable.discord_status_invisible
+                            else -> "online" to R.drawable.discord_status_online
+                        }
+                        currentStatus = nextIcon
+                        PrefManager.setVal(PrefName.DiscordStatus, nextStatus)
+                        settingsPresenceSwitcher.setImageResource(currentStatus)
+                        settingsPresenceSwitcher.startAnimation(zoomIn)
+                        RPCManager.refreshStatus()
+                    }
+                    settingsPresenceSwitcher.setOnLongClickListener {
+                        it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        DiscordDialogFragment().show(supportFragmentManager, "dialog")
+                        true
+                    }
+                }
+
+                if (Discord.token != null) {
+                    settingsDiscordAvatarContainer.visibility = View.VISIBLE
+                    settingsDiscordUsername.visibility = View.VISIBLE
+                    settingsDiscordUsername.text = Discord.username ?: "Discord"
+                    if (!Discord.avatar.isNullOrBlank()) {
+                        settingsDiscordAvatar.loadImage(Discord.avatar)
+                    } else {
+                        settingsDiscordAvatar.setImageResource(R.drawable.ic_round_person_24)
+                    }
+                    settingsDiscordAvatar.setOnClickListener {
+                        val uid = Discord.userId ?: return@setOnClickListener
+                        it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        openLinkInBrowser(getString(R.string.discord_link, uid))
+                    }
+                    settingsDiscordUsername.setOnClickListener {
                         DiscordDialogFragment().show(supportFragmentManager, "dialog")
                     }
+                    settingsDiscordLogin.visibility = View.VISIBLE
+                    settingsDiscordLogin.setText(R.string.logout)
+                    settingsDiscordLogin.setOnClickListener {
+                        Discord.removeSavedToken(context)
+                        restartMainActivity.isEnabled = true
+                        refresh()
+                        reload()
+                    }
+                    bindStatusSwitcher()
+                } else if (RPCManager.isAvailable(context)) {
+                    settingsDiscordAvatarContainer.visibility = View.VISIBLE
+                    settingsDiscordAvatar.setImageResource(R.drawable.ic_round_person_24)
+                    settingsDiscordUsername.visibility = View.VISIBLE
+                    settingsDiscordUsername.setText(R.string.discord_rich_presence)
+                    settingsDiscordUsername.setOnClickListener {
+                        DiscordDialogFragment().show(supportFragmentManager, "dialog")
+                    }
+                    settingsDiscordLogin.visibility = View.VISIBLE
+                    settingsDiscordLogin.setText(R.string.login)
+                    settingsDiscordLogin.setOnClickListener {
+                        Discord.warning(context).show(supportFragmentManager, "dialog")
+                    }
+                    bindStatusSwitcher()
                 } else {
+                    settingsDiscordAvatarContainer.visibility = View.GONE
+                    settingsDiscordUsername.visibility = View.VISIBLE
                     settingsDiscordUsername.setText(R.string.discord_app_required)
                     settingsPresenceSwitcher.visibility = View.GONE
                     settingsDiscordLogin.visibility = View.VISIBLE
-                    settingsDiscordLogin.setText(R.string.get_discord)
+                    settingsDiscordLogin.setText(R.string.login)
                     settingsDiscordLogin.setOnClickListener {
-                        openLinkInBrowser("https://play.google.com/store/apps/details?id=com.discord")
+                        Discord.warning(context).show(supportFragmentManager, "dialog")
                     }
                 }
 
@@ -245,7 +310,13 @@ object AccountsScreen : SettingsScreen("accounts", R.string.accounts, R.drawable
         // Signed out, every row in this section is hidden, so ScreenItems drops the heading too.
         Section(R.string.settings_section_preferences, listOf(
             switchRow(PrefName.rpcEnabled, R.string.enable_rpc, R.string.enable_rpc_desc, R.drawable.interests_24,
-                visible = { currContext()?.let { RPCManager.isAvailable(it) } == true }),
+                visible = { ani.dantotsu.connections.discord.Discord.token != null || currContext()?.let { RPCManager.isAvailable(it) } == true }),
+            actionRow("discord_rpc_settings", R.string.discord_rich_presence, R.string.enable_rpc_desc, R.drawable.ic_discord,
+                opensScreen = true,
+                visible = { ani.dantotsu.connections.discord.Discord.token != null || currContext()?.let { RPCManager.isAvailable(it) } == true },
+                onClick = { host, _ ->
+                    DiscordDialogFragment().show(host.activity.supportFragmentManager, "dialog")
+                }),
             actionRow("anilist_settings", R.string.anilist_settings, R.string.alsettings_desc, R.drawable.ic_anilist,
                 opensScreen = true, visible = loggedIn,
                 // AniList's own settings live on that screen; search finds them through this row.

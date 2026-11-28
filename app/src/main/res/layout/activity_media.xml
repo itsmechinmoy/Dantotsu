@@ -66,9 +66,9 @@
                 android:id="@+id/mediaTrailerControls"
                 android:layout_width="wrap_content"
                 android:layout_height="36dp"
-                android:layout_gravity="end|top"
-                android:layout_marginTop="72dp"
+                android:layout_gravity="end|bottom"
                 android:layout_marginEnd="16dp"
+                android:layout_marginBottom="64dp"
                 android:translationZ="8dp"
                 android:visibility="gone"
                 app:cardBackgroundColor="#99000000"
@@ -118,6 +118,26 @@
                     android:id="@+id/compactPlayerView"
                     android:layout_width="match_parent"
                     android:layout_height="220dp" />
+
+                <androidx.cardview.widget.CardView
+                    android:id="@+id/compactPlayerClose"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:layout_gravity="end|top"
+                    android:layout_marginTop="8dp"
+                    android:layout_marginEnd="12dp"
+                    app:cardBackgroundColor="#99000000"
+                    app:cardCornerRadius="16dp"
+                    app:cardElevation="0dp">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        app:srcCompat="@drawable/ic_round_close_24"
+                        app:tint="#FFFFFF"
+                        tools:ignore="ContentDescription" />
+                </androidx.cardview.widget.CardView>
 
             </FrameLayout>
 

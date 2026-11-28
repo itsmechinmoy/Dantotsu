@@ -17,6 +17,7 @@ class ListFragment : Fragment() {
     private val binding get() = _binding!!
     private var pos: Int? = null
     private var calendar = false
+    private var dubOnly = false
     private var grid: Boolean? = null
     private var list: MutableList<Media>? = null
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -24,6 +25,7 @@ class ListFragment : Fragment() {
         arguments?.let {
             pos = it.getInt("list")
             calendar = it.getBoolean("calendar")
+            dubOnly = it.getBoolean("dubOnly")
         }
     }
 
@@ -47,7 +49,7 @@ class ListFragment : Fragment() {
                     list!!,
                     requireActivity(),
                     matchParent = true,
-                    showCalendarStreams = calendar
+                    showCalendarStreams = calendar && dubOnly
                 )
                 binding.listRecyclerView.layoutManager =
                     GridLayoutManager(
@@ -88,11 +90,12 @@ class ListFragment : Fragment() {
     }
 
     companion object {
-        fun newInstance(pos: Int, calendar: Boolean = false): ListFragment =
+        fun newInstance(pos: Int, calendar: Boolean = false, dubOnly: Boolean = false): ListFragment =
             ListFragment().apply {
                 arguments = Bundle().apply {
                     putInt("list", pos)
                     putBoolean("calendar", calendar)
+                    putBoolean("dubOnly", dubOnly)
                 }
             }
     }

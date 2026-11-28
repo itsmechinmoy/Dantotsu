@@ -1,10 +1,12 @@
 package ani.dantotsu.connections.discord
 
 import android.content.Context
+import android.content.Intent
 import ani.dantotsu.connections.discord.rpc.DiscordActivityType
 import ani.dantotsu.connections.discord.rpc.DiscordPresence
 import ani.dantotsu.connections.discord.rpc.DiscordPresenceButton
 import ani.dantotsu.connections.discord.rpc.DiscordRpcClient
+import ani.dantotsu.connections.discord.rpc.DiscordTaskCleanupService
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -25,11 +27,14 @@ object RPCManager {
 
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
 
+    @Volatile
     private var client: DiscordRpcClient? = null
+    @Volatile
+    private var cleanupStarted = false
 
-    /** Debounce job — only the last setPresence within 500ms fires. */
+    /** Debounce job — keep near-zero delay so presence updates immediately across screens. */
     private var debounceJob: Job? = null
-    private const val DEBOUNCE_MS = 500L
+    private const val DEBOUNCE_MS = 0L
 
     /** Auto-clear job — clears the RPC if the video is left paused for too long. */
     private var autoClearJob: Job? = null
@@ -41,26 +46,47 @@ object RPCManager {
 
     fun isAvailable(context: Context): Boolean = DiscordRpcClient.isAvailable(context)
 
+    fun refreshStatus() {
+        DiscordGatewayClient.updateStatusOnly()
+    }
+
     /**
-     * Set / update Discord Rich Presence.
-     *
-     * @param data    The presence data built by the calling screen
-     * @param owner   The calling screen, so a late clear from a closing screen can't wipe a newer presence
+     * Set / update Discord Rich Presence immediately.
      */
     fun setPresence(context: Context, data: RPC.Companion.RPCData, owner: Any? = null) {
+        if (!PrefManager.getVal(PrefName.rpcEnabled, true)) {
+            clearPresence(context)
+            return
+        }
         this.owner = owner?.let(::WeakReference)
         val appContext = context.applicationContext
         debounceJob?.cancel()
         autoClearJob?.cancel()
-        if (!isAvailable(appContext)) return
+        val hasBinder = isAvailable(appContext)
+        val hasGateway = !Discord.token.isNullOrBlank()
+        if (!hasBinder && !hasGateway) return
+
         debounceJob = scope.launch {
-            delay(DEBOUNCE_MS)
+            if (DEBOUNCE_MS > 0L) delay(DEBOUNCE_MS)
             val presence = runCatching { buildPresence(data) }
                 .onFailure { Logger.log("RPCManager: bad presence - ${it.message}") }
                 .getOrNull() ?: return@launch
-            val rpc = client ?: DiscordRpcClient(appContext, Discord.application_Id.toLong())
-                .also { client = it }
-            rpc.setPresence(presence)
+
+            if (!cleanupStarted) {
+                cleanupStarted = true
+                runCatching {
+                    appContext.startService(Intent(appContext, DiscordTaskCleanupService::class.java))
+                }
+            }
+
+            if (hasBinder) {
+                val rpc = client ?: DiscordRpcClient(appContext, Discord.application_Id.toLong())
+                    .also { client = it }
+                rpc.setPresence(presence)
+            }
+            if (hasGateway) {
+                DiscordGatewayClient.updatePresence(presence)
+            }
 
             if (data.state?.contains("Paused", ignoreCase = true) == true) {
                 autoClearJob = scope.launch {
@@ -73,18 +99,25 @@ object RPCManager {
     }
 
     /**
-     * Clear / stop Discord Rich Presence and release the connection to the Discord app.
-     * With [owner], only clears if that screen set the current presence.
+     * Clear / stop Discord Rich Presence and close the Discord connection cleanly.
      */
     fun clearPresence(context: Context, owner: Any? = null) {
         if (owner != null && owner !== this.owner?.get()) return
         this.owner = null
         debounceJob?.cancel()
         autoClearJob?.cancel()
-        scope.launch {
-            client?.shutdown()
-            client = null
-        }
+        client?.shutdown()
+        DiscordGatewayClient.clearAndDisconnect()
+    }
+
+    /** Synchronously clears and unbinds binder + gateway when app task is swiped away. */
+    fun clearPresenceBlocking() {
+        this.owner = null
+        debounceJob?.cancel()
+        autoClearJob?.cancel()
+        DiscordGatewayClient.clearAndDisconnect()
+        client?.shutdownBlocking()
+        client = null
     }
 
     fun shouldSuppressForAdultMedia(isAdultMedia: Boolean): Boolean {

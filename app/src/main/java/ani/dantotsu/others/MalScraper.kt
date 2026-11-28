@@ -57,6 +57,11 @@ object MalScraper {
         media.typeMAL = res.select("div.spaceit_pad > a").firstOrNull()?.text()
     }
 
+    private val streamingNoiseRegex = Regex(
+        """\b(Spotify|Apple\s*Music|Amazon\s*Music|YouTube\s*Music|YouTube)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
     private fun parseSongs(res: org.jsoup.nodes.Document, desktopSelector: String, mobileHeaderClass: String): ArrayList<String> {
         val songs = arrayListOf<String>()
         var rows = res.select("$desktopSelector table tr")
@@ -64,14 +69,19 @@ object MalScraper {
         if (rows.isEmpty()) rows = res.select("#songs span.$mobileHeaderClass ~ div.di-b table tr")
         if (rows.isEmpty()) rows = res.select("#songs span.$mobileHeaderClass ~ table tr")
 
-        rows.forEach {
-            val text = it.text().trim()
-            if (text.isNotBlank() &&
-                !text.contains("Help improve our database") &&
-                !text.contains("No opening themes have been added", ignoreCase = true) &&
-                !text.contains("No ending themes have been added", ignoreCase = true)
-            ) {
-                songs.add(text)
+        rows.forEach { row ->
+            val cleaned = streamingNoiseRegex.replace(row.text(), " ")
+                .replace(Regex("""\s+"""), " ")
+                .trim()
+            val hasRealSongText = cleaned.any { it.isLetterOrDigit() } &&
+                cleaned.length > 2 &&
+                !cleaned.contains("Help improve our database", ignoreCase = true) &&
+                !cleaned.contains("No opening themes have been added", ignoreCase = true) &&
+                !cleaned.contains("No ending themes have been added", ignoreCase = true) &&
+                !cleaned.equals("Openings", ignoreCase = true) &&
+                !cleaned.equals("Endings", ignoreCase = true)
+            if (hasRealSongText && (cleaned.contains("\"") || cleaned.contains(" by ", ignoreCase = true))) {
+                songs.add(cleaned)
             }
         }
         return songs

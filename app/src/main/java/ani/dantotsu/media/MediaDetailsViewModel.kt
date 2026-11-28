@@ -111,9 +111,13 @@ class MediaDetailsViewModel : ViewModel() {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 if (m.id == 0 && m.format?.startsWith("LOCAL") == true) {
                     loadLocalMedia(m)
-                } else if (m.id == 0) {
+                } else if (m.id <= 0) {
                     m.folderName = m.folderName ?: m.name
-                    media.postValue(m)
+                    if (rescueMode && m.idMAL != null) {
+                        loadRescueMedia(m)
+                    } else {
+                        media.postValue(m)
+                    }
                 } else if (rescueMode && m.idMAL != null) {
                     loadRescueMedia(m)
                 } else if (rescueMode) {

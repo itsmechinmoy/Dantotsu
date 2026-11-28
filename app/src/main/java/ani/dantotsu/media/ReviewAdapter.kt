@@ -31,12 +31,11 @@ class ReviewAdapter(
         val context = binding.root.context
         binding.reviewUserName.text = review.user?.name
         binding.reviewUserAvatar.loadImage(review.user?.avatar?.medium)
-        binding.reviewBackdrop.loadImage(
-            review.user?.bannerImage
-                ?: backdropUrl
-                ?: review.user?.avatar?.large
-                ?: review.user?.avatar?.medium
-        )
+        val resolvedBackdrop = review.user?.bannerImage
+            ?: backdropUrl
+            ?: review.user?.avatar?.large
+            ?: review.user?.avatar?.medium
+        binding.reviewBackdrop.loadImage(resolvedBackdrop)
         val summary = review.summary.trim()
         binding.reviewText.text = if (summary.isNotEmpty()) "\"$summary\"" else ""
         binding.reviewPostTime.text = ActivityItemBuilder.getDateTime(review.createdAt)
@@ -45,7 +44,8 @@ class ReviewAdapter(
             ContextCompat.startActivity(
                 context,
                 Intent(context, ReviewViewActivity::class.java)
-                    .putExtra("review", review),
+                    .putExtra("review", review)
+                    .putExtra("backdropUrl", resolvedBackdrop),
                 null
             )
         }

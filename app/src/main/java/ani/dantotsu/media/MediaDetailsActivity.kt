@@ -107,6 +107,11 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     private var compactCurrentEpisodeKey: String? = null
     private var compactSubtitlesVisible = true
     private var trailerBannerHelper: TrailerBannerHelper? = null
+    private val compactBackCallback = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            stopCompactPlayback()
+        }
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -187,6 +192,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         setContentView(binding.root)
         screenWidth = resources.displayMetrics.widthPixels.toFloat()
         navBar = binding.mediaBottomBar
+        onBackPressedDispatcher.addCallback(this, compactBackCallback)
 
         supportFragmentManager.addOnBackStackChangedListener {
             syncExtensionPrefsUi()
@@ -200,10 +206,12 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         binding.mediaBanner.updateLayoutParams { height += statusBarHeight }
         binding.mediaBannerNoKen.updateLayoutParams { height += statusBarHeight }
         binding.mediaTrailerWebView.updateLayoutParams { height += statusBarHeight }
-        binding.mediaTrailerControls.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += statusBarHeight }
         binding.mediaClose.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += statusBarHeight }
         binding.mediaHome.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += statusBarHeight }
         binding.incognito.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += statusBarHeight }
+        binding.compactPlayerClose?.setOnClickListener {
+            stopCompactPlayback()
+        }
         binding.mediaCollapsing.minimumHeight = statusBarHeight
 
         binding.mediaTitle.isSelected = true
@@ -478,6 +486,10 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
 
     private fun maybeStartTrailerBanner(bannerAnimations: Boolean) {
         if (!::binding.isInitialized || compactPlayerActive) return
+        if (selected != 0) {
+            trailerBannerHelper?.hideAndFallback()
+            return
+        }
         val enabled = PrefManager.getVal<Boolean>(PrefName.TrailerBanner) &&
             !PrefManager.getVal<Boolean>(PrefName.OfflineMode) &&
             ani.dantotsu.isOnline(this)
@@ -596,6 +608,11 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 val sel = model.loadSelected(media, isDownload)
                 sel.window = selected
                 model.saveSelected(media.id, sel)
+                if (selected == 0) {
+                    maybeStartTrailerBanner(PrefManager.getVal(PrefName.BannerAnimations))
+                } else {
+                    trailerBannerHelper?.hideAndFallback()
+                }
             }
         })
     }
@@ -692,6 +709,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
 
         if (!compactPlayerActive) {
             compactPlayerActive = true
+            compactBackCallback.isEnabled = true
             initCompactPlayerControls(playerView)
             model.getEpisode().observe(this) { updatedEp ->
                 if (!compactPlayerActive || updatedEp == null) return@observe
@@ -818,6 +836,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             saveCompactPosition()
         }
         compactPlayerActive = false
+        compactBackCallback.isEnabled = false
         compactPlayerManager?.release()
         compactSubtitleManager?.release()
         compactPlayerManager = null
@@ -832,6 +851,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         binding.mediaClose.isVisible = true
         binding.mediaHome.isVisible = true
         binding.incognito.isVisible = PrefManager.getVal(PrefName.Incognito)
+        maybeStartTrailerBanner(bannerAnimations)
 
         (binding.mediaCollapsing.layoutParams as? AppBarLayout.LayoutParams)?.let { lp ->
             lp.scrollFlags = AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL or
@@ -849,8 +869,8 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         binding.fragmentExtensionsContainer.isVisible = hasExtFragment
         binding.mediaAppBar.isVisible = !hasExtFragment
         binding.mediaViewPager.isVisible = !hasExtFragment
-        binding.mediaCover.isVisible = !hasExtFragment
-        binding.mediaClose.isVisible = !hasExtFragment
+        binding.mediaCover.isVisible = !hasExtFragment && !compactPlayerActive
+        binding.mediaClose.isVisible = !hasExtFragment && !compactPlayerActive
         binding.commentInputLayout.isVisible = !hasExtFragment && selected == 2
         if (::navBar.isInitialized) {
             navBar.isVisible = !hasExtFragment
@@ -909,6 +929,13 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
 
     override fun onOffsetChanged(appBar: AppBarLayout, i: Int) {
         if (!::binding.isInitialized) return
+        if (compactPlayerActive) {
+            binding.mediaCover.isVisible = false
+            binding.mediaBanner.isVisible = false
+            binding.mediaBannerNoKen.isVisible = false
+            binding.mediaTrailerControls.isVisible = false
+            return
+        }
         if (mMaxScrollSize == 0) mMaxScrollSize = appBar.totalScrollRange
         val percentage = abs(i) * 100 / mMaxScrollSize
 

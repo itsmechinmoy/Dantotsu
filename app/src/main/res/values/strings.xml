@@ -1623,4 +1623,10 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="dub_calendar_off">Showing Sub &amp; Main Release Schedule</string>
     <string name="trailer_banner">Trailer Banners</string>
     <string name="trailer_banner_desc">Replace media banner with auto-playing trailer when available</string>
+    <string name="theme_audio_only">Audio-only theme mode</string>
+    <string name="theme_audio_only_on">Themes will play audio only</string>
+    <string name="theme_audio_only_off">Themes will play video</string>
+    <string name="theme_video_mode">Play video</string>
+    <string name="discord_logout_success">Successfully Logged Out</string>
+    <string name="discord_warning"><![CDATA[By logging in, your discord will now show what you are watching & reading on Dantotsu\n\nIf you are on invisible mode, logging in will make you online, when you open Dantotsu.\n\nThis does break the Discord TOS. \nAlthough Discord has never banned anyone for using Custom Rich Presence(what Dantotsu uses), You have still been warned.\n\nDantotsu is not responsible for anything that happens to your account.]]></string>
 </resources>

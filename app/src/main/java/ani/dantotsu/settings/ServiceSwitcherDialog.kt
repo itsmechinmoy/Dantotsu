@@ -15,6 +15,7 @@ import androidx.core.content.res.ResourcesCompat
 import androidx.fragment.app.FragmentActivity
 import ani.dantotsu.MainActivity
 import ani.dantotsu.R
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.mal.MAL
@@ -43,20 +44,25 @@ object ServiceSwitcherDialog {
     )
 
     fun show(activity: FragmentActivity) {
-        val isRescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
+        val currentService = MediaServiceType.current()
         val dialog = CustomBottomDialog().apply {
             setTitleText(activity.getString(R.string.select_media_service))
         }
 
-        val options = buildOptions(activity, isRescueMode) {
+        val options = buildOptions(activity, currentService) {
             dialog.dismiss()
         }
 
         val container = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            val padH = dp(activity, 12)
-            val padV = dp(activity, 6)
-            setPadding(padH, padV, padH, padV)
+            val negMargin = -dp(activity, 20)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                setMargins(negMargin, 0, negMargin, 0)
+            }
+            setPadding(dp(activity, 4), dp(activity, 4), dp(activity, 4), dp(activity, 4))
             options.forEach { option ->
                 addView(buildOptionCard(activity, option))
             }
@@ -68,13 +74,13 @@ object ServiceSwitcherDialog {
 
     private fun buildOptions(
         activity: FragmentActivity,
-        isRescueMode: Boolean,
+        currentService: MediaServiceType,
         dismiss: () -> Unit,
     ): List<ServiceOption> {
-        fun switchToRescue(enable: Boolean) {
+        fun switchToService(service: MediaServiceType) {
             dismiss()
-            if (isRescueMode == enable) return
-            PrefManager.setVal(PrefName.RescueMode, enable)
+            if (currentService == service) return
+            MediaServiceType.select(service)
             when (activity) {
                 is MainActivity -> activity.serviceChanged()
                 else -> startMainActivity(activity)
@@ -86,26 +92,21 @@ object ServiceSwitcherDialog {
             activity.startActivity(Intent(activity, SettingsAccountActivity::class.java))
         }
 
-        fun subtitleFor(username: String?, loggedIn: Boolean, trackingOnly: Boolean): String {
-            val base = when {
+        fun subtitleFor(username: String?, loggedIn: Boolean): String {
+            return when {
                 !username.isNullOrBlank() -> username
                 loggedIn -> activity.getString(R.string.signed_in)
                 else -> activity.getString(R.string.not_signed_in)
-            }
-            return if (trackingOnly) {
-                "$base • ${activity.getString(R.string.tracking_only)}"
-            } else {
-                base
             }
         }
 
         return listOf(
             ServiceOption(
                 name = activity.getString(R.string.anilist),
-                subtitle = subtitleFor(Anilist.username, Anilist.token != null, trackingOnly = false),
+                subtitle = subtitleFor(Anilist.username, Anilist.token != null),
                 iconRes = R.drawable.ic_anilist,
-                selected = !isRescueMode,
-                onSelect = { switchToRescue(false) },
+                selected = currentService == MediaServiceType.ANILIST,
+                onSelect = { switchToService(MediaServiceType.ANILIST) },
                 onSettings = {
                     dismiss()
                     if (Anilist.token != null) {
@@ -117,32 +118,26 @@ object ServiceSwitcherDialog {
             ),
             ServiceOption(
                 name = activity.getString(R.string.myanimelist),
-                subtitle = subtitleFor(MAL.username, MAL.token != null, trackingOnly = false),
+                subtitle = subtitleFor(MAL.username, MAL.token != null),
                 iconRes = R.drawable.ic_myanimelist,
-                selected = isRescueMode,
-                onSelect = { switchToRescue(true) },
+                selected = currentService == MediaServiceType.MAL,
+                onSelect = { switchToService(MediaServiceType.MAL) },
                 onSettings = ::openAccountSettings,
             ),
             ServiceOption(
                 name = activity.getString(R.string.mangabaka),
-                subtitle = subtitleFor(MangaBaka.username, MangaBaka.token != null, trackingOnly = true),
+                subtitle = subtitleFor(MangaBaka.username, MangaBaka.token != null),
                 iconRes = R.drawable.ic_mangabaka,
-                selected = false,
-                onSelect = {
-                    snackString(activity.getString(R.string.tracking_only_hint, activity.getString(R.string.mangabaka)))
-                    openAccountSettings()
-                },
+                selected = currentService == MediaServiceType.MANGABAKA,
+                onSelect = { switchToService(MediaServiceType.MANGABAKA) },
                 onSettings = ::openAccountSettings,
             ),
             ServiceOption(
                 name = activity.getString(R.string.comick),
-                subtitle = subtitleFor(Comick.username, Comick.token != null, trackingOnly = true),
+                subtitle = subtitleFor(Comick.username, Comick.token != null),
                 iconRes = R.drawable.ic_comick,
-                selected = false,
-                onSelect = {
-                    snackString(activity.getString(R.string.tracking_only_hint, activity.getString(R.string.comick)))
-                    openAccountSettings()
-                },
+                selected = currentService == MediaServiceType.COMICK,
+                onSelect = { switchToService(MediaServiceType.COMICK) },
                 onSettings = ::openAccountSettings,
             ),
         )

@@ -137,6 +137,7 @@ enum class PrefName(val data: Pref) {
     ShowNotificationRedDot(Pref(Location.UI, Boolean::class, true)),
     HideSpoilerTags(Pref(Location.UI, Boolean::class, true)),
     ShowUnreadCount(Pref(Location.UI, Boolean::class, true)),
+    AnimeThemesAudioOnly(Pref(Location.UI, Boolean::class, false)),
 
 
     //Player
@@ -211,7 +212,7 @@ enum class PrefName(val data: Pref) {
     MpvStatsPage(Pref(Location.Player, Int::class, 0)),
     MpvCustomButtons(Pref(Location.Player, Set::class, setOf("aspect_ratio", "screenshot", "stats", "audio_track", "sub_track"))),
     MpvUserScripts(Pref(Location.Player, Set::class, emptySet<String>())),
-    CompactPlayerViewEnabled(Pref(Location.Player, Boolean::class, true)),
+    CompactPlayerViewEnabled(Pref(Location.Player, Boolean::class, false)),
 
     //Reader
     ShowSource(Pref(Location.Reader, Boolean::class, true)),
@@ -282,6 +283,8 @@ enum class PrefName(val data: Pref) {
     //Irrelevant
     Incognito(Pref(Location.Irrelevant, Boolean::class, false)),
     RescueMode(Pref(Location.Irrelevant, Boolean::class, false)),
+    SelectedMediaService(Pref(Location.Irrelevant, String::class, "anilist")),
+    DiscordStatus(Pref(Location.Irrelevant, String::class, "online")),
     PendingProgressUpdates(Pref(Location.Irrelevant, List::class, listOf<PendingProgressUpdate>())),
     PendingDeletions(Pref(Location.Irrelevant, List::class, listOf<PendingDeletion>())),
     OfflineMode(Pref(Location.Irrelevant, Boolean::class, false)),

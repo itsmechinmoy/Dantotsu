@@ -3,8 +3,11 @@ package ani.dantotsu.media.user
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
+import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.mal.MAL
+import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.media.Media
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -17,10 +20,28 @@ class ListViewModel : ViewModel() {
     private val unfilteredLists = MutableLiveData<MutableMap<String, ArrayList<Media>>>()
     fun getLists(): LiveData<MutableMap<String, ArrayList<Media>>> = lists
     suspend fun loadLists(anime: Boolean, userId: Int, sortOrder: String? = null) {
-        val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-        if (rescueMode) {
-            loadListsFromMAL(anime)
-            return
+        when (MediaServiceType.current()) {
+            MediaServiceType.MAL -> {
+                loadListsFromMAL(anime)
+                return
+            }
+            MediaServiceType.MANGABAKA -> if (!anime) {
+                tryWithSuspend {
+                    val res = MangaBaka.query.getUserLibrary()
+                    lists.postValue(res)
+                    unfilteredLists.postValue(res)
+                }
+                return
+            }
+            MediaServiceType.COMICK -> if (!anime) {
+                tryWithSuspend {
+                    val res = Comick.query.getUserLibrary()
+                    lists.postValue(res)
+                    unfilteredLists.postValue(res)
+                }
+                return
+            }
+            MediaServiceType.ANILIST -> Unit
         }
         tryWithSuspend {
             val res = Anilist.query.getMediaLists(anime, userId, sortOrder)

@@ -206,7 +206,7 @@ class MainActivity : AppCompatActivity() {
             observeRescueState(isRescue)
         }
         binding.rescueModeIcon.setOnClickListener {
-            PrefManager.setVal(PrefName.RescueMode, false)
+            ani.dantotsu.connections.MediaServiceType.select(ani.dantotsu.connections.MediaServiceType.ANILIST)
             serviceChanged()
         }
         incognitoNotification(this)
@@ -674,14 +674,22 @@ class MainActivity : AppCompatActivity() {
         override fun getItemCount(): Int = 3
 
         override fun createFragment(position: Int): Fragment {
-            val rescueMode = PrefManager.getVal<Boolean>(PrefName.RescueMode)
             when (position) {
                 0 -> return AnimeFragment()
-                1 -> return if (rescueMode) {
-                    val hasMalLogin = PrefManager.getVal(PrefName.MALUserName, null as String?).let { !it.isNullOrBlank() }
-                    if (hasMalLogin) HomeFragment() else LoginFragment()
-                } else {
-                    if (Anilist.token != null) HomeFragment() else LoginFragment()
+                1 -> return when (ani.dantotsu.connections.MediaServiceType.current()) {
+                    ani.dantotsu.connections.MediaServiceType.MAL -> {
+                        val hasMalLogin = PrefManager.getVal(PrefName.MALUserName, null as String?).let { !it.isNullOrBlank() }
+                        if (hasMalLogin) HomeFragment() else LoginFragment()
+                    }
+                    ani.dantotsu.connections.MediaServiceType.MANGABAKA -> {
+                        if (ani.dantotsu.connections.mangabaka.MangaBaka.token != null) HomeFragment() else LoginFragment()
+                    }
+                    ani.dantotsu.connections.MediaServiceType.COMICK -> {
+                        if (ani.dantotsu.connections.comick.Comick.token != null) HomeFragment() else LoginFragment()
+                    }
+                    ani.dantotsu.connections.MediaServiceType.ANILIST -> {
+                        if (Anilist.token != null) HomeFragment() else LoginFragment()
+                    }
                 }
                 2 -> return MangaFragment()
             }

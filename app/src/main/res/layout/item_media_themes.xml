@@ -26,6 +26,16 @@
             android:textSize="16sp" />
 
         <ImageButton
+            android:id="@+id/themesAudioToggle"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/theme_audio_only"
+            android:padding="6dp"
+            android:src="@drawable/ic_round_audiotrack_24"
+            app:tint="?attr/colorOnSurfaceVariant" />
+
+        <ImageButton
             android:id="@+id/themesExternalButton"
             android:layout_width="36dp"
             android:layout_height="36dp"
@@ -37,6 +47,79 @@
             app:tint="?attr/colorPrimary"
             tools:visibility="visible" />
     </LinearLayout>
+
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/themeAudioMiniPlayer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="16dp"
+        android:layout_marginTop="8dp"
+        android:visibility="gone"
+        app:cardBackgroundColor="?attr/colorSecondaryContainer"
+        app:cardCornerRadius="14dp"
+        app:cardElevation="0dp"
+        tools:visibility="visible">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp">
+
+            <ImageView
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:src="@drawable/ic_round_audiotrack_24"
+                app:tint="?attr/colorOnSecondaryContainer"
+                tools:ignore="ContentDescription" />
+
+            <TextView
+                android:id="@+id/themeAudioTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="@font/poppins_bold"
+                android:maxLines="1"
+                android:textColor="?attr/colorOnSecondaryContainer"
+                android:textSize="13sp"
+                tools:text="OP1: Guren no Yumiya" />
+
+            <ImageButton
+                android:id="@+id/themeAudioPlayPause"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/play"
+                android:padding="6dp"
+                android:src="@drawable/ic_round_pause_24"
+                app:tint="?attr/colorOnSecondaryContainer" />
+
+            <ImageButton
+                android:id="@+id/themeAudioOpenVideo"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/theme_video_mode"
+                android:padding="6dp"
+                android:src="@drawable/ic_round_play_circle_24"
+                android:visibility="gone"
+                app:tint="?attr/colorOnSecondaryContainer" />
+
+            <ImageButton
+                android:id="@+id/themeAudioClose"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/close"
+                android:padding="6dp"
+                android:src="@drawable/ic_round_close_24"
+                app:tint="?attr/colorOnSecondaryContainer" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
 
     <LinearLayout
         android:id="@+id/themesListContainer"

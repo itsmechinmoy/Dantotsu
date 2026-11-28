@@ -77,6 +77,7 @@ class MediaInfoFragment : Fragment() {
     private var timer: CountDownTimer? = null
     private var loaded = false
     private var type = "ANIME"
+    private var themeMediaPlayer: android.media.MediaPlayer? = null
     private val genreModel: GenresViewModel by activityViewModels()
     private val model: MediaDetailsViewModel by activityViewModels()
 
@@ -92,6 +93,7 @@ class MediaInfoFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        stopThemeAudio()
         timer?.cancel()
         timer = null
         super.onDestroyView()
@@ -382,7 +384,7 @@ class MediaInfoFragment : Fragment() {
         )
         bind.itemTitle.text = getString(R.string.producers)
         bind.root.tag = "dynamic_view"
-        parent.addView(bind.root, 1)
+        parent.addView(bind.root)
 
         producers.forEach { producer ->
             val chip = ItemChipBinding.inflate(
@@ -637,20 +639,141 @@ class MediaInfoFragment : Fragment() {
         containerBind.root.visibility = View.GONE
         parent.addView(containerBind.root)
 
+        val initialFallback = AnimeThemesRepository.buildFallbackFromMal(media)
         val anchorMediaId = media.id
+        val selectedVersions = mutableMapOf<String, AnimeThemeVideo?>()
+
+        fun bindThemeAudioBar(track: AnimeThemeTrack, video: AnimeThemeVideo) {
+            val audioUrl = video.audioUrl
+            if (audioUrl.isNullOrBlank()) {
+                val fallbackStream = video.link
+                if (fallbackStream.isNotBlank()) {
+                    MpvPlayerActivity.launchStandaloneStream(
+                        context = requireContext(),
+                        title = media.userPreferredName,
+                        subtitle = "${track.slug}: ${track.songTitle}",
+                        streamUrl = fallbackStream,
+                        coverUrl = media.cover
+                    )
+                }
+                return
+            }
+            stopThemeAudio(containerBind)
+            containerBind.themeAudioMiniPlayer.visibility = View.VISIBLE
+            containerBind.themeAudioTitle.text = "${track.slug}: ${track.songTitle}"
+            containerBind.themeAudioPlayPause.setImageResource(R.drawable.ic_round_pause_24)
+            containerBind.themeAudioOpenVideo.isVisible = video.link.isNotBlank()
+            containerBind.themeAudioOpenVideo.setSafeOnClickListener {
+                stopThemeAudio(containerBind)
+                MpvPlayerActivity.launchStandaloneStream(
+                    context = requireContext(),
+                    title = media.userPreferredName,
+                    subtitle = "${track.slug}: ${track.songTitle}",
+                    streamUrl = video.link,
+                    coverUrl = media.cover
+                )
+            }
+            containerBind.themeAudioClose.setSafeOnClickListener { stopThemeAudio(containerBind) }
+
+            val mp = android.media.MediaPlayer().apply {
+                setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                        .build()
+                )
+                setOnPreparedListener { player ->
+                    if (!isAdded) {
+                        player.release()
+                        return@setOnPreparedListener
+                    }
+                    player.start()
+                    containerBind.themeAudioPlayPause.setImageResource(R.drawable.ic_round_pause_24)
+                }
+                setOnCompletionListener {
+                    if (isAdded) {
+                        containerBind.themeAudioPlayPause.setImageResource(R.drawable.ic_round_play_arrow_24)
+                    }
+                }
+                setOnErrorListener { _, _, _ ->
+                    if (isAdded) {
+                        toast(getString(R.string.error_message, "Failed to play audio"))
+                        stopThemeAudio(containerBind)
+                    }
+                    true
+                }
+            }
+            themeMediaPlayer = mp
+            containerBind.themeAudioPlayPause.setSafeOnClickListener {
+                val player = themeMediaPlayer ?: return@setSafeOnClickListener
+                runCatching {
+                    if (player.isPlaying) {
+                        player.pause()
+                        containerBind.themeAudioPlayPause.setImageResource(R.drawable.ic_round_play_arrow_24)
+                    } else {
+                        player.start()
+                        containerBind.themeAudioPlayPause.setImageResource(R.drawable.ic_round_pause_24)
+                    }
+                }
+            }
+            runCatching {
+                mp.setDataSource(audioUrl)
+                mp.prepareAsync()
+            }.onFailure {
+                stopThemeAudio(containerBind)
+                openLinkInCustomTab(AnimeThemesRepository.buildYoutubeSearchUrl(track, media.userPreferredName))
+            }
+        }
+
+        fun updateAudioToggleUi() {
+            val ctx = context ?: return
+            val audioOnly = PrefManager.getVal<Boolean>(PrefName.AnimeThemesAudioOnly)
+            val tint = ctx.getThemeColor(
+                if (audioOnly) androidx.appcompat.R.attr.colorPrimary
+                else com.google.android.material.R.attr.colorOnSurfaceVariant
+            )
+            containerBind.themesAudioToggle.imageTintList = android.content.res.ColorStateList.valueOf(tint)
+            containerBind.themesAudioToggle.alpha = if (audioOnly) 1f else 0.65f
+        }
+
+        updateAudioToggleUi()
+        containerBind.themesAudioToggle.setOnClickListener {
+            val next = !PrefManager.getVal<Boolean>(PrefName.AnimeThemesAudioOnly)
+            PrefManager.setVal(PrefName.AnimeThemesAudioOnly, next)
+            updateAudioToggleUi()
+            toast(getString(if (next) R.string.theme_audio_only_on else R.string.theme_audio_only_off))
+        }
+
+        if (initialFallback.themes.isNotEmpty()) {
+            containerBind.root.visibility = View.VISIBLE
+            bindThemesExternalButton(containerBind, initialFallback.animeSlug ?: anime.slug, media.idMAL)
+            setupThemesListState(containerBind, media, initialFallback.themes, selectedVersions, ::bindThemeAudioBar)
+        }
+
         viewLifecycleOwner.lifecycleScope.launch {
             val collection = AnimeThemesRepository.getThemes(media)
             val currentBinding = _binding ?: return@launch
             if (!isAdded || currentBinding.mediaInfoContainer.indexOfChild(containerBind.root) < 0) return@launch
             if (collection.themes.isEmpty() || media.id != anchorMediaId) {
-                containerBind.root.visibility = View.GONE
+                if (initialFallback.themes.isEmpty()) containerBind.root.visibility = View.GONE
                 return@launch
             }
 
             containerBind.root.visibility = View.VISIBLE
             bindThemesExternalButton(containerBind, collection.animeSlug ?: anime.slug, media.idMAL)
-            setupThemesListState(containerBind, media, collection.themes)
+            setupThemesListState(containerBind, media, collection.themes, selectedVersions, ::bindThemeAudioBar)
         }
+    }
+
+    private fun stopThemeAudio(containerBind: ItemMediaThemesBinding? = null) {
+        runCatching {
+            themeMediaPlayer?.stop()
+        }
+        runCatching {
+            themeMediaPlayer?.release()
+        }
+        themeMediaPlayer = null
+        containerBind?.themeAudioMiniPlayer?.visibility = View.GONE
     }
 
     private fun bindThemesExternalButton(
@@ -672,32 +795,56 @@ class MediaInfoFragment : Fragment() {
     private fun setupThemesListState(
         containerBind: ItemMediaThemesBinding,
         media: Media,
-        allThemes: List<AnimeThemeTrack>
+        allThemes: List<AnimeThemeTrack>,
+        selectedVersions: MutableMap<String, AnimeThemeVideo?>,
+        onPlayAudio: (AnimeThemeTrack, AnimeThemeVideo) -> Unit
     ) {
-        val selectedVersions = mutableMapOf<String, AnimeThemeVideo?>()
         var expanded = false
+        val openings = allThemes.filter { it.type != "ED" }
+        val endings = allThemes.filter { it.type == "ED" }
 
-        fun refresh() {
-            val ctx = context ?: return
-            val inflater = LayoutInflater.from(ctx)
-            val visibleThemes = if (expanded || allThemes.size <= 4) allThemes else allThemes.take(4)
-
-            containerBind.themesListContainer.removeAllViews()
-            visibleThemes.forEach { track ->
+        fun addGroup(titleRes: Int, list: List<AnimeThemeTrack>, inflater: LayoutInflater, ctx: Context) {
+            if (list.isEmpty()) return
+            val label = TextView(ctx).apply {
+                text = getString(titleRes)
+                setTextColor(ctx.getThemeColor(com.google.android.material.R.attr.colorOnSurfaceVariant))
+                textSize = 13f
+                typeface = containerBind.themesSectionTitle.typeface
+                setPadding(24, 12, 24, 8)
+            }
+            containerBind.themesListContainer.addView(label)
+            list.forEach { track ->
                 val row = createThemeSongRow(
                     inflater = inflater,
                     parent = containerBind.themesListContainer,
                     ctx = ctx,
                     track = track,
-                    onPlay = { launchThemeTrack(media, track, selectedVersions[track.slug]) },
+                    onPlay = {
+                        val audioPref = PrefManager.getVal<Boolean>(PrefName.AnimeThemesAudioOnly)
+                        launchThemeTrack(media, track, selectedVersions[track.slug], audioPref, onPlayAudio)
+                    },
                     onShowMenu = { anchor ->
                         showThemeTrackMenu(anchor, media, track, selectedVersions) { vid, audioOnly ->
                             selectedVersions[track.slug] = vid
-                            launchThemeTrack(media, track, vid, audioOnly)
+                            launchThemeTrack(media, track, vid, audioOnly, onPlayAudio)
                         }
                     }
                 )
                 containerBind.themesListContainer.addView(row)
+            }
+        }
+
+        fun refresh() {
+            val ctx = context ?: return
+            val inflater = LayoutInflater.from(ctx)
+            containerBind.themesListContainer.removeAllViews()
+            if (expanded || allThemes.size <= 6) {
+                addGroup(R.string.opening, openings, inflater, ctx)
+                addGroup(R.string.ending, endings, inflater, ctx)
+            } else {
+                val combined = allThemes.take(6)
+                addGroup(R.string.opening, combined.filter { it.type != "ED" }, inflater, ctx)
+                addGroup(R.string.ending, combined.filter { it.type == "ED" }, inflater, ctx)
             }
 
             bindThemesExpandButton(containerBind, allThemes.size, expanded) {
@@ -762,7 +909,7 @@ class MediaInfoFragment : Fragment() {
         expanded: Boolean,
         onToggle: () -> Unit
     ) {
-        if (totalCount <= 4) {
+        if (totalCount <= 6) {
             containerBind.themesToggleExpandButton.visibility = View.GONE
             return
         }
@@ -779,10 +926,15 @@ class MediaInfoFragment : Fragment() {
         media: Media,
         track: AnimeThemeTrack,
         selectedVideo: AnimeThemeVideo?,
-        audioOnly: Boolean = false
+        audioOnly: Boolean = false,
+        onPlayAudio: (AnimeThemeTrack, AnimeThemeVideo) -> Unit
     ) {
         val vid = selectedVideo ?: track.primaryVideo
-        val streamUrl = if (audioOnly) vid?.audioUrl else vid?.link ?: vid?.audioUrl
+        if (audioOnly && vid != null && !vid.audioUrl.isNullOrBlank()) {
+            onPlayAudio(track, vid)
+            return
+        }
+        val streamUrl = if (audioOnly) vid?.audioUrl ?: vid?.link else vid?.link ?: vid?.audioUrl
         if (streamUrl.isNullOrBlank()) {
             openLinkInCustomTab(AnimeThemesRepository.buildYoutubeSearchUrl(track, media.userPreferredName))
             return
@@ -1190,7 +1342,7 @@ class MediaInfoFragment : Fragment() {
         ).apply {
             val adapter = GroupieAdapter()
             val backdrop = media.banner ?: media.cover
-            media.review!!.forEach { adapter.add(ReviewAdapter(it, backdrop)) }
+            media.review!!.take(5).forEach { adapter.add(ReviewAdapter(it, backdrop)) }
             itemTitle.setText(R.string.reviews)
             itemRecycler.adapter = adapter
             itemRecycler.layoutManager = LinearLayoutManager(requireContext())
@@ -1294,7 +1446,13 @@ class MediaInfoFragment : Fragment() {
         super.onResume()
     }
 
+    override fun onPause() {
+        stopThemeAudio()
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        stopThemeAudio()
         timer?.cancel()
         super.onDestroy()
     }

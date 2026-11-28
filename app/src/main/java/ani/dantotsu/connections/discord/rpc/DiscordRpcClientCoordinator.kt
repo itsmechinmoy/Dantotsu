@@ -47,13 +47,19 @@ class DiscordRpcClientCoordinator(
     private var recoveryGen = 0
     private var pendingRecovery: DiscordRpcScheduler.Task? = null
     private var pendingTimeout: DiscordRpcScheduler.Task? = null
+    private var pendingShutdown: DiscordRpcScheduler.Task? = null
 
     fun requestPresence(presence: DiscordPresence) = synchronized(lock) {
         cancelRecoveryLocked()
+        pendingShutdown?.let { scheduler.cancel(it); pendingShutdown = null }
         if (activeRun == null) recovery.reset()
         controller.requestPresence(presence)
-        // Updates reuse the current connection; bind only when there is none.
-        if (activeRun == null) startBindLocked()
+        if (activeRun == null) {
+            startBindLocked()
+        } else if (controller.getState() == DiscordRpcState.BINDING && activeRun?.connection == null && activeRun?.bindRegistered == false) {
+            teardownActiveRunLocked()
+            startBindLocked()
+        }
     }
 
     fun clearPresence() = synchronized(lock) {
@@ -61,10 +67,48 @@ class DiscordRpcClientCoordinator(
         controller.clearPresence()
     }
 
+    fun onClearAcknowledged() = synchronized(lock) {
+        if (controller.getState() != DiscordRpcState.CLOSING) return@synchronized
+        pendingShutdown?.let { scheduler.cancel(it); pendingShutdown = null }
+        finishShutdownLocked()
+    }
+
     fun shutdown() = synchronized(lock) {
         cancelRecoveryLocked()
-        controller.shutdown()
+        pendingShutdown?.let { scheduler.cancel(it); pendingShutdown = null }
+        val sentClear = controller.shutdown()
+        if (sentClear && activeRun?.connection != null) {
+            pendingShutdown = scheduler.postDelayed(SHUTDOWN_FLUSH_MS) {
+                synchronized(lock) { finishShutdownLocked() }
+            }
+        } else {
+            finishShutdownLocked()
+        }
+    }
+
+    /**
+     * Used when the Android task is removed: sends CLEAR, briefly lets Discord process the AIDL frame,
+     * then disconnects and unbinds synchronously before the process terminates.
+     */
+    fun shutdownBlocking() {
+        val sentClear = synchronized(lock) {
+            cancelRecoveryLocked()
+            pendingShutdown?.let { scheduler.cancel(it); pendingShutdown = null }
+            controller.shutdown()
+        }
+        if (sentClear) {
+            runCatching { Thread.sleep(TASK_REMOVED_FLUSH_MS) }
+        }
+        synchronized(lock) {
+            finishShutdownLocked()
+        }
+    }
+
+    private fun finishShutdownLocked() {
+        pendingShutdown = null
+        if (controller.getState() != DiscordRpcState.CLOSING && activeRun == null) return
         teardownActiveRunLocked()
+        controller.reset()
     }
 
     /** [connection] is null when connect() failed, which counts as a loss. */
@@ -142,11 +186,12 @@ class DiscordRpcClientCoordinator(
 
     private fun teardownActiveRunLocked() {
         activeRun?.let { run ->
+            run.connection?.let { runCatching { it.disconnect() } }
+            run.connection = null
             if (run.bindRegistered) {
                 runCatching { binder.unbind(run.gen) }
                 run.bindRegistered = false
             }
-            run.connection?.let { runCatching { it.disconnect() } }
             lifecycle.closeRun(run)
             activeRun = null
         }
@@ -182,6 +227,8 @@ class DiscordRpcClientCoordinator(
     companion object {
         const val ESTABLISH_TIMEOUT_MS = 15_000L
         const val RECOVERY_BACKOFF_MS = 2_000L
+        const val SHUTDOWN_FLUSH_MS = 350L
+        const val TASK_REMOVED_FLUSH_MS = 250L
     }
 }
 
