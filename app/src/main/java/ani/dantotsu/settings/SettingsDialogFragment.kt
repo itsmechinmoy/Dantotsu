@@ -201,92 +201,90 @@ class SettingsDialogFragment : BottomSheetDialogFragment() {
     }
     private fun setupLoginAndUserHeader(isRescueModeEarly: Boolean) {
         val currentService = MediaServiceType.current()
-        val hasServiceLogin = when (currentService) {
-            MediaServiceType.ANILIST -> Anilist.token != null
-            MediaServiceType.MAL -> MAL.token != null
-            MediaServiceType.MANGABAKA -> MangaBaka.token != null
-            MediaServiceType.COMICK -> Comick.token != null
-        }
-        if (hasServiceLogin) {
+        if (isServiceLoggedIn(currentService)) {
             binding.settingsLogin.setText(R.string.logout)
-            binding.settingsLogin.setOnClickListener {
-                requireContext().customAlertDialog().apply {
-                    setTitle(R.string.logout)
-                    setMessage(R.string.logout_confirm)
-                    setPosButton(R.string.yes) {
-                        when (currentService) {
-                            MediaServiceType.ANILIST -> Anilist.removeSavedToken()
-                            MediaServiceType.MAL -> MAL.removeSavedToken()
-                            MediaServiceType.MANGABAKA -> MangaBaka.removeSavedToken()
-                            MediaServiceType.COMICK -> Comick.removeSavedToken()
-                        }
-                        startMainActivity(requireActivity())
-                    }
-                    setNegButton(R.string.no)
-                    show()
-                }
-            }
-            binding.settingsUsername.text = when (currentService) {
-                MediaServiceType.ANILIST -> Anilist.username
-                MediaServiceType.MAL -> MAL.username ?: "MAL User"
-                MediaServiceType.MANGABAKA -> MangaBaka.username ?: "MangaBaka User"
-                MediaServiceType.COMICK -> Comick.username ?: "Comick User"
-            }
-            binding.settingsUserAvatar.loadImage(
-                when (currentService) {
-                    MediaServiceType.ANILIST -> Anilist.avatar
-                    MediaServiceType.MAL -> MAL.avatar
-                    MediaServiceType.MANGABAKA -> MangaBaka.avatar
-                    MediaServiceType.COMICK -> Comick.avatar
-                }
-            )
+            binding.settingsLogin.setOnClickListener { promptLogout(currentService) }
+            binding.settingsUsername.text = serviceDisplayName(currentService)
+            binding.settingsUserAvatar.loadImage(serviceAvatarUrl(currentService))
         } else {
             binding.settingsUsername.visibility = View.GONE
             binding.settingsLogin.setText(R.string.login)
             binding.settingsLogin.setOnClickListener {
                 dismiss()
-                when (currentService) {
-                    MediaServiceType.ANILIST -> Anilist.loginIntent(requireActivity())
-                    MediaServiceType.MAL -> MAL.loginIntent(requireActivity())
-                    MediaServiceType.MANGABAKA -> MangaBaka.loginIntent(requireActivity())
-                    MediaServiceType.COMICK -> Comick.loginIntent(requireActivity())
-                }
+                startServiceLogin(currentService)
             }
         }
-        binding.settingsNotificationCount.isVisible = currentService == MediaServiceType.ANILIST && Anilist.unreadNotificationCount > 0
+        binding.settingsNotificationCount.isVisible =
+            currentService == MediaServiceType.ANILIST && Anilist.unreadNotificationCount > 0
         binding.settingsNotificationCount.text = Anilist.unreadNotificationCount.toString()
         if (currentService != MediaServiceType.ANILIST) {
             binding.settingsActivity.visibility = View.GONE
         }
-        binding.settingsUserAvatar.setOnClickListener {
-            when (currentService) {
-                MediaServiceType.MAL -> {
-                    val malUsername = MAL.username
-                    if (!malUsername.isNullOrBlank()) {
-                        openLinkInCustomTab("https://myanimelist.net/profile/$malUsername")
-                    } else {
-                        snackString(getString(R.string.not_signed_in))
-                    }
-                    return@setOnClickListener
+        binding.settingsUserAvatar.setOnClickListener { openActiveServiceProfile(currentService) }
+    }
+
+    private fun isServiceLoggedIn(service: MediaServiceType): Boolean = when (service) {
+        MediaServiceType.ANILIST -> Anilist.token != null
+        MediaServiceType.MAL -> MAL.token != null
+        MediaServiceType.MANGABAKA -> MangaBaka.token != null
+        MediaServiceType.COMICK -> Comick.token != null
+    }
+
+    private fun serviceDisplayName(service: MediaServiceType): String? = when (service) {
+        MediaServiceType.ANILIST -> Anilist.username
+        MediaServiceType.MAL -> MAL.username ?: "MAL User"
+        MediaServiceType.MANGABAKA -> MangaBaka.username ?: "MangaBaka User"
+        MediaServiceType.COMICK -> Comick.username ?: "Comick User"
+    }
+
+    private fun serviceAvatarUrl(service: MediaServiceType): String? = when (service) {
+        MediaServiceType.ANILIST -> Anilist.avatar
+        MediaServiceType.MAL -> MAL.avatar
+        MediaServiceType.MANGABAKA -> MangaBaka.avatar
+        MediaServiceType.COMICK -> Comick.avatar
+    }
+
+    private fun promptLogout(service: MediaServiceType) {
+        requireContext().customAlertDialog().apply {
+            setTitle(R.string.logout)
+            setMessage(R.string.logout_confirm)
+            setPosButton(R.string.yes) {
+                when (service) {
+                    MediaServiceType.ANILIST -> Anilist.removeSavedToken()
+                    MediaServiceType.MAL -> MAL.removeSavedToken()
+                    MediaServiceType.MANGABAKA -> MangaBaka.removeSavedToken()
+                    MediaServiceType.COMICK -> Comick.removeSavedToken()
                 }
-                MediaServiceType.MANGABAKA -> {
-                    openLinkInCustomTab("https://mangabaka.org")
-                    return@setOnClickListener
-                }
-                MediaServiceType.COMICK -> {
-                    val u = Comick.username
-                    if (!u.isNullOrBlank()) {
-                        openLinkInCustomTab(getString(R.string.comick_link, u))
-                    } else {
-                        snackString(getString(R.string.not_signed_in))
-                    }
-                    return@setOnClickListener
-                }
-                MediaServiceType.ANILIST -> Unit
+                startMainActivity(requireActivity())
             }
-            ContextCompat.startActivity(
-                requireContext(), Intent(requireContext(), ProfileActivity::class.java)
-                    .putExtra("userId", Anilist.userid), null
+            setNegButton(R.string.no)
+            show()
+        }
+    }
+
+    private fun startServiceLogin(service: MediaServiceType) {
+        val act = requireActivity()
+        when (service) {
+            MediaServiceType.ANILIST -> Anilist.loginIntent(act)
+            MediaServiceType.MAL -> MAL.loginIntent(act)
+            MediaServiceType.MANGABAKA -> MangaBaka.loginIntent(act)
+            MediaServiceType.COMICK -> Comick.loginIntent(act)
+        }
+    }
+
+    private fun openActiveServiceProfile(service: MediaServiceType) {
+        when (service) {
+            MediaServiceType.MAL -> MAL.username?.takeIf { it.isNotBlank() }?.let {
+                openLinkInCustomTab("https://myanimelist.net/profile/$it")
+            } ?: snackString(getString(R.string.not_signed_in))
+            MediaServiceType.MANGABAKA -> openLinkInCustomTab("https://mangabaka.org")
+            MediaServiceType.COMICK -> Comick.username?.takeIf { it.isNotBlank() }?.let {
+                openLinkInCustomTab(getString(R.string.comick_link, it))
+            } ?: snackString(getString(R.string.not_signed_in))
+            MediaServiceType.ANILIST -> ContextCompat.startActivity(
+                requireContext(),
+                Intent(requireContext(), ProfileActivity::class.java).putExtra("userId", Anilist.userid),
+                null
             )
         }
     }

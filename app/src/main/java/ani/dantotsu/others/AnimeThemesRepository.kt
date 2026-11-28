@@ -152,27 +152,31 @@ query GetAnimeThemesByExternalId(${'$'}site: ResourceSite!, ${'$'}id: [Int!]) {
 
         val malId = media.idMAL?.takeIf { it > 0 }
         val anilistId = media.id.takeIf { it > 0 }
-
-        val apiResult = (if (malId != null) {
-            fetchFromGraphQl("MAL", malId)
-        } else null)
-            ?: (if (anilistId != null) {
-                fetchFromGraphQl("ANILIST", anilistId)
-            } else null)
-            ?: (if (malId != null) {
-                fetchFromRest("MyAnimeList", malId.toString())
-            } else null)
-            ?: (if (anilistId != null) {
-                fetchFromRest("AniList", anilistId.toString())
-            } else null)
+        val apiResult = resolveApiCollection(malId, anilistId)
 
         val malFallback = buildFallbackFromMal(media)
         val merged = mergeJikanAndAnimeThemes(malFallback, apiResult)
 
-        if (merged.themes.isNotEmpty() && (apiResult != null && apiResult.themes.isNotEmpty())) {
+        if (merged.themes.isNotEmpty() && apiResult != null && apiResult.themes.isNotEmpty()) {
             cache[cacheKey] = merged
         }
         merged
+    }
+
+    private fun resolveApiCollection(malId: Int?, anilistId: Int?): AnimeThemeCollection? {
+        if (malId != null) {
+            fetchFromGraphQl("MAL", malId)?.let { return it }
+        }
+        if (anilistId != null) {
+            fetchFromGraphQl("ANILIST", anilistId)?.let { return it }
+        }
+        if (malId != null) {
+            fetchFromRest("MyAnimeList", malId.toString())?.let { return it }
+        }
+        if (anilistId != null) {
+            fetchFromRest("AniList", anilistId.toString())?.let { return it }
+        }
+        return null
     }
 
     private fun mergeJikanAndAnimeThemes(

@@ -791,29 +791,9 @@ class AnilistMangaViewModel : ViewModel() {
                 return
             }
             MediaServiceType.MAL -> {
-            if (searchVal.isNullOrBlank()) {
-                val limit = 50
-                val malRes = MAL.query.getMangaRanking("bypopularity", limit = limit)
-                val mapped = malRes?.data?.map { Media(it.node, false) } ?: emptyList()
-                val filtered = if (!onList) mapped.filter { it.userStatus == null } else mapped
-                mangaPopular.postValue(AniMangaSearchResults(
-                    type = "MANGA", isAdult = false, search = null, onList = onList,
-                    results = filtered.toMutableList(),
-                    hasNextPage = malRes?.paging?.next != null,
-                ))
-            } else {
-                val limit = if (onList) 25 else 50
-                val malRes = MAL.query.searchManga(searchVal, limit = limit)
-                val mapped = malRes?.data?.map { Media(it.node, false) } ?: emptyList()
-                val filtered = if (!onList) mapped.filter { it.userStatus == null } else mapped
-                mangaPopular.postValue(AniMangaSearchResults(
-                    type = "MANGA", isAdult = false, search = searchVal, onList = if (onList) null else false,
-                    results = filtered.toMutableList(),
-                    hasNextPage = malRes?.paging?.next != null,
-                ))
+                loadPopularFromMAL(searchVal, onList)
+                return
             }
-            return
-        }
             MediaServiceType.ANILIST -> Unit
         }
         mangaPopular.postValue(
@@ -824,6 +804,27 @@ class AnilistMangaViewModel : ViewModel() {
                 sort = sort,
                 genres = genres,
                 adultOnly = PrefManager.getVal(PrefName.AdultOnly)
+            )
+        )
+    }
+
+    private suspend fun loadPopularFromMAL(searchVal: String?, onList: Boolean) {
+        val malRes = if (searchVal.isNullOrBlank()) {
+            MAL.query.getMangaRanking("bypopularity", limit = 50)
+        } else {
+            MAL.query.searchManga(searchVal, limit = if (onList) 25 else 50)
+        }
+        val mapped = malRes?.data?.map { Media(it.node, false) } ?: emptyList()
+        val filtered = if (!onList) mapped.filter { it.userStatus == null } else mapped
+        val resultOnList = if (searchVal.isNullOrBlank()) onList else if (onList) null else false
+        mangaPopular.postValue(
+            AniMangaSearchResults(
+                type = "MANGA",
+                isAdult = false,
+                search = searchVal?.takeIf { it.isNotBlank() },
+                onList = resultOnList,
+                results = filtered.toMutableList(),
+                hasNextPage = malRes?.paging?.next != null,
             )
         )
     }

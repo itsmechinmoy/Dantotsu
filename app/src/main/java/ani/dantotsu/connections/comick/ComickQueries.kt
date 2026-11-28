@@ -136,13 +136,13 @@ class ComickQueries {
             }
             if (res.code !in 200..299) return@tryWithSuspend
             val parsed = runCatching { Json.parseToJsonElement(res.text) }.getOrNull() ?: return@tryWithSuspend
-            val arr = (parsed as? JsonArray)
+            val arr = parsed as? JsonArray
                 ?: (parsed as? JsonObject)?.get("data") as? JsonArray
                 ?: (parsed as? JsonObject)?.get("library") as? JsonArray
                 ?: return@tryWithSuspend
             for (elem in arr) {
                 val entry = elem as? JsonObject ?: continue
-                val comicObj = (entry["comic"] as? JsonObject) ?: (entry["md_comics"] as? JsonObject) ?: entry
+                val comicObj = entry["comic"] as? JsonObject ?: entry["md_comics"] as? JsonObject ?: entry
                 val hid = comicObj["hid"]?.jsonPrimitive?.contentOrNull
                     ?: entry["hid"]?.jsonPrimitive?.contentOrNull
                     ?: continue
