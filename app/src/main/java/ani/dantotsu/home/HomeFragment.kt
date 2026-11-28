@@ -121,32 +121,52 @@ class HomeFragment : Fragment() {
     }
 
     private fun bindUserHeader(currentBinding: FragmentHomeBinding, rescueMode: Boolean) {
-        if (rescueMode && MAL.token != null) {
-            currentBinding.homeUserName.text = MAL.username ?: Anilist.username
-            currentBinding.homeUserAvatar.loadImage(MAL.avatar ?: Anilist.avatar)
-        } else {
-            currentBinding.homeUserName.text = Anilist.username
-            currentBinding.homeUserAvatar.loadImage(Anilist.avatar)
+        when (ani.dantotsu.connections.MediaServiceType.current()) {
+            ani.dantotsu.connections.MediaServiceType.MAL -> {
+                currentBinding.homeUserName.text = MAL.username ?: Anilist.username
+                currentBinding.homeUserAvatar.loadImage(MAL.avatar ?: Anilist.avatar)
+            }
+            ani.dantotsu.connections.MediaServiceType.MANGABAKA -> {
+                currentBinding.homeUserName.text = ani.dantotsu.connections.mangabaka.MangaBaka.username ?: "MangaBaka"
+                currentBinding.homeUserAvatar.loadImage(ani.dantotsu.connections.mangabaka.MangaBaka.avatar ?: Anilist.avatar)
+            }
+            ani.dantotsu.connections.MediaServiceType.COMICK -> {
+                currentBinding.homeUserName.text = ani.dantotsu.connections.comick.Comick.username ?: "Comick"
+                currentBinding.homeUserAvatar.loadImage(ani.dantotsu.connections.comick.Comick.avatar ?: Anilist.avatar)
+            }
+            ani.dantotsu.connections.MediaServiceType.ANILIST -> {
+                currentBinding.homeUserName.text = Anilist.username
+                currentBinding.homeUserAvatar.loadImage(Anilist.avatar)
+            }
         }
     }
 
     private fun bindUserStats(currentBinding: FragmentHomeBinding, rescueMode: Boolean) {
-        if (!rescueMode) {
+        if (ani.dantotsu.connections.MediaServiceType.current() == ani.dantotsu.connections.MediaServiceType.ANILIST) {
             currentBinding.homeUserEpisodesWatched.text = Anilist.episodesWatched.toString()
             currentBinding.homeUserChaptersRead.text = Anilist.chapterRead.toString()
             currentBinding.homeNotificationCount.isVisible = Anilist.unreadNotificationCount > 0
                     && PrefManager.getVal<Boolean>(PrefName.ShowNotificationRedDot) == true
             currentBinding.homeNotificationCount.text = Anilist.unreadNotificationCount.toString()
-        } else {
+        } else if (rescueMode) {
             currentBinding.homeUserEpisodesWatched.text = MAL.episodesWatched?.toString() ?: "—"
             currentBinding.homeUserChaptersRead.text = MAL.chaptersRead?.toString() ?: "—"
+            currentBinding.homeNotificationCount.isVisible = false
+        } else {
+            currentBinding.homeUserEpisodesWatched.text = "—"
+            currentBinding.homeUserChaptersRead.text = "—"
             currentBinding.homeNotificationCount.isVisible = false
         }
     }
 
     private fun bindUserBanner(currentBinding: FragmentHomeBinding, rescueMode: Boolean) {
         val bannerAnimations: Boolean = PrefManager.getVal(PrefName.BannerAnimations)
-        val bannerUrl = if (rescueMode) Anilist.bg ?: MAL.avatar else Anilist.bg
+        val bannerUrl = when (ani.dantotsu.connections.MediaServiceType.current()) {
+            ani.dantotsu.connections.MediaServiceType.MAL -> Anilist.bg ?: MAL.avatar
+            ani.dantotsu.connections.MediaServiceType.MANGABAKA -> Anilist.bg ?: ani.dantotsu.connections.mangabaka.MangaBaka.avatar
+            ani.dantotsu.connections.MediaServiceType.COMICK -> Anilist.bg ?: ani.dantotsu.connections.comick.Comick.avatar
+            ani.dantotsu.connections.MediaServiceType.ANILIST -> Anilist.bg
+        }
         blurImage(
             if (bannerAnimations) currentBinding.homeUserBg else currentBinding.homeUserBgNoKen,
             bannerUrl
@@ -156,7 +176,12 @@ class HomeFragment : Fragment() {
 
     private fun bindUserLists(currentBinding: FragmentHomeBinding, rescueMode: Boolean) {
         val listUserId = Anilist.userid ?: 0
-        val listUsername = if (rescueMode) MAL.username ?: Anilist.username else Anilist.username
+        val listUsername = when (ani.dantotsu.connections.MediaServiceType.current()) {
+            ani.dantotsu.connections.MediaServiceType.MAL -> MAL.username ?: Anilist.username
+            ani.dantotsu.connections.MediaServiceType.MANGABAKA -> ani.dantotsu.connections.mangabaka.MangaBaka.username ?: "MangaBaka"
+            ani.dantotsu.connections.MediaServiceType.COMICK -> ani.dantotsu.connections.comick.Comick.username ?: "Comick"
+            ani.dantotsu.connections.MediaServiceType.ANILIST -> Anilist.username
+        }
         currentBinding.homeAnimeList.setOnClickListener {
             ContextCompat.startActivity(
                 requireActivity(), Intent(requireActivity(), ListActivity::class.java)
@@ -466,7 +491,8 @@ class HomeFragment : Fragment() {
 
     private fun setupUserStatusStories() {
         val storiesEnabled = PrefManager.getVal<List<Boolean>>(PrefName.HomeLayout)
-            .getOrElse(7) { true } && !PrefManager.getVal<Boolean>(PrefName.RescueMode)
+            .getOrElse(7) { true } &&
+            ani.dantotsu.connections.MediaServiceType.current() == ani.dantotsu.connections.MediaServiceType.ANILIST
         binding.homeUserStatusContainer.visibility =
             if (storiesEnabled) View.VISIBLE else View.GONE
         binding.homeUserStatusProgressBar.visibility =
@@ -482,7 +508,8 @@ class HomeFragment : Fragment() {
             when {
                 users == null -> {
                     val show = PrefManager.getVal<List<Boolean>>(PrefName.HomeLayout)
-                        .getOrElse(7) { true } && !PrefManager.getVal<Boolean>(PrefName.RescueMode)
+                        .getOrElse(7) { true } &&
+                        ani.dantotsu.connections.MediaServiceType.current() == ani.dantotsu.connections.MediaServiceType.ANILIST
                     if (show) {
                         binding.homeUserStatusContainer.visibility = View.VISIBLE
                         binding.homeUserStatusProgressBar.visibility = View.VISIBLE

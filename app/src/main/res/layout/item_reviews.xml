@@ -10,9 +10,9 @@
 
     <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
-        android:layout_height="148dp"
+        android:layout_height="104dp"
         app:cardBackgroundColor="?attr/colorSurfaceContainer"
-        app:cardCornerRadius="24dp"
+        app:cardCornerRadius="20dp"
         app:cardElevation="0dp"
         app:strokeColor="?attr/colorOutlineVariant"
         app:strokeWidth="1dp">
@@ -34,12 +34,12 @@
 
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/reviewUserAvatarContainer"
-            android:layout_width="64dp"
-            android:layout_height="64dp"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
             android:layout_gravity="start|center_vertical"
-            android:layout_marginStart="16dp"
+            android:layout_marginStart="14dp"
             app:cardBackgroundColor="?attr/colorSurfaceVariant"
-            app:cardCornerRadius="18dp"
+            app:cardCornerRadius="14dp"
             app:cardElevation="0dp"
             app:strokeWidth="0dp">
 
@@ -61,15 +61,15 @@
                 android:fontFamily="@font/poppins_bold"
                 android:singleLine="true"
                 android:textColor="?attr/colorOnBackground"
-                android:textSize="22sp"
+                android:textSize="18sp"
                 tools:text="85" />
         </com.google.android.material.card.MaterialCardView>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:layout_marginVertical="12dp"
-            android:layout_marginStart="94dp"
+            android:layout_marginVertical="8dp"
+            android:layout_marginStart="80dp"
             android:layout_marginEnd="14dp"
             android:orientation="vertical">
 
@@ -81,7 +81,7 @@
                 android:fontFamily="@font/poppins_bold"
                 android:singleLine="true"
                 android:textColor="?attr/colorPrimary"
-                android:textSize="14sp"
+                android:textSize="13sp"
                 tools:text="Reviewer Name" />
 
             <TextView
@@ -93,7 +93,7 @@
                 android:ellipsize="end"
                 android:fontFamily="@font/poppins_semi_bold"
                 android:gravity="center_vertical"
-                android:maxLines="3"
+                android:maxLines="2"
                 android:textColor="?attr/colorOnSurface"
                 android:textSize="12sp"
                 tools:text="Summary of the review goes cleanly right here." />

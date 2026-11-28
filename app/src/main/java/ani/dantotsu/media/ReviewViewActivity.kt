@@ -48,7 +48,13 @@ class ReviewViewActivity : AppCompatActivity() {
         }
         setContentView(binding.root)
         review = intent.getSerializableExtra("review") as Query.Review
+        val backdropUrl = intent.getStringExtra("backdropUrl")
+            ?: review.user?.bannerImage
+            ?: review.user?.avatar?.large
+            ?: review.user?.avatar?.medium
+        binding.reviewBackdrop.loadImage(backdropUrl)
         binding.userName.text = review.user?.name
+        binding.userTime.text = ActivityItemBuilder.getDateTime(review.createdAt)
         binding.userAvatar.loadImage(review.user?.avatar?.medium)
         val isOwnReview = review.user?.id == Anilist.userid
         if (isOwnReview) {

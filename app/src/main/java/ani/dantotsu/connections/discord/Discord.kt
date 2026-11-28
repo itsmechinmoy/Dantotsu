@@ -1,39 +1,119 @@
 package ani.dantotsu.connections.discord
 
 import android.content.Context
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebStorage
+import android.widget.TextView
+import ani.dantotsu.R
+import ani.dantotsu.client
+import ani.dantotsu.others.CustomBottomDialog
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.toast
 import ani.dantotsu.tryWith
+import ani.dantotsu.tryWithSuspend
+import io.noties.markwon.Markwon
+import io.noties.markwon.SoftBreakAddsNewLinePlugin
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 
 object Discord {
 
-    /**
-     * Older builds logged in with the Discord account token. Delete what they stored:
-     * the token and profile prefs, the OAuth cache in filesDir/discord and discord.com web storage.
-     */
-    fun removeLegacyLogin(context: Context) {
-        val hadToken = !PrefManager.getVal(PrefName.DiscordToken, null as String?).isNullOrEmpty()
-        val dir = File(context.filesDir, "discord")
-        LegacyLoginMigration.run(object : LegacyLoginMigration.Store {
-            override val hadLegacyLogin = hadToken
-            override var migrated: Boolean
-                get() = PrefManager.getVal(PrefName.DiscordLoginMigrated)
-                set(value) = PrefManager.setVal(PrefName.DiscordLoginMigrated, value)
-            override fun enablePresence() = PrefManager.setVal(PrefName.rpcEnabled, true)
-        })
-        if (!hadToken && !dir.exists()) return
+    var token: String? = null
+    var userId: String? = null
+    var username: String? = null
+    var avatar: String? = null
+
+    fun getSavedToken(): Boolean {
+        token = PrefManager.getVal(PrefName.DiscordToken, null as String?)?.takeIf { it.isNotBlank() }
+        userId = PrefManager.getVal(PrefName.DiscordId, null as String?)?.takeIf { it.isNotBlank() }
+        username = PrefManager.getVal(PrefName.DiscordUserName, null as String?)?.takeIf { it.isNotBlank() }
+        avatar = PrefManager.getVal(PrefName.DiscordAvatar, null as String?)?.takeIf { it.isNotBlank() }
+        return token != null
+    }
+
+    fun saveToken(token: String) {
+        this.token = token
+        PrefManager.setVal(PrefName.DiscordToken, token)
+    }
+
+    suspend fun getUserData(): Boolean {
+        val tok = token ?: return false
+        return tryWithSuspend(false) {
+            val res = client.get(
+                "https://discord.com/api/v10/users/@me",
+                headers = mapOf("Authorization" to tok, "Accept" to "application/json")
+            )
+            if (res.code !in 200..299) return@tryWithSuspend false
+            val obj = Json.parseToJsonElement(res.text) as? JsonObject ?: return@tryWithSuspend false
+            val id = obj["id"]?.jsonPrimitive?.contentOrNull
+            val name = obj["global_name"]?.jsonPrimitive?.contentOrNull
+                ?: obj["username"]?.jsonPrimitive?.contentOrNull
+            val avatarHash = obj["avatar"]?.jsonPrimitive?.contentOrNull
+            val avatarUrl = if (!id.isNullOrBlank() && !avatarHash.isNullOrBlank()) {
+                val ext = if (avatarHash.startsWith("a_")) "gif" else "png"
+                "https://cdn.discordapp.com/avatars/$id/$avatarHash.$ext"
+            } else {
+                null
+            }
+            userId = id
+            username = name
+            avatar = avatarUrl
+            if (!id.isNullOrBlank()) PrefManager.setVal(PrefName.DiscordId, id)
+            if (!name.isNullOrBlank()) PrefManager.setVal(PrefName.DiscordUserName, name)
+            if (!avatarUrl.isNullOrBlank()) PrefManager.setVal(PrefName.DiscordAvatar, avatarUrl)
+            true
+        } ?: false
+    }
+
+    fun removeSavedToken(context: Context) {
         listOf(PrefName.DiscordToken, PrefName.DiscordId, PrefName.DiscordUserName, PrefName.DiscordAvatar)
             .forEach { PrefManager.removeVal(it) }
         PrefManager.removeCustomVal("discord_activity_token")
-        PrefManager.removeCustomVal("DiscordStatus")
-        tryWith(true) { dir.deleteRecursively() }
+        token = null
+        userId = null
+        username = null
+        avatar = null
+        DiscordGatewayClient.disconnectImmediate()
+        tryWith(true) {
+            val dir = File(context.filesDir, "discord")
+            dir.deleteRecursively()
+        }
         Handler(Looper.getMainLooper()).post {
             tryWith(true) { WebStorage.getInstance().deleteOrigin("https://discord.com") }
         }
+        tryWith(true) {
+            toast(context.getString(R.string.discord_logout_success))
+        }
+    }
+
+    fun warning(context: Context) = CustomBottomDialog().apply {
+        title = context.getString(R.string.warning)
+        val md = context.getString(R.string.discord_warning)
+        addView(TextView(context).apply {
+            val markWon =
+                Markwon.builder(context).usePlugin(SoftBreakAddsNewLinePlugin.create()).build()
+            markWon.setMarkdown(this, md)
+        })
+
+        setNegativeButton(context.getString(R.string.cancel)) {
+            dismiss()
+        }
+
+        setPositiveButton(context.getString(R.string.login)) {
+            dismiss()
+            loginIntent(context)
+        }
+    }
+
+    fun loginIntent(context: Context) {
+        val intent = Intent(context, Login::class.java)
+        context.startActivity(intent)
     }
 
     const val application_Id = "1163925779692912771"

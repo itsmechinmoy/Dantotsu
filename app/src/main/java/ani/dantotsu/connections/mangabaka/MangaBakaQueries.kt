@@ -2,6 +2,8 @@ package ani.dantotsu.connections.mangabaka
 
 import ani.dantotsu.client
 import ani.dantotsu.connections.mapping.IdMapper
+import ani.dantotsu.connections.anilist.AniMangaSearchResults
+import ani.dantotsu.media.Author
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.manga.Manga
 import ani.dantotsu.settings.saving.PrefManager
@@ -16,9 +18,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import java.net.URLEncoder
 import kotlin.math.roundToInt
 
 class MangaBakaQueries {
@@ -81,6 +83,8 @@ class MangaBakaQueries {
                         .parsed<MangaBakaSourceResponse>()
                 }.getOrNull()
                 seriesId = res?.data?.series?.firstOrNull()?.id
+            } else if (media.shareLink?.contains("mangabaka.org/") == true) {
+                seriesId = media.shareLink?.substringAfterLast("/")?.toLongOrNull()
             }
 
             if (seriesId == null && media.idMAL != null && media.idMAL!! > 0) {
@@ -96,6 +100,140 @@ class MangaBakaQueries {
             }
             seriesId
         }
+    }
+
+    suspend fun searchSeries(
+        query: String? = null,
+        page: Int = 1,
+        limit: Int = 24,
+        sortBy: String = "popularity_asc",
+        type: String? = null,
+        status: String? = null,
+        includeAdult: Boolean = PrefManager.getVal(PrefName.AdultOnly)
+    ): AniMangaSearchResults {
+        val list = arrayListOf<Media>()
+        var hasNext = false
+        tryWithSuspend {
+            val params = mutableListOf(
+                "limit=$limit",
+                "page=$page",
+                "sort_by=${URLEncoder.encode(sortBy, "UTF-8")}"
+            )
+            if (!query.isNullOrBlank()) {
+                params.add("q=${URLEncoder.encode(query, "UTF-8")}")
+            }
+            if (!type.isNullOrBlank()) {
+                type.split(',').forEach { t ->
+                    val clean = t.trim()
+                    if (clean.isNotEmpty()) params.add("type=${URLEncoder.encode(clean, "UTF-8")}")
+                }
+            }
+            if (!status.isNullOrBlank()) {
+                params.add("status=${URLEncoder.encode(status, "UTF-8")}")
+            }
+            if (!includeAdult) {
+                params.add("not_content_rating=erotica")
+                params.add("not_content_rating=pornographic")
+            }
+
+            val url = "${MangaBaka.apiHost}/series/search?${params.joinToString("&")}"
+            val res = client.get(url, headers = getAuthHeaders())
+            if (res.code !in 200..299) return@tryWithSuspend
+            val root = runCatching { Json.parseToJsonElement(res.text) as? JsonObject }.getOrNull()
+                ?: return@tryWithSuspend
+            val arr = root["data"] as? JsonArray ?: root["results"] as? JsonArray ?: return@tryWithSuspend
+            val seen = mutableSetOf<Long>()
+            for (elem in arr) {
+                val obj = elem as? JsonObject ?: continue
+                val mbId = obj["id"]?.jsonPrimitive?.longOrNull ?: continue
+                if (!seen.add(mbId)) continue
+                val media = mapSeriesObject(mbId, obj)
+                if (!includeAdult && media.isAdult) continue
+                list.add(media)
+            }
+            val nextUrl = (root["pagination"] as? JsonObject)?.get("next")?.jsonPrimitive?.contentOrNull()
+            hasNext = !nextUrl.isNullOrBlank() || list.size >= limit
+        }
+        return AniMangaSearchResults(
+            type = "MANGA",
+            isAdult = includeAdult,
+            search = query,
+            page = page,
+            perPage = limit,
+            results = list,
+            hasNextPage = hasNext
+        )
+    }
+
+    suspend fun getTrending(): ArrayList<Media> =
+        ArrayList(searchSeries(limit = 12, sortBy = "popularity_asc", status = "releasing").results)
+
+    suspend fun getPopularManga(): ArrayList<Media> =
+        ArrayList(searchSeries(limit = 15, sortBy = "popularity_asc", type = "manga").results)
+
+    suspend fun getPopularManhwa(): ArrayList<Media> =
+        ArrayList(searchSeries(limit = 15, sortBy = "popularity_asc", type = "manhwa").results)
+
+    suspend fun getPopularNovels(): ArrayList<Media> =
+        ArrayList(searchSeries(limit = 15, sortBy = "popularity_asc", type = "novel").results)
+
+    suspend fun getTopRated(): ArrayList<Media> =
+        ArrayList(searchSeries(limit = 15, sortBy = "score_desc").results)
+
+    suspend fun getMostFav(): ArrayList<Media> =
+        ArrayList(searchSeries(limit = 15, sortBy = "popularity_asc", type = "manga,manhwa,manhua").results)
+
+    suspend fun getUserLibrary(): MutableMap<String, ArrayList<Media>> {
+        val result = mutableMapOf<String, ArrayList<Media>>()
+        if (MangaBaka.token == null) return result
+        tryWithSuspend {
+            var nextUrl: String? = "${MangaBaka.apiHost}/my/library?page=1&limit=100&sort_by=updated_at_desc"
+            var safety = 0
+            while (nextUrl != null && safety < 10) {
+                safety++
+                var res = client.get(nextUrl, headers = getAuthHeaders())
+                if (res.code == 401 && MangaBaka.refreshToken() != null) {
+                    res = client.get(nextUrl, headers = getAuthHeaders())
+                }
+                if (res.code !in 200..299) break
+                val root = runCatching { Json.parseToJsonElement(res.text) as? JsonObject }.getOrNull() ?: break
+                val arr = root["data"] as? JsonArray ?: break
+                for (elem in arr) {
+                    val entry = elem as? JsonObject ?: continue
+                    val seriesObj = entry["series"] as? JsonObject ?: continue
+                    val mbId = seriesObj["id"]?.jsonPrimitive?.longOrNull
+                        ?: entry["series_id"]?.jsonPrimitive?.longOrNull
+                        ?: continue
+                    val rawState = entry["state"]?.jsonPrimitive?.contentOrNull()
+                    val label = when (rawState) {
+                        "reading" -> "Reading"
+                        "completed" -> "Completed"
+                        "plan_to_read", "considering" -> "Planned"
+                        "paused" -> "Paused"
+                        "dropped" -> "Dropped"
+                        "rereading" -> "Repeating"
+                        else -> "Reading"
+                    }
+                    val media = mapSeriesObject(mbId, seriesObj).apply {
+                        userStatus = when (rawState) {
+                            "completed" -> "COMPLETED"
+                            "plan_to_read", "considering" -> "PLANNING"
+                            "paused" -> "PAUSED"
+                            "dropped" -> "DROPPED"
+                            "rereading" -> "REPEATING"
+                            else -> "CURRENT"
+                        }
+                        userProgress = entry["progress_chapter"]?.jsonPrimitive?.intOrNull
+                        userScore = ((entry["rating"]?.jsonPrimitive?.doubleOrNull ?: 0.0) * 10.0).roundToInt()
+                        cameFromContinue = userStatus == "CURRENT"
+                    }
+                    result.getOrPut(label) { arrayListOf() }.add(media)
+                }
+                val next = (root["pagination"] as? JsonObject)?.get("next")?.jsonPrimitive?.contentOrNull()
+                nextUrl = next?.takeIf { it.startsWith("http") }
+            }
+        }
+        return result
     }
 
     suspend fun getRecommendations(limit: Int = 13): ArrayList<Media> {
@@ -119,7 +257,7 @@ class MangaBakaQueries {
                 val obj = elem as? JsonObject ?: continue
                 val mbId = obj["id"]?.jsonPrimitive?.longOrNull ?: continue
                 if (!seen.add(mbId)) continue
-                val media = mapRecommendation(mbId, obj)
+                val media = mapSeriesObject(mbId, obj)
                 if (!allowAdult && media.isAdult) continue
                 list.add(media)
             }
@@ -136,17 +274,32 @@ class MangaBakaQueries {
         }
     }
 
-    private suspend fun mapRecommendation(mbId: Long, obj: JsonObject): Media {
+    private suspend fun mapSeriesObject(mbId: Long, obj: JsonObject): Media {
         val titles = obj["titles"] as? JsonArray
         val primaryTitle = extractPrimaryTitle(titles)
+            ?: obj["romanized_title"]?.jsonPrimitive?.contentOrNull()
             ?: obj["title"]?.jsonPrimitive?.contentOrNull()
             ?: "MangaBaka #$mbId"
-        val englishTitle = extractEnglishTitle(titles) ?: primaryTitle
+        val englishTitle = extractEnglishTitle(titles)
+            ?: obj["title"]?.jsonPrimitive?.contentOrNull()
+            ?: primaryTitle
         val score = obj["score"]?.jsonPrimitive?.doubleOrNull
+            ?: obj["rating"]?.jsonPrimitive?.doubleOrNull
+        val normalizedScore = score?.let {
+            if (it <= 10.0) (it * 10.0).roundToInt() else it.roundToInt()
+        }
         val contentRating = obj["content_rating"]?.jsonPrimitive?.contentOrNull()?.lowercase()
         val isAdult = contentRating in ADULT_RATINGS
         val coverUrl = resolveRecommendationCover(obj["cover_image"] ?: obj["cover"])
-        val mediaType = obj["media_type"]?.jsonPrimitive?.contentOrNull()?.uppercase() ?: "MANGA"
+        val mediaType = (obj["type"] ?: obj["media_type"])?.jsonPrimitive?.contentOrNull()?.uppercase() ?: "MANGA"
+        val statusStr = when (obj["status"]?.jsonPrimitive?.contentOrNull()?.lowercase()) {
+            "releasing" -> "RELEASING"
+            "completed" -> "FINISHED"
+            "upcoming" -> "NOT_YET_RELEASED"
+            "cancelled" -> "CANCELLED"
+            "hiatus" -> "HIATUS"
+            else -> null
+        }
 
         val sourceObj = obj["source"] as? JsonObject
         val sourceAlId = (sourceObj?.get("anilist") as? JsonObject)?.get("id")?.jsonPrimitive?.intOrNull
@@ -158,19 +311,35 @@ class MangaBakaQueries {
         val canonicalUrl = obj["canonical_url"]?.jsonPrimitive?.contentOrNull()
             ?: "https://mangabaka.org/$mbId"
 
+        val genresList = (obj["genres"] as? JsonArray)
+            ?.mapNotNull { g -> (g as? JsonPrimitive)?.contentOrNull()?.replace('_', ' ')?.replaceFirstChar(Char::titlecase) }
+            ?.let { ArrayList(it) } ?: arrayListOf()
+
+        val authorList = (obj["authors"] as? JsonArray)
+            ?.mapIndexedNotNull { idx, a ->
+                val name = (a as? JsonPrimitive)?.contentOrNull() ?: return@mapIndexedNotNull null
+                Author(id = idx, name = name, image = null, role = "Author")
+            }
+            ?.let { ArrayList(it) } ?: arrayListOf()
+
         return Media(
-            id = resolvedAlId ?: mbId.toInt(),
+            id = resolvedAlId ?: -mbId.toInt().coerceAtLeast(1),
             idMAL = sourceMalId,
             name = englishTitle,
             nameRomaji = primaryTitle,
             userPreferredName = englishTitle,
             cover = coverUrl,
             isAdult = isAdult,
-            meanScore = score?.takeIf { it > 0.0 }?.roundToInt(),
+            status = statusStr,
+            meanScore = normalizedScore?.takeIf { it > 0 },
+            description = obj["description"]?.jsonPrimitive?.contentOrNull(),
+            genres = genresList,
             format = mediaType,
             shareLink = canonicalUrl,
-            manga = Manga(),
-        )
+            manga = Manga(totalChapters = obj["total_chapters"]?.jsonPrimitive?.intOrNull, author = authorList.firstOrNull()),
+        ).also {
+            PrefManager.setCustomVal("mb_id_${it.id}", mbId)
+        }
     }
 
     private fun extractPrimaryTitle(titles: JsonArray?): String? {

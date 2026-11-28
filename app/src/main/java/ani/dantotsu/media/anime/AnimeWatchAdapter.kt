@@ -152,11 +152,13 @@ class AnimeWatchAdapter(
 
         binding.mediaWatchPartyButton.isGone = offline
         val watchState = ani.dantotsu.together.WatchRoomManager.state.value
-        binding.mediaWatchPartyButton.text = if (watchState.isConnected) {
-            "${fragment.getString(R.string.watch_party)} · ${watchState.room}"
-        } else {
-            fragment.getString(R.string.watch_party)
-        }
+        val partyColor = com.google.android.material.color.MaterialColors.getColor(
+            binding.root,
+            if (watchState.isConnected) androidx.appcompat.R.attr.colorPrimary
+            else com.google.android.material.R.attr.colorOnBackground
+        )
+        binding.mediaWatchPartyButton.setColorFilter(partyColor)
+        binding.mediaWatchPartyButton.alpha = if (watchState.isConnected) 1f else 0.8f
         binding.mediaWatchPartyButton.setOnClickListener {
             ani.dantotsu.together.WatchRoomBottomSheet
                 .newInstance(media.userPreferredName, inPlayer = false)

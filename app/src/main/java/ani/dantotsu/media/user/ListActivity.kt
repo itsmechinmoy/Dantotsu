@@ -128,7 +128,7 @@ class ListActivity : AppCompatActivity() {
             }
         }
 
-        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+        if (ani.dantotsu.connections.MediaServiceType.current() != ani.dantotsu.connections.MediaServiceType.ANILIST) {
             binding.listSort.visibility = View.GONE
         }
         binding.listSort.setOnClickListener {

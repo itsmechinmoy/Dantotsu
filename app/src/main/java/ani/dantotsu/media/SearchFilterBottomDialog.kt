@@ -118,10 +118,7 @@ class SearchFilterBottomDialog : BottomSheetDialogFragment() {
     }
 
     private fun applyRescueModeVisibility() {
-        val rescueMode: Boolean = ani.dantotsu.settings.saving.PrefManager.getVal(
-            ani.dantotsu.settings.saving.PrefName.RescueMode
-        )
-        if (rescueMode) {
+        if (ani.dantotsu.connections.MediaServiceType.current() != ani.dantotsu.connections.MediaServiceType.ANILIST) {
             binding.countryFilter.visibility = View.GONE
             (binding.searchSource.parent as? View)?.visibility = View.GONE
             (binding.searchTagsGrid.parent as? View)?.visibility = View.GONE

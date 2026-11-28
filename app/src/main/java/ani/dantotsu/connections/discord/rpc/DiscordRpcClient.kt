@@ -28,13 +28,22 @@ class DiscordRpcClient(
         override fun log(message: String) = Logger.log(message)
         override fun warn(message: String) = Logger.log(message)
     }
-    private val coordinator = DiscordRpcClientCoordinator(
-        pid = Process.myPid(),
-        controller = DiscordRpcController(appId, logger),
-        scheduler = this,
+    private lateinit var coordinator: DiscordRpcClientCoordinator
+    private val controller = DiscordRpcController(
+        appId = appId,
         logger = logger,
-        binder = this,
+        onClearAcknowledged = { coordinator.onClearAcknowledged() },
     )
+
+    init {
+        coordinator = DiscordRpcClientCoordinator(
+            pid = Process.myPid(),
+            controller = controller,
+            scheduler = this,
+            logger = logger,
+            binder = this,
+        )
+    }
 
     private class Holder(val gen: Int, val conn: ServiceConnection)
 
@@ -43,6 +52,7 @@ class DiscordRpcClient(
     fun setPresence(presence: DiscordPresence) = coordinator.requestPresence(presence)
     fun clearPresence() = coordinator.clearPresence()
     fun shutdown() = coordinator.shutdown()
+    fun shutdownBlocking() = coordinator.shutdownBlocking()
 
     override fun bind(runGen: Int): Boolean {
         val app = context.applicationContext

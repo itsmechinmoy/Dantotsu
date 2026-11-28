@@ -25,6 +25,7 @@ object TmdbService {
         "https://api.tmdb.org/3"
     )
     private const val IMAGE_BASE_W500 = "https://image.tmdb.org/t/p/w500"
+    private const val IMAGE_BASE_ORIGINAL = "https://image.tmdb.org/t/p/original"
 
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
@@ -127,7 +128,7 @@ object TmdbService {
             val lang = obj["iso_639_1"]?.jsonPrimitive?.contentOrNull
             val voteAvg = obj["vote_average"]?.jsonPrimitive?.doubleOrNull ?: 0.0
             val width = obj["width"]?.jsonPrimitive?.intOrNull ?: 0
-            Triple(path, lang, voteAvg * 100.0 + width / 100.0)
+            Triple(path, lang, width / 10.0 + voteAvg * 20.0)
         }
         if (candidates.isEmpty()) return null
 
@@ -149,7 +150,7 @@ object TmdbService {
         } else {
             best
         }
-        return "$IMAGE_BASE_W500$normalizedPath"
+        return "$IMAGE_BASE_ORIGINAL$normalizedPath"
     }
 
     private fun normalizeTitle(value: String): String {

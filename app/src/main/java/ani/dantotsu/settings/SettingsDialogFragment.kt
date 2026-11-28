@@ -12,8 +12,11 @@ import ani.dantotsu.BottomSheetDialogFragment
 import ani.dantotsu.MainActivity
 import ani.dantotsu.R
 import ani.dantotsu.Refresh
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
+import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.mal.MAL
+import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.databinding.BottomSheetSettingsBinding
 import ani.dantotsu.download.anime.OfflineAnimeFragment
 import ani.dantotsu.download.manga.OfflineMangaFragment
@@ -72,13 +75,14 @@ class SettingsDialogFragment : BottomSheetDialogFragment() {
     }
 
     private fun setupNotificationBadge(isRescueMode: Boolean) {
-        val notificationIcon = if (!isRescueMode && Anilist.unreadNotificationCount > 0) {
+        val isAnilist = MediaServiceType.current() == MediaServiceType.ANILIST
+        val notificationIcon = if (isAnilist && Anilist.unreadNotificationCount > 0) {
             R.drawable.ic_round_notifications_active_24
         } else {
             R.drawable.ic_round_notifications_none_24
         }
         binding.settingsNotification.setImageResource(notificationIcon)
-        if (isRescueMode) binding.settingsNotification.visibility = View.GONE
+        if (!isAnilist) binding.settingsNotification.visibility = View.GONE
     }
 
     private fun setupIncognitoAndService(isRescueMode: Boolean) {
@@ -90,10 +94,23 @@ class SettingsDialogFragment : BottomSheetDialogFragment() {
             }
         }
 
-        val activeServiceName = getString(if (isRescueMode) R.string.myanimelist else R.string.anilist)
+        val currentService = MediaServiceType.current()
+        val activeServiceName = getString(
+            when (currentService) {
+                MediaServiceType.ANILIST -> R.string.anilist
+                MediaServiceType.MAL -> R.string.myanimelist
+                MediaServiceType.MANGABAKA -> R.string.mangabaka
+                MediaServiceType.COMICK -> R.string.comick
+            }
+        )
         binding.settingsSwitchService.text = getString(R.string.switch_service_label, activeServiceName)
         binding.settingsSwitchService.setIconResource(
-            if (isRescueMode) R.drawable.ic_myanimelist else R.drawable.ic_anilist
+            when (currentService) {
+                MediaServiceType.ANILIST -> R.drawable.ic_anilist
+                MediaServiceType.MAL -> R.drawable.ic_myanimelist
+                MediaServiceType.MANGABAKA -> R.drawable.ic_mangabaka
+                MediaServiceType.COMICK -> R.drawable.ic_comick
+            }
         )
         binding.settingsSwitchService.setSafeOnClickListener {
             val act = activity ?: return@setSafeOnClickListener
@@ -183,50 +200,91 @@ class SettingsDialogFragment : BottomSheetDialogFragment() {
         }
     }
     private fun setupLoginAndUserHeader(isRescueModeEarly: Boolean) {
-        if (Anilist.token != null) {
+        val currentService = MediaServiceType.current()
+        if (isServiceLoggedIn(currentService)) {
             binding.settingsLogin.setText(R.string.logout)
-            binding.settingsLogin.setOnClickListener {
-                requireContext().customAlertDialog().apply {
-                    setTitle(R.string.logout)
-                    setMessage(R.string.logout_confirm)
-                    setPosButton(R.string.yes) {
-                        Anilist.removeSavedToken()
-                        startMainActivity(requireActivity())
-                    }
-                    setNegButton(R.string.no)
-                    show()
-                }
-            }
-            val isRescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-            binding.settingsUsername.text = if (isRescueMode) MAL.username ?: "MAL User" else Anilist.username
-            binding.settingsUserAvatar.loadImage(if (isRescueMode) MAL.avatar else Anilist.avatar)
+            binding.settingsLogin.setOnClickListener { promptLogout(currentService) }
+            binding.settingsUsername.text = serviceDisplayName(currentService)
+            binding.settingsUserAvatar.loadImage(serviceAvatarUrl(currentService))
         } else {
             binding.settingsUsername.visibility = View.GONE
             binding.settingsLogin.setText(R.string.login)
             binding.settingsLogin.setOnClickListener {
                 dismiss()
-                Anilist.loginIntent(requireActivity())
+                startServiceLogin(currentService)
             }
         }
-        val isRescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-        binding.settingsNotificationCount.isVisible = !isRescueMode && Anilist.unreadNotificationCount > 0
+        binding.settingsNotificationCount.isVisible =
+            currentService == MediaServiceType.ANILIST && Anilist.unreadNotificationCount > 0
         binding.settingsNotificationCount.text = Anilist.unreadNotificationCount.toString()
-        if (isRescueMode) {
+        if (currentService != MediaServiceType.ANILIST) {
             binding.settingsActivity.visibility = View.GONE
         }
-        binding.settingsUserAvatar.setOnClickListener {
-            if (isRescueMode) {
-                val malUsername = MAL.username
-                if (!malUsername.isNullOrBlank()) {
-                    openLinkInCustomTab("https://myanimelist.net/profile/$malUsername")
-                } else {
-                    snackString(getString(R.string.rescue_mode_active))
+        binding.settingsUserAvatar.setOnClickListener { openActiveServiceProfile(currentService) }
+    }
+
+    private fun isServiceLoggedIn(service: MediaServiceType): Boolean = when (service) {
+        MediaServiceType.ANILIST -> Anilist.token != null
+        MediaServiceType.MAL -> MAL.token != null
+        MediaServiceType.MANGABAKA -> MangaBaka.token != null
+        MediaServiceType.COMICK -> Comick.token != null
+    }
+
+    private fun serviceDisplayName(service: MediaServiceType): String? = when (service) {
+        MediaServiceType.ANILIST -> Anilist.username
+        MediaServiceType.MAL -> MAL.username ?: "MAL User"
+        MediaServiceType.MANGABAKA -> MangaBaka.username ?: "MangaBaka User"
+        MediaServiceType.COMICK -> Comick.username ?: "Comick User"
+    }
+
+    private fun serviceAvatarUrl(service: MediaServiceType): String? = when (service) {
+        MediaServiceType.ANILIST -> Anilist.avatar
+        MediaServiceType.MAL -> MAL.avatar
+        MediaServiceType.MANGABAKA -> MangaBaka.avatar
+        MediaServiceType.COMICK -> Comick.avatar
+    }
+
+    private fun promptLogout(service: MediaServiceType) {
+        requireContext().customAlertDialog().apply {
+            setTitle(R.string.logout)
+            setMessage(R.string.logout_confirm)
+            setPosButton(R.string.yes) {
+                when (service) {
+                    MediaServiceType.ANILIST -> Anilist.removeSavedToken()
+                    MediaServiceType.MAL -> MAL.removeSavedToken()
+                    MediaServiceType.MANGABAKA -> MangaBaka.removeSavedToken()
+                    MediaServiceType.COMICK -> Comick.removeSavedToken()
                 }
-                return@setOnClickListener
+                startMainActivity(requireActivity())
             }
-            ContextCompat.startActivity(
-                requireContext(), Intent(requireContext(), ProfileActivity::class.java)
-                    .putExtra("userId", Anilist.userid), null
+            setNegButton(R.string.no)
+            show()
+        }
+    }
+
+    private fun startServiceLogin(service: MediaServiceType) {
+        val act = requireActivity()
+        when (service) {
+            MediaServiceType.ANILIST -> Anilist.loginIntent(act)
+            MediaServiceType.MAL -> MAL.loginIntent(act)
+            MediaServiceType.MANGABAKA -> MangaBaka.loginIntent(act)
+            MediaServiceType.COMICK -> Comick.loginIntent(act)
+        }
+    }
+
+    private fun openActiveServiceProfile(service: MediaServiceType) {
+        when (service) {
+            MediaServiceType.MAL -> MAL.username?.takeIf { it.isNotBlank() }?.let {
+                openLinkInCustomTab("https://myanimelist.net/profile/$it")
+            } ?: snackString(getString(R.string.not_signed_in))
+            MediaServiceType.MANGABAKA -> openLinkInCustomTab("https://mangabaka.org")
+            MediaServiceType.COMICK -> Comick.username?.takeIf { it.isNotBlank() }?.let {
+                openLinkInCustomTab(getString(R.string.comick_link, it))
+            } ?: snackString(getString(R.string.not_signed_in))
+            MediaServiceType.ANILIST -> ContextCompat.startActivity(
+                requireContext(),
+                Intent(requireContext(), ProfileActivity::class.java).putExtra("userId", Anilist.userid),
+                null
             )
         }
     }

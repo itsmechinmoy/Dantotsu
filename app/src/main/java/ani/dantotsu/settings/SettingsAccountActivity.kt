@@ -4,11 +4,13 @@ import android.content.Intent
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.TextView
+import android.view.animation.AnimationUtils
 import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.comick.Comick
+import ani.dantotsu.connections.discord.Discord
 import ani.dantotsu.connections.discord.RPCManager
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.connections.mangabaka.MangaBaka
@@ -157,74 +159,151 @@ class SettingsAccountActivity : SettingsScreenActivity() {
                     settingsMALUsername.visibility = View.GONE
                 }
 
-                settingsDiscordAvatarContainer.visibility = View.GONE
-                settingsDiscordUsername.visibility = View.VISIBLE
-                if (RPCManager.isAvailable(context)) {
-                    settingsDiscordUsername.setText(R.string.discord_rich_presence)
-                    settingsDiscordLogin.visibility = View.GONE
-                    settingsPresenceSwitcher.visibility = View.VISIBLE
-                    settingsPresenceSwitcher.setImageResource(R.drawable.ic_round_settings_24)
-                    settingsPresenceSwitcher.setOnClickListener {
-                        DiscordDialogFragment().show(supportFragmentManager, "dialog")
-                    }
-                } else {
-                    settingsDiscordUsername.setText(R.string.discord_app_required)
-                    settingsPresenceSwitcher.visibility = View.GONE
-                    settingsDiscordLogin.visibility = View.VISIBLE
-                    settingsDiscordLogin.setText(R.string.get_discord)
-                    settingsDiscordLogin.setOnClickListener {
-                        openLinkInBrowser("https://play.google.com/store/apps/details?id=com.discord")
-                    }
-                }
-
-                if (MangaBaka.token != null) {
-                    settingsMangaBakaLogin.setText(R.string.logout)
-                    settingsMangaBakaLogin.contentDescription = getString(R.string.log_out_of, getString(R.string.mangabaka))
-                    settingsMangaBakaLogin.setOnClickListener {
-                        MangaBaka.removeSavedToken()
-                        restartMainActivity.isEnabled = true
-                        refresh()
-                    }
-                    settingsMangaBakaUsername.visibility = View.VISIBLE
-                    settingsMangaBakaUsername.text = MangaBaka.username
-                    settingsMangaBakaAvatar.loadImage(MangaBaka.avatar)
-                } else {
-                    settingsMangaBakaAvatar.setImageResource(R.drawable.ic_round_person_24)
-                    settingsMangaBakaUsername.visibility = View.GONE
-                    settingsMangaBakaLogin.setText(R.string.login)
-                    settingsMangaBakaLogin.contentDescription = getString(R.string.log_in_to, getString(R.string.mangabaka))
-                    settingsMangaBakaLogin.setOnClickListener {
-                        MangaBaka.loginIntent(context)
-                    }
-                }
-
-                if (Comick.token != null) {
-                    settingsComickLogin.setText(R.string.logout)
-                    settingsComickLogin.contentDescription = getString(R.string.log_out_of, getString(R.string.comick))
-                    settingsComickLogin.setOnClickListener {
-                        Comick.removeSavedToken()
-                        restartMainActivity.isEnabled = true
-                        refresh()
-                    }
-                    settingsComickUsername.visibility = View.VISIBLE
-                    settingsComickUsername.text = Comick.username
-                    settingsComickAvatar.loadImage(Comick.avatar)
-                    settingsComickAvatar.setOnClickListener {
-                        it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        openLinkInBrowser(getString(R.string.comick_link, Comick.username))
-                    }
-                } else {
-                    settingsComickAvatar.setImageResource(R.drawable.ic_round_person_24)
-                    settingsComickUsername.visibility = View.GONE
-                    settingsComickLogin.setText(R.string.login)
-                    settingsComickLogin.contentDescription = getString(R.string.log_in_to, getString(R.string.comick))
-                    settingsComickLogin.setOnClickListener {
-                        Comick.loginIntent(context)
-                    }
-                }
+                bindDiscordAccountRow(b, reloadAction = { reload() })
+                bindMangaBakaAccountRow(b)
+                bindComickAccountRow(b)
             }
             reloadAccountsCard = { reload() }
             reload()
+        }
+    }
+
+    private fun bindDiscordStatusSwitcher(b: ItemSettingsAccountsBinding) {
+        val context = this
+        b.settingsPresenceSwitcher.visibility = View.VISIBLE
+        var currentStatus = when (PrefManager.getVal<String>(PrefName.DiscordStatus)) {
+            "online" -> R.drawable.discord_status_online
+            "idle" -> R.drawable.discord_status_idle
+            "dnd" -> R.drawable.discord_status_dnd
+            "invisible" -> R.drawable.discord_status_invisible
+            else -> R.drawable.discord_status_online
+        }
+        b.settingsPresenceSwitcher.setImageResource(currentStatus)
+        val zoomIn = AnimationUtils.loadAnimation(context, R.anim.bounce_zoom)
+        b.settingsPresenceSwitcher.setOnClickListener {
+            val (nextStatus, nextIcon) = when (currentStatus) {
+                R.drawable.discord_status_online -> "idle" to R.drawable.discord_status_idle
+                R.drawable.discord_status_idle -> "dnd" to R.drawable.discord_status_dnd
+                R.drawable.discord_status_dnd -> "invisible" to R.drawable.discord_status_invisible
+                else -> "online" to R.drawable.discord_status_online
+            }
+            currentStatus = nextIcon
+            PrefManager.setVal(PrefName.DiscordStatus, nextStatus)
+            b.settingsPresenceSwitcher.setImageResource(currentStatus)
+            b.settingsPresenceSwitcher.startAnimation(zoomIn)
+            RPCManager.refreshStatus()
+        }
+        b.settingsPresenceSwitcher.setOnLongClickListener {
+            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            DiscordDialogFragment().show(supportFragmentManager, "dialog")
+            true
+        }
+    }
+
+    private fun bindDiscordAccountRow(b: ItemSettingsAccountsBinding, reloadAction: () -> Unit) {
+        val context = this
+        if (Discord.token != null) {
+            b.settingsDiscordAvatarContainer.visibility = View.VISIBLE
+            b.settingsDiscordUsername.visibility = View.VISIBLE
+            b.settingsDiscordUsername.text = Discord.username ?: "Discord"
+            if (!Discord.avatar.isNullOrBlank()) {
+                b.settingsDiscordAvatar.loadImage(Discord.avatar)
+            } else {
+                b.settingsDiscordAvatar.setImageResource(R.drawable.ic_round_person_24)
+            }
+            b.settingsDiscordAvatar.setOnClickListener {
+                val uid = Discord.userId ?: return@setOnClickListener
+                it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                openLinkInBrowser(getString(R.string.discord_link, uid))
+            }
+            b.settingsDiscordUsername.setOnClickListener {
+                DiscordDialogFragment().show(supportFragmentManager, "dialog")
+            }
+            b.settingsDiscordLogin.visibility = View.VISIBLE
+            b.settingsDiscordLogin.setText(R.string.logout)
+            b.settingsDiscordLogin.setOnClickListener {
+                Discord.removeSavedToken(context)
+                restartMainActivity.isEnabled = true
+                refresh()
+                reloadAction()
+            }
+            bindDiscordStatusSwitcher(b)
+        } else if (RPCManager.isAvailable(context)) {
+            b.settingsDiscordAvatarContainer.visibility = View.VISIBLE
+            b.settingsDiscordAvatar.setImageResource(R.drawable.ic_round_person_24)
+            b.settingsDiscordUsername.visibility = View.VISIBLE
+            b.settingsDiscordUsername.setText(R.string.discord_rich_presence)
+            b.settingsDiscordUsername.setOnClickListener {
+                DiscordDialogFragment().show(supportFragmentManager, "dialog")
+            }
+            b.settingsDiscordLogin.visibility = View.VISIBLE
+            b.settingsDiscordLogin.setText(R.string.login)
+            b.settingsDiscordLogin.setOnClickListener {
+                Discord.warning(context).show(supportFragmentManager, "dialog")
+            }
+            bindDiscordStatusSwitcher(b)
+        } else {
+            b.settingsDiscordAvatarContainer.visibility = View.GONE
+            b.settingsDiscordUsername.visibility = View.VISIBLE
+            b.settingsDiscordUsername.setText(R.string.discord_app_required)
+            b.settingsPresenceSwitcher.visibility = View.GONE
+            b.settingsDiscordLogin.visibility = View.VISIBLE
+            b.settingsDiscordLogin.setText(R.string.login)
+            b.settingsDiscordLogin.setOnClickListener {
+                Discord.warning(context).show(supportFragmentManager, "dialog")
+            }
+        }
+    }
+
+    private fun bindMangaBakaAccountRow(b: ItemSettingsAccountsBinding) {
+        val context = this
+        if (MangaBaka.token != null) {
+            b.settingsMangaBakaLogin.setText(R.string.logout)
+            b.settingsMangaBakaLogin.contentDescription = getString(R.string.log_out_of, getString(R.string.mangabaka))
+            b.settingsMangaBakaLogin.setOnClickListener {
+                MangaBaka.removeSavedToken()
+                restartMainActivity.isEnabled = true
+                refresh()
+            }
+            b.settingsMangaBakaUsername.visibility = View.VISIBLE
+            b.settingsMangaBakaUsername.text = MangaBaka.username
+            b.settingsMangaBakaAvatar.loadImage(MangaBaka.avatar)
+        } else {
+            b.settingsMangaBakaAvatar.setImageResource(R.drawable.ic_round_person_24)
+            b.settingsMangaBakaUsername.visibility = View.GONE
+            b.settingsMangaBakaLogin.setText(R.string.login)
+            b.settingsMangaBakaLogin.contentDescription = getString(R.string.log_in_to, getString(R.string.mangabaka))
+            b.settingsMangaBakaLogin.setOnClickListener {
+                MangaBaka.loginIntent(context)
+            }
+        }
+    }
+
+    private fun bindComickAccountRow(b: ItemSettingsAccountsBinding) {
+        val context = this
+        if (Comick.token != null) {
+            b.settingsComickLogin.setText(R.string.logout)
+            b.settingsComickLogin.contentDescription = getString(R.string.log_out_of, getString(R.string.comick))
+            b.settingsComickLogin.setOnClickListener {
+                Comick.removeSavedToken()
+                restartMainActivity.isEnabled = true
+                refresh()
+            }
+            b.settingsComickUsername.visibility = View.VISIBLE
+            b.settingsComickUsername.text = Comick.username
+            b.settingsComickAvatar.loadImage(Comick.avatar)
+            b.settingsComickAvatar.setOnClickListener {
+                it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                openLinkInBrowser(getString(R.string.comick_link, Comick.username))
+            }
+        } else {
+            b.settingsComickAvatar.setImageResource(R.drawable.ic_round_person_24)
+            b.settingsComickUsername.visibility = View.GONE
+            b.settingsComickLogin.setText(R.string.login)
+            b.settingsComickLogin.contentDescription = getString(R.string.log_in_to, getString(R.string.comick))
+            b.settingsComickLogin.setOnClickListener {
+                Comick.loginIntent(context)
+            }
         }
     }
 }
@@ -245,7 +324,13 @@ object AccountsScreen : SettingsScreen("accounts", R.string.accounts, R.drawable
         // Signed out, every row in this section is hidden, so ScreenItems drops the heading too.
         Section(R.string.settings_section_preferences, listOf(
             switchRow(PrefName.rpcEnabled, R.string.enable_rpc, R.string.enable_rpc_desc, R.drawable.interests_24,
-                visible = { currContext()?.let { RPCManager.isAvailable(it) } == true }),
+                visible = { ani.dantotsu.connections.discord.Discord.token != null || currContext()?.let { RPCManager.isAvailable(it) } == true }),
+            actionRow("discord_rpc_settings", R.string.discord_rich_presence, R.string.enable_rpc_desc, R.drawable.ic_discord,
+                opensScreen = true,
+                visible = { ani.dantotsu.connections.discord.Discord.token != null || currContext()?.let { RPCManager.isAvailable(it) } == true },
+                onClick = { host, _ ->
+                    DiscordDialogFragment().show(host.activity.supportFragmentManager, "dialog")
+                }),
             actionRow("anilist_settings", R.string.anilist_settings, R.string.alsettings_desc, R.drawable.ic_anilist,
                 opensScreen = true, visible = loggedIn,
                 // AniList's own settings live on that screen; search finds them through this row.

@@ -37,20 +37,6 @@
             tools:ignore="TextContrastCheck"
             tools:visibility="visible" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/mediaWatchPartyButton"
-            style="@style/Widget.Material3.Button.TonalButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="12dp"
-            android:fontFamily="@font/poppins_bold"
-            android:insetTop="0dp"
-            android:insetBottom="0dp"
-            android:text="@string/watch_party"
-            android:textAllCaps="false"
-            app:cornerRadius="12dp"
-            app:icon="@drawable/ic_round_groups_24" />
-
         <TextView
             android:id="@+id/mediaSourceTitle"
             android:layout_width="match_parent"
@@ -282,6 +268,18 @@
                 app:srcCompat="@drawable/ic_round_notifications_none_24"
                 app:tint="?attr/colorOnBackground"
                 tools:ignore="ContentDescription,ImageContrastCheck" />
+
+            <ImageView
+                android:id="@+id/mediaWatchPartyButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_vertical"
+                android:alpha="0.8"
+                android:padding="8dp"
+                android:contentDescription="@string/watch_party"
+                app:srcCompat="@drawable/ic_round_groups_24"
+                app:tint="?attr/colorOnBackground"
+                tools:ignore="ImageContrastCheck" />
 
             <!-- Play via Torrent / Magnet button -->
             <ImageView

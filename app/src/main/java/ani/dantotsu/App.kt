@@ -319,7 +319,7 @@ class App : Application(), GraphProvider<AppGraph> {
         override fun onActivityPaused(p0: Activity) {}
 
         override fun onActivityStopped(p0: Activity) {
-            startedActivityCount--
+            startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
             if (startedActivityCount == 0) {
                 RPCManager.clearPresence(p0)
             }
@@ -330,6 +330,16 @@ class App : Application(), GraphProvider<AppGraph> {
             if (currentActivity === p0) {
                 currentActivity = null
             }
+            if (startedActivityCount <= 0 || (p0 is MainActivity && p0.isFinishing)) {
+                RPCManager.clearPresence(p0)
+            }
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= TRIM_MEMORY_UI_HIDDEN && mFTActivityLifecycleCallbacks.currentActivity == null) {
+            RPCManager.clearPresence(this)
         }
     }
 

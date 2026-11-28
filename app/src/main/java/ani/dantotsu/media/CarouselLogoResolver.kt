@@ -64,7 +64,7 @@ object CarouselLogoResolver {
             diskLoaded = true
             runCatching {
                 val ctx = currContext() ?: return@runCatching
-                val file = File(ctx.cacheDir, "clearlogo_cache_v2.json")
+                val file = File(ctx.cacheDir, "clearlogo_cache_v3.json")
                 if (!file.exists()) return@runCatching
                 val root = json.parseToJsonElement(file.readText()).jsonObject
                 val now = System.currentTimeMillis()
@@ -83,7 +83,7 @@ object CarouselLogoResolver {
     private fun persistCacheAsync() {
         runCatching {
             val ctx = currContext() ?: return@runCatching
-            val file = File(ctx.cacheDir, "clearlogo_cache_v2.json")
+            val file = File(ctx.cacheDir, "clearlogo_cache_v3.json")
             val now = System.currentTimeMillis()
             val payload = kotlinx.serialization.json.buildJsonObject {
                 cache.entries.filter { it.value.expiresAt > now }.take(500).forEach { (k, v) ->
@@ -408,7 +408,8 @@ object CarouselLogoResolver {
     private fun isLogoUrl(value: String): Boolean =
         (value.startsWith("http://") || value.startsWith("https://")) &&
             (value.contains(".png", ignoreCase = true) || value.contains(".svg", ignoreCase = true) ||
-                value.contains(".webp", ignoreCase = true))
+                value.contains(".webp", ignoreCase = true) || value.contains(".jpg", ignoreCase = true) ||
+                value.contains(".jpeg", ignoreCase = true))
 
     private suspend fun getJson(url: String, onError: () -> Unit): JsonElement? = withContext(Dispatchers.IO) {
         runCatching {
