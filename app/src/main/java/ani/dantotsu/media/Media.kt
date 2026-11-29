@@ -1,6 +1,7 @@
 package ani.dantotsu.media
 
 import android.graphics.Bitmap
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.FuzzyDate
 import ani.dantotsu.connections.anilist.api.MediaEdge
@@ -10,7 +11,9 @@ import ani.dantotsu.connections.anilist.api.MediaList
 import ani.dantotsu.connections.anilist.api.MediaStreamingEpisode
 import ani.dantotsu.connections.anilist.api.MediaType
 import ani.dantotsu.connections.anilist.api.Query
+import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.mal.MAL
+import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.connections.mal.MalAnimeNode
 import ani.dantotsu.connections.mal.MalListEntry
 import ani.dantotsu.connections.mal.JikanMediaData
@@ -809,14 +812,46 @@ fun Media?.deleteFromList(
                     PrefManager.setCustomVal("removeList", removeList.minus(media.id.toString()))
                     try {
                         MAL.query.deleteList(media.anime != null, media.idMAL)
-                    } catch (_: Exception) { /* MAL delete failed; AniList sync still queued */ }
+                        if (media.anime == null) {
+                            MangaBaka.query.deleteList(media)
+                            Comick.query.deleteList(media)
+                        }
+                    } catch (_: Exception) { /* Non-AniList delete failed; AniList sync still queued */ }
                     onSuccess()
+                } else if (MediaServiceType.current() == MediaServiceType.MANGABAKA || MediaServiceType.current() == MediaServiceType.COMICK) {
+                    val deletedPrimary = if (MediaServiceType.current() == MediaServiceType.MANGABAKA) {
+                        MangaBaka.query.deleteList(media)
+                    } else {
+                        Comick.query.deleteList(media)
+                    }
+                    if (Anilist.token != null && media.id > 0) {
+                        runCatching {
+                            val alListId = id ?: Anilist.query.userMediaDetails(media).userListId
+                            if (alListId != null) Anilist.mutation.deleteList(alListId)
+                        }
+                    }
+                    runCatching { MAL.query.deleteList(media.anime != null, media.idMAL) }
+                    if (deletedPrimary) {
+                        media.userStatus = null
+                        media.userProgress = null
+                        media.userScore = 0
+                        media.userListId = null
+                        val removeList = PrefManager.getCustomVal<Set<String>>("removeList", emptySet())
+                        PrefManager.setCustomVal("removeList", removeList.minus(media.id.toString()))
+                        onSuccess()
+                    } else {
+                        onNotFound()
+                    }
                 } else {
                     val _id = id ?: Anilist.query.userMediaDetails(media).userListId
                     _id?.let { listId ->
                         try {
                             Anilist.mutation.deleteList(listId)
                             MAL.query.deleteList(media.anime != null, media.idMAL)
+                            if (media.anime == null) {
+                                runCatching { MangaBaka.query.deleteList(media) }
+                                runCatching { Comick.query.deleteList(media) }
+                            }
 
                             val removeList = PrefManager.getCustomVal<Set<String>>("removeList", emptySet())
                             PrefManager.setCustomVal(

@@ -33,6 +33,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import ani.dantotsu.torrent.TorrentServerManager
 import ani.dantotsu.addons.torrent.TorrentServerService
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.mapping.IdMapper
 import ani.dantotsu.connections.anilist.AnilistHomeViewModel
@@ -88,6 +89,7 @@ class MainActivity : AppCompatActivity() {
     private val scope = lifecycleScope
     private var load = false
     private var tabsStale = false
+    private var suppressTabSelection = false
 
 
     @kotlin.OptIn(DelicateCoroutinesApi::class)
@@ -267,12 +269,64 @@ class MainActivity : AppCompatActivity() {
             when (fragment) {
                 AnimeFragment::class.java.name -> 0
                 HomeFragment::class.java.name -> 1
-                MangaFragment::class.java.name -> 2
+                MangaFragment::class.java.name -> if (MediaServiceType.current() == MediaServiceType.MANGABAKA) 0 else 2
                 else -> 1
             }
         } else {
             PrefManager.getVal(PrefName.DefaultStartUpTab)
         }
+    }
+
+    private fun attachNavbarTabListener(navbar: AnimatedBottomBar, mainViewPager: androidx.viewpager2.widget.ViewPager2) {
+        navbar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
+            override fun onTabSelected(
+                lastIndex: Int,
+                lastTab: AnimatedBottomBar.Tab?,
+                newIndex: Int,
+                newTab: AnimatedBottomBar.Tab
+            ) {
+                if (suppressTabSelection) return
+                navbar.animate().translationZ(12f).setDuration(200).start()
+                selectedOption = newIndex
+                mainViewPager.setCurrentItem(newIndex, false)
+            }
+        })
+    }
+
+    private fun syncNavbarTabs(navbar: AnimatedBottomBar, selectIndex: Int) {
+        val isMangaBaka = MediaServiceType.current() == MediaServiceType.MANGABAKA
+        if (navbar.tag == isMangaBaka && navbar.tabCount == 3) {
+            navbar.selectTabAt(selectIndex.coerceIn(0, 2), false)
+            return
+        }
+        suppressTabSelection = true
+        try {
+            while (navbar.tabCount > 0) {
+                navbar.removeTabAt(0)
+            }
+            if (isMangaBaka) {
+                navbar.addTabs(
+                    listOf(
+                        navbar.createTab(R.drawable.ic_round_import_contacts_24, R.string.manga, R.id.manga),
+                        navbar.createTab(R.drawable.ic_round_home_24, R.string.home, R.id.home),
+                        navbar.createTab(R.drawable.ic_round_menu_book_24, R.string.novel, R.id.anime)
+                    )
+                )
+            } else {
+                navbar.addTabs(
+                    listOf(
+                        navbar.createTab(R.drawable.ic_round_movie_filter_24, R.string.anime, R.id.anime),
+                        navbar.createTab(R.drawable.ic_round_home_24, R.string.home, R.id.home),
+                        navbar.createTab(R.drawable.ic_round_import_contacts_24, R.string.manga, R.id.manga)
+                    )
+                )
+            }
+            navbar.tag = isMangaBaka
+            navbar.selectTabAt(selectIndex.coerceIn(0, 2), false)
+        } finally {
+            suppressTabSelection = false
+        }
+        attachNavbarTabListener(navbar, binding.viewpager)
     }
 
     private fun setupBottomNavBar(fragment: String?) {
@@ -297,19 +351,7 @@ class MainActivity : AppCompatActivity() {
             mainViewPager.offscreenPageLimit = 2
             mainViewPager.adapter = ViewPagerAdapter(supportFragmentManager, lifecycle)
             mainViewPager.setPageTransformer(ZoomOutPageTransformer())
-            navbar.selectTabAt(selectedOption)
-            navbar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
-                override fun onTabSelected(
-                    lastIndex: Int,
-                    lastTab: AnimatedBottomBar.Tab?,
-                    newIndex: Int,
-                    newTab: AnimatedBottomBar.Tab
-                ) {
-                    navbar.animate().translationZ(12f).setDuration(200).start()
-                    selectedOption = newIndex
-                    mainViewPager.setCurrentItem(newIndex, false)
-                }
-            })
+            syncNavbarTabs(navbar, selectedOption)
             if (mainViewPager.currentItem != selectedOption) {
                 mainViewPager.setCurrentItem(selectedOption, false)
             }
@@ -515,6 +557,7 @@ class MainActivity : AppCompatActivity() {
         viewModelStore.clear()
         pager.offscreenPageLimit = 2
         pager.adapter = ViewPagerAdapter(supportFragmentManager, lifecycle)
+        syncNavbarTabs(binding.includedNavbar.navbar, current)
         pager.setCurrentItem(current, false)
     }
 
@@ -674,24 +717,33 @@ class MainActivity : AppCompatActivity() {
         override fun getItemCount(): Int = 3
 
         override fun createFragment(position: Int): Fragment {
+            val service = MediaServiceType.current()
             when (position) {
-                0 -> return AnimeFragment()
-                1 -> return when (ani.dantotsu.connections.MediaServiceType.current()) {
-                    ani.dantotsu.connections.MediaServiceType.MAL -> {
+                0 -> return if (service == MediaServiceType.MANGABAKA) {
+                    MangaFragment.newInstance(isNovel = false)
+                } else {
+                    AnimeFragment()
+                }
+                1 -> return when (service) {
+                    MediaServiceType.MAL -> {
                         val hasMalLogin = PrefManager.getVal(PrefName.MALUserName, null as String?).let { !it.isNullOrBlank() }
                         if (hasMalLogin) HomeFragment() else LoginFragment()
                     }
-                    ani.dantotsu.connections.MediaServiceType.MANGABAKA -> {
+                    MediaServiceType.MANGABAKA -> {
                         if (ani.dantotsu.connections.mangabaka.MangaBaka.token != null) HomeFragment() else LoginFragment()
                     }
-                    ani.dantotsu.connections.MediaServiceType.COMICK -> {
+                    MediaServiceType.COMICK -> {
                         if (ani.dantotsu.connections.comick.Comick.token != null) HomeFragment() else LoginFragment()
                     }
-                    ani.dantotsu.connections.MediaServiceType.ANILIST -> {
+                    MediaServiceType.ANILIST -> {
                         if (Anilist.token != null) HomeFragment() else LoginFragment()
                     }
                 }
-                2 -> return MangaFragment()
+                2 -> return if (service == MediaServiceType.MANGABAKA) {
+                    MangaFragment.newInstance(isNovel = true)
+                } else {
+                    MangaFragment.newInstance(isNovel = false)
+                }
             }
             return LoginFragment()
         }

@@ -11,8 +11,8 @@ import android.view.animation.OvershootInterpolator
 import androidx.core.view.marginBottom
 import androidx.core.view.updatePaddingRelative
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -20,10 +20,12 @@ import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.Refresh
 import ani.dantotsu.bottomBarOrNull
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.AniMangaSearchResults
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.AnilistMangaViewModel
 import ani.dantotsu.connections.anilist.getUserId
+import ani.dantotsu.connections.mapping.IdMapper
 import ani.dantotsu.databinding.FragmentMangaBinding
 import ani.dantotsu.media.CarouselLogoResolver
 import ani.dantotsu.media.MediaAdaptor
@@ -48,7 +50,15 @@ class MangaFragment : Fragment() {
     private val binding get() = _binding!!
     private lateinit var mangaPageAdapter: MangaPageAdapter
 
-    val model: AnilistMangaViewModel by activityViewModels()
+    private val isNovel: Boolean
+        get() = arguments?.getBoolean(ARG_IS_NOVEL, false) ?: false
+
+    val model: AnilistMangaViewModel by lazy {
+        ViewModelProvider(requireActivity())[
+            if (isNovel) "manga_vm_novel" else "manga_vm_manga",
+            AnilistMangaViewModel::class.java
+        ]
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -65,54 +75,29 @@ class MangaFragment : Fragment() {
         _binding = null
     }
 
-    @SuppressLint("NotifyDataSetChanged")
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        val scope = viewLifecycleOwner.lifecycleScope
-
+    private fun resolveCutoutHeight(): Int {
         var height = statusBarHeight
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val displayCutout = activity?.window?.decorView?.rootWindowInsets?.displayCutout
-            if (displayCutout != null) {
-                if (displayCutout.boundingRects.size > 0) {
-                    height = max(
-                        statusBarHeight,
-                        min(
-                            displayCutout.boundingRects[0].width(),
-                            displayCutout.boundingRects[0].height()
-                        )
+            if (displayCutout != null && displayCutout.boundingRects.size > 0) {
+                height = max(
+                    statusBarHeight,
+                    min(
+                        displayCutout.boundingRects[0].width(),
+                        displayCutout.boundingRects[0].height()
                     )
-                }
+                )
             }
         }
-        binding.mangaRefresh.setSlingshotDistance(height + 128)
-        binding.mangaRefresh.setProgressViewEndTarget(false, height + 128)
-        binding.mangaRefresh.setOnRefreshListener {
-            Refresh.activity[this.hashCode()]!!.postValue(true)
-        }
+        return height
+    }
 
-        binding.mangaPageRecyclerView.updatePaddingRelative(bottom = navBarHeight + 160f.px)
-
-        mangaPageAdapter = MangaPageAdapter()
-        var loading = true
-        if (model.notSet) {
-            model.notSet = false
-            model.aniMangaSearchResults = AniMangaSearchResults(
-                "MANGA",
-                isAdult = false,
-                onList = false,
-                results = arrayListOf(),
-                hasNextPage = true,
-                sort = Anilist.sortBy[1]
-            )
-        }
-        val popularAdaptor = MediaAdaptor(1, model.aniMangaSearchResults.results, requireActivity())
-        val progressAdaptor = ProgressAdapter(searched = model.searched)
-        binding.mangaPageRecyclerView.adapter =
-            ConcatAdapter(mangaPageAdapter, popularAdaptor, progressAdaptor)
-        val layout = LinearLayoutManager(requireContext())
-        binding.mangaPageRecyclerView.layoutManager = layout
-
+    private fun setupScrollBehavior(
+        scope: androidx.lifecycle.LifecycleCoroutineScope,
+        layout: LinearLayoutManager,
+        isLoading: () -> Boolean,
+        setLoading: (Boolean) -> Unit
+    ) {
         var visible = false
         fun animate() {
             val start = if (visible) 0f else 1f
@@ -134,15 +119,16 @@ class MangaFragment : Fragment() {
             binding.mangaPageRecyclerView.smoothScrollToPosition(0)
         }
 
-        binding.mangaPageRecyclerView.addOnScrollListener(object :
-            RecyclerView.OnScrollListener() {
+        binding.mangaPageRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(v: RecyclerView, dx: Int, dy: Int) {
-                if (!v.canScrollVertically(1)) {
-                    if (model.aniMangaSearchResults.hasNextPage && model.aniMangaSearchResults.results.isNotEmpty() && !loading) {
-                        loading = true
-                        scope.launch(Dispatchers.IO) {
-                            model.loadNextPage(model.aniMangaSearchResults)
-                        }
+                if (!v.canScrollVertically(1) &&
+                    model.aniMangaSearchResults.hasNextPage &&
+                    model.aniMangaSearchResults.results.isNotEmpty() &&
+                    !isLoading()
+                ) {
+                    setLoading(true)
+                    scope.launch(Dispatchers.IO) {
+                        model.loadNextPage(model.aniMangaSearchResults)
                     }
                 }
                 if (layout.findFirstVisibleItemPosition() > 1 && !visible) {
@@ -150,7 +136,6 @@ class MangaFragment : Fragment() {
                     visible = true
                     animate()
                 }
-
                 if (!v.canScrollVertically(-1)) {
                     visible = false
                     animate()
@@ -159,10 +144,47 @@ class MangaFragment : Fragment() {
                         binding.mangaPageScrollTop.visibility = View.GONE
                     }
                 }
-
                 super.onScrolled(v, dx, dy)
             }
         })
+    }
+
+    @SuppressLint("NotifyDataSetChanged")
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        val scope = viewLifecycleOwner.lifecycleScope
+
+        val height = resolveCutoutHeight()
+        binding.mangaRefresh.setSlingshotDistance(height + 128)
+        binding.mangaRefresh.setProgressViewEndTarget(false, height + 128)
+        binding.mangaRefresh.setOnRefreshListener {
+            Refresh.activity[this.hashCode()]!!.postValue(true)
+        }
+
+        binding.mangaPageRecyclerView.updatePaddingRelative(bottom = navBarHeight + 160f.px)
+
+        mangaPageAdapter = MangaPageAdapter(isNovel = isNovel)
+        var loading = true
+        if (model.notSet) {
+            model.notSet = false
+            model.aniMangaSearchResults = AniMangaSearchResults(
+                "MANGA",
+                isAdult = false,
+                onList = false,
+                format = if (isNovel) "NOVEL" else null,
+                results = arrayListOf(),
+                hasNextPage = true,
+                sort = Anilist.sortBy[1]
+            )
+        }
+        val popularAdaptor = MediaAdaptor(1, model.aniMangaSearchResults.results, requireActivity())
+        val progressAdaptor = ProgressAdapter(searched = model.searched)
+        binding.mangaPageRecyclerView.adapter =
+            ConcatAdapter(mangaPageAdapter, popularAdaptor, progressAdaptor)
+        val layout = LinearLayoutManager(requireContext())
+        binding.mangaPageRecyclerView.layoutManager = layout
+
+        setupScrollBehavior(scope, layout, { loading }, { loading = it })
         setupAdapterReadyObserver()
 
                 var oldIncludeList = true
@@ -173,7 +195,17 @@ class MangaFragment : Fragment() {
             model.aniMangaSearchResults.results.clear()
             popularAdaptor.notifyDataSetChanged()
             scope.launch(Dispatchers.IO) {
-                model.loadPopular("MANGA", sort = Anilist.sortBy[1], onList = checked)
+                model.loadPopular(
+                    if (isNovel) "NOVEL" else "MANGA",
+                    sort = Anilist.sortBy[1],
+                    onList = checked
+                )
+            }
+        }
+
+        IdMapper.mangaLoadedLiveData.observe(viewLifecycleOwner) { loaded ->
+            if (loaded == true) {
+                popularAdaptor.notifyDataSetChanged()
             }
         }
 
@@ -212,28 +244,32 @@ class MangaFragment : Fragment() {
     private fun setupAdapterReadyObserver() {
         mangaPageAdapter.ready.observe(viewLifecycleOwner) { i ->
             if (i == true) {
-                model.getPopularNovel().observe(viewLifecycleOwner) {
-                    if (it != null) {
-                        mangaPageAdapter.updateNovel(MediaAdaptor(0, it, requireActivity()), it)
+                if (isNovel || MediaServiceType.current() != MediaServiceType.MANGABAKA) {
+                    model.getPopularNovel().observe(viewLifecycleOwner) {
+                        if (it != null) {
+                            mangaPageAdapter.updateNovel(MediaAdaptor(0, it, requireActivity()), it)
+                        }
                     }
                 }
-                model.getPopularManga().observe(viewLifecycleOwner) {
-                    if (it != null) {
-                        mangaPageAdapter.updateTrendingManga(
-                            MediaAdaptor(0, it, requireActivity()),
-                            it
-                        )
+                if (!isNovel) {
+                    model.getPopularManga().observe(viewLifecycleOwner) {
+                        if (it != null) {
+                            mangaPageAdapter.updateTrendingManga(
+                                MediaAdaptor(0, it, requireActivity()),
+                                it
+                            )
+                        }
                     }
-                }
-                model.getPopularManhwa().observe(viewLifecycleOwner) {
-                    if (it != null) {
-                        mangaPageAdapter.updateTrendingManhwa(
-                            MediaAdaptor(
-                                0,
-                                it,
-                                requireActivity()
-                            ), it
-                        )
+                    model.getPopularManhwa().observe(viewLifecycleOwner) {
+                        if (it != null) {
+                            mangaPageAdapter.updateTrendingManhwa(
+                                MediaAdaptor(
+                                    0,
+                                    it,
+                                    requireActivity()
+                                ), it
+                            )
+                        }
                     }
                 }
                 model.getTopRated().observe(viewLifecycleOwner) {
@@ -304,6 +340,7 @@ class MangaFragment : Fragment() {
                         model.loadAll(
                             onList = PrefManager.getVal(PrefName.PopularMangaList),
                             forceRefresh = isPullToRefresh,
+                            isNovel = isNovel,
                         )
                     }
                     model.loaded = loadedOk
@@ -311,6 +348,18 @@ class MangaFragment : Fragment() {
                     live.postValue(false)
                     _binding?.mangaRefresh?.isRefreshing = false
                     running = false
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val ARG_IS_NOVEL = "is_novel"
+
+        fun newInstance(isNovel: Boolean = false): MangaFragment {
+            return MangaFragment().apply {
+                arguments = Bundle().apply {
+                    putBoolean(ARG_IS_NOVEL, isNovel)
                 }
             }
         }

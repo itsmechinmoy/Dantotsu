@@ -355,4 +355,85 @@ class ComickQueries {
             false
         }
     }
+
+    suspend fun deleteList(media: Media): Boolean {
+        if (Comick.token == null) return false
+        val hid = findComickHid(media) ?: return false
+        return tryWithSuspend(false) {
+            var headers = getAuthHeaders()
+            val path = "${Comick.resource}/me/library/$hid"
+            var res = client.delete(path, headers = headers)
+            if (res.code == 401 && Comick.refreshToken() != null) {
+                headers = getAuthHeaders()
+                res = client.delete(path, headers = headers)
+            }
+            res.code in 200..299
+        } ?: false
+    }
+
+    suspend fun mediaDetails(media: Media): Media {
+        val hid = PrefManager.getCustomVal<String?>("comick_hid_${media.id}", null)
+            ?: findComickHid(media)
+            ?: return media
+
+        var target = media
+        tryWithSuspend {
+            val mediaType = if (target.anime != null) "anime" else "manga"
+            val res = client.get("${Comick.apiHost}/v1.0/comic/$hid/?media_type=$mediaType")
+            if (res.code in 200..299) {
+                val root = runCatching { Json.parseToJsonElement(res.text) as? JsonObject }.getOrNull()
+                val comic = root?.get("comic") as? JsonObject ?: root
+                if (comic != null) {
+                    val mapped = mapSearchObject(comic, hid)
+                    target = target.copy(
+                        name = mapped.name ?: target.name,
+                        nameRomaji = mapped.nameRomaji.ifBlank { target.nameRomaji },
+                        userPreferredName = mapped.userPreferredName
+                    )
+                    target.cover = mapped.cover ?: target.cover
+                    target.status = mapped.status ?: target.status
+                    target.meanScore = mapped.meanScore ?: target.meanScore
+                    target.description = mapped.description ?: target.description
+                    target.format = mapped.format ?: target.format
+                    target.countryOfOrigin = mapped.countryOfOrigin ?: target.countryOfOrigin
+                    target.shareLink = mapped.shareLink ?: target.shareLink
+                    target.manga?.totalChapters = mapped.manga?.totalChapters ?: target.manga?.totalChapters
+                }
+                val genres = (root?.get("genres") as? JsonArray)?.mapNotNull { g ->
+                    (g as? JsonObject)?.get("md_genres")?.let { it as? JsonObject }?.get("name")?.jsonPrimitive?.contentOrNull
+                        ?: (g as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull
+                }
+                if (!genres.isNullOrEmpty()) {
+                    target.genres = ArrayList(genres)
+                }
+                val authors = root?.get("authors") as? JsonArray
+                val authorName = (authors?.firstOrNull() as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull
+                if (!authorName.isNullOrBlank()) {
+                    target.manga?.author = ani.dantotsu.media.Author(id = 0, name = authorName, image = null, role = "Author")
+                }
+                val recs = (comic?.get("recommendations") as? JsonArray)?.mapNotNull { elem ->
+                    val obj = (elem as? JsonObject)?.get("relates") as? JsonObject ?: return@mapNotNull null
+                    val recHid = obj["hid"]?.jsonPrimitive?.contentOrNull ?: obj["slug"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+                    mapSearchObject(obj, recHid)
+                }
+                if (!recs.isNullOrEmpty()) {
+                    target.recommendations = ArrayList(recs)
+                }
+            }
+        }
+
+        if (Comick.token != null && target.userStatus == null) {
+            tryWithSuspend {
+                val lib = getUserLibrary().values.flatten()
+                val match = lib.firstOrNull { it.id == target.id || PrefManager.getCustomVal<String?>("comick_hid_${it.id}", null) == hid }
+                if (match != null) {
+                    target.userStatus = match.userStatus
+                    target.userProgress = match.userProgress
+                    target.userScore = match.userScore
+                }
+            }
+        }
+
+        return target
+    }
 }

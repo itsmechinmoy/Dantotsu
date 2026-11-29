@@ -397,6 +397,7 @@ class SearchActivity : AppCompatActivity() {
                         sort = intent.getStringExtra("sortBy"),
                         status = intent.getStringExtra("status"),
                         source = intent.getStringExtra("source"),
+                        format = intent.getStringExtra("format"),
                         countryOfOrigin = intent.getStringExtra("country"),
                         season = intent.getStringExtra("season"),
                         seasonYear = if (intent.getStringExtra("type") == "ANIME") intent.getStringExtra(

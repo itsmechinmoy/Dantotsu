@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.view.updateLayoutParams
 import ani.dantotsu.BottomSheetDialogFragment
 import ani.dantotsu.databinding.BottomSheetCustomBinding
 
@@ -57,8 +58,17 @@ open class CustomBottomDialog : BottomSheetDialogFragment() {
         return binding.root
     }
 
+    var horizontalMarginDp: Int? = null
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         binding.bottomSheerCustomTitle.text = title
+        horizontalMarginDp?.let { marginDp ->
+            val marginPx = (marginDp * resources.displayMetrics.density).toInt()
+            binding.bottomDialogCustomContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
+                marginStart = marginPx
+                marginEnd = marginPx
+            }
+        }
         viewList.forEach {
             binding.bottomDialogCustomContainer.addView(it)
         }

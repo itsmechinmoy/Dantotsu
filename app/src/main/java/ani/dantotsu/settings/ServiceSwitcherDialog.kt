@@ -47,6 +47,7 @@ object ServiceSwitcherDialog {
         val currentService = MediaServiceType.current()
         val dialog = CustomBottomDialog().apply {
             setTitleText(activity.getString(R.string.select_media_service))
+            horizontalMarginDp = 12
         }
 
         val options = buildOptions(activity, currentService) {
@@ -55,13 +56,10 @@ object ServiceSwitcherDialog {
 
         val container = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            val negMargin = -dp(activity, 20)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                setMargins(negMargin, 0, negMargin, 0)
-            }
+            )
             setPadding(dp(activity, 4), dp(activity, 4), dp(activity, 4), dp(activity, 4))
             options.forEach { option ->
                 addView(buildOptionCard(activity, option))

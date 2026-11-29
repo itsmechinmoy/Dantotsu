@@ -10,8 +10,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ani.dantotsu.R
 import ani.dantotsu.client
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
+import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.mal.MAL
+import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.currContext
 import ani.dantotsu.media.anime.Episode
 import ani.dantotsu.media.anime.SelectorDialogFragment
@@ -108,9 +111,14 @@ class MediaDetailsViewModel : ViewModel() {
         if (!loading) {
             loading = true
             val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
+            val activeService = MediaServiceType.current()
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 if (m.id == 0 && m.format?.startsWith("LOCAL") == true) {
                     loadLocalMedia(m)
+                } else if (m.anime == null && activeService == MediaServiceType.MANGABAKA) {
+                    media.postValue(MangaBaka.query.mediaDetails(m))
+                } else if (m.anime == null && activeService == MediaServiceType.COMICK) {
+                    media.postValue(Comick.query.mediaDetails(m))
                 } else if (m.id <= 0) {
                     m.folderName = m.folderName ?: m.name
                     if (rescueMode && m.idMAL != null) {

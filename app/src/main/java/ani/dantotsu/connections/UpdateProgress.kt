@@ -28,75 +28,77 @@ fun updateProgress(media: Media, number: String) {
 
     checkAndAutoDeleteDownload(media, number)
 
-        val progressInt = ani.dantotsu.media.MediaNameAdapter.findEpisodeNumber(number)?.toInt()
+    val progressInt = ani.dantotsu.media.MediaNameAdapter.findEpisodeNumber(number)?.toInt()
         ?: number.toFloatOrNull()?.toInt()
         ?: return
 
-    if (!incognito) {
-        if (rescueMode) {
-            // In rescue mode: cache the update for later AL sync and mirror to MAL
-            val a = progressInt
-            if (a > (media.userProgress ?: -1)) {
-                val status = if (media.userStatus == "REPEATING") media.userStatus!! else "CURRENT"
-                val pending = PendingProgressUpdate(
-                    mediaId = media.id,
-                    idMAL = media.idMAL,
-                    isAnime = media.anime != null,
-                    progress = a,
-                    status = status,
-                )
-                val existing: List<PendingProgressUpdate> =
-                    PrefManager.getVal(PrefName.PendingProgressUpdates, listOf())
-                val updated = existing.filterNot { it.mediaId == media.id } + pending
-                PrefManager.setVal(PrefName.PendingProgressUpdates, updated)
-                CoroutineScope(Dispatchers.IO).launch {
-                    MAL.query.editList(
-                        media.idMAL,
-                        media.anime != null,
-                        a, null, status
-                    )
-                    if (media.anime == null) {
-                        MangaBaka.query.updateProgress(media, a)
-                        Comick.query.updateProgress(media, a)
-                    }
-                    toast(currContext()?.getString(R.string.setting_progress, a))
-                }
-                media.userProgress = a
-            }
-            Anilist.query.invalidateHomePageCache()
-            Anilist.query.invalidateUserStatusCache()
-            Refresh.all()
-        } else if (Anilist.userid != null) {
-            CoroutineScope(Dispatchers.IO).launch {
-                val a = progressInt
-                if (a > (media.userProgress ?: -1)) {
-                    Anilist.mutation.editList(
-                        media.id,
-                        a,
-                        status = if (media.userStatus == "REPEATING") media.userStatus else "CURRENT"
-                    )
-                    MAL.query.editList(
-                        media.idMAL,
-                        media.anime != null,
-                        a, null,
-                        if (media.userStatus == "REPEATING") media.userStatus!! else "CURRENT"
-                    )
-                    if (media.anime == null) {
-                        MangaBaka.query.updateProgress(media, a)
-                        Comick.query.updateProgress(media, a)
-                    }
-                    toast(currContext()?.getString(R.string.setting_progress, a))
-                    media.userProgress = a
-                }
-                Anilist.query.invalidateHomePageCache()
-                Anilist.query.invalidateUserStatusCache()
-                Refresh.all()
-            }
-        } else {
-            toast(currContext()?.getString(R.string.login_anilist_account))
-        }
-    } else {
+    if (incognito) {
         toast("Sneaky sneaky :3")
+        return
+    }
+
+    if (rescueMode) {
+        queueRescueModeProgress(media, progressInt)
+    } else if (Anilist.userid != null || (media.anime == null && (MangaBaka.token != null || Comick.token != null))) {
+        syncOnlineProgress(media, progressInt)
+    } else {
+        toast(currContext()?.getString(R.string.login_anilist_account))
+    }
+}
+
+private fun queueRescueModeProgress(media: Media, progress: Int) {
+    if (progress > (media.userProgress ?: -1)) {
+        val status = if (media.userStatus == "REPEATING") media.userStatus!! else "CURRENT"
+        val pending = PendingProgressUpdate(
+            mediaId = media.id,
+            idMAL = media.idMAL,
+            isAnime = media.anime != null,
+            progress = progress,
+            status = status,
+        )
+        val existing: List<PendingProgressUpdate> =
+            PrefManager.getVal(PrefName.PendingProgressUpdates, listOf())
+        val updated = existing.filterNot { it.mediaId == media.id } + pending
+        PrefManager.setVal(PrefName.PendingProgressUpdates, updated)
+        CoroutineScope(Dispatchers.IO).launch {
+            MAL.query.editList(media.idMAL, media.anime != null, progress, null, status)
+            if (media.anime == null) {
+                MangaBaka.query.updateProgress(media, progress)
+                Comick.query.updateProgress(media, progress)
+            }
+            toast(currContext()?.getString(R.string.setting_progress, progress))
+        }
+        media.userProgress = progress
+    }
+    Anilist.query.invalidateHomePageCache()
+    Anilist.query.invalidateUserStatusCache()
+    Refresh.all()
+}
+
+private fun syncOnlineProgress(media: Media, progress: Int) {
+    CoroutineScope(Dispatchers.IO).launch {
+        if (progress > (media.userProgress ?: -1)) {
+            val status = if (media.userStatus == "REPEATING") media.userStatus else "CURRENT"
+            if (Anilist.userid != null && media.id > 0) {
+                Anilist.mutation.editList(media.id, progress, status = status)
+            }
+            MAL.query.editList(
+                media.idMAL,
+                media.anime != null,
+                progress,
+                null,
+                status ?: "CURRENT"
+            )
+            if (media.anime == null) {
+                MangaBaka.query.updateProgress(media, progress)
+                Comick.query.updateProgress(media, progress)
+            }
+            toast(currContext()?.getString(R.string.setting_progress, progress))
+            media.userProgress = progress
+        }
+        Anilist.query.invalidateHomePageCache()
+        Anilist.query.invalidateUserStatusCache()
+        Refresh.all()
     }
 }
 

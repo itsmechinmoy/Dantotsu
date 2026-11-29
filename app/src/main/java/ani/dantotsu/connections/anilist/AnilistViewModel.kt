@@ -402,11 +402,18 @@ class AnilistHomeViewModel : ViewModel() {
 
         if (MangaBaka.token != null) {
             val lib = MangaBaka.query.getUserLibrary()
+            val allEntries = lib.values.flatten()
+            MangaBaka.chaptersRead = allEntries.sumOf { it.userProgress ?: 0 }
+            val randomCover = allEntries.mapNotNull { it.cover }.randomOrNull()
+            if (randomCover != null) {
+                listImages.postValue(arrayListOf(null, randomCover))
+            }
             mangaContinue.postValue(lib["Reading"] ?: arrayListOf())
             mangaPlanned.postValue(lib["Planned"] ?: arrayListOf())
             val recs = MangaBaka.query.getRecommendations(limit = 15)
             recommendation.postValue(if (recs.isNotEmpty()) recs else MangaBaka.query.getPopularManga())
         } else {
+            MangaBaka.chaptersRead = null
             mangaContinue.postValue(arrayListOf())
             mangaPlanned.postValue(arrayListOf())
             recommendation.postValue(MangaBaka.query.getTrending())
@@ -423,9 +430,16 @@ class AnilistHomeViewModel : ViewModel() {
 
         if (Comick.token != null) {
             val lib = Comick.query.getUserLibrary()
+            val allEntries = lib.values.flatten()
+            Comick.chaptersRead = allEntries.sumOf { it.userProgress ?: 0 }
+            val randomCover = allEntries.mapNotNull { it.cover }.randomOrNull()
+            if (randomCover != null) {
+                listImages.postValue(arrayListOf(null, randomCover))
+            }
             mangaContinue.postValue(lib["Reading"] ?: arrayListOf())
             mangaPlanned.postValue(lib["Planned"] ?: arrayListOf())
         } else {
+            Comick.chaptersRead = null
             mangaContinue.postValue(arrayListOf())
             mangaPlanned.postValue(arrayListOf())
         }
@@ -729,7 +743,7 @@ class AnilistMangaViewModel : ViewModel() {
         MutableLiveData<MutableList<Media>>(null)
 
     fun getTrending(): LiveData<MutableList<Media>> = trending
-    suspend fun loadTrending() {
+    suspend fun loadTrending(isNovel: Boolean = false) {
         when (MediaServiceType.current()) {
             MediaServiceType.MAL -> {
                 val res = MAL.jikan.getTopManga(filter = "publishing", limit = 10)
@@ -737,7 +751,8 @@ class AnilistMangaViewModel : ViewModel() {
                 return
             }
             MediaServiceType.MANGABAKA -> {
-                trending.postValue(MangaBaka.query.getTrending().toMutableList())
+                val list = if (isNovel) MangaBaka.query.getTrendingNovels() else MangaBaka.query.getTrending()
+                trending.postValue(list.toMutableList())
                 return
             }
             MediaServiceType.COMICK -> {
@@ -769,14 +784,18 @@ class AnilistMangaViewModel : ViewModel() {
     ) {
         when (MediaServiceType.current()) {
             MediaServiceType.MANGABAKA -> {
-                mangaPopular.postValue(
-                    MangaBaka.query.searchSeries(
-                        query = searchVal,
-                        page = 1,
-                        limit = 24,
-                        sortBy = if (sort == Anilist.sortBy[0]) "score_desc" else "popularity_asc"
-                    )
-                )
+                val isNovelMode = type.equals("NOVEL", ignoreCase = true)
+                val mbType = if (isNovelMode) "novel" else "manga,manhwa,manhua"
+                val res = MangaBaka.query.searchSeries(
+                    query = searchVal,
+                    page = 1,
+                    limit = 24,
+                    sortBy = if (sort == Anilist.sortBy[0]) "score_desc" else "popularity_asc",
+                    type = mbType
+                ).apply {
+                    format = if (isNovelMode) "NOVEL" else null
+                }
+                mangaPopular.postValue(res)
                 return
             }
             MediaServiceType.COMICK -> {
@@ -833,13 +852,16 @@ class AnilistMangaViewModel : ViewModel() {
     suspend fun loadNextPage(r: AniMangaSearchResults) {
         when (MediaServiceType.current()) {
             MediaServiceType.MANGABAKA -> {
-                mangaPopular.postValue(
-                    MangaBaka.query.searchSeries(
-                        query = r.search,
-                        page = r.page + 1,
-                        limit = 24
-                    )
-                )
+                val mbType = if (r.format.equals("NOVEL", ignoreCase = true)) "novel" else "manga,manhwa,manhua"
+                val res = MangaBaka.query.searchSeries(
+                    query = r.search,
+                    page = r.page + 1,
+                    limit = 24,
+                    type = mbType
+                ).apply {
+                    format = r.format
+                }
+                mangaPopular.postValue(res)
                 return
             }
             MediaServiceType.COMICK -> {
@@ -955,6 +977,7 @@ class AnilistMangaViewModel : ViewModel() {
     suspend fun loadAll(
         onList: Boolean = PrefManager.getVal(PrefName.PopularMangaList),
         forceRefresh: Boolean = false,
+        isNovel: Boolean = false,
     ): Boolean {
         when (MediaServiceType.current()) {
             MediaServiceType.MAL -> {
@@ -962,12 +985,17 @@ class AnilistMangaViewModel : ViewModel() {
                 return true
             }
             MediaServiceType.MANGABAKA -> {
-                tryWithSuspend { loadTrending() }
-                tryWithSuspend { popularManga.postValue(MangaBaka.query.getPopularManga().toMutableList()) }
-                tryWithSuspend { popularManhwa.postValue(MangaBaka.query.getPopularManhwa().toMutableList()) }
-                tryWithSuspend { popularNovel.postValue(MangaBaka.query.getPopularNovels().toMutableList()) }
-                tryWithSuspend { topRatedManga.postValue(MangaBaka.query.getTopRated().toMutableList()) }
-                tryWithSuspend { mostFavManga.postValue(MangaBaka.query.getMostFav().toMutableList()) }
+                tryWithSuspend { loadTrending(isNovel = isNovel) }
+                if (isNovel) {
+                    tryWithSuspend { popularNovel.postValue(MangaBaka.query.getPopularNovels().toMutableList()) }
+                    tryWithSuspend { topRatedManga.postValue(MangaBaka.query.getTopRated(type = "novel").toMutableList()) }
+                    tryWithSuspend { mostFavManga.postValue(MangaBaka.query.getLatestReleases(type = "novel").toMutableList()) }
+                } else {
+                    tryWithSuspend { popularManga.postValue(MangaBaka.query.getPopularManga().toMutableList()) }
+                    tryWithSuspend { popularManhwa.postValue(MangaBaka.query.getPopularManhwa().toMutableList()) }
+                    tryWithSuspend { topRatedManga.postValue(MangaBaka.query.getTopRated().toMutableList()) }
+                    tryWithSuspend { mostFavManga.postValue(MangaBaka.query.getMostFav().toMutableList()) }
+                }
                 return true
             }
             MediaServiceType.COMICK -> {

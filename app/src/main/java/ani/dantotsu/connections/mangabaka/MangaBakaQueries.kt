@@ -166,7 +166,10 @@ class MangaBakaQueries {
     }
 
     suspend fun getTrending(): ArrayList<Media> =
-        ArrayList(searchSeries(limit = 12, sortBy = "popularity_asc", status = "releasing").results)
+        ArrayList(searchSeries(limit = 12, sortBy = "popularity_asc", status = "releasing", type = "manga,manhwa,manhua").results)
+
+    suspend fun getTrendingNovels(): ArrayList<Media> =
+        ArrayList(searchSeries(limit = 12, sortBy = "popularity_asc", status = "releasing", type = "novel").results)
 
     suspend fun getPopularManga(): ArrayList<Media> =
         ArrayList(searchSeries(limit = 15, sortBy = "popularity_asc", type = "manga").results)
@@ -177,8 +180,11 @@ class MangaBakaQueries {
     suspend fun getPopularNovels(): ArrayList<Media> =
         ArrayList(searchSeries(limit = 15, sortBy = "popularity_asc", type = "novel").results)
 
-    suspend fun getTopRated(): ArrayList<Media> =
-        ArrayList(searchSeries(limit = 15, sortBy = "score_desc").results)
+    suspend fun getTopRated(type: String = "manga,manhwa,manhua"): ArrayList<Media> =
+        ArrayList(searchSeries(limit = 15, sortBy = "score_desc", type = type).results)
+
+    suspend fun getLatestReleases(type: String = "manga,manhwa,manhua"): ArrayList<Media> =
+        ArrayList(searchSeries(limit = 15, sortBy = "latest", type = type).results)
 
     suspend fun getMostFav(): ArrayList<Media> =
         ArrayList(searchSeries(limit = 15, sortBy = "popularity_asc", type = "manga,manhwa,manhua").results)
@@ -224,7 +230,8 @@ class MangaBakaQueries {
                             else -> "CURRENT"
                         }
                         userProgress = entry["progress_chapter"]?.jsonPrimitive?.intOrNull
-                        userScore = ((entry["rating"]?.jsonPrimitive?.doubleOrNull ?: 0.0) * 10.0).roundToInt()
+                        val rawRating = entry["rating"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                        userScore = if (rawRating > 10.0) rawRating.roundToInt() else (rawRating * 10.0).roundToInt()
                         cameFromContinue = userStatus == "CURRENT"
                     }
                     result.getOrPut(label) { arrayListOf() }.add(media)
@@ -322,6 +329,11 @@ class MangaBakaQueries {
             }
             ?.let { ArrayList(it) } ?: arrayListOf()
 
+        val totalChapters = obj["total_chapters"]?.jsonPrimitive?.let {
+            it.intOrNull ?: it.doubleOrNull?.toInt() ?: it.contentOrNull()?.toDoubleOrNull()?.toInt()
+        } ?: resolvedAlId?.let { IdMapper.getCachedChapters(it) }
+            ?: IdMapper.getCachedChaptersByMangaBaka(mbId.toInt())
+
         return Media(
             id = resolvedAlId ?: -mbId.toInt().coerceAtLeast(1),
             idMAL = sourceMalId,
@@ -336,7 +348,7 @@ class MangaBakaQueries {
             genres = genresList,
             format = mediaType,
             shareLink = canonicalUrl,
-            manga = Manga(totalChapters = obj["total_chapters"]?.jsonPrimitive?.intOrNull, author = authorList.firstOrNull()),
+            manga = Manga(totalChapters = totalChapters, author = authorList.firstOrNull()),
         ).also {
             PrefManager.setCustomVal("mb_id_${it.id}", mbId)
         }
@@ -461,6 +473,137 @@ class MangaBakaQueries {
             Logger.log("MangaBaka write error: ${e.message}")
             false
         }
+    }
+
+    suspend fun deleteList(media: Media): Boolean {
+        if (MangaBaka.token == null) return false
+        val seriesId = findMangaBakaId(media) ?: return false
+        return tryWithSuspend(false) {
+            var headers = getAuthHeaders()
+            val path = "${MangaBaka.apiHost}/my/library/$seriesId"
+            var res = client.delete(path, headers = headers)
+            if (res.code == 401 && MangaBaka.refreshToken() != null) {
+                headers = getAuthHeaders()
+                res = client.delete(path, headers = headers)
+            }
+            res.code in 200..299
+        } ?: false
+    }
+
+    private fun parseJsonObject(raw: String): JsonObject? =
+        runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+
+    suspend fun mediaDetails(media: Media): Media {
+        val mbId = PrefManager.getCustomVal<Long?>("mb_id_${media.id}", null)
+            ?: (if (media.id < 0) -media.id.toLong() else null)
+            ?: findMangaBakaId(media)
+            ?: return media
+
+        val allowAdult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
+        val target = fetchSeriesDetailFields(mbId, media)
+        applySeriesLibraryOverlay(mbId, target)
+        fetchRelatedSeries(mbId, target, allowAdult)
+        fetchSimilarSeries(mbId, allowAdult)?.let { target.recommendations = it }
+        return target
+    }
+
+    private suspend fun fetchSeriesDetailFields(mbId: Long, media: Media): Media {
+        var target = media
+        tryWithSuspend {
+            val res = client.get("${MangaBaka.apiHost}/series/$mbId", headers = getAuthHeaders())
+            val data = if (res.code in 200..299) parseJsonObject(res.text)?.get("data") as? JsonObject else null
+            if (data != null) {
+                val mapped = mapSeriesObject(mbId, data)
+                target = target.copy(
+                    name = mapped.name ?: target.name,
+                    nameRomaji = mapped.nameRomaji.ifBlank { target.nameRomaji },
+                    userPreferredName = mapped.userPreferredName
+                )
+                target.cover = mapped.cover ?: target.cover
+                target.status = mapped.status ?: target.status
+                target.meanScore = mapped.meanScore ?: target.meanScore
+                target.description = mapped.description ?: target.description
+                if (mapped.genres.isNotEmpty()) target.genres = mapped.genres
+                target.format = mapped.format ?: target.format
+                target.shareLink = mapped.shareLink ?: target.shareLink
+                target.manga?.totalChapters = mapped.manga?.totalChapters ?: target.manga?.totalChapters
+                if (mapped.manga?.author != null) target.manga?.author = mapped.manga?.author
+            }
+        }
+        return target
+    }
+
+    private suspend fun applySeriesLibraryOverlay(mbId: Long, target: Media) {
+        if (MangaBaka.token == null) return
+        tryWithSuspend {
+            var headers = getAuthHeaders()
+            var libRes = client.get("${MangaBaka.apiHost}/my/library/$mbId", headers = headers)
+            if (libRes.code == 401 && MangaBaka.refreshToken() != null) {
+                headers = getAuthHeaders()
+                libRes = client.get("${MangaBaka.apiHost}/my/library/$mbId", headers = headers)
+            }
+            val entry = if (libRes.code in 200..299) parseJsonObject(libRes.text)?.get("data") as? JsonObject else null
+            if (entry != null) {
+                target.userStatus = when (entry["state"]?.jsonPrimitive?.contentOrNull()) {
+                    "completed" -> "COMPLETED"
+                    "plan_to_read", "considering" -> "PLANNING"
+                    "paused" -> "PAUSED"
+                    "dropped" -> "DROPPED"
+                    "rereading" -> "REPEATING"
+                    else -> "CURRENT"
+                }
+                target.userProgress = entry["progress_chapter"]?.jsonPrimitive?.intOrNull ?: target.userProgress
+                val rawRating = entry["rating"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                if (rawRating > 0) {
+                    target.userScore = if (rawRating > 10.0) rawRating.roundToInt() else (rawRating * 10.0).roundToInt()
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchRelatedSeries(mbId: Long, target: Media, allowAdult: Boolean) {
+        tryWithSuspend {
+            val relRes = client.get("${MangaBaka.apiHost}/series/$mbId/related", headers = getAuthHeaders())
+            val data = if (relRes.code in 200..299) parseJsonObject(relRes.text)?.get("data") as? JsonObject else null
+            if (data != null) {
+                val relations = arrayListOf<Media>()
+                for ((relKey, value) in data.entries) {
+                    val arr = value as? JsonArray ?: continue
+                    val relLabel = relKey.replace('_', ' ').split(' ')
+                        .joinToString(" ") { w -> w.replaceFirstChar(Char::titlecase) }
+                    for (elem in arr) {
+                        val obj = elem as? JsonObject ?: continue
+                        val relId = obj["id"]?.jsonPrimitive?.longOrNull ?: continue
+                        val relMedia = mapSeriesObject(relId, obj).apply { relation = relLabel }
+                        if (!allowAdult && relMedia.isAdult) continue
+                        if (relKey == "prequel" && target.prequel == null) target.prequel = relMedia
+                        if (relKey == "sequel" && target.sequel == null) target.sequel = relMedia
+                        relations.add(relMedia)
+                    }
+                }
+                if (relations.isNotEmpty()) target.relations = relations
+            }
+        }
+    }
+
+    private suspend fun fetchSimilarSeries(mbId: Long, allowAdult: Boolean): ArrayList<Media>? {
+        var result: ArrayList<Media>? = null
+        tryWithSuspend {
+            val simRes = client.get("${MangaBaka.apiHost}/series/$mbId/similar", headers = getAuthHeaders())
+            val arr = if (simRes.code in 200..299) parseJsonObject(simRes.text)?.get("data") as? JsonArray else null
+            if (arr != null) {
+                val recs = arrayListOf<Media>()
+                for (elem in arr) {
+                    val seriesObj = (elem as? JsonObject)?.get("series") as? JsonObject ?: continue
+                    val simId = seriesObj["id"]?.jsonPrimitive?.longOrNull ?: continue
+                    val simMedia = mapSeriesObject(simId, seriesObj)
+                    if (!allowAdult && simMedia.isAdult) continue
+                    recs.add(simMedia)
+                }
+                if (recs.isNotEmpty()) result = recs
+            }
+        }
+        return result
     }
 
     companion object {
