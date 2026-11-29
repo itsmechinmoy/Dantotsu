@@ -19,6 +19,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.MediaPageTransformer
 import ani.dantotsu.R
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.databinding.ItemMangaPageBinding
@@ -44,7 +45,9 @@ import ani.dantotsu.statusBarHeight
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textfield.TextInputLayout
 
-class MangaPageAdapter : RecyclerView.Adapter<MangaPageAdapter.MangaPageViewHolder>() {
+class MangaPageAdapter(
+    private val isNovel: Boolean = false
+) : RecyclerView.Adapter<MangaPageAdapter.MangaPageViewHolder>() {
     val ready = MutableLiveData(false)
     lateinit var binding: ItemMangaPageBinding
     private lateinit var trendingBinding: LayoutTrendingBinding
@@ -146,10 +149,24 @@ class MangaPageAdapter : RecyclerView.Adapter<MangaPageAdapter.MangaPageViewHold
                 it.context,
                 Intent(it.context, SearchActivity::class.java)
                     .putExtra("type", "MANGA")
+                    .apply { if (isNovel) putExtra("format", "NOVEL") }
                     .putExtra("sortBy", Anilist.sortBy[0])
                     .putExtra("search", true),
                 null
             )
+        }
+
+        if (isNovel) {
+            (binding.mangaTrendingManga.parent as? View)?.visibility = View.GONE
+            (binding.mangaTrendingMangaRecyclerView.parent as? View)?.visibility = View.GONE
+            (binding.mangaTrendingManhwa.parent as? View)?.visibility = View.GONE
+            (binding.mangaTrendingManhwaRecyclerView.parent as? View)?.visibility = View.GONE
+            binding.mangaMostFav.setText(R.string.latest_releases)
+            (binding.mangaPopular.getChildAt(0) as? android.widget.TextView)?.setText(R.string.popular_novels)
+        } else if (MediaServiceType.current() == MediaServiceType.MANGABAKA) {
+            // MangaBaka exposes Novels on its own bottom-nav tab.
+            (binding.mangaNovel.parent as? View)?.visibility = View.GONE
+            (binding.mangaNovelRecyclerView.parent as? View)?.visibility = View.GONE
         }
 
         val rescueMode = PrefManager.getVal<Boolean>(PrefName.RescueMode)
@@ -268,7 +285,7 @@ class MangaPageAdapter : RecyclerView.Adapter<MangaPageAdapter.MangaPageViewHold
                 mangaMostFavProgressBar,
                 mangaMostFav,
                 mangaMostFavMore,
-                getAppString(R.string.most_favourite),
+                getAppString(if (isNovel) R.string.latest_releases else R.string.most_favourite),
                 media
             )
             mangaPopular.visibility = View.VISIBLE

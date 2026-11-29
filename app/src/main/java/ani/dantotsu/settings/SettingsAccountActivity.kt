@@ -1,13 +1,16 @@
 package ani.dantotsu.settings
 
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.view.HapticFeedbackConstants
 import android.view.View
 import android.widget.TextView
 import android.view.animation.AnimationUtils
 import androidx.activity.OnBackPressedCallback
+import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
+import ani.dantotsu.getThemeColor
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.discord.Discord
@@ -171,6 +174,7 @@ class SettingsAccountActivity : SettingsScreenActivity() {
     private fun bindDiscordStatusSwitcher(b: ItemSettingsAccountsBinding) {
         val context = this
         b.settingsPresenceSwitcher.visibility = View.VISIBLE
+        ImageViewCompat.setImageTintList(b.settingsPresenceSwitcher, null)
         var currentStatus = when (PrefManager.getVal<String>(PrefName.DiscordStatus)) {
             "online" -> R.drawable.discord_status_online
             "idle" -> R.drawable.discord_status_idle
@@ -179,6 +183,7 @@ class SettingsAccountActivity : SettingsScreenActivity() {
             else -> R.drawable.discord_status_online
         }
         b.settingsPresenceSwitcher.setImageResource(currentStatus)
+        b.settingsPresenceSwitcher.contentDescription = getString(R.string.discord_rich_presence)
         val zoomIn = AnimationUtils.loadAnimation(context, R.anim.bounce_zoom)
         b.settingsPresenceSwitcher.setOnClickListener {
             val (nextStatus, nextIcon) = when (currentStatus) {
@@ -231,17 +236,32 @@ class SettingsAccountActivity : SettingsScreenActivity() {
         } else if (RPCManager.isAvailable(context)) {
             b.settingsDiscordAvatarContainer.visibility = View.VISIBLE
             b.settingsDiscordAvatar.setImageResource(R.drawable.ic_round_person_24)
+            b.settingsDiscordAvatar.setOnClickListener {
+                DiscordDialogFragment().show(supportFragmentManager, "dialog")
+            }
             b.settingsDiscordUsername.visibility = View.VISIBLE
-            b.settingsDiscordUsername.setText(R.string.discord_rich_presence)
+            b.settingsDiscordUsername.setText(R.string.discord_rpc_no_login_active)
             b.settingsDiscordUsername.setOnClickListener {
                 DiscordDialogFragment().show(supportFragmentManager, "dialog")
             }
             b.settingsDiscordLogin.visibility = View.VISIBLE
-            b.settingsDiscordLogin.setText(R.string.login)
+            b.settingsDiscordLogin.setText(R.string.discord_optional_login_status)
             b.settingsDiscordLogin.setOnClickListener {
                 Discord.warning(context).show(supportFragmentManager, "dialog")
             }
-            bindDiscordStatusSwitcher(b)
+            // Official Social SDK / binder IPC does not expose online/idle/DND switching;
+            // show RPC settings instead of the Gateway-only status cycler.
+            b.settingsPresenceSwitcher.visibility = View.VISIBLE
+            b.settingsPresenceSwitcher.setImageResource(R.drawable.ic_round_settings_24)
+            ImageViewCompat.setImageTintList(
+                b.settingsPresenceSwitcher,
+                ColorStateList.valueOf(getThemeColor(androidx.appcompat.R.attr.colorPrimary))
+            )
+            b.settingsPresenceSwitcher.contentDescription = getString(R.string.discord_rich_presence)
+            b.settingsPresenceSwitcher.setOnClickListener {
+                DiscordDialogFragment().show(supportFragmentManager, "dialog")
+            }
+            b.settingsPresenceSwitcher.setOnLongClickListener(null)
         } else {
             b.settingsDiscordAvatarContainer.visibility = View.GONE
             b.settingsDiscordUsername.visibility = View.VISIBLE

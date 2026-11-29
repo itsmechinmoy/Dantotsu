@@ -128,9 +128,6 @@ class ListActivity : AppCompatActivity() {
             }
         }
 
-        if (ani.dantotsu.connections.MediaServiceType.current() != ani.dantotsu.connections.MediaServiceType.ANILIST) {
-            binding.listSort.visibility = View.GONE
-        }
         binding.listSort.setOnClickListener {
             val popup = PopupMenu(this, it)
             popup.setOnMenuItemClickListener { item ->

@@ -32,9 +32,13 @@ import ani.dantotsu.Refresh
 import ani.dantotsu.blurImage
 import ani.dantotsu.bottomBarOrNull
 import ani.dantotsu.connections.anilist.Anilist
+import ani.dantotsu.connections.MediaServiceType
+import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.mal.MAL
+import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.connections.anilist.AnilistHomeViewModel
 import ani.dantotsu.connections.anilist.getUserId
+import ani.dantotsu.connections.mapping.IdMapper
 import ani.dantotsu.currContext
 import ani.dantotsu.databinding.FragmentHomeBinding
 import ani.dantotsu.home.status.UserStatusAdapter
@@ -142,20 +146,29 @@ class HomeFragment : Fragment() {
     }
 
     private fun bindUserStats(currentBinding: FragmentHomeBinding, rescueMode: Boolean) {
-        if (ani.dantotsu.connections.MediaServiceType.current() == ani.dantotsu.connections.MediaServiceType.ANILIST) {
-            currentBinding.homeUserEpisodesWatched.text = Anilist.episodesWatched.toString()
-            currentBinding.homeUserChaptersRead.text = Anilist.chapterRead.toString()
-            currentBinding.homeNotificationCount.isVisible = Anilist.unreadNotificationCount > 0
-                    && PrefManager.getVal<Boolean>(PrefName.ShowNotificationRedDot) == true
-            currentBinding.homeNotificationCount.text = Anilist.unreadNotificationCount.toString()
-        } else if (rescueMode) {
-            currentBinding.homeUserEpisodesWatched.text = MAL.episodesWatched?.toString() ?: "—"
-            currentBinding.homeUserChaptersRead.text = MAL.chaptersRead?.toString() ?: "—"
-            currentBinding.homeNotificationCount.isVisible = false
-        } else {
-            currentBinding.homeUserEpisodesWatched.text = "—"
-            currentBinding.homeUserChaptersRead.text = "—"
-            currentBinding.homeNotificationCount.isVisible = false
+        when (MediaServiceType.current()) {
+            MediaServiceType.ANILIST -> {
+                currentBinding.homeUserEpisodesWatched.text = Anilist.episodesWatched.toString()
+                currentBinding.homeUserChaptersRead.text = Anilist.chapterRead.toString()
+                currentBinding.homeNotificationCount.isVisible = Anilist.unreadNotificationCount > 0
+                        && PrefManager.getVal<Boolean>(PrefName.ShowNotificationRedDot) == true
+                currentBinding.homeNotificationCount.text = Anilist.unreadNotificationCount.toString()
+            }
+            MediaServiceType.MAL -> {
+                currentBinding.homeUserEpisodesWatched.text = MAL.episodesWatched?.toString() ?: "—"
+                currentBinding.homeUserChaptersRead.text = MAL.chaptersRead?.toString() ?: "—"
+                currentBinding.homeNotificationCount.isVisible = false
+            }
+            MediaServiceType.MANGABAKA -> {
+                currentBinding.homeUserEpisodesWatched.text = "—"
+                currentBinding.homeUserChaptersRead.text = MangaBaka.chaptersRead?.toString() ?: "—"
+                currentBinding.homeNotificationCount.isVisible = false
+            }
+            MediaServiceType.COMICK -> {
+                currentBinding.homeUserEpisodesWatched.text = "—"
+                currentBinding.homeUserChaptersRead.text = Comick.chaptersRead?.toString() ?: "—"
+                currentBinding.homeNotificationCount.isVisible = false
+            }
         }
     }
 
@@ -203,7 +216,8 @@ class HomeFragment : Fragment() {
         binding.homeUserDataContainer.visibility = View.VISIBLE
         binding.homeUserDataContainer.layoutAnimation =
             LayoutAnimationController(setSlideUp(), 0.25f)
-        binding.homeAnimeList.visibility = View.VISIBLE
+        binding.homeAnimeList.visibility =
+            if (MediaServiceType.current() == MediaServiceType.MANGABAKA) View.GONE else View.VISIBLE
         binding.homeMangaList.visibility = View.VISIBLE
         binding.homeListContainer.layoutAnimation =
             LayoutAnimationController(setSlideIn(), 0.25f)
@@ -335,7 +349,8 @@ class HomeFragment : Fragment() {
         empty: View,
         title: View,
         more: View,
-        string: String
+        string: String,
+        hideWhenEmpty: Boolean = false
     ) {
         container.visibility = View.VISIBLE
         progress.visibility = View.VISIBLE
@@ -354,6 +369,7 @@ class HomeFragment : Fragment() {
             if (it != null) {
                 progress.visibility = View.GONE
                 if (it.isNotEmpty()) {
+                    container.visibility = View.VISIBLE
                     empty.visibility = View.GONE
                     recyclerView.visibility = View.VISIBLE
                     updateRecyclerAdapter(recyclerView, it)
@@ -369,13 +385,19 @@ class HomeFragment : Fragment() {
                     }
                 } else {
                     recyclerView.visibility = View.GONE
-                    empty.visibility = View.VISIBLE
+                    if (hideWhenEmpty) {
+                        container.visibility = View.GONE
+                    } else {
+                        empty.visibility = View.VISIBLE
+                    }
                 }
             }
         }
     }
 
     private fun setupMediaSections(scope: kotlinx.coroutines.CoroutineScope) {
+        val isMangaOnlyHome = MediaServiceType.current() == MediaServiceType.MANGABAKA ||
+            MediaServiceType.current() == MediaServiceType.COMICK
         initRecyclerView(
             model.getAnimeContinue(),
             binding.homeContinueWatchingContainer,
@@ -384,7 +406,8 @@ class HomeFragment : Fragment() {
             binding.homeWatchingEmpty,
             binding.homeContinueWatch,
             binding.homeContinueWatchMore,
-            getString(R.string.continue_watching)
+            getString(R.string.continue_watching),
+            hideWhenEmpty = isMangaOnlyHome
         )
         binding.homeWatchingBrowseButton.setOnClickListener {
             bottomBarOrNull?.selectTabAt(0)
@@ -398,7 +421,8 @@ class HomeFragment : Fragment() {
             binding.homeFavAnimeEmpty,
             binding.homeFavAnime,
             binding.homeFavAnimeMore,
-            getString(R.string.fav_anime)
+            getString(R.string.fav_anime),
+            hideWhenEmpty = isMangaOnlyHome
         )
 
         initRecyclerView(
@@ -409,7 +433,8 @@ class HomeFragment : Fragment() {
             binding.homePlannedAnimeEmpty,
             binding.homePlannedAnime,
             binding.homePlannedAnimeMore,
-            getString(R.string.planned_anime)
+            getString(R.string.planned_anime),
+            hideWhenEmpty = isMangaOnlyHome
         )
         binding.homePlannedAnimeBrowseButton.setOnClickListener {
             bottomBarOrNull?.selectTabAt(0)
@@ -423,7 +448,8 @@ class HomeFragment : Fragment() {
             binding.homeMissingSequelsEmpty,
             binding.homeMissingSequels,
             binding.homeMissingSequelsMore,
-            getString(R.string.missing_sequels)
+            getString(R.string.missing_sequels),
+            hideWhenEmpty = isMangaOnlyHome
         )
 
         initRecyclerView(
@@ -437,7 +463,8 @@ class HomeFragment : Fragment() {
             getString(R.string.continue_reading)
         )
         binding.homeReadingBrowseButton.setOnClickListener {
-            bottomBarOrNull?.selectTabAt(2)
+            val mangaTab = if (MediaServiceType.current() == MediaServiceType.MANGABAKA) 0 else 2
+            bottomBarOrNull?.selectTabAt(mangaTab)
         }
 
         initRecyclerView(
@@ -448,7 +475,8 @@ class HomeFragment : Fragment() {
             binding.homeFavMangaEmpty,
             binding.homeFavManga,
             binding.homeFavMangaMore,
-            getString(R.string.fav_manga)
+            getString(R.string.fav_manga),
+            hideWhenEmpty = isMangaOnlyHome
         )
 
         initRecyclerView(
@@ -462,7 +490,24 @@ class HomeFragment : Fragment() {
             getString(R.string.planned_manga)
         )
         binding.homePlannedMangaBrowseButton.setOnClickListener {
-            bottomBarOrNull?.selectTabAt(2)
+            val mangaTab = if (MediaServiceType.current() == MediaServiceType.MANGABAKA) 0 else 2
+            bottomBarOrNull?.selectTabAt(mangaTab)
+        }
+
+        model.getMangaContinue().observe(viewLifecycleOwner) {
+            if (_binding != null && it != null) {
+                bindUserStats(binding, PrefManager.getVal(PrefName.RescueMode))
+            }
+        }
+
+        // Refresh manga cards once IdMapper finishes warming in background so "??" resolves to chapter counts.
+        IdMapper.mangaLoadedLiveData.observe(viewLifecycleOwner) { loaded ->
+            if (loaded == true) {
+                binding.homeReadingRecyclerView.adapter?.notifyDataSetChanged()
+                binding.homeFavMangaRecyclerView.adapter?.notifyDataSetChanged()
+                binding.homePlannedMangaRecyclerView.adapter?.notifyDataSetChanged()
+                binding.homeRecommendedRecyclerView.adapter?.notifyDataSetChanged()
+            }
         }
 
         initRecyclerView(

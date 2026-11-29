@@ -47,6 +47,9 @@
     <string name="manga">Manga</string>
     <string name="browse_manga">Browse Manga</string>
     <string name="novels">Novels</string>
+    <string name="novel">Novel</string>
+    <string name="latest_releases">Latest Releases</string>
+    <string name="popular_novels">Popular Novels</string>
     <string name="info">Info</string>
     <string name="watch">Watch</string>
     <string name="read">Read</string>
@@ -494,6 +497,8 @@
     <string name="discord_dantotsu_button">Display dantotsu in the second button</string>
     <string name="discord_anilist_button">Display your AniList profile instead</string>
     <string name="discord_rich_presence">Discord Rich Presence</string>
+    <string name="discord_rpc_no_login_active">RPC Active (No login needed)</string>
+    <string name="discord_optional_login_status">Optional: Login for Status</string>
     <string name="discord_app_required">Needs the Discord app</string>
     <string name="get_discord">Get Discord</string>
     <string name="stream_on_dantotsu">Stream on Dantotsu</string>

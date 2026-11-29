@@ -11,8 +11,8 @@ import android.view.animation.OvershootInterpolator
 import androidx.core.view.marginBottom
 import androidx.core.view.updatePaddingRelative
 import androidx.fragment.app.Fragment
-import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -20,10 +20,12 @@ import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.Refresh
 import ani.dantotsu.bottomBarOrNull
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.AniMangaSearchResults
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.AnilistMangaViewModel
 import ani.dantotsu.connections.anilist.getUserId
+import ani.dantotsu.connections.mapping.IdMapper
 import ani.dantotsu.databinding.FragmentMangaBinding
 import ani.dantotsu.media.CarouselLogoResolver
 import ani.dantotsu.media.MediaAdaptor
@@ -48,7 +50,15 @@ class MangaFragment : Fragment() {
     private val binding get() = _binding!!
     private lateinit var mangaPageAdapter: MangaPageAdapter
 
-    val model: AnilistMangaViewModel by activityViewModels()
+    private val isNovel: Boolean
+        get() = arguments?.getBoolean(ARG_IS_NOVEL, false) ?: false
+
+    val model: AnilistMangaViewModel by lazy {
+        ViewModelProvider(requireActivity())[
+            if (isNovel) "manga_vm_novel" else "manga_vm_manga",
+            AnilistMangaViewModel::class.java
+        ]
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -93,7 +103,7 @@ class MangaFragment : Fragment() {
 
         binding.mangaPageRecyclerView.updatePaddingRelative(bottom = navBarHeight + 160f.px)
 
-        mangaPageAdapter = MangaPageAdapter()
+        mangaPageAdapter = MangaPageAdapter(isNovel = isNovel)
         var loading = true
         if (model.notSet) {
             model.notSet = false
@@ -101,6 +111,7 @@ class MangaFragment : Fragment() {
                 "MANGA",
                 isAdult = false,
                 onList = false,
+                format = if (isNovel) "NOVEL" else null,
                 results = arrayListOf(),
                 hasNextPage = true,
                 sort = Anilist.sortBy[1]
@@ -173,7 +184,17 @@ class MangaFragment : Fragment() {
             model.aniMangaSearchResults.results.clear()
             popularAdaptor.notifyDataSetChanged()
             scope.launch(Dispatchers.IO) {
-                model.loadPopular("MANGA", sort = Anilist.sortBy[1], onList = checked)
+                model.loadPopular(
+                    if (isNovel) "NOVEL" else "MANGA",
+                    sort = Anilist.sortBy[1],
+                    onList = checked
+                )
+            }
+        }
+
+        IdMapper.mangaLoadedLiveData.observe(viewLifecycleOwner) { loaded ->
+            if (loaded == true) {
+                popularAdaptor.notifyDataSetChanged()
             }
         }
 
@@ -212,28 +233,32 @@ class MangaFragment : Fragment() {
     private fun setupAdapterReadyObserver() {
         mangaPageAdapter.ready.observe(viewLifecycleOwner) { i ->
             if (i == true) {
-                model.getPopularNovel().observe(viewLifecycleOwner) {
-                    if (it != null) {
-                        mangaPageAdapter.updateNovel(MediaAdaptor(0, it, requireActivity()), it)
+                if (isNovel || MediaServiceType.current() != MediaServiceType.MANGABAKA) {
+                    model.getPopularNovel().observe(viewLifecycleOwner) {
+                        if (it != null) {
+                            mangaPageAdapter.updateNovel(MediaAdaptor(0, it, requireActivity()), it)
+                        }
                     }
                 }
-                model.getPopularManga().observe(viewLifecycleOwner) {
-                    if (it != null) {
-                        mangaPageAdapter.updateTrendingManga(
-                            MediaAdaptor(0, it, requireActivity()),
-                            it
-                        )
+                if (!isNovel) {
+                    model.getPopularManga().observe(viewLifecycleOwner) {
+                        if (it != null) {
+                            mangaPageAdapter.updateTrendingManga(
+                                MediaAdaptor(0, it, requireActivity()),
+                                it
+                            )
+                        }
                     }
-                }
-                model.getPopularManhwa().observe(viewLifecycleOwner) {
-                    if (it != null) {
-                        mangaPageAdapter.updateTrendingManhwa(
-                            MediaAdaptor(
-                                0,
-                                it,
-                                requireActivity()
-                            ), it
-                        )
+                    model.getPopularManhwa().observe(viewLifecycleOwner) {
+                        if (it != null) {
+                            mangaPageAdapter.updateTrendingManhwa(
+                                MediaAdaptor(
+                                    0,
+                                    it,
+                                    requireActivity()
+                                ), it
+                            )
+                        }
                     }
                 }
                 model.getTopRated().observe(viewLifecycleOwner) {
@@ -304,6 +329,7 @@ class MangaFragment : Fragment() {
                         model.loadAll(
                             onList = PrefManager.getVal(PrefName.PopularMangaList),
                             forceRefresh = isPullToRefresh,
+                            isNovel = isNovel,
                         )
                     }
                     model.loaded = loadedOk
@@ -311,6 +337,18 @@ class MangaFragment : Fragment() {
                     live.postValue(false)
                     _binding?.mangaRefresh?.isRefreshing = false
                     running = false
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val ARG_IS_NOVEL = "is_novel"
+
+        fun newInstance(isNovel: Boolean = false): MangaFragment {
+            return MangaFragment().apply {
+                arguments = Bundle().apply {
+                    putBoolean(ARG_IS_NOVEL, isNovel)
                 }
             }
         }

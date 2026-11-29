@@ -15,10 +15,13 @@ import ani.dantotsu.DatePickerFragment
 import ani.dantotsu.InputFilterMinMax
 import ani.dantotsu.R
 import ani.dantotsu.Refresh
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.PendingProgressUpdate
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.FuzzyDate
+import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.mal.MAL
+import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.databinding.BottomSheetMediaListBinding
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.settings.saving.PrefManager
@@ -267,7 +270,8 @@ class MediaListDialogFragment : BottomSheetDialogFragment() {
 
     private fun setupPrivacyAndCustomLists(media: Media): Pair<Set<String>, () -> Boolean?> {
         val isRescueMode = PrefManager.getVal<Boolean>(PrefName.RescueMode)
-        if (isRescueMode) {
+        val isNonAnilistPrimary = MediaServiceType.current() != MediaServiceType.ANILIST
+        if (isRescueMode || isNonAnilistPrimary) {
             binding.mediaListPrivate.apply { (parent as? ViewGroup)?.removeView(this) }
         } else {
             binding.mediaListPrivate.visibility = View.VISIBLE
@@ -285,13 +289,13 @@ class MediaListDialogFragment : BottomSheetDialogFragment() {
         binding.mediaListRewatch.setText(media.userRepeat.toString())
         media.notes?.let { binding.mediaListNotes.setText(it) }
 
-        if (media.inCustomListsOf?.isEmpty() != false || isRescueMode) {
+        if (media.inCustomListsOf?.isEmpty() != false || isRescueMode || isNonAnilistPrimary) {
             binding.mediaListAddCustomList.apply {
                 (parent as? ViewGroup)?.removeView(this)
             }
         }
 
-        if (!isRescueMode) {
+        if (!isRescueMode && !isNonAnilistPrimary) {
             media.inCustomListsOf?.forEach {
                 MaterialSwitch(requireContext()).apply {
                     isChecked = it.value
@@ -321,7 +325,11 @@ class MediaListDialogFragment : BottomSheetDialogFragment() {
         val rewatch = _binding?.mediaListRewatch?.text?.toString()?.toIntOrNull()
         val notes = _binding?.mediaListNotes?.text?.toString()
         val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-        if (rescueMode) {
+        media.userStatus = status
+        media.userProgress = progress
+        if (score != null) media.userScore = score
+
+        if (rescueMode && media.id > 0) {
             val pending = PendingProgressUpdate(
                 mediaId = media.id,
                 idMAL = media.idMAL,
@@ -340,7 +348,7 @@ class MediaListDialogFragment : BottomSheetDialogFragment() {
                 PrefManager.getVal(PrefName.PendingProgressUpdates, listOf())
             val updated = existing.filterNot { it.mediaId == media.id } + pending
             PrefManager.setVal(PrefName.PendingProgressUpdates, updated)
-        } else {
+        } else if (Anilist.token != null && media.id > 0) {
             Anilist.mutation.editList(
                 mediaID = media.id,
                 progress = progress,
@@ -365,6 +373,15 @@ class MediaListDialogFragment : BottomSheetDialogFragment() {
             startD,
             endD
         )
+        if (media.anime == null) {
+            val scoreOutOfTen = score?.div(10.0)
+            if (MangaBaka.token != null) {
+                MangaBaka.query.editList(media, status, progress, scoreOutOfTen)
+            }
+            if (Comick.token != null) {
+                Comick.query.editList(media, status, progress, scoreOutOfTen)
+            }
+        }
     }
 
     private fun setupSaveButton(

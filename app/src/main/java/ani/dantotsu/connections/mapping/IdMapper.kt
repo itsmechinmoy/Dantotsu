@@ -3,8 +3,13 @@ package ani.dantotsu.connections.mapping
 import android.content.Context
 import android.util.JsonReader
 import android.util.JsonToken
+import androidx.lifecycle.LiveData
+import androidx.lifecycle.MutableLiveData
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.currContext
+import ani.dantotsu.media.Media
 import ani.dantotsu.okHttpClient
+import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.util.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,9 +24,12 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.BufferedInputStream
 import java.io.File
+import java.io.InputStreamReader
 import java.io.StringReader
 import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.GZIPInputStream
 
 data class AnimeIds(
     val anilistId: Int,
@@ -80,8 +88,13 @@ object IdMapper {
     private val muToAnilist = ConcurrentHashMap<Long, Int>()
     private val mbToAnilist = ConcurrentHashMap<Int, Int>()
 
-    // Fast chapter lookup cache parsed from the MangaBaka dump
+    // Fast chapter lookup caches parsed from the MangaBaka dump (keyed by AniList, MAL, and MangaBaka IDs)
     private val mangaChapters = ConcurrentHashMap<Int, Int>()
+    private val malMangaChapters = ConcurrentHashMap<Int, Int>()
+    private val mbMangaChapters = ConcurrentHashMap<Int, Int>()
+
+    private val _mangaLoadedLiveData = MutableLiveData(false)
+    val mangaLoadedLiveData: LiveData<Boolean> = _mangaLoadedLiveData
 
     @Volatile
     private var animeLoaded = false
@@ -98,7 +111,10 @@ object IdMapper {
 
     private fun getFile(context: Context, anime: Boolean): File {
         val dir = File(context.cacheDir, "id_mapper").apply { if (!exists()) mkdirs() }
-        return File(dir, if (anime) "anime-ids.json" else "manga-ids.json")
+        // Drop legacy filenames that may hold un-decompressed gzipped bytes from earlier builds.
+        val legacy = File(dir, if (anime) "anime-ids.json" else "manga-ids.json")
+        if (legacy.exists()) legacy.delete()
+        return File(dir, if (anime) "anime-ids-v2.json" else "manga-ids-v2.json")
     }
 
     /**
@@ -133,9 +149,10 @@ object IdMapper {
     private suspend fun fetchRemote(url: String, file: File, anime: Boolean): Boolean =
         withContext(Dispatchers.IO) {
             try {
+                // Do not manually set Accept-Encoding: gzip — OkHttp handles gzip negotiation
+                // and transparent decompression automatically when the header is absent.
                 val req = Request.Builder()
                     .url(url)
-                    .header("Accept-Encoding", "gzip")
                     .build()
                 val response = getHttpClient().newCall(req).execute()
                 if (response.isSuccessful) {
@@ -150,7 +167,9 @@ object IdMapper {
                         if (file.exists()) file.delete()
                         tmp.renameTo(file)
                         parseStreamFile(file, anime)
-                        return@withContext true
+                        val loadedNow = if (anime) animeLoaded else mangaLoaded
+                        if (loadedNow) return@withContext true
+                        file.delete()
                     }
                 }
                 false
@@ -173,15 +192,29 @@ object IdMapper {
         if (file.exists()) {
             try {
                 parseStreamFile(file, anime)
+                val loadedNow = if (anime) animeLoaded else mangaLoaded
+                if (!loadedNow) {
+                    // Corrupted or truncated cached file — remove and re-fetch immediately.
+                    file.delete()
+                    val url = if (anime) ANIME_SOURCE else MANGA_SOURCE
+                    fetchRemote(url, file, anime)
+                }
             } catch (e: Throwable) {
                 Logger.log("IdMapper read cached file failed: ${e.message}")
+                file.delete()
             }
         }
     }
 
     private fun parseStreamFile(file: File, anime: Boolean) {
         try {
-            val reader = JsonReader(file.bufferedReader(Charsets.UTF_8))
+            val buffered = BufferedInputStream(file.inputStream())
+            buffered.mark(4)
+            val b0 = buffered.read()
+            val b1 = buffered.read()
+            buffered.reset()
+            val stream = if (b0 == 0x1f && b1 == 0x8b) GZIPInputStream(buffered) else buffered
+            val reader = JsonReader(InputStreamReader(stream, Charsets.UTF_8))
             try {
                 if (anime) parseAnimeStream(reader) else parseMangaStream(reader)
             } finally {
@@ -415,6 +448,12 @@ object IdMapper {
             }
             reader.endObject()
 
+            if (chapters != null && chapters > 0) {
+                if (alId > 0) mangaChapters[alId] = chapters
+                if (malId != null && malId > 0) malMangaChapters[malId] = chapters
+                if (mbId != null && mbId > 0) mbMangaChapters[mbId] = chapters
+            }
+
             if (alId > 0) {
                 val ids = MangaIds(
                     anilistId = alId,
@@ -428,9 +467,6 @@ object IdMapper {
                     totalChapters = chapters
                 )
                 mangaById[alId] = ids
-                if (chapters != null && chapters > 0) {
-                    mangaChapters[alId] = chapters
-                }
                 if (malId != null && malId > 0) malToAnilistManga[malId] = alId
                 if (kitsuId != null && kitsuId > 0) kitsuToAnilistManga[kitsuId] = alId
                 if (muId != null && muId > 0L) muToAnilist[muId] = alId
@@ -438,7 +474,10 @@ object IdMapper {
             }
         }
         reader.endArray()
-        mangaLoaded = true
+        mangaLoaded = mangaById.isNotEmpty() || mbMangaChapters.isNotEmpty() || malMangaChapters.isNotEmpty()
+        if (mangaLoaded) {
+            _mangaLoadedLiveData.postValue(true)
+        }
     }
 
     private fun extractImdb(element: JsonElement): String? {
@@ -585,6 +624,37 @@ object IdMapper {
      */
     fun getCachedChapters(anilistId: Int): Int? {
         return mangaChapters[anilistId] ?: mangaById[anilistId]?.totalChapters
+    }
+
+    fun getCachedChaptersByMangaBaka(mbId: Int): Int? {
+        return mbMangaChapters[mbId] ?: mbToAnilist[mbId]?.let { getCachedChapters(it) }
+    }
+
+    /**
+     * Synchronous getter for cached manga chapter count across AniList, MAL, and MangaBaka IDs.
+     */
+    fun getCachedChapters(media: Media): Int? {
+        if (media.manga == null) return null
+        val service = MediaServiceType.current()
+        if (service == MediaServiceType.MAL) {
+            media.idMAL?.let { malId -> malMangaChapters[malId]?.let { return it } }
+            malMangaChapters[media.id]?.let { return it }
+        }
+        if (service == MediaServiceType.MANGABAKA) {
+            val mbId = PrefManager.getCustomVal<Long?>("mb_id_${media.id}", null)?.toInt()
+                ?: if (media.id < 0) -media.id else null
+            mbId?.let { mbMangaChapters[it]?.let { ch -> return ch } }
+        }
+        if (media.id > 0) {
+            getCachedChapters(media.id)?.let { return it }
+        }
+        media.idMAL?.let { malId -> malMangaChapters[malId]?.let { return it } }
+        val mbId = PrefManager.getCustomVal<Long?>("mb_id_${media.id}", null)?.toInt()
+            ?: if (media.id < 0) -media.id else null
+        if (mbId != null) {
+            mbMangaChapters[mbId]?.let { return it }
+        }
+        return null
     }
 
     /**

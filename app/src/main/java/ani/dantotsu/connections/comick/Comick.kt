@@ -25,6 +25,7 @@ object Comick {
     var avatar: String? = null
     var token: String? = null
     var userId: String? = null
+    var chaptersRead: Int? = null
 
     fun loginIntent(context: Context) {
         val verifierBytes = ByteArray(64)
@@ -111,6 +112,7 @@ object Comick {
         username = null
         avatar = null
         userId = null
+        chaptersRead = null
         PrefManager.removeVal(PrefName.ComickToken)
         PrefManager.removeVal(PrefName.ComickUserName)
         PrefManager.removeVal(PrefName.ComickAvatar)

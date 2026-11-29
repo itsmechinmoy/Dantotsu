@@ -66,15 +66,17 @@ fun updateProgress(media: Media, number: String) {
             Anilist.query.invalidateHomePageCache()
             Anilist.query.invalidateUserStatusCache()
             Refresh.all()
-        } else if (Anilist.userid != null) {
+        } else if (Anilist.userid != null || (media.anime == null && (MangaBaka.token != null || Comick.token != null))) {
             CoroutineScope(Dispatchers.IO).launch {
                 val a = progressInt
                 if (a > (media.userProgress ?: -1)) {
-                    Anilist.mutation.editList(
-                        media.id,
-                        a,
-                        status = if (media.userStatus == "REPEATING") media.userStatus else "CURRENT"
-                    )
+                    if (Anilist.userid != null && media.id > 0) {
+                        Anilist.mutation.editList(
+                            media.id,
+                            a,
+                            status = if (media.userStatus == "REPEATING") media.userStatus else "CURRENT"
+                        )
+                    }
                     MAL.query.editList(
                         media.idMAL,
                         media.anime != null,

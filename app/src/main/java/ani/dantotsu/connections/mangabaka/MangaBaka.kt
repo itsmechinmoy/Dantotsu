@@ -24,6 +24,7 @@ object MangaBaka {
     var avatar: String? = null
     var token: String? = null
     var userId: String? = null
+    var chaptersRead: Int? = null
 
     fun loginIntent(context: Context) {
         val verifierBytes = ByteArray(64)
@@ -108,6 +109,7 @@ object MangaBaka {
         username = null
         avatar = null
         userId = null
+        chaptersRead = null
         PrefManager.removeVal(PrefName.MangaBakaToken)
         PrefManager.removeVal(PrefName.MangaBakaUserName)
         PrefManager.removeVal(PrefName.MangaBakaAvatar)
