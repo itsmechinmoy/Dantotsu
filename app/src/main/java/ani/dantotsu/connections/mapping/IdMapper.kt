@@ -420,64 +420,82 @@ object IdMapper {
     private fun parseMangaStream(reader: JsonReader) {
         reader.beginArray()
         while (reader.hasNext()) {
-            reader.beginObject()
-            var alId = 0
-            var malId: Int? = null
-            var kitsuId: Int? = null
-            var muId: Long? = null
-            var muSlug: String? = null
-            var mbId: Int? = null
-            var apId: String? = null
-            var skId: Int? = null
-            var chapters: Int? = null
-
-            while (reader.hasNext()) {
-                val name = reader.nextName()
-                when (name) {
-                    "anilist_id" -> alId = reader.nextIntSafe() ?: 0
-                    "mal_id" -> malId = reader.nextIntSafe()
-                    "kitsu_id" -> kitsuId = reader.nextIntSafe()
-                    "mangaupdates_id" -> muId = reader.nextLongSafe()
-                    "mangaupdates_slug" -> muSlug = reader.nextStringSafe()
-                    "mangabaka_id" -> mbId = reader.nextIntSafe()
-                    "anime_planet_id" -> apId = reader.nextStringSafe()
-                    "shikimori_id" -> skId = reader.nextIntSafe()
-                    "total_chapters" -> chapters = reader.nextChaptersSafe()
-                    else -> reader.skipValue()
-                }
-            }
-            reader.endObject()
-
-            if (chapters != null && chapters > 0) {
-                if (alId > 0) mangaChapters[alId] = chapters
-                if (malId != null && malId > 0) malMangaChapters[malId] = chapters
-                if (mbId != null && mbId > 0) mbMangaChapters[mbId] = chapters
-            }
-
-            if (alId > 0) {
-                val ids = MangaIds(
-                    anilistId = alId,
-                    malId = malId,
-                    kitsuId = kitsuId,
-                    mangaupdatesId = muId,
-                    mangaupdatesSlug = muSlug,
-                    mangabakaId = mbId,
-                    animePlanetId = apId,
-                    shikimoriId = skId,
-                    totalChapters = chapters
-                )
-                mangaById[alId] = ids
-                if (malId != null && malId > 0) malToAnilistManga[malId] = alId
-                if (kitsuId != null && kitsuId > 0) kitsuToAnilistManga[kitsuId] = alId
-                if (muId != null && muId > 0L) muToAnilist[muId] = alId
-                if (mbId != null && mbId > 0) mbToAnilist[mbId] = alId
-            }
+            parseMangaObject(reader)
         }
         reader.endArray()
         mangaLoaded = mangaById.isNotEmpty() || mbMangaChapters.isNotEmpty() || malMangaChapters.isNotEmpty()
         if (mangaLoaded) {
             _mangaLoadedLiveData.postValue(true)
         }
+    }
+
+    private fun parseMangaObject(reader: JsonReader) {
+        reader.beginObject()
+        var alId = 0
+        var malId: Int? = null
+        var kitsuId: Int? = null
+        var muId: Long? = null
+        var muSlug: String? = null
+        var mbId: Int? = null
+        var apId: String? = null
+        var skId: Int? = null
+        var chapters: Int? = null
+
+        while (reader.hasNext()) {
+            when (reader.nextName()) {
+                "anilist_id" -> alId = reader.nextIntSafe() ?: 0
+                "mal_id" -> malId = reader.nextIntSafe()
+                "kitsu_id" -> kitsuId = reader.nextIntSafe()
+                "mangaupdates_id" -> muId = reader.nextLongSafe()
+                "mangaupdates_slug" -> muSlug = reader.nextStringSafe()
+                "mangabaka_id" -> mbId = reader.nextIntSafe()
+                "anime_planet_id" -> apId = reader.nextStringSafe()
+                "shikimori_id" -> skId = reader.nextIntSafe()
+                "total_chapters" -> chapters = reader.nextChaptersSafe()
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+
+        indexChapterCounts(alId, malId, mbId, chapters)
+        if (alId > 0) {
+            indexMangaIds(alId, malId, kitsuId, muId, muSlug, mbId, apId, skId, chapters)
+        }
+    }
+
+    private fun indexChapterCounts(alId: Int, malId: Int?, mbId: Int?, chapters: Int?) {
+        if (chapters == null || chapters <= 0) return
+        if (alId > 0) mangaChapters[alId] = chapters
+        if (malId != null && malId > 0) malMangaChapters[malId] = chapters
+        if (mbId != null && mbId > 0) mbMangaChapters[mbId] = chapters
+    }
+
+    private fun indexMangaIds(
+        alId: Int,
+        malId: Int?,
+        kitsuId: Int?,
+        muId: Long?,
+        muSlug: String?,
+        mbId: Int?,
+        apId: String?,
+        skId: Int?,
+        chapters: Int?
+    ) {
+        mangaById[alId] = MangaIds(
+            anilistId = alId,
+            malId = malId,
+            kitsuId = kitsuId,
+            mangaupdatesId = muId,
+            mangaupdatesSlug = muSlug,
+            mangabakaId = mbId,
+            animePlanetId = apId,
+            shikimoriId = skId,
+            totalChapters = chapters
+        )
+        if (malId != null && malId > 0) malToAnilistManga[malId] = alId
+        if (kitsuId != null && kitsuId > 0) kitsuToAnilistManga[kitsuId] = alId
+        if (muId != null && muId > 0L) muToAnilist[muId] = alId
+        if (mbId != null && mbId > 0) mbToAnilist[mbId] = alId
     }
 
     private fun extractImdb(element: JsonElement): String? {

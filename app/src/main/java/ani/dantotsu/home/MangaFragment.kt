@@ -75,26 +75,86 @@ class MangaFragment : Fragment() {
         _binding = null
     }
 
+    private fun resolveCutoutHeight(): Int {
+        var height = statusBarHeight
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val displayCutout = activity?.window?.decorView?.rootWindowInsets?.displayCutout
+            if (displayCutout != null && displayCutout.boundingRects.size > 0) {
+                height = max(
+                    statusBarHeight,
+                    min(
+                        displayCutout.boundingRects[0].width(),
+                        displayCutout.boundingRects[0].height()
+                    )
+                )
+            }
+        }
+        return height
+    }
+
+    private fun setupScrollBehavior(
+        scope: androidx.lifecycle.LifecycleCoroutineScope,
+        layout: LinearLayoutManager,
+        isLoading: () -> Boolean,
+        setLoading: (Boolean) -> Unit
+    ) {
+        var visible = false
+        fun animate() {
+            val start = if (visible) 0f else 1f
+            val end = if (!visible) 0f else 1f
+            ObjectAnimator.ofFloat(binding.mangaPageScrollTop, "scaleX", start, end).apply {
+                duration = 300
+                interpolator = OvershootInterpolator(2f)
+                start()
+            }
+            ObjectAnimator.ofFloat(binding.mangaPageScrollTop, "scaleY", start, end).apply {
+                duration = 300
+                interpolator = OvershootInterpolator(2f)
+                start()
+            }
+        }
+
+        binding.mangaPageScrollTop.setOnClickListener {
+            binding.mangaPageRecyclerView.scrollToPosition(4)
+            binding.mangaPageRecyclerView.smoothScrollToPosition(0)
+        }
+
+        binding.mangaPageRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(v: RecyclerView, dx: Int, dy: Int) {
+                if (!v.canScrollVertically(1) &&
+                    model.aniMangaSearchResults.hasNextPage &&
+                    model.aniMangaSearchResults.results.isNotEmpty() &&
+                    !isLoading()
+                ) {
+                    setLoading(true)
+                    scope.launch(Dispatchers.IO) {
+                        model.loadNextPage(model.aniMangaSearchResults)
+                    }
+                }
+                if (layout.findFirstVisibleItemPosition() > 1 && !visible) {
+                    binding.mangaPageScrollTop.visibility = View.VISIBLE
+                    visible = true
+                    animate()
+                }
+                if (!v.canScrollVertically(-1)) {
+                    visible = false
+                    animate()
+                    scope.launch {
+                        delay(300)
+                        binding.mangaPageScrollTop.visibility = View.GONE
+                    }
+                }
+                super.onScrolled(v, dx, dy)
+            }
+        })
+    }
+
     @SuppressLint("NotifyDataSetChanged")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         val scope = viewLifecycleOwner.lifecycleScope
 
-        var height = statusBarHeight
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val displayCutout = activity?.window?.decorView?.rootWindowInsets?.displayCutout
-            if (displayCutout != null) {
-                if (displayCutout.boundingRects.size > 0) {
-                    height = max(
-                        statusBarHeight,
-                        min(
-                            displayCutout.boundingRects[0].width(),
-                            displayCutout.boundingRects[0].height()
-                        )
-                    )
-                }
-            }
-        }
+        val height = resolveCutoutHeight()
         binding.mangaRefresh.setSlingshotDistance(height + 128)
         binding.mangaRefresh.setProgressViewEndTarget(false, height + 128)
         binding.mangaRefresh.setOnRefreshListener {
@@ -124,56 +184,7 @@ class MangaFragment : Fragment() {
         val layout = LinearLayoutManager(requireContext())
         binding.mangaPageRecyclerView.layoutManager = layout
 
-        var visible = false
-        fun animate() {
-            val start = if (visible) 0f else 1f
-            val end = if (!visible) 0f else 1f
-            ObjectAnimator.ofFloat(binding.mangaPageScrollTop, "scaleX", start, end).apply {
-                duration = 300
-                interpolator = OvershootInterpolator(2f)
-                start()
-            }
-            ObjectAnimator.ofFloat(binding.mangaPageScrollTop, "scaleY", start, end).apply {
-                duration = 300
-                interpolator = OvershootInterpolator(2f)
-                start()
-            }
-        }
-
-        binding.mangaPageScrollTop.setOnClickListener {
-            binding.mangaPageRecyclerView.scrollToPosition(4)
-            binding.mangaPageRecyclerView.smoothScrollToPosition(0)
-        }
-
-        binding.mangaPageRecyclerView.addOnScrollListener(object :
-            RecyclerView.OnScrollListener() {
-            override fun onScrolled(v: RecyclerView, dx: Int, dy: Int) {
-                if (!v.canScrollVertically(1)) {
-                    if (model.aniMangaSearchResults.hasNextPage && model.aniMangaSearchResults.results.isNotEmpty() && !loading) {
-                        loading = true
-                        scope.launch(Dispatchers.IO) {
-                            model.loadNextPage(model.aniMangaSearchResults)
-                        }
-                    }
-                }
-                if (layout.findFirstVisibleItemPosition() > 1 && !visible) {
-                    binding.mangaPageScrollTop.visibility = View.VISIBLE
-                    visible = true
-                    animate()
-                }
-
-                if (!v.canScrollVertically(-1)) {
-                    visible = false
-                    animate()
-                    scope.launch {
-                        delay(300)
-                        binding.mangaPageScrollTop.visibility = View.GONE
-                    }
-                }
-
-                super.onScrolled(v, dx, dy)
-            }
-        })
+        setupScrollBehavior(scope, layout, { loading }, { loading = it })
         setupAdapterReadyObserver()
 
                 var oldIncludeList = true

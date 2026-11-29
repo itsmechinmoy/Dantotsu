@@ -490,6 +490,9 @@ class MangaBakaQueries {
         } ?: false
     }
 
+    private fun parseJsonObject(raw: String): JsonObject? =
+        runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
+
     suspend fun mediaDetails(media: Media): Media {
         val mbId = PrefManager.getCustomVal<Long?>("mb_id_${media.id}", null)
             ?: (if (media.id < 0) -media.id.toLong() else null)
@@ -497,109 +500,110 @@ class MangaBakaQueries {
             ?: return media
 
         val allowAdult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
+        val target = fetchSeriesDetailFields(mbId, media)
+        applySeriesLibraryOverlay(mbId, target)
+        fetchRelatedSeries(mbId, target, allowAdult)
+        fetchSimilarSeries(mbId, allowAdult)?.let { target.recommendations = it }
+        return target
+    }
+
+    private suspend fun fetchSeriesDetailFields(mbId: Long, media: Media): Media {
         var target = media
         tryWithSuspend {
             val res = client.get("${MangaBaka.apiHost}/series/$mbId", headers = getAuthHeaders())
-            if (res.code in 200..299) {
-                val data = (runCatching { Json.parseToJsonElement(res.text) as? JsonObject }.getOrNull())
-                    ?.get("data") as? JsonObject
-                if (data != null) {
-                    val mapped = mapSeriesObject(mbId, data)
-                    target = target.copy(
-                        name = mapped.name ?: target.name,
-                        nameRomaji = mapped.nameRomaji.ifBlank { target.nameRomaji },
-                        userPreferredName = mapped.userPreferredName
-                    )
-                    target.cover = mapped.cover ?: target.cover
-                    target.status = mapped.status ?: target.status
-                    target.meanScore = mapped.meanScore ?: target.meanScore
-                    target.description = mapped.description ?: target.description
-                    if (mapped.genres.isNotEmpty()) target.genres = mapped.genres
-                    target.format = mapped.format ?: target.format
-                    target.shareLink = mapped.shareLink ?: target.shareLink
-                    target.manga?.totalChapters = mapped.manga?.totalChapters ?: target.manga?.totalChapters
-                    if (mapped.manga?.author != null) target.manga?.author = mapped.manga?.author
+            val data = if (res.code in 200..299) parseJsonObject(res.text)?.get("data") as? JsonObject else null
+            if (data != null) {
+                val mapped = mapSeriesObject(mbId, data)
+                target = target.copy(
+                    name = mapped.name ?: target.name,
+                    nameRomaji = mapped.nameRomaji.ifBlank { target.nameRomaji },
+                    userPreferredName = mapped.userPreferredName
+                )
+                target.cover = mapped.cover ?: target.cover
+                target.status = mapped.status ?: target.status
+                target.meanScore = mapped.meanScore ?: target.meanScore
+                target.description = mapped.description ?: target.description
+                if (mapped.genres.isNotEmpty()) target.genres = mapped.genres
+                target.format = mapped.format ?: target.format
+                target.shareLink = mapped.shareLink ?: target.shareLink
+                target.manga?.totalChapters = mapped.manga?.totalChapters ?: target.manga?.totalChapters
+                if (mapped.manga?.author != null) target.manga?.author = mapped.manga?.author
+            }
+        }
+        return target
+    }
+
+    private suspend fun applySeriesLibraryOverlay(mbId: Long, target: Media) {
+        if (MangaBaka.token == null) return
+        tryWithSuspend {
+            var headers = getAuthHeaders()
+            var libRes = client.get("${MangaBaka.apiHost}/my/library/$mbId", headers = headers)
+            if (libRes.code == 401 && MangaBaka.refreshToken() != null) {
+                headers = getAuthHeaders()
+                libRes = client.get("${MangaBaka.apiHost}/my/library/$mbId", headers = headers)
+            }
+            val entry = if (libRes.code in 200..299) parseJsonObject(libRes.text)?.get("data") as? JsonObject else null
+            if (entry != null) {
+                target.userStatus = when (entry["state"]?.jsonPrimitive?.contentOrNull()) {
+                    "completed" -> "COMPLETED"
+                    "plan_to_read", "considering" -> "PLANNING"
+                    "paused" -> "PAUSED"
+                    "dropped" -> "DROPPED"
+                    "rereading" -> "REPEATING"
+                    else -> "CURRENT"
+                }
+                target.userProgress = entry["progress_chapter"]?.jsonPrimitive?.intOrNull ?: target.userProgress
+                val rawRating = entry["rating"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+                if (rawRating > 0) {
+                    target.userScore = if (rawRating > 10.0) rawRating.roundToInt() else (rawRating * 10.0).roundToInt()
                 }
             }
         }
+    }
 
-        if (MangaBaka.token != null) {
-            tryWithSuspend {
-                var headers = getAuthHeaders()
-                var libRes = client.get("${MangaBaka.apiHost}/my/library/$mbId", headers = headers)
-                if (libRes.code == 401 && MangaBaka.refreshToken() != null) {
-                    headers = getAuthHeaders()
-                    libRes = client.get("${MangaBaka.apiHost}/my/library/$mbId", headers = headers)
-                }
-                if (libRes.code in 200..299) {
-                    val entry = (runCatching { Json.parseToJsonElement(libRes.text) as? JsonObject }.getOrNull())
-                        ?.get("data") as? JsonObject
-                    if (entry != null) {
-                        val rawState = entry["state"]?.jsonPrimitive?.contentOrNull()
-                        target.userStatus = when (rawState) {
-                            "completed" -> "COMPLETED"
-                            "plan_to_read", "considering" -> "PLANNING"
-                            "paused" -> "PAUSED"
-                            "dropped" -> "DROPPED"
-                            "rereading" -> "REPEATING"
-                            else -> "CURRENT"
-                        }
-                        target.userProgress = entry["progress_chapter"]?.jsonPrimitive?.intOrNull ?: target.userProgress
-                        val rawRating = entry["rating"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-                        if (rawRating > 0) {
-                            target.userScore = if (rawRating > 10.0) rawRating.roundToInt() else (rawRating * 10.0).roundToInt()
-                        }
-                    }
-                }
-            }
-        }
-
+    private suspend fun fetchRelatedSeries(mbId: Long, target: Media, allowAdult: Boolean) {
         tryWithSuspend {
             val relRes = client.get("${MangaBaka.apiHost}/series/$mbId/related", headers = getAuthHeaders())
-            if (relRes.code in 200..299) {
-                val data = (runCatching { Json.parseToJsonElement(relRes.text) as? JsonObject }.getOrNull())
-                    ?.get("data") as? JsonObject
-                if (data != null) {
-                    val relations = arrayListOf<Media>()
-                    for ((relKey, value) in data.entries) {
-                        val arr = value as? JsonArray ?: continue
-                        val relLabel = relKey.replace('_', ' ').split(' ')
-                            .joinToString(" ") { w -> w.replaceFirstChar(Char::titlecase) }
-                        for (elem in arr) {
-                            val obj = elem as? JsonObject ?: continue
-                            val relId = obj["id"]?.jsonPrimitive?.longOrNull ?: continue
-                            val relMedia = mapSeriesObject(relId, obj).apply { relation = relLabel }
-                            if (!allowAdult && relMedia.isAdult) continue
-                            if (relKey == "prequel" && target.prequel == null) target.prequel = relMedia
-                            if (relKey == "sequel" && target.sequel == null) target.sequel = relMedia
-                            relations.add(relMedia)
-                        }
+            val data = if (relRes.code in 200..299) parseJsonObject(relRes.text)?.get("data") as? JsonObject else null
+            if (data != null) {
+                val relations = arrayListOf<Media>()
+                for ((relKey, value) in data.entries) {
+                    val arr = value as? JsonArray ?: continue
+                    val relLabel = relKey.replace('_', ' ').split(' ')
+                        .joinToString(" ") { w -> w.replaceFirstChar(Char::titlecase) }
+                    for (elem in arr) {
+                        val obj = elem as? JsonObject ?: continue
+                        val relId = obj["id"]?.jsonPrimitive?.longOrNull ?: continue
+                        val relMedia = mapSeriesObject(relId, obj).apply { relation = relLabel }
+                        if (!allowAdult && relMedia.isAdult) continue
+                        if (relKey == "prequel" && target.prequel == null) target.prequel = relMedia
+                        if (relKey == "sequel" && target.sequel == null) target.sequel = relMedia
+                        relations.add(relMedia)
                     }
-                    if (relations.isNotEmpty()) target.relations = relations
                 }
+                if (relations.isNotEmpty()) target.relations = relations
             }
         }
+    }
 
+    private suspend fun fetchSimilarSeries(mbId: Long, allowAdult: Boolean): ArrayList<Media>? {
+        var result: ArrayList<Media>? = null
         tryWithSuspend {
             val simRes = client.get("${MangaBaka.apiHost}/series/$mbId/similar", headers = getAuthHeaders())
-            if (simRes.code in 200..299) {
-                val arr = (runCatching { Json.parseToJsonElement(simRes.text) as? JsonObject }.getOrNull())
-                    ?.get("data") as? JsonArray
-                if (arr != null) {
-                    val recs = arrayListOf<Media>()
-                    for (elem in arr) {
-                        val seriesObj = (elem as? JsonObject)?.get("series") as? JsonObject ?: continue
-                        val simId = seriesObj["id"]?.jsonPrimitive?.longOrNull ?: continue
-                        val simMedia = mapSeriesObject(simId, seriesObj)
-                        if (!allowAdult && simMedia.isAdult) continue
-                        recs.add(simMedia)
-                    }
-                    if (recs.isNotEmpty()) target.recommendations = recs
+            val arr = if (simRes.code in 200..299) parseJsonObject(simRes.text)?.get("data") as? JsonArray else null
+            if (arr != null) {
+                val recs = arrayListOf<Media>()
+                for (elem in arr) {
+                    val seriesObj = (elem as? JsonObject)?.get("series") as? JsonObject ?: continue
+                    val simId = seriesObj["id"]?.jsonPrimitive?.longOrNull ?: continue
+                    val simMedia = mapSeriesObject(simId, seriesObj)
+                    if (!allowAdult && simMedia.isAdult) continue
+                    recs.add(simMedia)
                 }
+                if (recs.isNotEmpty()) result = recs
             }
         }
-
-        return target
+        return result
     }
 
     companion object {

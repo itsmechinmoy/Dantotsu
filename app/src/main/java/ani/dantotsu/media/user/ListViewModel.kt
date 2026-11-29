@@ -58,7 +58,7 @@ class ListViewModel : ViewModel() {
         return source.mapValuesTo(mutableMapOf()) { (_, items) ->
             val sorted = when (sortOrder) {
                 "score" -> items.sortedByDescending { it.userScore }
-                "title" -> items.sortedBy { (it.userPreferredName.ifBlank { it.name ?: "" }).lowercase() }
+                "title" -> items.sortedBy { it.userPreferredName.ifBlank { it.name ?: "" }.lowercase() }
                 "updatedAt" -> items.sortedByDescending { it.userUpdatedAt ?: 0L }
                 else -> items
             }
