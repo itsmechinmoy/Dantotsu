@@ -766,53 +766,61 @@ class CommentsFragment : Fragment() {
             processComment()
             return
         }
-
-        val commentText = activity.binding.commentInput.text.toString()
-        if (commentText.isEmpty()) {
+        if (activity.binding.commentInput.text.isNullOrEmpty()) {
             snackString("Comment cannot be empty")
             return
         }
+        showCommentTagDialog()
+    }
 
+    private fun resolveTagLabelAndTotal(): Pair<String, Int?> {
         val label = if (isAnime) "episode" else "chapter"
         val isOngoing = mediaStatus.equals("RELEASING", ignoreCase = true) ||
             mediaStatus.equals("NOT_YET_RELEASED", ignoreCase = true)
         val total = if (!isAnime && isOngoing) null else totalEpisodesOrChapters
-        val defaultProgress = userProgress ?: 0
+        return label to total
+    }
 
+    private fun updateCommentLabelIcon() {
+        val iconRes = if (tag != null) R.drawable.ic_label_24 else R.drawable.ic_label_off_24
+        activity.binding.commentLabel.background =
+            ResourcesCompat.getDrawable(resources, iconRes, null)
+    }
+
+    private fun showCommentTagDialog() {
+        val (label, total) = resolveTagLabelAndTotal()
+        val defaultProgress = userProgress ?: 0
         activity.customAlertDialog().apply {
             val customView = DialogEdittextBinding.inflate(layoutInflater)
             if (defaultProgress > 0) {
                 customView.dialogEditText.setText(defaultProgress.toString())
             }
-            customView.dialogEditText.hint = if (total != null && total > 0)
-                "1–$total"
-            else
-                "$label number"
+            customView.dialogEditText.hint =
+                total?.takeIf { it > 0 }?.let { "1–$it" } ?: "$label number"
             setTitle("Tag $label (optional)")
             setCustomView(customView.root)
             setPosButton("Send") {
                 val entered = customView.dialogEditText.text.toString().toIntOrNull()
-                if (entered != null && total != null && total > 0 && entered > total) {
-                    snackString("Tag cannot exceed total ${label}s ($total)")
-                    tag = null
-                } else {
-                    tag = entered
-                }
-                activity.binding.commentLabel.background = if (tag != null)
-                    ResourcesCompat.getDrawable(resources, R.drawable.ic_label_24, null)
-                else
-                    ResourcesCompat.getDrawable(resources, R.drawable.ic_label_off_24, null)
+                applyCommentTag(entered, total, label)
                 processComment()
             }
             setNeutralButton("No tag") {
                 tag = null
-                activity.binding.commentLabel.background =
-                    ResourcesCompat.getDrawable(resources, R.drawable.ic_label_off_24, null)
+                updateCommentLabelIcon()
                 processComment()
             }
             setNegButton(R.string.cancel) {}
             show()
         }
+    }
+
+    private fun applyCommentTag(entered: Int?, total: Int?, label: String) {
+        val exceedsTotal = entered != null && total != null && total > 0 && entered > total
+        if (exceedsTotal) {
+            snackString("Tag cannot exceed total ${label}s ($total)")
+        }
+        tag = if (exceedsTotal) null else entered
+        updateCommentLabelIcon()
     }
 
     private suspend fun loadAndDisplayComments() {

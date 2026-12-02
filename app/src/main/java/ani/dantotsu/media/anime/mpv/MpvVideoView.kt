@@ -88,6 +88,8 @@ class MpvVideoView @JvmOverloads constructor(
 
     private var isFileLoaded = false
     private var initialBufferingDone = false
+    private var eofNotified = false
+    private var userDisabledAudio = false
     private var pendingMediaState: PendingMediaState? = null
     private var lastGoodPositionMs = 0L
     private var wasBackgrounded = false
@@ -179,7 +181,7 @@ class MpvVideoView @JvmOverloads constructor(
             m.setOptionString("vo", vo)
             m.setOptionString("profile", "fast")
             m.setOptionString("idle", "yes")
-            m.setOptionString("keep-open", "always")
+            m.setOptionString("keep-open", "yes")
             m.setOptionString("ytdl", "no")
             m.setOptionString("input-default-bindings", "yes")
 
@@ -216,6 +218,14 @@ class MpvVideoView @JvmOverloads constructor(
         instance.addLogObserver(logObserver)
         observeProperties(instance)
         isInitialized = true
+        val currentSurface = holder.surface
+        if (currentSurface != null && currentSurface.isValid) {
+            surfaceReady = true
+            instance.attachSurface(currentSurface)
+            instance.setOptionString("force-window", "yes")
+            instance.setPropertyString("vo", vo)
+            instance.setOptionString("vid", "auto")
+        }
     }
 
     private fun applyDecoderInitOptions(m: MPV) {
@@ -316,10 +326,8 @@ class MpvVideoView @JvmOverloads constructor(
                 initialBufferingDone = false
                 httpError = null
                 pendingMediaState?.let { pending ->
+                    m.command("set", "start", "none")
                     attachPendingExternalTracks(m, pending)
-                    if (pending.startPositionMs > 0) {
-                        seekTo(pending.startPositionMs)
-                    }
                     pendingMediaState = null
                 }
                 refreshTracks()
@@ -359,24 +367,49 @@ class MpvVideoView @JvmOverloads constructor(
         }
     }
 
+    private fun formatHttpHeaders(headers: Map<String, String>): String {
+        if (headers.isEmpty()) return ""
+        val deduped = linkedMapOf<String, String>()
+        headers.forEach { (rawKey, rawVal) ->
+            val key = rawKey.replace("\r", "").replace("\n", "").trim()
+            val value = rawVal.replace("\r", "").replace("\n", "").trim()
+            if (key.isBlank()) return@forEach
+            deduped.keys.removeAll { it.equals(key, ignoreCase = true) }
+            deduped[key] = value
+        }
+        return deduped.entries.joinToString(",") { (key, value) ->
+            "$key: ${value.replace(",", "\\,")}"
+        }
+    }
+
+    private fun applyHttpHeaders(m: MPV, url: String, headers: Map<String, String>) {
+        val headerStr = if (headers.isNotEmpty() && url.startsWith("http", ignoreCase = true)) {
+            formatHttpHeaders(headers)
+        } else {
+            ""
+        }
+        m.setOptionString("http-header-fields", headerStr)
+        m.setPropertyString("http-header-fields", headerStr)
+    }
+
     private fun attachPendingExternalTracks(m: MPV, state: PendingMediaState) {
-        state.audioTracks.forEach { audio ->
+        val currentAid = m.getPropertyString("aid")?.toIntOrNull() ?: 0
+        state.audioTracks.distinctBy { it.url }.forEachIndexed { idx, audio ->
             if (audio.headers.isNotEmpty()) {
-                val hdr = audio.headers.entries.joinToString("\r\n") { "${it.key}: ${it.value}" } + "\r\n"
-                m.setPropertyString("http-header-fields", hdr)
+                applyHttpHeaders(m, audio.url, audio.headers)
             }
-            val cmd = mutableListOf("audio-add", audio.url, "auto")
-            if (!audio.label.isNullOrBlank()) cmd.add(audio.label)
+            val flag = if (idx == 0 && currentAid <= 0 && !userDisabledAudio) "select" else "auto"
+            val title = audio.label?.takeIf { it.isNotBlank() } ?: "Audio ${idx + 1}"
+            val cmd = mutableListOf("audio-add", audio.url, flag, title)
             if (!audio.language.isNullOrBlank()) cmd.add(audio.language)
             m.command(*cmd.toTypedArray())
         }
-        state.subtitles.forEach { sub ->
+        state.subtitles.distinctBy { it.url }.forEachIndexed { idx, sub ->
             if (sub.headers.isNotEmpty()) {
-                val hdr = sub.headers.entries.joinToString("\r\n") { "${it.key}: ${it.value}" } + "\r\n"
-                m.setPropertyString("http-header-fields", hdr)
+                applyHttpHeaders(m, sub.url, sub.headers)
             }
-            val cmd = mutableListOf("sub-add", sub.url, "auto")
-            if (!sub.label.isNullOrBlank()) cmd.add(sub.label)
+            val title = sub.label?.takeIf { it.isNotBlank() } ?: sub.language ?: "Subtitle ${idx + 1}"
+            val cmd = mutableListOf("sub-add", sub.url, "auto", title)
             if (!sub.language.isNullOrBlank()) cmd.add(sub.language)
             m.command(*cmd.toTypedArray())
         }
@@ -447,6 +480,10 @@ class MpvVideoView @JvmOverloads constructor(
         }
         _playbackState.value = state
         _isPlaying.value = state == PlaybackState.PLAYING
+        if (state == PlaybackState.ENDED && isFileLoaded && !eofNotified && _duration.value > 0L) {
+            eofNotified = true
+            onEnded?.invoke()
+        }
     }
 
     private fun refreshTracks() {
@@ -457,7 +494,13 @@ class MpvVideoView @JvmOverloads constructor(
         _subtitleTracks.value = sub
         _videoTracks.value = video
         val aid = m.getPropertyString("aid")?.toIntOrNull()
-        _currentAudioTrack.value = audio.firstOrNull { it.id == aid } ?: audio.firstOrNull { it.isSelected }
+        var currentAudio = audio.firstOrNull { it.id == aid } ?: audio.firstOrNull { it.isSelected }
+        if (currentAudio == null && audio.isNotEmpty() && !userDisabledAudio) {
+            val fallbackAudio = audio.firstOrNull { it.isDefault } ?: audio.first()
+            m.setPropertyInt("aid", fallbackAudio.id)
+            currentAudio = fallbackAudio
+        }
+        _currentAudioTrack.value = currentAudio
         val sid = m.getPropertyString("sid")?.toIntOrNull()
         _currentSubtitleTrack.value = sub.firstOrNull { it.id == sid } ?: sub.firstOrNull { it.isSelected }
         val vid = m.getPropertyString("vid")?.toIntOrNull()
@@ -471,8 +514,9 @@ class MpvVideoView @JvmOverloads constructor(
         audioTracks: List<ExternalAudio> = emptyList(),
         subtitles: List<ExternalSubtitle> = emptyList(),
         cencKeyHex: String? = null,
+        mpvArgs: List<Pair<String, String>> = emptyList(),
     ) {
-        val state = PendingMediaState(videoUrl, headers, startPositionMs, audioTracks, subtitles, cencKeyHex)
+        val state = PendingMediaState(videoUrl, headers, startPositionMs, audioTracks, subtitles, cencKeyHex, mpvArgs)
         pendingMediaState = state
         wasBackgrounded = false
         playWhenReady = true
@@ -488,6 +532,8 @@ class MpvVideoView @JvmOverloads constructor(
         val m = mpv ?: return
         isFileLoaded = false
         initialBufferingDone = false
+        eofNotified = false
+        userDisabledAudio = false
         httpError = null
         _playbackState.value = PlaybackState.BUFFERING
         _duration.value = 0L
@@ -497,10 +543,7 @@ class MpvVideoView @JvmOverloads constructor(
         _subtitleTracks.value = emptyList()
         _videoTracks.value = emptyList()
 
-        val headerStr = if (state.headers.isNotEmpty() && state.videoUrl.startsWith("http", ignoreCase = true)) {
-            state.headers.entries.joinToString("\r\n") { "${it.key}: ${it.value}" } + "\r\n"
-        } else ""
-        m.setPropertyString("http-header-fields", headerStr)
+        applyHttpHeaders(m, state.videoUrl, state.headers)
 
         if (!state.cencKeyHex.isNullOrBlank()) {
             m.setOptionString("demuxer-lavf-o", "cenc_decryption_key=${state.cencKeyHex}")
@@ -525,8 +568,20 @@ class MpvVideoView @JvmOverloads constructor(
             state.videoUrl
         }
 
+        if (state.startPositionMs > 0L) {
+            m.command("set", "start", (state.startPositionMs / 1000.0).toString())
+        } else {
+            m.command("set", "start", "none")
+        }
         m.command("set", "pause", if (playWhenReady) "no" else "yes")
-        m.command("loadfile", targetUrl, "replace")
+        val videoOptions = state.mpvArgs.joinToString(",") { (option, value) ->
+            "$option=\"${value.replace("\"", "\\\"")}\""
+        }
+        if (videoOptions.isNotEmpty()) {
+            m.command("loadfile", targetUrl, "replace", "0", videoOptions)
+        } else {
+            m.command("loadfile", targetUrl, "replace")
+        }
     }
 
     fun play() {
@@ -562,7 +617,13 @@ class MpvVideoView @JvmOverloads constructor(
     fun selectAudioTrack(trackId: Int) {
         if (!isInitialized || isShutdown.get()) return
         val m = mpv ?: return
-        if (trackId == -1) m.setPropertyString("aid", "no") else m.setPropertyInt("aid", trackId)
+        if (trackId == -1) {
+            userDisabledAudio = true
+            m.setPropertyString("aid", "no")
+        } else {
+            userDisabledAudio = false
+            m.setPropertyInt("aid", trackId)
+        }
     }
 
     fun selectSubtitleTrack(trackId: Int) {
@@ -574,12 +635,11 @@ class MpvVideoView @JvmOverloads constructor(
     fun addAndSelectExternalSubtitle(url: String, headers: Map<String, String> = emptyMap(), label: String? = null, language: String? = null) {
         if (!isInitialized || isShutdown.get()) return
         val m = mpv ?: return
-        if (headers.isNotEmpty() && url.startsWith("http", ignoreCase = true)) {
-            val hdr = headers.entries.joinToString("\r\n") { "${it.key}: ${it.value}" } + "\r\n"
-            m.setPropertyString("http-header-fields", hdr)
+        if (headers.isNotEmpty()) {
+            applyHttpHeaders(m, url, headers)
         }
-        val cmd = mutableListOf("sub-add", url, "select")
-        if (!label.isNullOrBlank()) cmd.add(label)
+        val title = label?.takeIf { it.isNotBlank() } ?: language ?: "Subtitle"
+        val cmd = mutableListOf("sub-add", url, "select", title)
         if (!language.isNullOrBlank()) cmd.add(language)
         m.command(*cmd.toTypedArray())
         m.setPropertyString("sub-visibility", "yes")

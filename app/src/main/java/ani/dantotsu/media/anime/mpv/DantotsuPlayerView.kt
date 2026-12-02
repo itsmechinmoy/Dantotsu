@@ -216,7 +216,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
         controllerView.findViewById<View>(R.id.exo_prev_ep)?.isVisible = !compact
         controllerView.findViewById<View>(R.id.exo_next_ep)?.isVisible = !compact
         controllerView.findViewById<View>(R.id.exo_lock)?.isVisible = !compact
-        controllerView.findViewById<View>(R.id.exo_rotate)?.isVisible = !compact
+        if (compact) controllerView.findViewById<View>(R.id.exo_rotate)?.isVisible = false
         controllerView.findViewById<View>(R.id.exo_screenshot)?.isVisible = !compact
         controllerView.findViewById<View>(R.id.exo_pip)?.isVisible = !compact
         controllerView.findViewById<View>(R.id.exo_audio)?.isVisible = !compact

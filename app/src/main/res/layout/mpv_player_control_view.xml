@@ -123,8 +123,7 @@
                         android:layout_height="48dp"
                         android:backgroundTint="#00FFFFFF"
                         android:src="@drawable/ic_round_source_24"
-                        app:layout_constraintBottom_toBottomOf="parent"
-                        app:layout_constraintEnd_toEndOf="parent"
+                        app:tint="#fff"
                         tools:ignore="ContentDescription,SpeakableTextPresentCheck" />
 
                     <ImageButton
@@ -155,11 +154,12 @@
 
                     <ImageButton
                         android:id="@+id/exo_rotate"
-                        android:layout_width="wrap_content"
+                        android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:backgroundTint="#00FFFFFF"
                         android:visibility="gone"
                         app:srcCompat="@drawable/ic_round_screen_rotation_alt_24"
+                        app:tint="#fff"
                         tools:ignore="ContentDescription,SpeakableTextPresentCheck" />
 
                     <ani.dantotsu.media.anime.CustomCastButton
@@ -207,8 +207,7 @@
                         android:layout_height="48dp"
                         android:backgroundTint="#00FFFFFF"
                         android:src="@drawable/ic_round_fullscreen_24"
-                        app:layout_constraintBottom_toBottomOf="parent"
-                        app:layout_constraintEnd_toEndOf="parent"
+                        app:tint="#fff"
                         tools:ignore="ContentDescription,SpeakableTextPresentCheck" />
 
                 </LinearLayout>
@@ -335,12 +334,12 @@
 
                 <ImageButton
                     android:id="@+id/exo_back"
-                    android:layout_width="43dp"
-                    android:layout_height="match_parent"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="top"
                     android:backgroundTint="#00FFFFFF"
                     android:src="@drawable/ic_round_arrow_back_ios_new_24"
-                    app:layout_constraintBottom_toBottomOf="parent"
-                    app:layout_constraintEnd_toEndOf="parent"
+                    app:tint="#fff"
                     tools:ignore="ContentDescription,SpeakableTextPresentCheck" />
 
                 <LinearLayout

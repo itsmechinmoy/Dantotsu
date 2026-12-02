@@ -196,7 +196,7 @@ class MpvPlayerActivity : AppCompatActivity() {
     private var currentWindow = 0
     private var playbackPosition: Long = 0
     private var isFullscreen: Int = 0
-    private var isPlayerPlaying = true
+    private var isPlayerPlaying = false
     private var changingServer = false
     private var interacted = true
     private var pipEnabled = false
@@ -656,6 +656,10 @@ class MpvPlayerActivity : AppCompatActivity() {
             mpv.seekTo(0L)
         }
 
+        if (initialized && !isStandaloneMode && this::episode.isInitialized) {
+            discordManager.updatePresence(media, episode, mpv, mpv.isPlaying.value || mpv.playWhenReady)
+        }
+
         checkAndLoadTimestamps()
     }
 
@@ -747,29 +751,26 @@ class MpvPlayerActivity : AppCompatActivity() {
     }
 
     private fun setupOrientationTracking(savedInstanceState: Bundle?) {
+        exoRotate.visibility = View.GONE
         if (System.getInt(contentResolver, System.ACCELEROMETER_ROTATION, 0) != 1) {
+            rotation = -1
             if (PrefManager.getVal(PrefName.RotationPlayer)) {
                 orientationListener = object : OrientationEventListener(this, SensorManager.SENSOR_DELAY_UI) {
                     override fun onOrientationChanged(orientation: Int) {
-                        when (orientation) {
-                            in 45..135 -> {
-                                if (rotation != ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE) {
-                                    exoRotate.visibility = View.VISIBLE
-                                }
-                                rotation = ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
-                            }
-                            in 225..315 -> {
-                                if (rotation != ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) {
-                                    exoRotate.visibility = View.VISIBLE
-                                }
-                                rotation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-                            }
-                            in 315..360, in 0..45 -> {
-                                if (rotation != ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) {
-                                    exoRotate.visibility = View.VISIBLE
-                                }
-                                rotation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                            }
+                        if (orientation == ORIENTATION_UNKNOWN) return
+                        val detected = when (orientation) {
+                            in 45..135 -> ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+                            in 225..315 -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                            in 315..360, in 0..45 -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                            else -> return
+                        }
+                        if (rotation == -1) {
+                            rotation = detected
+                            return
+                        }
+                        if (rotation != detected) {
+                            rotation = detected
+                            exoRotate.visibility = View.VISIBLE
                         }
                     }
                 }
@@ -777,7 +778,9 @@ class MpvPlayerActivity : AppCompatActivity() {
             }
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             exoRotate.setOnClickListener {
-                requestedOrientation = rotation
+                if (rotation != -1) {
+                    requestedOrientation = rotation
+                }
                 it.visibility = View.GONE
             }
         }
@@ -998,12 +1001,12 @@ class MpvPlayerActivity : AppCompatActivity() {
 
     private fun resolveEpisodeResumePosition(epKey: String?, epNumber: String, currentPos: Long?): Long {
         if (isStandaloneMode) {
-            if (playerManager.isInitialized) releasePlayer()
+            if (playerManager.isInitialized) playerManager.pause()
             return 0L
         }
         val key = epKey ?: epNumber
         if (playerManager.isInitialized) {
-            releasePlayer()
+            playerManager.pause()
             if (changingServer) {
                 return currentPos ?: PrefManager.getCustomVal("${media.id}_$key", 0L)
             }
@@ -1738,7 +1741,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         } else {
             playerErrorRetryCount = 0
             toast("Player Error: $message")
-            isPlayerPlaying = true
+            isPlayerPlaying = false
             sourceClick()
         }
     }

@@ -429,7 +429,7 @@ class WebGpuReaderView(
             val state = continuousViewer?.state
             val above = state?.pagesAbove ?: 4
             val below = state?.pagesBelow ?: 4
-            (2 + 2 * maxOf(4, above + below)) to maxOf(5, maxOf(above, below) + 2)
+            2 + 2 * maxOf(4, above + below) to maxOf(5, maxOf(above, below) + 2)
         } else {
             maxCacheSize to 4
         }

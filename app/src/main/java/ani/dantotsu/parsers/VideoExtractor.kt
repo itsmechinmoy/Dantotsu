@@ -147,6 +147,7 @@ data class Video(
     val drm: DrmInfo? = null,
     val preferred: Boolean = false,
     val hoster: String? = null,
+    val mpvArgs: List<Pair<String, String>> = emptyList(),
 ) : Serializable {
 
     constructor(
