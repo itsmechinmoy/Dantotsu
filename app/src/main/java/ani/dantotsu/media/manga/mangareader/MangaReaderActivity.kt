@@ -899,19 +899,25 @@ class MangaReaderActivity : AppCompatActivity() {
             binding.mangaReaderRecycler.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             dialog.dismiss()
         }
-        return dualPage {
-            val page = chapter.dualPages().getOrNull(pos) ?: return@dualPage false
-            val nextPage = page.second
-            if (defaultSettings.direction != LEFT_TO_RIGHT && nextPage != null)
-                onImageLongClicked(pos * 2, nextPage, page.first, callback)
-            else
-                onImageLongClicked(pos * 2, page.first, nextPage, callback)
-        } ?: onImageLongClicked(
-            pos,
-            chapImages?.getOrNull(pos) ?: return false,
-            null,
-            callback
-        )
+        return when (val item = imageAdapter?.getItem(pos)) {
+            is ReaderItem.DualPage -> {
+                val pagePos = (item.pageNumber - 1).coerceAtLeast(0)
+                val nextPage = item.second
+                if (defaultSettings.direction != LEFT_TO_RIGHT && nextPage != null)
+                    onImageLongClicked(pagePos, nextPage, item.first, callback)
+                else
+                    onImageLongClicked(pagePos, item.first, nextPage, callback)
+            }
+            is ReaderItem.Page -> onImageLongClicked(
+                (item.pageNumber - 1).coerceAtLeast(0),
+                item.image,
+                null,
+                callback
+            )
+            else -> chapImages?.getOrNull(pos)?.let {
+                onImageLongClicked(pos, it, null, callback)
+            } ?: false
+        }
     }
 
     private fun createRecyclerGestureDetector(chapImages: List<ani.dantotsu.parsers.MangaImage>?): GestureDetectorCompat {

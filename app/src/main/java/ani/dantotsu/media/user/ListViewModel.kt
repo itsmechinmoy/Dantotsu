@@ -19,7 +19,12 @@ class ListViewModel : ViewModel() {
     private val lists = MutableLiveData<MutableMap<String, ArrayList<Media>>>()
     private val unfilteredLists = MutableLiveData<MutableMap<String, ArrayList<Media>>>()
     fun getLists(): LiveData<MutableMap<String, ArrayList<Media>>> = lists
-    suspend fun loadLists(anime: Boolean, userId: Int, sortOrder: String? = null) {
+    suspend fun loadLists(
+        anime: Boolean,
+        userId: Int,
+        sortOrder: String? = null,
+        isNovel: Boolean? = null
+    ) {
         when (MediaServiceType.current()) {
             MediaServiceType.MAL -> {
                 loadListsFromMAL(anime, sortOrder)
@@ -27,7 +32,17 @@ class ListViewModel : ViewModel() {
             }
             MediaServiceType.MANGABAKA -> if (!anime) {
                 tryWithSuspend {
-                    val res = sortLocalLists(MangaBaka.query.getUserLibrary(), sortOrder)
+                    val raw = MangaBaka.query.getUserLibrary()
+                    val filtered = if (isNovel != null) {
+                        raw.mapValuesTo(mutableMapOf()) { (_, items) ->
+                            items.filter {
+                                it.format.equals("NOVEL", ignoreCase = true) == isNovel
+                            }.toCollection(arrayListOf())
+                        }.filterValues { it.isNotEmpty() }.toMutableMap()
+                    } else {
+                        raw
+                    }
+                    val res = sortLocalLists(filtered, sortOrder)
                     lists.postValue(res)
                     unfilteredLists.postValue(res)
                 }

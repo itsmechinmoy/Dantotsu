@@ -423,7 +423,9 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
         }
     }
 
-    private fun cleanTitle(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }
+    private fun cleanTitle(value: String?): String? = value?.trim()
+        ?.replace("`", "'")
+        ?.takeIf { it.isNotEmpty() }
     private fun buildFallbackEpisodeTitle(index: String, currentEpisode: Episode): String {
         val parsedNumber = MediaNameAdapter.findEpisodeNumber(currentEpisode.number)
             ?: MediaNameAdapter.findEpisodeNumber(index)
@@ -521,10 +523,28 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
         arr: Array<String>,
         targetEpNum: Float
     ): Int {
-        var targetIndex = arr.indexOfFirst { key ->
+        fun findExact(target: Float): Int = arr.indexOfFirst { key ->
             val epObj = filteredEpisodes[key]
-            MediaNameAdapter.findEpisodeNumber(key) == targetEpNum ||
-            (epObj?.number != null && MediaNameAdapter.findEpisodeNumber(epObj.number) == targetEpNum)
+            MediaNameAdapter.findEpisodeNumber(key) == target ||
+            (epObj?.number != null && MediaNameAdapter.findEpisodeNumber(epObj.number) == target)
+        }
+
+        var targetIndex = findExact(targetEpNum)
+        if (targetIndex == -1 && targetEpNum > 1f) {
+            targetIndex = findExact(targetEpNum - 1f)
+        }
+        if (targetIndex == -1 && targetEpNum > 1f) {
+            var bestIdx = -1
+            var bestNum = -1f
+            arr.forEachIndexed { idx, key ->
+                val epObj = filteredEpisodes[key]
+                val num = MediaNameAdapter.findEpisodeNumber(epObj?.number ?: key)
+                if (num != null && num <= targetEpNum && num > bestNum) {
+                    bestNum = num
+                    bestIdx = idx
+                }
+            }
+            targetIndex = bestIdx
         }
         if (targetIndex == -1) {
             val targetIdx = targetEpNum.toInt() - 1
@@ -553,9 +573,9 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
 
         val targetEpNum = if (anilistEp > appEp && !hasActiveProgress(appEpKey)) anilistEp.toFloat() else appEp.toFloat()
         val targetIndex = findTargetEpisodeIndex(filteredEpisodes, arr, targetEpNum)
-        val targetChip = if (targetIndex >= 0) (targetIndex / limit).coerceIn(0, stored - 1) else 0
 
-        return if (media.selected!!.chip == 0 && targetChip > 0) {
+        return if (targetIndex >= 0) {
+            val targetChip = (targetIndex / limit).coerceIn(0, stored - 1)
             media.selected!!.chip = targetChip
             targetChip
         } else {

@@ -163,7 +163,7 @@ class AnilistHomeViewModel : ViewModel() {
     fun getHidden(): LiveData<ArrayList<Media>> = hidden
 
     companion object {
-        private const val HOME_FRESH_TTL_MS = 24 * 60 * 60 * 1000L
+        private const val HOME_FRESH_TTL_MS = 10_000L
     }
 
     suspend fun initHomePage(forceRefresh: Boolean = false): Boolean {
@@ -197,6 +197,7 @@ class AnilistHomeViewModel : ViewModel() {
                             val freshRes = Anilist.query.initHomePage()
                             if (freshRes.isNotEmpty()) {
                                 Anilist.query.saveHomePageCache(freshRes)
+                                Anilist.query.seedBannerImagesFromHome(freshRes)
                                 withContext(Dispatchers.Main) {
                                     postHomePageData(freshRes)
                                 }
@@ -404,16 +405,23 @@ class AnilistHomeViewModel : ViewModel() {
             val lib = MangaBaka.query.getUserLibrary()
             val allEntries = lib.values.flatten()
             MangaBaka.chaptersRead = allEntries.sumOf { it.userProgress ?: 0 }
-            val randomCover = allEntries.mapNotNull { it.cover }.randomOrNull()
-            if (randomCover != null) {
-                listImages.postValue(arrayListOf(null, randomCover))
+            val novelCover = allEntries.filter { it.format.equals("NOVEL", ignoreCase = true) }
+                .mapNotNull { it.cover }.randomOrNull()
+            val mangaCover = allEntries.filter { !it.format.equals("NOVEL", ignoreCase = true) }
+                .mapNotNull { it.cover }.randomOrNull()
+                ?: allEntries.mapNotNull { it.cover }.randomOrNull()
+            listImages.postValue(arrayListOf(novelCover, mangaCover))
+            val continueReading = ArrayList<Media>().apply {
+                addAll(lib["Reading"].orEmpty())
+                addAll(lib["Repeating"].orEmpty())
             }
-            mangaContinue.postValue(lib["Reading"] ?: arrayListOf())
+            mangaContinue.postValue(continueReading)
             mangaPlanned.postValue(lib["Planned"] ?: arrayListOf())
             val recs = MangaBaka.query.getRecommendations(limit = 15)
             recommendation.postValue(if (recs.isNotEmpty()) recs else MangaBaka.query.getPopularManga())
         } else {
             MangaBaka.chaptersRead = null
+            listImages.postValue(arrayListOf())
             mangaContinue.postValue(arrayListOf())
             mangaPlanned.postValue(arrayListOf())
             recommendation.postValue(MangaBaka.query.getTrending())
@@ -981,7 +989,7 @@ class AnilistMangaViewModel : ViewModel() {
     ): Boolean {
         when (MediaServiceType.current()) {
             MediaServiceType.MAL -> {
-                loadAllFromMAL()
+                loadAllFromMAL(onList)
                 return true
             }
             MediaServiceType.MANGABAKA -> {
@@ -996,6 +1004,7 @@ class AnilistMangaViewModel : ViewModel() {
                     tryWithSuspend { topRatedManga.postValue(MangaBaka.query.getTopRated().toMutableList()) }
                     tryWithSuspend { mostFavManga.postValue(MangaBaka.query.getMostFav().toMutableList()) }
                 }
+                tryWithSuspend { loadPopular(if (isNovel) "NOVEL" else "MANGA", onList = onList) }
                 return true
             }
             MediaServiceType.COMICK -> {
@@ -1005,6 +1014,7 @@ class AnilistMangaViewModel : ViewModel() {
                 tryWithSuspend { popularNovel.postValue(Comick.query.getPopularNovels().toMutableList()) }
                 tryWithSuspend { topRatedManga.postValue(Comick.query.getTopRated().toMutableList()) }
                 tryWithSuspend { mostFavManga.postValue(Comick.query.getMostFav().toMutableList()) }
+                tryWithSuspend { loadPopular("MANGA", onList = onList) }
                 return true
             }
             MediaServiceType.ANILIST -> Unit
@@ -1036,7 +1046,7 @@ class AnilistMangaViewModel : ViewModel() {
         return popularManga.value != null || trending.value != null
     }
 
-    private suspend fun loadAllFromMAL() {
+    private suspend fun loadAllFromMAL(onList: Boolean = true) {
         tryWithSuspend {
             loadTrending()
         }
@@ -1064,6 +1074,9 @@ class AnilistMangaViewModel : ViewModel() {
             MAL.query.getMangaRanking("favorite", 15)?.data?.let { entries ->
                 mostFavManga.postValue(entries.map { Media(it.node, false) }.toMutableList())
             }
+        }
+        tryWithSuspend {
+            loadPopular("MANGA", onList = onList)
         }
     }
 }

@@ -125,16 +125,26 @@ class ProfileFragment : Fragment() {
             }
         }
 
-        binding.userInfoContainer.isVisible = user.about != null
+        val isPrivateLocked = user.id != Anilist.userid &&
+            (user.isLocked || user.privacy == "PRIVATE" || (user.privacy == "FOLLOWER_REQUESTS" && !user.isFollowing))
+        binding.profilePrivateContainer.isVisible = isPrivateLocked
+        binding.userStatsContainer.isVisible = !isPrivateLocked
+        binding.userInfoContainer.isVisible = !isPrivateLocked && user.about != null
 
-
-        binding.statsEpisodesWatched.text = user.statistics.anime.episodesWatched.toString()
+        binding.statsEpisodesWatched.text = (user.statistics?.anime?.episodesWatched ?: 0).toString()
         binding.statsDaysWatched.text =
-            (user.statistics.anime.minutesWatched / (24 * 60)).toString()
-        binding.statsAnimeMeanScore.text = user.statistics.anime.meanScore.toString()
-        binding.statsChaptersRead.text = user.statistics.manga.chaptersRead.toString()
-        binding.statsVolumeRead.text = user.statistics.manga.volumesRead.toString()
-        binding.statsMangaMeanScore.text = user.statistics.manga.meanScore.toString()
+            ((user.statistics?.anime?.minutesWatched ?: 0) / (24 * 60)).toString()
+        binding.statsAnimeMeanScore.text = (user.statistics?.anime?.meanScore ?: 0f).toString()
+        binding.statsChaptersRead.text = (user.statistics?.manga?.chaptersRead ?: 0).toString()
+        binding.statsVolumeRead.text = (user.statistics?.manga?.volumesRead ?: 0).toString()
+        binding.statsMangaMeanScore.text = (user.statistics?.manga?.meanScore ?: 0f).toString()
+        if (isPrivateLocked) {
+            binding.profileFavAnimeContainer.visibility = View.GONE
+            binding.profileFavMangaContainer.visibility = View.GONE
+            binding.profileFavCharactersContainer.visibility = View.GONE
+            binding.profileFavStaffContainer.visibility = View.GONE
+            return
+        }
         initRecyclerView(
             model.getAnimeFav(),
             binding.profileFavAnimeContainer,

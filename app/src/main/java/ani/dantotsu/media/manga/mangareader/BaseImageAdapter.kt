@@ -302,29 +302,30 @@ abstract class BaseImageAdapter(
                 detector.onTouchEvent(event)
                 false
             }
-            view.findViewById<View>(R.id.imgProgCover).apply {
-                setOnTouchListener { _, event ->
-                    detector.onTouchEvent(event)
-                    false
-                }
-                setOnLongClickListener {
-                    val pos = holder.bindingAdapterPosition
-                    val targetItem = items.getOrNull(pos)
-                    val image = when (targetItem) {
-                        is ReaderItem.Page -> targetItem.image
-                        is ReaderItem.DualPage -> targetItem.first
-                        else -> null
-                    } ?: return@setOnLongClickListener false
-                    activity.onImageLongClicked(pos, image, null) { dialog ->
-                        activity.lifecycleScope.launch {
-                            loadImage(pos, view)
-                        }
-                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        dialog.dismiss()
-                    }
-                }
+            view.findViewById<View>(R.id.imgProgCover)?.setOnTouchListener { _, event ->
+                detector.onTouchEvent(event)
+                false
             }
         }
+        val onLongClick = View.OnLongClickListener {
+            val pos = holder.bindingAdapterPosition
+            val targetItem = items.getOrNull(pos) ?: return@OnLongClickListener false
+            val (pagePos, img1, img2) = when (targetItem) {
+                is ReaderItem.Page -> Triple(targetItem.pageNumber - 1, targetItem.image, null)
+                is ReaderItem.DualPage -> Triple(targetItem.pageNumber - 1, targetItem.first, targetItem.second)
+                else -> return@OnLongClickListener false
+            }
+            activity.onImageLongClicked(pagePos.coerceAtLeast(0), img1, img2) { dialog ->
+                activity.lifecycleScope.launch {
+                    loadImage(pos, view)
+                }
+                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                dialog.dismiss()
+            }
+        }
+        view.setOnLongClickListener(onLongClick)
+        view.findViewById<View>(R.id.imgProgCover)?.setOnLongClickListener(onLongClick)
+        view.findViewById<View>(R.id.imgProgImageNoGestures)?.setOnLongClickListener(onLongClick)
         loadJobs.remove(holder)?.cancel()
         val targetPos = holder.bindingAdapterPosition.takeIf { it != RecyclerView.NO_POSITION } ?: position
         val job = activity.lifecycleScope.launch { loadImage(targetPos, view) }

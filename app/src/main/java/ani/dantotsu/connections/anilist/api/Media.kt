@@ -542,7 +542,9 @@ data class MediaListCollection(
 @Serializable
 data class FollowData(
     @SerialName("id") var id: Int,
-    @SerialName("isFollowing") var isFollowing: Boolean,
+    @SerialName("isFollowing") var isFollowing: Boolean = false,
+    @SerialName("isFollowRequested") var isFollowRequested: Boolean = false,
+    @SerialName("isFollower") var isFollower: Boolean = false,
 ) : java.io.Serializable
 
 @Serializable

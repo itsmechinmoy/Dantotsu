@@ -128,11 +128,13 @@ class MediaListDialogFragment : BottomSheetDialogFragment() {
                 LengthFilter(total.toString().length)
             )
         } else if (maxChapters != null) {
-            total = maxChapters
-            binding.mediaListProgress.filters = arrayOf(
-                InputFilterMinMax(0.0, total.toDouble(), binding.mediaListStatus),
-                LengthFilter(total.toString().length)
-            )
+            if (media.status?.equals("RELEASING", ignoreCase = true) != true) {
+                total = maxChapters
+                binding.mediaListProgress.filters = arrayOf(
+                    InputFilterMinMax(0.0, total.toDouble(), binding.mediaListStatus),
+                    LengthFilter(total.toString().length)
+                )
+            }
         }
         binding.mediaListProgressLayout.suffixText = " / ${total ?: '?'}"
         binding.mediaListProgressLayout.suffixTextView.updateLayoutParams {

@@ -302,9 +302,23 @@ class MediaAdaptor(
         return if (media.userScore != 0) R.drawable.item_user_score else R.drawable.item_score
     }
 
+    private fun resolveTotalMangaChapters(media: Media): Int? {
+        if (media.manga == null) return null
+        val serviceOrMapper = media.manga.totalChapters ?: IdMapper.getCachedChapters(media)
+        val extLatest = PrefManager.getNullableCustomVal("Selected-${media.id}", null, Selected::class.java)
+            ?.latest
+            ?.toInt()
+            ?.takeIf { it > 0 }
+        return when {
+            extLatest != null && serviceOrMapper != null -> maxOf(extLatest, serviceOrMapper)
+            extLatest != null -> extLatest
+            else -> serviceOrMapper
+        }
+    }
+
     private fun formatAnimeEpisodesForCompact(media: Media): String {
         val anime = media.anime
-            ?: return (media.manga?.totalChapters ?: IdMapper.getCachedChapters(media) ?: "~").toString()
+            ?: return (resolveTotalMangaChapters(media) ?: "~").toString()
         val total = (anime.totalEpisodes ?: "~").toString()
         return if (anime.nextAiringEpisode != null) {
             "${anime.nextAiringEpisode} | $total"
@@ -324,12 +338,8 @@ class MediaAdaptor(
     }
 
     private fun formatMangaChapters(media: Media): String {
-        val manga = media.manga ?: return "??"
-        val totalCh = manga.totalChapters ?: IdMapper.getCachedChapters(media)
-        if (manga.totalChapters == null && totalCh != null) {
-            manga.totalChapters = totalCh
-        }
-        return (totalCh ?: "??").toString()
+        if (media.manga == null) return "??"
+        return (resolveTotalMangaChapters(media) ?: "??").toString()
     }
 
     private fun bindMediaTotals(
@@ -345,12 +355,12 @@ class MediaAdaptor(
             )
             totalCount.text = formatAnimeEpisodes(media)
         } else if (media.manga != null) {
-            val resolvedChapters = media.manga.totalChapters ?: IdMapper.getCachedChapters(media)
+            val resolvedChapters = resolveTotalMangaChapters(media)
             val isPlural = (resolvedChapters ?: 0) != 1
             totalLabel.text = " " + context.getString(
                 if (isPlural) R.string.chapter_plural else R.string.chapter_singular
             )
-            totalCount.text = formatMangaChapters(media)
+            totalCount.text = (resolvedChapters ?: "??").toString()
         }
     }
 
@@ -396,7 +406,7 @@ class MediaAdaptor(
             val total = if (media.anime != null) {
                 media.anime.nextAiringEpisode ?: media.anime.totalEpisodes
             } else if (media.manga != null) {
-                media.manga.totalChapters ?: IdMapper.getCachedChapters(media)
+                resolveTotalMangaChapters(media)
             } else null
             val progress = media.userProgress ?: 0
             if (total != null && total > progress) {

@@ -36,7 +36,7 @@ object Anify {
                     key.toIntOrNull() != null
                 }
                 .associate { (key, ep) ->
-                    val title = ep.title?.en
+                    val title = ep.title?.en?.replace("`", "'")
 
                     key to Episode(
                         number = key,

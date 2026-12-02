@@ -84,14 +84,11 @@ class MangaPageAdapter(
         }
 
         updateAvatar()
-        val isRescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-        trendingBinding.notificationCount.isVisible = !isRescueMode && Anilist.unreadNotificationCount > 0
-                && PrefManager.getVal<Boolean>(PrefName.ShowNotificationRedDot) == true
-        trendingBinding.notificationCount.text = Anilist.unreadNotificationCount.toString()
+        HomePageAdapterHelper.updateTrendingNotificationCount(trendingBinding)
         trendingBinding.searchBar.hint = binding.root.context.getString(R.string.search)
         trendingBinding.searchBarText.setOnClickListener {
             val context = binding.root.context
-            if (PrefManager.getVal(PrefName.AniMangaSearchDirect) && Anilist.token != null) {
+            if (PrefManager.getVal(PrefName.AniMangaSearchDirect) && HomePageAdapterHelper.isCurrentServiceLoggedIn()) {
                 ContextCompat.startActivity(
                     context,
                     Intent(context, SearchActivity::class.java).putExtra("type", "MANGA"),
@@ -112,21 +109,7 @@ class MangaPageAdapter(
         }
         trendingBinding.userAvatar.setOnLongClickListener { view ->
             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-            if (!rescueMode) {
-                ContextCompat.startActivity(
-                    view.context,
-                    Intent(view.context, ProfileActivity::class.java)
-                        .putExtra("userId", Anilist.userid), null
-                )
-            } else {
-                val malUsername = MAL.username
-                if (!malUsername.isNullOrBlank()) {
-                    openLinkInCustomTab("https://myanimelist.net/profile/$malUsername")
-                } else {
-                    ani.dantotsu.toast(view.context.getString(R.string.rescue_mode_active))
-                }
-            }
+            HomePageAdapterHelper.openCurrentServiceProfile(view.context)
             false
         }
 
@@ -169,8 +152,7 @@ class MangaPageAdapter(
             (binding.mangaNovelRecyclerView.parent as? View)?.visibility = View.GONE
         }
 
-        val rescueMode = PrefManager.getVal<Boolean>(PrefName.RescueMode)
-        binding.mangaIncludeList.isVisible = if (rescueMode) MAL.token != null else Anilist.token != null
+        binding.mangaIncludeList.isVisible = HomePageAdapterHelper.isCurrentServiceLoggedIn()
 
         binding.mangaIncludeList.isChecked = PrefManager.getVal(PrefName.PopularMangaList)
 

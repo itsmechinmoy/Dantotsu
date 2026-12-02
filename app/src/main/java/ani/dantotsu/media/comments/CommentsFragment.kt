@@ -74,6 +74,7 @@ class CommentsFragment : Fragment() {
     var totalPages = 1
     private var userProgress: Int? = null
     private var totalEpisodesOrChapters: Int? = null
+    private var mediaStatus: String? = null
     private var isAnime: Boolean = true
     private var commentsLoaded = false
     private var isAutoFilterOn = false
@@ -213,6 +214,7 @@ class CommentsFragment : Fragment() {
             val isOfflineOrLocal = !ani.dantotsu.isOnline(activity)
             isAnime = newMedia.anime != null
             userProgress = newMedia.userProgress
+            mediaStatus = newMedia.status
             totalEpisodesOrChapters = if (isAnime) newMedia.anime?.totalEpisodes else newMedia.manga?.totalChapters
             updateCurrentProgressButton()
 
@@ -772,7 +774,9 @@ class CommentsFragment : Fragment() {
         }
 
         val label = if (isAnime) "episode" else "chapter"
-        val total = totalEpisodesOrChapters
+        val isOngoing = mediaStatus.equals("RELEASING", ignoreCase = true) ||
+            mediaStatus.equals("NOT_YET_RELEASED", ignoreCase = true)
+        val total = if (!isAnime && isOngoing) null else totalEpisodesOrChapters
         val defaultProgress = userProgress ?: 0
 
         activity.customAlertDialog().apply {

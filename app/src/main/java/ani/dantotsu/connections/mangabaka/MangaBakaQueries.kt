@@ -33,27 +33,39 @@ class MangaBakaQueries {
         )
     }
 
+    private suspend fun getWithRefresh(
+        url: String,
+        fallbackPublic: Boolean = false
+    ): com.lagradost.nicehttp.NiceResponse {
+        var res = client.get(url, headers = getAuthHeaders())
+        if (res.code == 401) {
+            if (MangaBaka.refreshToken() != null) {
+                res = client.get(url, headers = getAuthHeaders())
+            }
+            if (res.code == 401 && fallbackPublic) {
+                res = client.get(url)
+            }
+        }
+        return res
+    }
+
     suspend fun getUserData(): Boolean {
         return tryWithSuspend(false) {
-            val headers = getAuthHeaders()
-            if (headers.isEmpty()) return@tryWithSuspend false
+            if (MangaBaka.token.isNullOrBlank()) return@tryWithSuspend false
 
-            val res = client.get(
-                "${MangaBaka.apiHost}/my/profile",
-                headers = headers
-            ).parsed<MangaBakaProfileResponse>()
+            val rawRes = getWithRefresh("${MangaBaka.apiHost}/my/profile")
+            val res = if (rawRes.code in 200..299) rawRes.parsed<MangaBakaProfileResponse>() else null
 
-            val profile = res.data ?: return@tryWithSuspend false
+            val profile = res?.data ?: return@tryWithSuspend false
             val name = profile.nickname ?: profile.preferredUsername ?: profile.id ?: "User"
             val id = profile.id ?: ""
             var avatar = profile.picture
 
             if (avatar.isNullOrBlank()) {
                 val userinfoRes = runCatching {
-                    client.get(
-                        "${MangaBaka.oauthHost}/userinfo",
-                        headers = headers
-                    ).parsed<MangaBakaUserInfo>()
+                    getWithRefresh("${MangaBaka.oauthHost}/userinfo")
+                        .takeIf { it.code in 200..299 }
+                        ?.parsed<MangaBakaUserInfo>()
                 }.getOrNull()
                 avatar = userinfoRes?.picture
             }
@@ -137,7 +149,7 @@ class MangaBakaQueries {
             }
 
             val url = "${MangaBaka.apiHost}/series/search?${params.joinToString("&")}"
-            val res = client.get(url, headers = getAuthHeaders())
+            val res = getWithRefresh(url, fallbackPublic = true)
             if (res.code !in 200..299) return@tryWithSuspend
             val root = runCatching { Json.parseToJsonElement(res.text) as? JsonObject }.getOrNull()
                 ?: return@tryWithSuspend
@@ -197,16 +209,13 @@ class MangaBakaQueries {
             var safety = 0
             while (nextUrl != null && safety < 10) {
                 safety++
-                var res = client.get(nextUrl, headers = getAuthHeaders())
-                if (res.code == 401 && MangaBaka.refreshToken() != null) {
-                    res = client.get(nextUrl, headers = getAuthHeaders())
-                }
+                val res = getWithRefresh(nextUrl)
                 if (res.code !in 200..299) break
                 val root = runCatching { Json.parseToJsonElement(res.text) as? JsonObject }.getOrNull() ?: break
                 val arr = root["data"] as? JsonArray ?: break
                 for (elem in arr) {
                     val entry = elem as? JsonObject ?: continue
-                    val seriesObj = entry["series"] as? JsonObject ?: continue
+                    val seriesObj = entry["Series"] as? JsonObject ?: entry["series"] as? JsonObject ?: continue
                     val mbId = seriesObj["id"]?.jsonPrimitive?.longOrNull
                         ?: entry["series_id"]?.jsonPrimitive?.longOrNull
                         ?: continue
@@ -229,7 +238,9 @@ class MangaBakaQueries {
                             "rereading" -> "REPEATING"
                             else -> "CURRENT"
                         }
-                        userProgress = entry["progress_chapter"]?.jsonPrimitive?.intOrNull
+                        userProgress = entry["progress_chapter"]?.jsonPrimitive?.let {
+                            it.intOrNull ?: it.doubleOrNull?.roundToInt()
+                        }
                         val rawRating = entry["rating"]?.jsonPrimitive?.doubleOrNull ?: 0.0
                         userScore = if (rawRating > 10.0) rawRating.roundToInt() else (rawRating * 10.0).roundToInt()
                         cameFromContinue = userStatus == "CURRENT"
@@ -248,10 +259,7 @@ class MangaBakaQueries {
         return tryWithSuspend<ArrayList<Media>>(false) {
             val allowAdult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
             val url = buildRecommendationsUrl(limit, allowAdult)
-            var res = client.get(url, headers = getAuthHeaders())
-            if (res.code == 401 && MangaBaka.refreshToken() != null) {
-                res = client.get(url, headers = getAuthHeaders())
-            }
+            val res = getWithRefresh(url)
             if (res.code !in 200..299) return@tryWithSuspend arrayListOf()
 
             val root = runCatching { Json.parseToJsonElement(res.text) as? JsonObject }.getOrNull()
@@ -510,7 +518,7 @@ class MangaBakaQueries {
     private suspend fun fetchSeriesDetailFields(mbId: Long, media: Media): Media {
         var target = media
         tryWithSuspend {
-            val res = client.get("${MangaBaka.apiHost}/series/$mbId", headers = getAuthHeaders())
+            val res = getWithRefresh("${MangaBaka.apiHost}/series/$mbId", fallbackPublic = true)
             val data = if (res.code in 200..299) parseJsonObject(res.text)?.get("data") as? JsonObject else null
             if (data != null) {
                 val mapped = mapSeriesObject(mbId, data)
@@ -536,12 +544,7 @@ class MangaBakaQueries {
     private suspend fun applySeriesLibraryOverlay(mbId: Long, target: Media) {
         if (MangaBaka.token == null) return
         tryWithSuspend {
-            var headers = getAuthHeaders()
-            var libRes = client.get("${MangaBaka.apiHost}/my/library/$mbId", headers = headers)
-            if (libRes.code == 401 && MangaBaka.refreshToken() != null) {
-                headers = getAuthHeaders()
-                libRes = client.get("${MangaBaka.apiHost}/my/library/$mbId", headers = headers)
-            }
+            val libRes = getWithRefresh("${MangaBaka.apiHost}/my/library/$mbId")
             val entry = if (libRes.code in 200..299) parseJsonObject(libRes.text)?.get("data") as? JsonObject else null
             if (entry != null) {
                 target.userStatus = when (entry["state"]?.jsonPrimitive?.contentOrNull()) {
@@ -552,7 +555,9 @@ class MangaBakaQueries {
                     "rereading" -> "REPEATING"
                     else -> "CURRENT"
                 }
-                target.userProgress = entry["progress_chapter"]?.jsonPrimitive?.intOrNull ?: target.userProgress
+                target.userProgress = entry["progress_chapter"]?.jsonPrimitive?.let {
+                    it.intOrNull ?: it.doubleOrNull?.roundToInt()
+                } ?: target.userProgress
                 val rawRating = entry["rating"]?.jsonPrimitive?.doubleOrNull ?: 0.0
                 if (rawRating > 0) {
                     target.userScore = if (rawRating > 10.0) rawRating.roundToInt() else (rawRating * 10.0).roundToInt()
@@ -563,7 +568,7 @@ class MangaBakaQueries {
 
     private suspend fun fetchRelatedSeries(mbId: Long, target: Media, allowAdult: Boolean) {
         tryWithSuspend {
-            val relRes = client.get("${MangaBaka.apiHost}/series/$mbId/related", headers = getAuthHeaders())
+            val relRes = getWithRefresh("${MangaBaka.apiHost}/series/$mbId/related", fallbackPublic = true)
             val data = if (relRes.code in 200..299) parseJsonObject(relRes.text)?.get("data") as? JsonObject else null
             if (data != null) {
                 val relations = arrayListOf<Media>()
@@ -589,7 +594,7 @@ class MangaBakaQueries {
     private suspend fun fetchSimilarSeries(mbId: Long, allowAdult: Boolean): ArrayList<Media>? {
         var result: ArrayList<Media>? = null
         tryWithSuspend {
-            val simRes = client.get("${MangaBaka.apiHost}/series/$mbId/similar", headers = getAuthHeaders())
+            val simRes = getWithRefresh("${MangaBaka.apiHost}/series/$mbId/similar", fallbackPublic = true)
             val arr = if (simRes.code in 200..299) parseJsonObject(simRes.text)?.get("data") as? JsonArray else null
             if (arr != null) {
                 val recs = arrayListOf<Media>()

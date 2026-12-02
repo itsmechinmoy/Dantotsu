@@ -24,8 +24,17 @@ data class User(
     // If the authenticated user if following this user
     @SerialName("isFollowing") var isFollowing: Boolean? = null,
 
+    // If the authenticated user has a pending follow request to this user
+    @SerialName("isFollowRequested") var isFollowRequested: Boolean? = null,
+
     // If this user if following the authenticated user
     @SerialName("isFollower") var isFollower: Boolean? = null,
+
+    // If the user's account is locked / requires follow requests
+    @SerialName("isLocked") var isLocked: Boolean? = null,
+
+    // Account visibility setting (PUBLIC, SEMI_PUBLIC, PRIVATE, FOLLOWER_REQUESTS)
+    @SerialName("privacy") var privacy: String? = null,
 
     // If the user is blocked by the authenticated user
     @SerialName("isBlocked") var isBlocked: Boolean? = null,

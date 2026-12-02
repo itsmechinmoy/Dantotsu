@@ -61,7 +61,7 @@ object OfficialStreamsUi {
         val marginPx = 4.toPx
         val padPx = (iconSizeDp / 5).coerceAtLeast(3).toPx
 
-        links.forEach { link ->
+        links.forEachIndexed { index, link ->
             val brandColor = resolveBrandColor(link)
                 ?: ctx.getThemeColor(com.google.android.material.R.attr.colorSecondaryContainer)
 
@@ -72,7 +72,7 @@ object OfficialStreamsUi {
                 setCardBackgroundColor(brandColor)
                 contentDescription = link.site
                 layoutParams = LinearLayout.LayoutParams(sizePx, sizePx).apply {
-                    marginEnd = marginPx
+                    if (index < links.lastIndex) marginEnd = marginPx
                 }
                 isClickable = true
                 isFocusable = true

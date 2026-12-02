@@ -6,12 +6,19 @@ import android.net.Uri
 import android.util.Base64
 import androidx.browser.customtabs.CustomTabsIntent
 import ani.dantotsu.client
+import ani.dantotsu.okHttpClient
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.tryWithSuspend
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Request
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
 
 object Comick {
     val query: ComickQueries = ComickQueries()
@@ -60,14 +67,45 @@ object Comick {
             "&resource=${Uri.encode(resource)}" +
             "&state=$state"
 
-        try {
-            CustomTabsIntent.Builder().build().launchUrl(
-                context,
-                Uri.parse(request)
-            )
-        } catch (e: ActivityNotFoundException) {
-            openLinkInBrowser(request)
+        CoroutineScope(Dispatchers.IO).launch {
+            val targetUrl = resolveOAuthLoginUrl(request)
+            withContext(Dispatchers.Main) {
+                try {
+                    CustomTabsIntent.Builder().build().launchUrl(
+                        context,
+                        Uri.parse(targetUrl)
+                    )
+                } catch (e: ActivityNotFoundException) {
+                    openLinkInBrowser(targetUrl)
+                }
+            }
         }
+    }
+
+    /**
+     * Pre-resolves `/api/auth/oauth2/authorize` -> `/oauth/login?...` before handing off to
+     * Custom Tabs. ComicK's service worker breaks navigation requests on 302 redirects with
+     * "ComicK needs a reload"; landing straight on `/oauth/login` skips that SW trap.
+     */
+    private fun resolveOAuthLoginUrl(authorizeUrl: String): String {
+        return runCatching {
+            val noRedirectClient = okHttpClient.newBuilder()
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .connectTimeout(5, TimeUnit.SECONDS)
+                .readTimeout(5, TimeUnit.SECONDS)
+                .build()
+            val req = Request.Builder().url(authorizeUrl).get().build()
+            noRedirectClient.newCall(req).execute().use { resp ->
+                val loc = resp.header("Location")
+                if (resp.code in 300..399 && !loc.isNullOrBlank()) {
+                    val resolved = if (loc.startsWith("http")) loc else "https://comick.dev$loc"
+                    if (resolved.contains("/oauth/login")) resolved else authorizeUrl
+                } else {
+                    authorizeUrl
+                }
+            }
+        }.getOrDefault(authorizeUrl)
     }
 
     suspend fun refreshToken(): ComickToken? {

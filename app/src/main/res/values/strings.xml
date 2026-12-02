@@ -58,6 +58,7 @@
 
     <string name="anime_list">Anime List</string>
     <string name="manga_list">Manga List</string>
+    <string name="novel_list">Novel List</string>
 
     <string name="sad">X(</string>
     <string name="oh">:o</string>
@@ -885,6 +886,12 @@
     <string name="following">Following</string>
     <string name="unfollow">Unfollow</string>
     <string name="follows_you">Follows you</string>
+    <string name="request_to_follow">Request to Follow</string>
+    <string name="requested_follow">Requested</string>
+    <string name="accept">Accept</string>
+    <string name="decline">Decline</string>
+    <string name="private_profile_title">This profile is private</string>
+    <string name="private_profile_desc">Only approved followers can see this user\'s lists and activity.</string>
     <string name="mutual">Mutual</string>
     <string name="success">Success</string>
     <string name="error">Some error occurred</string>
@@ -1477,16 +1484,25 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="skip_duplicate_chapters">Skip duplicate chapters</string>
     <string name="skip_duplicate_chapters_desc">Automatically filter redundant chapters across scanlators</string>
     <string name="mangabaka">MangaBaka</string>
+    <string name="mangabaka_settings">MangaBaka Settings</string>
     <string name="mangabaka_login">Log in to MangaBaka</string>
     <string name="mangabaka_logout">Log out of MangaBaka</string>
     <string name="mangabaka_desc">Sync reading list and progress with MangaBaka</string>
     <string name="logging_in_mangabaka">Logging in to MangaBaka…</string>
+    <string name="mal_settings">MyAnimeList Settings</string>
+    <string name="mal_login">Log in to MyAnimeList</string>
+    <string name="mal_logout">Log out of MyAnimeList</string>
+    <string name="mal_desc">Sync your anime &amp; manga lists with MyAnimeList</string>
     <string name="comick">Comick</string>
+    <string name="comick_settings">Comick Settings</string>
     <string name="comick_login">Log in to Comick</string>
     <string name="comick_logout">Log out of Comick</string>
     <string name="comick_desc">Sync reading list and progress with Comick</string>
     <string name="logging_in_comick">Logging in to Comick…</string>
     <string name="comick_link">https://comick.dev/user/%1$s</string>
+    <string name="service_profile">Profile</string>
+    <string name="refresh_account_data">Refresh profile &amp; counts</string>
+    <string name="refresh_account_data_desc">Re-fetch your user profile and reading counts</string>
     <string name="shortcut_search">Search</string>
     <string name="shortcut_search_desc">Search Anime and Manga</string>
     <string name="shortcut_manga">Manga</string>

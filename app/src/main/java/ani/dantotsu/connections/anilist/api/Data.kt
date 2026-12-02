@@ -229,6 +229,18 @@ class Query {
     }
 
     @Serializable
+    data class FollowActionResponse(
+        @SerialName("data")
+        val data: Data? = null
+    ) : java.io.Serializable {
+        @Serializable
+        data class Data(
+            @SerialName("result")
+            val result: FollowData? = null
+        ) : java.io.Serializable
+    }
+
+    @Serializable
     data class GenreCollection(
         @SerialName("data")
         val data: Data
@@ -458,29 +470,35 @@ class Query {
         @SerialName("name")
         val name: String,
         @SerialName("about")
-        val about: String?,
+        val about: String? = null,
         @SerialName("avatar")
-        val avatar: UserAvatar?,
+        val avatar: UserAvatar? = null,
         @SerialName("bannerImage")
-        val bannerImage: String?,
+        val bannerImage: String? = null,
         @SerialName("isFollowing")
-        var isFollowing: Boolean,
+        var isFollowing: Boolean = false,
+        @SerialName("isFollowRequested")
+        var isFollowRequested: Boolean = false,
         @SerialName("isFollower")
-        val isFollower: Boolean,
+        val isFollower: Boolean = false,
         @SerialName("isBlocked")
-        val isBlocked: Boolean,
+        val isBlocked: Boolean = false,
+        @SerialName("isLocked")
+        val isLocked: Boolean = false,
+        @SerialName("privacy")
+        val privacy: String? = null,
         @SerialName("favourites")
-        val favourites: UserFavourites?,
+        val favourites: UserFavourites? = null,
         @SerialName("statistics")
-        val statistics: NNUserStatisticTypes,
+        val statistics: NNUserStatisticTypes? = null,
         @SerialName("siteUrl")
-        val siteUrl: String,
+        val siteUrl: String? = null,
     ) : java.io.Serializable
 
     @Serializable
     data class NNUserStatisticTypes(
-        @SerialName("anime") var anime: NNUserStatistics,
-        @SerialName("manga") var manga: NNUserStatistics
+        @SerialName("anime") var anime: NNUserStatistics? = null,
+        @SerialName("manga") var manga: NNUserStatistics? = null
     ) : java.io.Serializable
 
     @Serializable

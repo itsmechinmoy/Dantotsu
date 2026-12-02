@@ -104,6 +104,7 @@ class MangaReadAdapter(
         setupSubscribeButton(binding)
 
         binding.mediaTorrentButton.visibility = View.GONE
+        binding.mediaWatchPartyButton.visibility = View.GONE
         binding.mediaNestedButton.setOnClickListener {
             showLayoutOptionsDialog(source)
         }

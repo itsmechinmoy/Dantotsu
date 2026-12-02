@@ -39,13 +39,31 @@ class LoginFragment : Fragment() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        val rescueMode = ani.dantotsu.settings.saving.PrefManager.getVal<Boolean>(ani.dantotsu.settings.saving.PrefName.RescueMode)
-        if (rescueMode) {
-            binding.loginButton.text = getString(R.string.login)
-            (binding.loginButton as com.google.android.material.button.MaterialButton).setIconResource(R.drawable.ic_myanimelist)
-            binding.loginButton.setOnClickListener { ani.dantotsu.connections.mal.MAL.loginIntent(requireActivity()) }
-        } else {
-            binding.loginButton.setOnClickListener { Anilist.loginIntent(requireActivity()) }
+        val button = binding.loginButton as com.google.android.material.button.MaterialButton
+        binding.loginButton.text = getString(R.string.login)
+        when (ani.dantotsu.connections.MediaServiceType.current()) {
+            ani.dantotsu.connections.MediaServiceType.MAL -> {
+                button.setIconResource(R.drawable.ic_myanimelist)
+                binding.loginButton.setOnClickListener {
+                    ani.dantotsu.connections.mal.MAL.loginIntent(requireActivity())
+                }
+            }
+            ani.dantotsu.connections.MediaServiceType.MANGABAKA -> {
+                button.setIconResource(R.drawable.ic_mangabaka)
+                binding.loginButton.setOnClickListener {
+                    ani.dantotsu.connections.mangabaka.MangaBaka.loginIntent(requireActivity())
+                }
+            }
+            ani.dantotsu.connections.MediaServiceType.COMICK -> {
+                button.setIconResource(R.drawable.ic_comick)
+                binding.loginButton.setOnClickListener {
+                    ani.dantotsu.connections.comick.Comick.loginIntent(requireActivity())
+                }
+            }
+            ani.dantotsu.connections.MediaServiceType.ANILIST -> {
+                button.setIconResource(R.drawable.ic_anilist)
+                binding.loginButton.setOnClickListener { Anilist.loginIntent(requireActivity()) }
+            }
         }
         binding.loginDiscord.setOnClickListener { openLinkInBrowser(getString(R.string.discord)) }
         binding.loginGithub.setOnClickListener { openLinkInBrowser(getString(R.string.github)) }
