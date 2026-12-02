@@ -28,6 +28,7 @@ import android.view.OrientationEventListener
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
 import android.widget.ImageButton
 import android.widget.Spinner
@@ -36,6 +37,7 @@ import androidx.activity.result.ActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.RequiresApi
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
@@ -67,6 +69,7 @@ import ani.dantotsu.media.anime.mpv.ExternalSubtitle
 import ani.dantotsu.media.anime.mpv.PlaybackState
 import ani.dantotsu.media.anime.mpv.SubtitleTrack
 import ani.dantotsu.media.anime.mpv.VideoScaleMode
+import ani.dantotsu.media.anime.mpv.VideoTrack
 import ani.dantotsu.media.anime.player.CastScreenView
 import ani.dantotsu.media.anime.player.DantotsuPlayerManager
 import ani.dantotsu.media.anime.player.PlayerAniSkipManager
@@ -181,6 +184,7 @@ class MpvPlayerActivity : AppCompatActivity() {
     var currentEmbeddedSubtitleTracks: List<SubtitleTrack> = emptyList()
         private set
     private var currentAudioTracks: List<AudioTrack> = emptyList()
+    private var currentVideoTracks: List<VideoTrack> = emptyList()
 
     lateinit var episode: Episode
     private lateinit var episodes: MutableMap<String, Episode>
@@ -558,6 +562,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         mpv.onFileLoaded = { handleFileLoaded() }
         mpv.onEnded = { handlePlaybackEnded() }
         mpv.onError = { msg -> onPlayerError(msg) }
+        mpv.onLuaEvent = { prop, value -> handleLuaInvocation(prop, value) }
 
         lifecycleScope.launch {
             mpv.playbackState.collectLatest { state ->
@@ -607,12 +612,26 @@ class MpvPlayerActivity : AppCompatActivity() {
         lifecycleScope.launch {
             mpv.audioTracks.collectLatest { tracks ->
                 currentAudioTracks = tracks
-                exoAudioTrack.isVisible = tracks.size > 1
-                exoAudioTrack.setOnClickListener {
-                    TrackGroupDialogFragment(this@MpvPlayerActivity, tracks)
-                        .show(supportFragmentManager, "dialog")
-                }
+                updateTrackButtonVisibility()
             }
+        }
+
+        lifecycleScope.launch {
+            mpv.videoTracks.collectLatest { tracks ->
+                currentVideoTracks = tracks
+                updateTrackButtonVisibility()
+            }
+        }
+    }
+
+    private fun updateTrackButtonVisibility() {
+        exoAudioTrack.isVisible = currentAudioTracks.size > 1 || currentVideoTracks.size > 1
+        exoAudioTrack.setOnClickListener {
+            TrackGroupDialogFragment(
+                this@MpvPlayerActivity,
+                currentAudioTracks,
+                videoTracks = currentVideoTracks
+            ).show(supportFragmentManager, "dialog")
         }
     }
 
@@ -665,6 +684,125 @@ class MpvPlayerActivity : AppCompatActivity() {
 
     fun selectAudioTrack(trackId: Int) {
         playerManager.selectAudioTrack(trackId)
+    }
+
+    fun selectVideoTrack(trackId: Int) {
+        playerManager.selectVideoTrack(trackId)
+    }
+
+    private fun handleLuaInvocation(property: String, value: String) {
+        val data = value.removePrefix("\"").removeSuffix("\"").ifEmpty { return }
+        val mpv = playerManager.mpvView
+        when (property.substringAfterLast("/")) {
+            "show_text" -> snackString(data, this)
+            "toggle_ui" -> when (data) {
+                "show" -> playerView.showController()
+                "hide" -> playerView.hideController()
+                "toggle" -> playerView.toggleController()
+            }
+            "show_panel" -> when (data) {
+                "subtitle_settings", "subtitle_delay" -> subClick()
+                "audio_delay" -> showLuaDelayDialog("Audio Delay (ms)", PrefName.MpvAudioDelay) { ms ->
+                    mpv.setAudioDelaySeconds(ms / 1000.0)
+                }
+                "video_filters" -> startActivity(Intent(this, ani.dantotsu.settings.PlayerSettingsActivity::class.java))
+            }
+            "switch_episode" -> when (data) {
+                "n" -> if (currentEpisodeIndex + 1 in episodeArr.indices) {
+                    progressManager.updateAniProgress()
+                    changeEpisode(currentEpisodeIndex + 1)
+                }
+                "p" -> if (currentEpisodeIndex - 1 in episodeArr.indices) {
+                    changeEpisode(currentEpisodeIndex - 1)
+                }
+            }
+            "pause" -> when (data) {
+                "pause" -> playerManager.pause()
+                "unpause" -> playerManager.play()
+                "pauseunpause" -> mpv.togglePlayPause()
+            }
+            "seek_by" -> data.toIntOrNull()?.let { sec ->
+                mpv.seekTo(mpv.currentPosition.value + sec * 1000L)
+            }
+            "seek_to" -> data.toIntOrNull()?.let { sec ->
+                mpv.seekTo(sec * 1000L)
+            }
+            "seek_by_with_text" -> {
+                val parts = data.split("|", limit = 2)
+                parts.getOrNull(0)?.toIntOrNull()?.let { sec ->
+                    mpv.seekTo(mpv.currentPosition.value + sec * 1000L)
+                }
+                parts.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { snackString(it, this) }
+            }
+            "seek_to_with_text" -> {
+                val parts = data.split("|", limit = 2)
+                parts.getOrNull(0)?.toIntOrNull()?.let { sec ->
+                    mpv.seekTo(sec * 1000L)
+                }
+                parts.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { snackString(it, this) }
+            }
+            "show_seek_text" -> {
+                val text = data.substringAfter("|", "")
+                if (text.isNotBlank()) snackString(text, this)
+            }
+            "launch_int_picker" -> showLuaIntPicker(data)
+            "software_keyboard" -> toggleLuaKeyboard(data)
+        }
+        mpv.setLuaPropertyString(property, "")
+    }
+
+    private fun toggleLuaKeyboard(mode: String) {
+        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
+        val targetView = currentFocus ?: window.decorView
+        when (mode) {
+            "show" -> imm.showSoftInput(targetView, InputMethodManager.SHOW_IMPLICIT)
+            "hide" -> imm.hideSoftInputFromWindow(targetView.windowToken, 0)
+            "toggle" -> imm.toggleSoftInput(InputMethodManager.SHOW_IMPLICIT, 0)
+        }
+    }
+
+    private fun showLuaDelayDialog(title: String, pref: PrefName, onApply: (Int) -> Unit) {
+        var current = PrefManager.getVal<Int>(pref)
+        val input = android.widget.EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+            setText(current.toString())
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                current = input.text.toString().toIntOrNull() ?: current
+                PrefManager.setVal(pref, current)
+                onApply(current)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun showLuaIntPicker(payload: String) {
+        val parts = payload.split("|")
+        if (parts.size < 6) return
+        val title = parts[0]
+        val start = parts[2].toIntOrNull() ?: 0
+        val stop = parts[3].toIntOrNull() ?: 100
+        val step = (parts[4].toIntOrNull() ?: 1).coerceAtLeast(1)
+        val prop = parts[5]
+        val mpv = playerManager.mpvView
+        var current = (mpv.getLuaPropertyInt(prop) ?: start).coerceIn(min(start, stop), max(start, stop))
+
+        val input = android.widget.EditText(this).apply {
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_SIGNED
+            setText(current.toString())
+        }
+        AlertDialog.Builder(this)
+            .setTitle("$title ($start..$stop, step $step)")
+            .setView(input)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                current = (input.text.toString().toIntOrNull() ?: current).coerceIn(min(start, stop), max(start, stop))
+                mpv.setLuaPropertyInt(prop, current)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun setupScreenshotActions() {
@@ -1419,6 +1557,11 @@ class MpvPlayerActivity : AppCompatActivity() {
             externalSubtitles = extSubtitles,
             audioTracks = ext.audioTracks,
             speed = currentSpeed
+        )
+        playerManager.mpvView.setAnimeMetadata(
+            animeTitle = media.userPreferredName,
+            episodeTitle = episodeDisplayName,
+            episodeNumber = episode.number
         )
 
         castManager.setupCastButton(

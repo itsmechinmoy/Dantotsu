@@ -287,6 +287,10 @@ class DantotsuPlayerManager(
         if (isInitialized) mpvView.selectSubtitleTrack(trackId)
     }
 
+    fun selectVideoTrack(trackId: Int) {
+        if (isInitialized) mpvView.selectVideoTrack(trackId)
+    }
+
     fun release() {
         loadJob?.cancel()
         loadJob = null

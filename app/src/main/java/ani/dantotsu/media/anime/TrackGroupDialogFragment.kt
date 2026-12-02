@@ -12,12 +12,14 @@ import ani.dantotsu.R
 import ani.dantotsu.databinding.BottomSheetTrackGroupsBinding
 import ani.dantotsu.databinding.ItemSubtitleTextBinding
 import ani.dantotsu.media.anime.mpv.AudioTrack
+import ani.dantotsu.media.anime.mpv.VideoTrack
 import java.util.Locale
 
 class TrackGroupDialogFragment(
     private var instance: MpvPlayerActivity,
     private var audioTracks: List<AudioTrack>,
-    private var overrideTrackNames: List<Pair<String, String>>? = null
+    private var overrideTrackNames: List<Pair<String, String>>? = null,
+    private var videoTracks: List<VideoTrack> = emptyList()
 ) : BottomSheetDialogFragment() {
     private var _binding: BottomSheetTrackGroupsBinding? = null
     private val binding get() = _binding!!
@@ -34,12 +36,28 @@ class TrackGroupDialogFragment(
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        binding.selectionTitle.text = getString(R.string.audio_tracks)
+        binding.selectionTitle.text = if (videoTracks.size > 1 && audioTracks.size <= 1) {
+            "Video & Audio Tracks"
+        } else {
+            getString(R.string.audio_tracks)
+        }
         binding.subtitlesRecycler.layoutManager = LinearLayoutManager(requireContext())
         binding.subtitlesRecycler.adapter = TrackGroupAdapter()
     }
 
+    private sealed interface TrackRow {
+        data class Audio(val index: Int, val track: AudioTrack) : TrackRow
+        data class Video(val track: VideoTrack) : TrackRow
+    }
+
     inner class TrackGroupAdapter : RecyclerView.Adapter<TrackGroupAdapter.StreamViewHolder>() {
+        private val rows: List<TrackRow> = buildList {
+            audioTracks.forEachIndexed { idx, track -> add(TrackRow.Audio(idx, track)) }
+            if (videoTracks.size > 1) {
+                videoTracks.forEach { track -> add(TrackRow.Video(track)) }
+            }
+        }
+
         inner class StreamViewHolder(val binding: ItemSubtitleTextBinding) :
             RecyclerView.ViewHolder(binding.root)
 
@@ -55,7 +73,14 @@ class TrackGroupDialogFragment(
         @SuppressLint("SetTextI18n")
         override fun onBindViewHolder(holder: StreamViewHolder, position: Int) {
             val binding = holder.binding
-            val track = audioTracks[position]
+            when (val row = rows[position]) {
+                is TrackRow.Audio -> bindAudioTrack(binding, row.index, row.track)
+                is TrackRow.Video -> bindVideoTrack(binding, row.track)
+            }
+        }
+
+        @SuppressLint("SetTextI18n")
+        private fun bindAudioTrack(binding: ItemSubtitleTextBinding, position: Int, track: AudioTrack) {
             val overridePair = overrideTrackNames?.getOrNull(
                 position - (audioTracks.size - (overrideTrackNames?.size ?: 0))
             )
@@ -88,19 +113,25 @@ class TrackGroupDialogFragment(
                 }
             }
 
-            binding.subtitleTitle.text = if (track.isSelected) {
-                "✔ $displayText"
-            } else {
-                displayText
-            }
-
+            binding.subtitleTitle.text = if (track.isSelected) "✔ $displayText" else displayText
             binding.root.setOnClickListener {
                 dismiss()
                 instance.selectAudioTrack(track.id)
             }
         }
 
-        override fun getItemCount(): Int = audioTracks.size
+        @SuppressLint("SetTextI18n")
+        private fun bindVideoTrack(binding: ItemSubtitleTextBinding, track: VideoTrack) {
+            val resPart = track.resolution?.let { " ($it)" }.orEmpty()
+            val label = "[Video] ${track.name}$resPart"
+            binding.subtitleTitle.text = if (track.isSelected) "✔ $label" else label
+            binding.root.setOnClickListener {
+                dismiss()
+                instance.selectVideoTrack(track.id)
+            }
+        }
+
+        override fun getItemCount(): Int = rows.size
     }
 
     override fun onDestroyView() {
