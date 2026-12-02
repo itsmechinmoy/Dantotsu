@@ -70,9 +70,15 @@ class ListActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         val anime = intent.getBooleanExtra("anime", true)
+        val isNovelExtra = if (intent.hasExtra("isNovel")) intent.getBooleanExtra("isNovel", false) else null
+        val listTypeLabel = when {
+            anime -> getString(R.string.anime)
+            isNovelExtra == true -> getString(R.string.novel)
+            else -> getString(R.string.manga)
+        }
         binding.listTitle.text = getString(
             R.string.user_list, intent.getStringExtra("username"),
-            if (anime) getString(R.string.anime) else getString(R.string.manga)
+            listTypeLabel
         )
         binding.listTabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
             override fun onTabSelected(tab: TabLayout.Tab?) {
@@ -120,7 +126,8 @@ class ListActivity : AppCompatActivity() {
                     withContext(Dispatchers.IO) {
                         model.loadLists(
                             anime,
-                            intent.getIntExtra("userId", 0)
+                            intent.getIntExtra("userId", 0),
+                            isNovel = isNovelExtra
                         )
                     }
                     live.postValue(false)
@@ -149,7 +156,8 @@ class ListActivity : AppCompatActivity() {
                         model.loadLists(
                             anime,
                             intent.getIntExtra("userId", 0),
-                            sort
+                            sort,
+                            isNovelExtra
                         )
                     }
                 }

@@ -91,19 +91,23 @@ class ProfileStatsWidget : AppWidgetProvider() {
                     if (System.currentTimeMillis() - lastUpdate > 1000 * 60 * 60 * 4 || !prefs.contains("user_name")) {
                         val respond = Anilist.query.getUserProfile(userPref.toInt())
                         respond?.data?.user?.let { user ->
+                            val animeCount = user.statistics?.anime?.count ?: 0
+                            val episodesWatched = user.statistics?.anime?.episodesWatched ?: 0
+                            val mangaCount = user.statistics?.manga?.count ?: 0
+                            val chaptersRead = user.statistics?.manga?.chaptersRead ?: 0
                             prefs.edit()
                                 .putLong("last_update", System.currentTimeMillis())
                                 .putString("user_name", user.name)
                                 .putString("avatar_url", user.avatar?.medium ?: "")
-                                .putInt("anime_count", user.statistics.anime.count)
-                                .putInt("episodes_watched", user.statistics.anime.episodesWatched)
-                                .putInt("manga_count", user.statistics.manga.count)
-                                .putInt("chapters_read", user.statistics.manga.chaptersRead)
+                                .putInt("anime_count", animeCount)
+                                .putInt("episodes_watched", episodesWatched)
+                                .putInt("manga_count", mangaCount)
+                                .putInt("chapters_read", chaptersRead)
                                 .apply()
-                            
+
                             renderWidget(context, appWidgetManager, appWidgetId, backgroundBitmap, userPref, titleTextColor, statsTextColor,
-                                user.name, user.avatar?.medium, user.statistics.anime.count, user.statistics.anime.episodesWatched,
-                                user.statistics.manga.count, user.statistics.manga.chaptersRead)
+                                user.name, user.avatar?.medium, animeCount, episodesWatched,
+                                mangaCount, chaptersRead)
                         } ?: showLoginCascade(context, appWidgetManager, appWidgetId, backgroundBitmap)
                     } else {
                         val userName = prefs.getString("user_name", "") ?: ""

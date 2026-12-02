@@ -177,7 +177,8 @@ class DantotsuPlayerManager(
             startPositionMs = startPositionMs,
             audioTracks = extAudio,
             subtitles = externalSubtitles,
-            cencKeyHex = cencKeyHex
+            cencKeyHex = cencKeyHex,
+            mpvArgs = currentVideo?.mpvArgs.orEmpty()
         )
         if (speed != 1.0f) {
             mpvView.setPlaybackSpeed(speed)
@@ -185,12 +186,20 @@ class DantotsuPlayerManager(
     }
 
     private fun createVideoHeaders(video: Video, isLocalhost: Boolean): MutableMap<String, String> {
-        val headers = mutableMapOf<String, String>()
-        headers.putAll(defaultHeaders)
-        video.file.headers.let { headers.putAll(it) }
+        val headers = linkedMapOf<String, String>()
+        fun putCaseInsensitive(sourceMap: Map<String, String>) {
+            sourceMap.forEach { (rawKey, rawVal) ->
+                val cleanKey = rawKey.replace("\r", "").replace("\n", "").trim()
+                val cleanVal = rawVal.replace("\r", "").replace("\n", "").trim()
+                if (cleanKey.isBlank()) return@forEach
+                headers.keys.removeAll { it.equals(cleanKey, ignoreCase = true) }
+                headers[cleanKey] = cleanVal
+            }
+        }
+        putCaseInsensitive(defaultHeaders)
+        putCaseInsensitive(video.file.headers)
         if (isLocalhost) {
-            headers.remove("Accept-Encoding")
-            headers.remove("accept-encoding")
+            headers.keys.removeAll { it.equals("Accept-Encoding", ignoreCase = true) }
         }
         return headers
     }
@@ -276,6 +285,10 @@ class DantotsuPlayerManager(
 
     fun selectSubtitleTrack(trackId: Int) {
         if (isInitialized) mpvView.selectSubtitleTrack(trackId)
+    }
+
+    fun selectVideoTrack(trackId: Int) {
+        if (isInitialized) mpvView.selectVideoTrack(trackId)
     }
 
     fun release() {

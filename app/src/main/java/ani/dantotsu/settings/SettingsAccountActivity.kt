@@ -344,7 +344,12 @@ object AccountsScreen : SettingsScreen("accounts", R.string.accounts, R.drawable
         // Signed out, every row in this section is hidden, so ScreenItems drops the heading too.
         Section(R.string.settings_section_preferences, listOf(
             switchRow(PrefName.rpcEnabled, R.string.enable_rpc, R.string.enable_rpc_desc, R.drawable.interests_24,
-                visible = { ani.dantotsu.connections.discord.Discord.token != null || currContext()?.let { RPCManager.isAvailable(it) } == true }),
+                visible = { ani.dantotsu.connections.discord.Discord.token != null || currContext()?.let { RPCManager.isAvailable(it) } == true },
+                onChange = { host, enabled ->
+                    if (!enabled) {
+                        RPCManager.clearPresence(host.activity.applicationContext)
+                    }
+                }),
             actionRow("discord_rpc_settings", R.string.discord_rich_presence, R.string.enable_rpc_desc, R.drawable.ic_discord,
                 opensScreen = true,
                 visible = { ani.dantotsu.connections.discord.Discord.token != null || currContext()?.let { RPCManager.isAvailable(it) } == true },

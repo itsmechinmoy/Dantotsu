@@ -8,6 +8,8 @@ enum class NotificationType(val value: String) {
     ACTIVITY_MESSAGE("ACTIVITY_MESSAGE"),
     ACTIVITY_REPLY("ACTIVITY_REPLY"),
     FOLLOWING("FOLLOWING"),
+    FOLLOW_REQUEST("FOLLOW_REQUEST"),
+    FOLLOW_REQUEST_ACCEPTED("FOLLOW_REQUEST_ACCEPTED"),
     ACTIVITY_MENTION("ACTIVITY_MENTION"),
     THREAD_COMMENT_MENTION("THREAD_COMMENT_MENTION"),
     THREAD_SUBSCRIBED("THREAD_SUBSCRIBED"),
@@ -22,6 +24,9 @@ enum class NotificationType(val value: String) {
     MEDIA_DATA_CHANGE("MEDIA_DATA_CHANGE"),
     MEDIA_MERGE("MEDIA_MERGE"),
     MEDIA_DELETION("MEDIA_DELETION"),
+    MEDIA_SUBMISSION_UPDATE("MEDIA_SUBMISSION_UPDATE"),
+    STAFF_SUBMISSION_UPDATE("STAFF_SUBMISSION_UPDATE"),
+    CHARACTER_SUBMISSION_UPDATE("CHARACTER_SUBMISSION_UPDATE"),
 
     //custom
     COMMENT_REPLY("COMMENT_REPLY"),
@@ -93,6 +98,8 @@ data class Notification(
     val contexts: List<String>? = null,
     @SerialName("context")
     val context: String? = null,
+    @SerialName("pending")
+    val pending: Boolean? = null,
     @SerialName("reason")
     val reason: String? = null,
     @SerialName("deletedMediaTitle")

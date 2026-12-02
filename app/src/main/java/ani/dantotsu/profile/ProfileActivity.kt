@@ -84,9 +84,12 @@ class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListene
         lifecycleScope.launch(Dispatchers.IO) {
             val userid = intent.getIntExtra("userId", -1)
             val username = intent.getStringExtra("username") ?: ""
-            val respond =
-                if (userid != -1) Anilist.query.getUserProfile(userid) else
-                    Anilist.query.getUserProfile(username)
+            val respond = when {
+                userid > 0 -> Anilist.query.getUserProfile(userid)
+                    ?: username.takeIf { it.isNotBlank() }?.let { Anilist.query.getUserProfile(it) }
+                username.isNotBlank() -> Anilist.query.getUserProfile(username)
+                else -> null
+            }
             val user = respond?.data?.user
             if (user == null) {
                 toast("User not found")
@@ -141,7 +144,9 @@ class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListene
                 when {
                     user.isFollowing && user.isFollower -> R.string.mutual
                     user.isFollowing -> R.string.unfollow
+                    user.isFollowRequested -> R.string.requested_follow
                     user.isFollower -> R.string.follows_you
+                    user.privacy == "FOLLOWER_REQUESTS" || user.isLocked -> R.string.request_to_follow
                     else -> R.string.follow
                 }
             )
@@ -150,12 +155,25 @@ class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListene
         appBarBinding.followButton.text = followText()
         appBarBinding.followButton.setOnClickListener {
             lifecycleScope.launch(Dispatchers.IO) {
-                val res = Anilist.mutation.toggleFollow(user.id)
-                if (res?.data?.toggleFollow != null) {
-                    withContext(Dispatchers.Main) {
-                        snackString(R.string.success)
-                        user.isFollowing = res.data.toggleFollow.isFollowing
-                        appBarBinding.followButton.text = followText()
+                if (user.isFollowRequested) {
+                    val cancelled = Anilist.mutation.cancelFollowRequest(user.id)
+                    if (cancelled != null) {
+                        withContext(Dispatchers.Main) {
+                            snackString(R.string.success)
+                            user.isFollowing = cancelled.isFollowing
+                            user.isFollowRequested = cancelled.isFollowRequested
+                            appBarBinding.followButton.text = followText()
+                        }
+                    }
+                } else {
+                    val res = Anilist.mutation.toggleFollow(user.id)
+                    if (res?.data?.toggleFollow != null) {
+                        withContext(Dispatchers.Main) {
+                            snackString(R.string.success)
+                            user.isFollowing = res.data.toggleFollow.isFollowing
+                            user.isFollowRequested = res.data.toggleFollow.isFollowRequested
+                            appBarBinding.followButton.text = followText()
+                        }
                     }
                 }
             }
@@ -294,7 +312,7 @@ class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListene
                 )
             }
 
-            profileAnimeCount.text = user.statistics.anime.count.toString()
+            profileAnimeCount.text = (user.statistics?.anime?.count ?: 0).toString()
             profileAnimeCountContainer.setOnClickListener {
                 ContextCompat.startActivity(
                     context,
@@ -306,7 +324,7 @@ class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListene
                 )
             }
 
-            profileMangaCount.text = user.statistics.manga.count.toString()
+            profileMangaCount.text = (user.statistics?.manga?.count ?: 0).toString()
             profileMangaCountContainer.setOnClickListener {
                 ContextCompat.startActivity(
                     context,

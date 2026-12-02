@@ -312,7 +312,7 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
         return@withContext try {
             val videos = getVideoList(source, sEpisode)
 
-            videos.map { videoToVideoServer(it) }
+            videos.map { videoToVideoServer(it, source) }
         } catch (e: Exception) {
             Logger.log("Exception occurred: ${e.message}")
             emptyList()
@@ -505,11 +505,12 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
         )
     }
 
-    private fun videoToVideoServer(video: Video): VideoServer {
+    private fun videoToVideoServer(video: Video, source: AnimeSource? = null): VideoServer {
         val targetUrl = video.videoUrl.takeIf { it.isNotBlank() && it != "null" }
             ?: video.url.takeIf { it.isNotBlank() && it != "null" }
             ?: ""
-        val headersMap = video.headers?.toMultimap()?.mapValues { it.value.joinToString() } ?: mapOf()
+        val rawHeaders = video.headers ?: (source as? AnimeHttpSource)?.headers
+        val headersMap = rawHeaders?.toMultimap()?.mapValues { it.value.firstOrNull() ?: it.value.joinToString() } ?: mapOf()
         return VideoServer(
             video.videoTitle.ifBlank { video.quality },
             FileUrl(targetUrl, headersMap),
@@ -829,7 +830,9 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
 
     override suspend fun extract(): VideoContainer {
         val vidList = listOfNotNull(videoServer.video?.let { aniVideoToSaiVideo(it) })
-        val headersMap = videoServer.video?.headers?.toMultimap()?.mapValues { it.value.joinToString() } ?: mapOf()
+        val headersMap = videoServer.video?.headers?.toMultimap()?.mapValues { it.value.firstOrNull() ?: it.value.joinToString() }
+            ?.takeIf { it.isNotEmpty() }
+            ?: videoServer.embed.headers
         val videoUrl = vidList.firstOrNull()?.file?.url ?: ""
         val subList = videoServer.video?.subtitleTracks?.map { trackToSubtitle(it, videoUrl, headersMap) } ?: emptyList()
         val audioList = videoServer.video?.audioTracks ?: emptyList()
@@ -919,7 +922,9 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
         val format = determineVideoFormat(videoUrl, aniVideo)
 
         val headersMap: Map<String, String> =
-            aniVideo.headers?.toMultimap()?.mapValues { it.value.joinToString() } ?: mapOf()
+            aniVideo.headers?.toMultimap()?.mapValues { it.value.firstOrNull() ?: it.value.joinToString() }
+                ?.takeIf { it.isNotEmpty() }
+                ?: videoServer.embed.headers
 
         val hosterName = (aniVideo.memo["hoster"] as? JsonPrimitive)?.contentOrNull
         return Video(
@@ -930,7 +935,8 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
             hosterName,
             parseDrmInfo(aniVideo.internalData),
             preferred = aniVideo.preferred,
-            hoster = hosterName
+            hoster = hosterName,
+            mpvArgs = aniVideo.mpvArgs
         )
     }
 

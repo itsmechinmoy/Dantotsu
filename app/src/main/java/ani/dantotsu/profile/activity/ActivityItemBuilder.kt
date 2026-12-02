@@ -10,8 +10,9 @@ class ActivityItemBuilder {
 
     companion object {
         fun getContent(notification: Notification): String {
-            val notificationType: NotificationType =
-                NotificationType.valueOf(notification.notificationType)
+            val notificationType = NotificationType.entries.find {
+                it.value == notification.notificationType
+            } ?: return notification.context ?: "Notification"
             return when (notificationType) {
                 NotificationType.ACTIVITY_MESSAGE -> {
                     "${notification.user?.name} sent you a message"
@@ -23,6 +24,14 @@ class ActivityItemBuilder {
 
                 NotificationType.FOLLOWING -> {
                     "${notification.user?.name} followed you"
+                }
+
+                NotificationType.FOLLOW_REQUEST -> {
+                    "${notification.user?.name} requested to follow you"
+                }
+
+                NotificationType.FOLLOW_REQUEST_ACCEPTED -> {
+                    "${notification.user?.name} accepted your follow request"
                 }
 
                 NotificationType.ACTIVITY_MENTION -> {
@@ -79,6 +88,12 @@ class ActivityItemBuilder {
 
                 NotificationType.MEDIA_DELETION -> {
                     "${notification.deletedMediaTitle} has been deleted from the site"
+                }
+
+                NotificationType.MEDIA_SUBMISSION_UPDATE,
+                NotificationType.STAFF_SUBMISSION_UPDATE,
+                NotificationType.CHARACTER_SUBMISSION_UPDATE -> {
+                    notification.context ?: notificationType.toFormattedString()
                 }
 
                 NotificationType.COMMENT_REPLY -> {

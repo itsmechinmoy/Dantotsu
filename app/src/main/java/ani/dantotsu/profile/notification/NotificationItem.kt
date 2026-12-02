@@ -123,7 +123,9 @@ class NotificationItem(
 
             NotificationType.ACTIVITY_MESSAGE -> R.drawable.ic_round_remove_red_eye_24
 
-            NotificationType.FOLLOWING -> R.drawable.ic_round_person_24
+            NotificationType.FOLLOWING,
+            NotificationType.FOLLOW_REQUEST,
+            NotificationType.FOLLOW_REQUEST_ACCEPTED -> R.drawable.ic_round_person_24
             
             NotificationType.ACTIVITY_MENTION,
             NotificationType.THREAD_COMMENT_MENTION -> R.drawable.ic_round_comment_24
@@ -136,7 +138,10 @@ class NotificationItem(
             NotificationType.RELATED_MEDIA_ADDITION -> R.drawable.ic_round_play_arrow_24
 
             NotificationType.MEDIA_DATA_CHANGE,
-            NotificationType.MEDIA_MERGE -> R.drawable.ic_round_notifications_none_24
+            NotificationType.MEDIA_MERGE,
+            NotificationType.MEDIA_SUBMISSION_UPDATE,
+            NotificationType.STAFF_SUBMISSION_UPDATE,
+            NotificationType.CHARACTER_SUBMISSION_UPDATE -> R.drawable.ic_round_notifications_none_24
 
             NotificationType.MEDIA_DELETION -> R.drawable.ic_round_delete_24
 
@@ -178,6 +183,8 @@ class NotificationItem(
                 binding.notificationCoverUser.scaleX = 1.4f
                 binding.notificationCoverUser.scaleY = 1.4f
             } else {
+                binding.notificationCoverUser.scaleX = 1f
+                binding.notificationCoverUser.scaleY = 1f
                 binding.notificationCoverUser.loadImage(notification.user?.avatar?.large)
             }
             binding.notificationBannerImage.layoutParams.height = userHeight
@@ -206,8 +213,10 @@ class NotificationItem(
     }
 
     private fun setBinding() {
-        val notificationType: NotificationType =
-            NotificationType.valueOf(notification.notificationType)
+        val notificationType = NotificationType.entries.find {
+            it.value == notification.notificationType
+        } ?: NotificationType.FOLLOWING
+        binding.notificationFollowRequestActions.visibility = View.GONE
         binding.notificationText.text = ActivityItemBuilder.getContent(notification)
         binding.notificationDate.text = ActivityItemBuilder.getDateTime(notification.createdAt)
         binding.notificationTypeIcon.setImageResource(getNotificationTypeIcon(notificationType))
@@ -243,18 +252,34 @@ class NotificationItem(
                 }
             }
 
-            NotificationType.FOLLOWING -> {
+            NotificationType.FOLLOWING,
+            NotificationType.FOLLOW_REQUEST_ACCEPTED -> {
                 binding.notificationCover.loadImage(notification.user?.avatar?.large)
                 image(true)
+                val targetUserId = notification.user?.id ?: notification.userId ?: 0
                 binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER
-                    )
+                    clickCallback(targetUserId, null, NotificationClickType.USER)
                 }
                 binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.userId ?: 0, null, NotificationClickType.USER
-                    )
+                    clickCallback(targetUserId, null, NotificationClickType.USER)
+                }
+            }
+
+            NotificationType.FOLLOW_REQUEST -> {
+                binding.notificationCover.loadImage(notification.user?.avatar?.large)
+                image(true)
+                val targetUserId = notification.user?.id ?: notification.userId ?: 0
+                binding.notificationCoverUser.setOnClickListener {
+                    clickCallback(targetUserId, null, NotificationClickType.USER)
+                }
+                binding.notificationBannerImage.setOnClickListener {
+                    clickCallback(targetUserId, null, NotificationClickType.USER)
+                }
+                val isPending = notification.pending != false && targetUserId > 0
+                binding.notificationFollowRequestActions.visibility =
+                    if (isPending) View.VISIBLE else View.GONE
+                if (isPending) {
+                    bindFollowRequestButtons(targetUserId)
                 }
             }
 
@@ -490,6 +515,12 @@ class NotificationItem(
                     )
                 }
             }
+
+            NotificationType.MEDIA_SUBMISSION_UPDATE,
+            NotificationType.STAFF_SUBMISSION_UPDATE,
+            NotificationType.CHARACTER_SUBMISSION_UPDATE -> {
+                image()
+            }
         }
         binding.notificationCoverUser.setOnLongClickListener {
             dialog()
@@ -499,6 +530,41 @@ class NotificationItem(
             dialog()
             true
         }
+    }
+
+    private fun bindFollowRequestButtons(targetUserId: Int) {
+        binding.notificationAcceptButton.isEnabled = true
+        binding.notificationDeclineButton.isEnabled = true
+        fun handleDecision(approve: Boolean) {
+            val lifecycleOwner = binding.root.findViewTreeLifecycleOwner() ?: return
+            binding.notificationAcceptButton.isEnabled = false
+            binding.notificationDeclineButton.isEnabled = false
+            lifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                val res = if (approve) {
+                    Anilist.mutation.approveFollowRequest(targetUserId)
+                } else {
+                    Anilist.mutation.declineFollowRequest(targetUserId)
+                }
+                withContext(Dispatchers.Main) {
+                    if (res != null) {
+                        binding.notificationFollowRequestActions.visibility = View.GONE
+                        val name = notification.user?.name ?: "User"
+                        binding.notificationText.text = if (approve) {
+                            "$name is now following you"
+                        } else {
+                            "Declined $name's follow request"
+                        }
+                        snackString(R.string.success)
+                    } else {
+                        binding.notificationAcceptButton.isEnabled = true
+                        binding.notificationDeclineButton.isEnabled = true
+                        snackString(R.string.error)
+                    }
+                }
+            }
+        }
+        binding.notificationAcceptButton.setOnClickListener { handleDecision(true) }
+        binding.notificationDeclineButton.setOnClickListener { handleDecision(false) }
     }
 
     private fun handleLocalNotificationDelete() {

@@ -51,10 +51,25 @@ class WebGpuReaderView(
 
     private val pageCache = ConcurrentHashMap<Int, ImagePage>()
     private val loadingJobs = ConcurrentHashMap<Int, Job>()
-    private val maxCacheSize = 8
+    private val maxCacheSize = 10
 
+    @Volatile
     var currentPosition: Int = 0
         private set
+
+    @Volatile
+    private var reportedPosition: Int = -1
+
+    @Volatile
+    private var lastReadThrough: ImagePage? = null
+
+    private val currentBackgroundColor: Int
+        get() = when (activity.defaultSettings.backgroundColor) {
+            1 -> Color.BLACK
+            2 -> Color.DKGRAY
+            3 -> Color.WHITE
+            else -> Color.BLACK
+        }
 
     inner class ProgressPage(val pageIndex: Int) : ImagePage.Render(0, 0) {
         override val width: Int
@@ -99,21 +114,40 @@ class WebGpuReaderView(
         if (isContinuous) {
             continuousViewer?.state?.apply {
                 backgroundColor = bgColor
+                doubleTapGesturesEnabled = true
                 onTap = { _ ->
                     activity.handleController()
+                }
+                onLongTap = { _ ->
+                    if (activity.defaultSettings.longClickImage) {
+                        images.getOrNull(currentPosition)?.let { img ->
+                            activity.onImageLongClicked(currentPosition, img, null)
+                        }
+                    }
                 }
                 fetchPage = { delta ->
                     getPageForDelta(delta)
                 }
+                onPageChange = { delta ->
+                    val target = (currentPosition + delta).coerceIn(0, (images.size - 1).coerceAtLeast(0))
+                    if (target != currentPosition && images.isNotEmpty()) {
+                        currentPosition = target
+                        checkPreloadBoundaries(currentPosition)
+                        preloadAround(currentPosition)
+                    }
+                }
                 onViewport = { readThrough ->
-                    val pageIndex = pageCache.entries.firstOrNull { it.value === readThrough }?.key
-                    if (pageIndex != null && pageIndex != currentPosition) {
-                        currentPosition = pageIndex
-                        val chap = currentChapter
-                        if (chap != null) {
-                            activity.onChapterScrolledTo(chap, pageIndex + 1, images.size)
-                            checkPreloadBoundaries(pageIndex)
-                            preloadAround(pageIndex)
+                    if (readThrough !== lastReadThrough) {
+                        lastReadThrough = readThrough
+                        val pageIndex = pageCache.entries.firstOrNull { it.value === readThrough }?.key
+                        if (pageIndex != null && pageIndex != reportedPosition) {
+                            reportedPosition = pageIndex
+                            val chap = currentChapter
+                            if (chap != null) {
+                                activity.onChapterScrolledTo(chap, pageIndex + 1, images.size)
+                                checkPreloadBoundaries(pageIndex)
+                                preloadAround(pageIndex)
+                            }
                         }
                     }
                 }
@@ -121,15 +155,23 @@ class WebGpuReaderView(
         } else {
             pagedViewer?.state?.apply {
                 transition = if (isVertical) TransitionBasic.Vertical else TransitionBasic
+                doubleTapGesturesEnabled = true
                 onTap = { _ ->
                     activity.handleController()
+                }
+                onLongTap = { _ ->
+                    if (activity.defaultSettings.longClickImage) {
+                        images.getOrNull(currentPosition)?.let { img ->
+                            activity.onImageLongClicked(currentPosition, img, null)
+                        }
+                    }
                 }
                 fetchPage = { delta ->
                     getPageForDelta(delta)
                 }
                 onPageChange = { delta ->
-                    val target = currentPosition + delta
-                    if (target in images.indices) {
+                    val target = (currentPosition + delta).coerceIn(0, (images.size - 1).coerceAtLeast(0))
+                    if (target in images.indices && target != currentPosition) {
                         currentPosition = target
                         val chap = currentChapter
                         if (chap != null) {
@@ -155,6 +197,8 @@ class WebGpuReaderView(
         currentChapter = chapter
         images = chapter.images()
         currentPosition = (initialPage - 1).coerceIn(0, (images.size - 1).coerceAtLeast(0))
+        reportedPosition = -1
+        lastReadThrough = null
         clearCache()
         if (currentPosition in images.indices) {
             pageCache[currentPosition] = ProgressPage(currentPosition)
@@ -168,6 +212,7 @@ class WebGpuReaderView(
         val target = (pageNumber - 1).coerceIn(0, (images.size - 1).coerceAtLeast(0))
         val delta = target - currentPosition
         currentPosition = target
+        lastReadThrough = null
         preloadAround(currentPosition)
         if (!isContinuous) {
             pagedViewer?.state?.animatePageTurn(if (isReversed) -delta else delta)
@@ -255,13 +300,13 @@ class WebGpuReaderView(
             try {
                 val imagePage = decodeToGpuImage(stream)
                 if (imagePage != null) {
-                    val old = pageCache[index]
-                    pageCache[index] = imagePage
-                    old?.cleanup()
-                    if (!isContinuous) {
-                        imagePage.fadeIn()
-                    }
                     withContext(Dispatchers.Main) {
+                        val old = pageCache[index]
+                        pageCache[index] = imagePage
+                        old?.cleanup()
+                        if (!isContinuous) {
+                            imagePage.fadeIn()
+                        }
                         invalidate()
                     }
                 } else {
@@ -300,7 +345,8 @@ class WebGpuReaderView(
                         frame.height,
                         createMipMaps = true,
                         trimColors = trimColors,
-                        trimThreshold = 0.15f
+                        trimThreshold = 0.15f,
+                        backgroundColor = currentBackgroundColor
                     )
                     frame.close()
                     ImagePage.ImageSingle(gpuImage)
@@ -379,13 +425,27 @@ class WebGpuReaderView(
     }
 
     private fun trimCache(center: Int) {
-        if (pageCache.size <= maxCacheSize) return
+        val (minKeep, radius) = if (isContinuous) {
+            val state = continuousViewer?.state
+            val above = state?.pagesAbove ?: 4
+            val below = state?.pagesBelow ?: 4
+            2 + 2 * maxOf(4, above + below) to maxOf(5, maxOf(above, below) + 2)
+        } else {
+            maxCacheSize to 4
+        }
+        if (pageCache.size <= minKeep) return
+        val toCleanup = mutableListOf<ImagePage>()
         val iterator = pageCache.entries.iterator()
         while (iterator.hasNext()) {
             val entry = iterator.next()
-            if (abs(entry.key - center) > 4) {
-                entry.value.cleanup()
+            if (abs(entry.key - center) > radius && !entry.value.isOnScreen) {
+                toCleanup.add(entry.value)
                 iterator.remove()
+            }
+        }
+        if (toCleanup.isNotEmpty()) {
+            activity.runOnUiThread {
+                toCleanup.forEach { it.cleanup() }
             }
         }
     }
@@ -410,9 +470,12 @@ class WebGpuReaderView(
         if (isContinuous) {
             continuousViewer?.state?.onViewport = null
             continuousViewer?.state?.onTap = null
+            continuousViewer?.state?.onLongTap = null
+            continuousViewer?.state?.onPageChange = null
             continuousViewer?.state?.fetchPage = null
         } else {
             pagedViewer?.state?.onTap = null
+            pagedViewer?.state?.onLongTap = null
             pagedViewer?.state?.fetchPage = null
             pagedViewer?.state?.onPageChange = null
         }

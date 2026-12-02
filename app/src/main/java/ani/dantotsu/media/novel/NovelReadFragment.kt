@@ -361,8 +361,8 @@ class NovelReadFragment : Fragment(),
             val stored = kotlin.math.ceil(total.toDouble() / limit).toInt()
 
             val targetIndex = findTargetChapterIndex(chapterResponses)
-            val targetChip = if (targetIndex >= 0) (targetIndex / limit).coerceIn(0, stored - 1) else 0
-            val position = if ((media.selected?.chip ?: 0) == 0 && targetChip > 0) {
+            val position = if (targetIndex >= 0) {
+                val targetChip = (targetIndex / limit).coerceIn(0, stored - 1)
                 media.selected?.chip = targetChip
                 targetChip
             } else {

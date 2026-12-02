@@ -30,6 +30,10 @@ data class Page(
 
     @SerialName("following") var following: List<User>?,
 
+    @SerialName("followRequests") var followRequests: List<User>? = null,
+
+    @SerialName("sentFollowRequests") var sentFollowRequests: List<User>? = null,
+
     // @SerialName("activities") var activities: List<ActivityUnion>?,
 
     // @SerialName("activityReplies") var activityReplies: List<ActivityReply>?,

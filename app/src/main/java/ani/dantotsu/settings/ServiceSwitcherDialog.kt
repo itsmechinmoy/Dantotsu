@@ -120,7 +120,10 @@ object ServiceSwitcherDialog {
                 iconRes = R.drawable.ic_myanimelist,
                 selected = currentService == MediaServiceType.MAL,
                 onSelect = { switchToService(MediaServiceType.MAL) },
-                onSettings = ::openAccountSettings,
+                onSettings = {
+                    dismiss()
+                    activity.startActivity(Intent(activity, MalSettingsActivity::class.java))
+                },
             ),
             ServiceOption(
                 name = activity.getString(R.string.mangabaka),
@@ -128,7 +131,10 @@ object ServiceSwitcherDialog {
                 iconRes = R.drawable.ic_mangabaka,
                 selected = currentService == MediaServiceType.MANGABAKA,
                 onSelect = { switchToService(MediaServiceType.MANGABAKA) },
-                onSettings = ::openAccountSettings,
+                onSettings = {
+                    dismiss()
+                    activity.startActivity(Intent(activity, MangaBakaSettingsActivity::class.java))
+                },
             ),
             ServiceOption(
                 name = activity.getString(R.string.comick),
@@ -136,7 +142,10 @@ object ServiceSwitcherDialog {
                 iconRes = R.drawable.ic_comick,
                 selected = currentService == MediaServiceType.COMICK,
                 onSelect = { switchToService(MediaServiceType.COMICK) },
-                onSettings = ::openAccountSettings,
+                onSettings = {
+                    dismiss()
+                    activity.startActivity(Intent(activity, ComickSettingsActivity::class.java))
+                },
             ),
         )
     }

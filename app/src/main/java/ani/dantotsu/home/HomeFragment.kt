@@ -125,28 +125,20 @@ class HomeFragment : Fragment() {
     }
 
     private fun bindUserHeader(currentBinding: FragmentHomeBinding, rescueMode: Boolean) {
-        when (ani.dantotsu.connections.MediaServiceType.current()) {
-            ani.dantotsu.connections.MediaServiceType.MAL -> {
-                currentBinding.homeUserName.text = MAL.username ?: Anilist.username
-                currentBinding.homeUserAvatar.loadImage(MAL.avatar ?: Anilist.avatar)
-            }
-            ani.dantotsu.connections.MediaServiceType.MANGABAKA -> {
-                currentBinding.homeUserName.text = ani.dantotsu.connections.mangabaka.MangaBaka.username ?: "MangaBaka"
-                currentBinding.homeUserAvatar.loadImage(ani.dantotsu.connections.mangabaka.MangaBaka.avatar ?: Anilist.avatar)
-            }
-            ani.dantotsu.connections.MediaServiceType.COMICK -> {
-                currentBinding.homeUserName.text = ani.dantotsu.connections.comick.Comick.username ?: "Comick"
-                currentBinding.homeUserAvatar.loadImage(ani.dantotsu.connections.comick.Comick.avatar ?: Anilist.avatar)
-            }
-            ani.dantotsu.connections.MediaServiceType.ANILIST -> {
-                currentBinding.homeUserName.text = Anilist.username
-                currentBinding.homeUserAvatar.loadImage(Anilist.avatar)
-            }
+        currentBinding.homeUserName.text = when (MediaServiceType.current()) {
+            MediaServiceType.MAL -> MAL.username ?: getString(R.string.login)
+            MediaServiceType.MANGABAKA -> MangaBaka.username ?: "MangaBaka"
+            MediaServiceType.COMICK -> Comick.username ?: "ComicK"
+            MediaServiceType.ANILIST -> Anilist.username
         }
+        HomePageAdapterHelper.bindServiceAvatar(currentBinding.homeUserAvatar)
     }
 
     private fun bindUserStats(currentBinding: FragmentHomeBinding, rescueMode: Boolean) {
-        when (MediaServiceType.current()) {
+        val service = MediaServiceType.current()
+        currentBinding.homeUserEpisodesContainer.isVisible =
+            service == MediaServiceType.ANILIST || service == MediaServiceType.MAL
+        when (service) {
             MediaServiceType.ANILIST -> {
                 currentBinding.homeUserEpisodesWatched.text = Anilist.episodesWatched.toString()
                 currentBinding.homeUserChaptersRead.text = Anilist.chapterRead.toString()
@@ -160,12 +152,10 @@ class HomeFragment : Fragment() {
                 currentBinding.homeNotificationCount.isVisible = false
             }
             MediaServiceType.MANGABAKA -> {
-                currentBinding.homeUserEpisodesWatched.text = "—"
                 currentBinding.homeUserChaptersRead.text = MangaBaka.chaptersRead?.toString() ?: "—"
                 currentBinding.homeNotificationCount.isVisible = false
             }
             MediaServiceType.COMICK -> {
-                currentBinding.homeUserEpisodesWatched.text = "—"
                 currentBinding.homeUserChaptersRead.text = Comick.chaptersRead?.toString() ?: "—"
                 currentBinding.homeNotificationCount.isVisible = false
             }
@@ -174,31 +164,40 @@ class HomeFragment : Fragment() {
 
     private fun bindUserBanner(currentBinding: FragmentHomeBinding, rescueMode: Boolean) {
         val bannerAnimations: Boolean = PrefManager.getVal(PrefName.BannerAnimations)
-        val bannerUrl = when (ani.dantotsu.connections.MediaServiceType.current()) {
-            ani.dantotsu.connections.MediaServiceType.MAL -> Anilist.bg ?: MAL.avatar
-            ani.dantotsu.connections.MediaServiceType.MANGABAKA -> Anilist.bg ?: ani.dantotsu.connections.mangabaka.MangaBaka.avatar
-            ani.dantotsu.connections.MediaServiceType.COMICK -> Anilist.bg ?: ani.dantotsu.connections.comick.Comick.avatar
-            ani.dantotsu.connections.MediaServiceType.ANILIST -> Anilist.bg
+        val bannerUrl = when (MediaServiceType.current()) {
+            MediaServiceType.MAL -> MAL.avatar
+            MediaServiceType.MANGABAKA -> MangaBaka.avatar
+            MediaServiceType.COMICK -> Comick.avatar
+            MediaServiceType.ANILIST -> Anilist.bg
         }
-        blurImage(
-            if (bannerAnimations) currentBinding.homeUserBg else currentBinding.homeUserBgNoKen,
-            bannerUrl
-        )
+        val targetView = if (bannerAnimations) currentBinding.homeUserBg else currentBinding.homeUserBgNoKen
+        if (bannerUrl != null) {
+            blurImage(targetView, bannerUrl)
+        } else {
+            context?.let { com.bumptech.glide.Glide.with(it).clear(targetView) }
+            targetView.setImageDrawable(null)
+        }
         currentBinding.homeUserDataProgressBar.visibility = View.GONE
     }
 
     private fun bindUserLists(currentBinding: FragmentHomeBinding, rescueMode: Boolean) {
+        val service = MediaServiceType.current()
         val listUserId = Anilist.userid ?: 0
-        val listUsername = when (ani.dantotsu.connections.MediaServiceType.current()) {
-            ani.dantotsu.connections.MediaServiceType.MAL -> MAL.username ?: Anilist.username
-            ani.dantotsu.connections.MediaServiceType.MANGABAKA -> ani.dantotsu.connections.mangabaka.MangaBaka.username ?: "MangaBaka"
-            ani.dantotsu.connections.MediaServiceType.COMICK -> ani.dantotsu.connections.comick.Comick.username ?: "Comick"
-            ani.dantotsu.connections.MediaServiceType.ANILIST -> Anilist.username
+        val listUsername = when (service) {
+            MediaServiceType.MAL -> MAL.username
+            MediaServiceType.MANGABAKA -> MangaBaka.username ?: "MangaBaka"
+            MediaServiceType.COMICK -> Comick.username ?: "ComicK"
+            MediaServiceType.ANILIST -> Anilist.username
         }
+        val isMangaBaka = service == MediaServiceType.MANGABAKA
+        currentBinding.homeAnimeListLabel.setText(
+            if (isMangaBaka) R.string.novel_list else R.string.anime_list
+        )
         currentBinding.homeAnimeList.setOnClickListener {
             ContextCompat.startActivity(
                 requireActivity(), Intent(requireActivity(), ListActivity::class.java)
-                    .putExtra("anime", true)
+                    .putExtra("anime", !isMangaBaka)
+                    .apply { if (isMangaBaka) putExtra("isNovel", true) }
                     .putExtra("userId", listUserId)
                     .putExtra("username", listUsername), null
             )
@@ -207,6 +206,7 @@ class HomeFragment : Fragment() {
             ContextCompat.startActivity(
                 requireActivity(), Intent(requireActivity(), ListActivity::class.java)
                     .putExtra("anime", false)
+                    .apply { if (isMangaBaka) putExtra("isNovel", false) }
                     .putExtra("userId", listUserId)
                     .putExtra("username", listUsername), null
             )
@@ -217,7 +217,7 @@ class HomeFragment : Fragment() {
         binding.homeUserDataContainer.layoutAnimation =
             LayoutAnimationController(setSlideUp(), 0.25f)
         binding.homeAnimeList.visibility =
-            if (MediaServiceType.current() == MediaServiceType.MANGABAKA) View.GONE else View.VISIBLE
+            if (service == MediaServiceType.COMICK) View.GONE else View.VISIBLE
         binding.homeMangaList.visibility = View.VISIBLE
         binding.homeListContainer.layoutAnimation =
             LayoutAnimationController(setSlideIn(), 0.25f)
@@ -256,26 +256,7 @@ class HomeFragment : Fragment() {
         }
         binding.homeUserAvatarContainer.setOnLongClickListener {
             it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            if (!PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
-                ContextCompat.startActivity(
-                    requireContext(), Intent(requireContext(), ProfileActivity::class.java)
-                        .putExtra("userId", Anilist.userid), null
-                )
-            } else {
-                val malUsername = MAL.username
-                if (!malUsername.isNullOrBlank()) {
-                    try {
-                        CustomTabsIntent.Builder().build().launchUrl(
-                            requireContext(),
-                            Uri.parse("https://myanimelist.net/profile/$malUsername")
-                        )
-                    } catch (e: Exception) {
-                        openLinkInBrowser("https://myanimelist.net/profile/$malUsername")
-                    }
-                } else {
-                    snackString(getString(R.string.rescue_mode_active))
-                }
-            }
+            HomePageAdapterHelper.openCurrentServiceProfile(requireContext())
             false
         }
     }
@@ -449,7 +430,7 @@ class HomeFragment : Fragment() {
             binding.homeMissingSequels,
             binding.homeMissingSequelsMore,
             getString(R.string.missing_sequels),
-            hideWhenEmpty = isMangaOnlyHome
+            hideWhenEmpty = true
         )
 
         initRecyclerView(
@@ -550,6 +531,13 @@ class HomeFragment : Fragment() {
         )
         var latestStatusUsers: ArrayList<User> = arrayListOf()
         model.getUserStatus().observe(viewLifecycleOwner) { users ->
+            if (MediaServiceType.current() != MediaServiceType.ANILIST) {
+                latestStatusUsers = arrayListOf()
+                binding.homeUserStatusProgressBar.visibility = View.GONE
+                binding.homeUserStatusRecyclerView.visibility = View.GONE
+                binding.homeUserStatusContainer.visibility = View.GONE
+                return@observe
+            }
             when {
                 users == null -> {
                     val show = PrefManager.getVal<List<Boolean>>(PrefName.HomeLayout)
@@ -738,21 +726,34 @@ class HomeFragment : Fragment() {
 
     private suspend fun ensureUserDataLoaded(rescueMode: Boolean) {
         withContext(Dispatchers.IO) {
-            if (rescueMode) {
-                if (MAL.token != null && MAL.episodesWatched == null) {
-                    tryWithSuspend { MAL.query.getUserData() }
+            when (MediaServiceType.current()) {
+                MediaServiceType.MAL -> {
+                    if (MAL.token != null && (MAL.episodesWatched == null || MAL.avatar == null)) {
+                        tryWithSuspend { MAL.query.getUserData() }
+                    }
                 }
-            } else {
-                if (Anilist.userid == null) {
-                    Anilist.userid =
-                        PrefManager.getNullableVal<String>(PrefName.AnilistUserId, null)
-                            ?.toIntOrNull()
+                MediaServiceType.MANGABAKA -> {
+                    if (MangaBaka.token != null && MangaBaka.avatar == null) {
+                        tryWithSuspend { MangaBaka.query.getUserData() }
+                    }
                 }
-                getUserId(context) {}
+                MediaServiceType.COMICK -> {
+                    if (Comick.token != null && Comick.avatar == null) {
+                        tryWithSuspend { Comick.query.getUserData() }
+                    }
+                }
+                MediaServiceType.ANILIST -> {
+                    if (Anilist.userid == null) {
+                        Anilist.userid =
+                            PrefManager.getNullableVal<String>(PrefName.AnilistUserId, null)
+                                ?.toIntOrNull()
+                    }
+                    getUserId(context) {}
+                }
             }
         }
         withContext(Dispatchers.Main) {
-            if (activity != null && _binding != null && (Anilist.token != null || MAL.token != null)) {
+            if (activity != null && _binding != null) {
                 loadUserData()
             }
         }
@@ -764,9 +765,10 @@ class HomeFragment : Fragment() {
     ) = coroutineScope {
         if (_binding != null) {
             val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
+            val isAnilist = MediaServiceType.current() == MediaServiceType.ANILIST
             ensureUserDataLoaded(rescueMode)
 
-            if (Anilist.anilistDisabledSignal && !rescueMode) {
+            if (Anilist.anilistDisabledSignal && isAnilist) {
                 withContext(Dispatchers.Main) {
                     context?.let { showRescueModeOfflineDialog(it) }
                 }
@@ -781,11 +783,13 @@ class HomeFragment : Fragment() {
                 model.initHomePage(forceRefresh = isPullToRefresh)
             }
             model.loaded = homeLoaded
-            val bannerJob = async(Dispatchers.IO) { model.setListImages() }
-            val statusJob = if (!rescueMode) {
+            val bannerJob = if (isAnilist) {
+                async(Dispatchers.IO) { model.setListImages() }
+            } else null
+            val statusJob = if (isAnilist) {
                 async(Dispatchers.IO) { model.initUserStatus(forceRefresh = isPullToRefresh) }
             } else null
-            bannerJob.await()
+            bannerJob?.await()
             statusJob?.await()
 
             withContext(Dispatchers.Main) {
@@ -801,8 +805,8 @@ class HomeFragment : Fragment() {
     override fun onResume() {
         if (!model.loaded) Refresh.activity[1]!!.postValue(true)
         if (_binding != null) {
-            val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-            binding.homeNotificationCount.isVisible = !rescueMode
+            val isAnilist = MediaServiceType.current() == MediaServiceType.ANILIST
+            binding.homeNotificationCount.isVisible = isAnilist
                     && Anilist.unreadNotificationCount > 0
                     && PrefManager.getVal<Boolean>(PrefName.ShowNotificationRedDot) == true
             binding.homeNotificationCount.text = Anilist.unreadNotificationCount.toString()

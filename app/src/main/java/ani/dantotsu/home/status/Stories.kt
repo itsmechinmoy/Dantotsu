@@ -331,11 +331,16 @@ class Stories @JvmOverloads constructor(
         binding.statusUserName.text = story.user?.name
         binding.statusUserTime.text = ActivityItemBuilder.getDateTime(story.createdAt)
         binding.statusUserContainer.setOnClickListener {
-            context.startActivity(
-                Intent(context, ProfileActivity::class.java).apply {
-                    putExtra("userId",story.userId)
-                }
-            )
+            val uid = story.user?.id ?: story.userId
+            val uname = story.user?.name
+            if ((uid != null && uid > 0) || !uname.isNullOrBlank()) {
+                context.startActivity(
+                    Intent(context, ProfileActivity::class.java).apply {
+                        if (uid != null && uid > 0) putExtra("userId", uid)
+                        if (!uname.isNullOrBlank()) putExtra("username", uname)
+                    }
+                )
+            }
         }
 
         binding.textActivity.setOnTouchListener { v, event ->

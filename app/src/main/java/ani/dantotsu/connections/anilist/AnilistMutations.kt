@@ -1,6 +1,7 @@
 package ani.dantotsu.connections.anilist
 
 import ani.dantotsu.connections.anilist.Anilist.executeQuery
+import ani.dantotsu.connections.anilist.api.FollowData
 import ani.dantotsu.connections.anilist.api.FuzzyDate
 import ani.dantotsu.connections.anilist.api.Query
 import ani.dantotsu.connections.anilist.api.ToggleLike
@@ -332,6 +333,7 @@ $REVIEW_GRAPHQL_FIELDS
                 ToggleFollow(userId: $id) {
                     id
                     isFollowing
+                    isFollowRequested
                     isFollower
                 }
             }
@@ -342,6 +344,38 @@ $REVIEW_GRAPHQL_FIELDS
         }
         return res
     }
+
+    private suspend fun executeFollowAction(field: String, userId: Int): FollowData? {
+        val res = executeQuery<Query.FollowActionResponse>(
+            """
+            mutation {
+                result: $field(userId: $userId) {
+                    id
+                    isFollowing
+                    isFollowRequested
+                    isFollower
+                }
+            }
+            """.trimIndent()
+        )
+        val result = res?.data?.result
+        if (result != null) {
+            Anilist.query.invalidateUserStatusCache()
+        }
+        return result
+    }
+
+    suspend fun approveFollowRequest(userId: Int): FollowData? =
+        executeFollowAction("ApproveFollowRequest", userId)
+
+    suspend fun declineFollowRequest(userId: Int): FollowData? =
+        executeFollowAction("DeclineFollowRequest", userId)
+
+    suspend fun cancelFollowRequest(userId: Int): FollowData? =
+        executeFollowAction("CancelFollowRequest", userId)
+
+    suspend fun deleteFollower(userId: Int): FollowData? =
+        executeFollowAction("DeleteFollower", userId)
 
     suspend fun toggleBlock(userId: Int): Boolean {
         val query = """

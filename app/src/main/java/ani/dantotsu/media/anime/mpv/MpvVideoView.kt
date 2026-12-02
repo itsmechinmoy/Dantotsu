@@ -78,6 +78,7 @@ class MpvVideoView @JvmOverloads constructor(
     var onError: ((String) -> Unit)? = null
     var onEnded: (() -> Unit)? = null
     var onFileLoaded: (() -> Unit)? = null
+    var onLuaEvent: ((property: String, value: String) -> Unit)? = null
 
     var isInitialized = false
         private set
@@ -88,6 +89,8 @@ class MpvVideoView @JvmOverloads constructor(
 
     private var isFileLoaded = false
     private var initialBufferingDone = false
+    private var eofNotified = false
+    private var userDisabledAudio = false
     private var pendingMediaState: PendingMediaState? = null
     private var lastGoodPositionMs = 0L
     private var wasBackgrounded = false
@@ -99,7 +102,15 @@ class MpvVideoView @JvmOverloads constructor(
         override fun eventProperty(property: String) = mainHandler.post { handlePropertyChange(property) }.let {}
         override fun eventProperty(property: String, value: Long) = mainHandler.post { handlePropertyChange(property) }.let {}
         override fun eventProperty(property: String, value: Boolean) = mainHandler.post { handlePropertyChange(property) }.let {}
-        override fun eventProperty(property: String, value: String) = mainHandler.post { handlePropertyChange(property) }.let {}
+        override fun eventProperty(property: String, value: String) {
+            mainHandler.post {
+                if (property.startsWith("user-data/aniyomi/") || property.startsWith("user-data/dantotsu/")) {
+                    onLuaEvent?.invoke(property, value)
+                } else {
+                    handlePropertyChange(property)
+                }
+            }
+        }
         override fun eventProperty(property: String, value: Double) = mainHandler.post { handlePropertyChange(property) }.let {}
         override fun eventProperty(property: String, value: MPVNode) = mainHandler.post { handlePropertyChange(property) }.let {}
         override fun event(eventId: Int, data: MPVNode) {
@@ -122,19 +133,50 @@ class MpvVideoView @JvmOverloads constructor(
         holder.addCallback(this)
     }
 
-    private fun prepareMpvDirs(): Pair<String, String> {
+    private fun copyAssetIfNeeded(assetPath: String, destFile: File) {
+        runCatching {
+            val bytes = context.assets.open(assetPath).use { it.readBytes() }
+            if (!destFile.exists() || destFile.length() != bytes.size.toLong()) {
+                destFile.parentFile?.mkdirs()
+                destFile.writeBytes(bytes)
+            }
+        }
+    }
+
+    private fun prepareMpvDirs(): Triple<String, String, Set<String>> {
         val configDir = File(context.filesDir, "mpv_config").apply { mkdirs() }
         val fontsDir = File(configDir, "fonts").apply { mkdirs() }
+        val scriptsDir = File(configDir, "scripts").apply { mkdirs() }
         val cacheDir = context.cacheDir.absolutePath
 
-        File(configDir, "mpv.conf").writeText(PrefManager.getVal<String>(PrefName.MpvConf))
+        val mpvConf = PrefManager.getVal<String>(PrefName.MpvConf)
+        File(configDir, "mpv.conf").writeText(mpvConf)
         File(configDir, "input.conf").writeText(PrefManager.getVal<String>(PrefName.MpvInput))
 
-        runCatching {
-            val outCa = File(configDir, "cacert.pem")
-            if (!outCa.exists()) {
-                context.assets.open("cacert.pem").use { input ->
-                    outCa.outputStream().use { input.copyTo(it) }
+        val optionNameRegex = Regex("""^(?:--)?([\w-]+)(?:=|$)""", RegexOption.MULTILINE)
+        val overriddenOptions = optionNameRegex.findAll(mpvConf)
+            .map { it.groupValues[1].removePrefix("no-") }
+            .toSet()
+
+        copyAssetIfNeeded("cacert.pem", File(configDir, "cacert.pem"))
+        copyAssetIfNeeded("aniyomi.lua", File(scriptsDir, "aniyomi.lua"))
+        File(scriptsDir, "dantotsu.lua").writeText("return require 'aniyomi'\n")
+
+        val userScripts = runCatching { PrefManager.getVal<Set<String>>(PrefName.MpvUserScripts) }.getOrNull().orEmpty()
+        userScripts.forEachIndexed { idx, entry ->
+            runCatching {
+                val trimmed = entry.trim()
+                if (trimmed.startsWith("content://")) {
+                    val uri = android.net.Uri.parse(trimmed)
+                    val outScript = File(scriptsDir, "user_script_$idx.lua")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        outScript.outputStream().use { input.copyTo(it) }
+                    }
+                } else if (trimmed.isNotBlank()) {
+                    val srcFile = File(trimmed)
+                    if (srcFile.isFile && srcFile.canRead()) {
+                        srcFile.copyTo(File(scriptsDir, srcFile.name), overwrite = true)
+                    }
                 }
             }
         }
@@ -158,7 +200,7 @@ class MpvVideoView @JvmOverloads constructor(
                 }
             }
         }
-        return configDir.absolutePath to cacheDir
+        return Triple(configDir.absolutePath, cacheDir, overriddenOptions)
     }
 
     fun ensureInitialized() {
@@ -168,44 +210,50 @@ class MpvVideoView @JvmOverloads constructor(
             isShutdown.set(false)
         }
 
-        val (configDir, cacheDir) = prepareMpvDirs()
+        val (configDir, cacheDir, overriddenOptions) = prepareMpvDirs()
         val vo = if (PrefManager.getVal(PrefName.MpvGpuNext)) "gpu-next" else "gpu"
 
         val instance = MPV(context) { m ->
+            fun setSafe(name: String, value: String) {
+                if (name !in overriddenOptions) {
+                    m.setOptionString(name, value)
+                }
+            }
+
             m.setOptionString("config", "yes")
             m.setOptionString("config-dir", configDir)
             m.setOptionString("gpu-shader-cache-dir", cacheDir)
             m.setOptionString("icc-cache-dir", cacheDir)
             m.setOptionString("vo", vo)
-            m.setOptionString("profile", "fast")
+            setSafe("profile", "fast")
             m.setOptionString("idle", "yes")
-            m.setOptionString("keep-open", "always")
+            m.setOptionString("keep-open", "yes")
             m.setOptionString("ytdl", "no")
             m.setOptionString("input-default-bindings", "yes")
 
             val caFile = File(configDir, "cacert.pem")
             if (caFile.exists()) {
-                m.setOptionString("tls-verify", "yes")
-                m.setOptionString("tls-ca-file", caFile.absolutePath)
+                setSafe("tls-verify", "yes")
+                setSafe("tls-ca-file", caFile.absolutePath)
             } else {
-                m.setOptionString("tls-verify", "no")
+                setSafe("tls-verify", "no")
             }
 
             val hwdec = PrefManager.getVal<String>(PrefName.MpvHwDec).ifBlank { "mediacodec,mediacodec-copy" }
-            m.setOptionString("hwdec", hwdec)
-            m.setOptionString("vd-lavc-film-grain", "cpu")
+            setSafe("hwdec", hwdec)
+            setSafe("vd-lavc-film-grain", "cpu")
 
-            applyDecoderInitOptions(m)
-            applyAudioInitOptions(m)
-            applyCacheInitOptions(m)
-            applySubtitleInitOptions(m, configDir)
+            applyDecoderInitOptions(::setSafe)
+            applyAudioInitOptions(::setSafe)
+            applyCacheInitOptions(::setSafe)
+            applySubtitleInitOptions(::setSafe, configDir)
 
-            m.setOptionString("video-sync", "audio")
-            m.setOptionString("initial-audio-sync", "yes")
-            m.setOptionString("framedrop", "vo")
-            m.setOptionString("vd-lavc-framedrop", "nonkey")
-            m.setOptionString("network-timeout", "15")
-            m.setOptionString("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5")
+            setSafe("video-sync", "audio")
+            setSafe("initial-audio-sync", "yes")
+            setSafe("framedrop", "vo")
+            setSafe("vd-lavc-framedrop", "nonkey")
+            setSafe("network-timeout", "15")
+            setSafe("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5")
 
             val screenshotDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES).apply { mkdirs() }
             m.setOptionString("screenshot-directory", screenshotDir.absolutePath)
@@ -216,67 +264,76 @@ class MpvVideoView @JvmOverloads constructor(
         instance.addLogObserver(logObserver)
         observeProperties(instance)
         isInitialized = true
+        val currentSurface = holder.surface
+        if (currentSurface != null && currentSurface.isValid) {
+            surfaceReady = true
+            instance.attachSurface(currentSurface)
+            instance.setOptionString("force-window", "yes")
+            instance.setPropertyString("vo", vo)
+            instance.setOptionString("vid", "auto")
+        }
     }
 
-    private fun applyDecoderInitOptions(m: MPV) {
+    private fun applyDecoderInitOptions(setSafe: (String, String) -> Unit) {
         val vfFilters = mutableListOf<String>()
         if (PrefManager.getVal(PrefName.MpvYuv420p)) vfFilters += "format=yuv420p"
         when (PrefManager.getVal<Int>(PrefName.MpvDebanding)) {
             1 -> vfFilters += "gradfun=radius=12"
-            2 -> m.setOptionString("deband", "yes")
+            2 -> setSafe("deband", "yes")
         }
         if (vfFilters.isNotEmpty()) {
-            m.setOptionString("vf", vfFilters.joinToString(","))
+            setSafe("vf", vfFilters.joinToString(","))
         }
-        m.setOptionString("brightness", PrefManager.getVal<Int>(PrefName.MpvBrightness).toString())
-        m.setOptionString("contrast", PrefManager.getVal<Int>(PrefName.MpvContrast).toString())
-        m.setOptionString("saturation", PrefManager.getVal<Int>(PrefName.MpvSaturation).toString())
-        m.setOptionString("gamma", PrefManager.getVal<Int>(PrefName.MpvGamma).toString())
-        m.setOptionString("hue", PrefManager.getVal<Int>(PrefName.MpvHue).toString())
+        setSafe("brightness", PrefManager.getVal<Int>(PrefName.MpvBrightness).toString())
+        setSafe("contrast", PrefManager.getVal<Int>(PrefName.MpvContrast).toString())
+        setSafe("saturation", PrefManager.getVal<Int>(PrefName.MpvSaturation).toString())
+        setSafe("gamma", PrefManager.getVal<Int>(PrefName.MpvGamma).toString())
+        setSafe("hue", PrefManager.getVal<Int>(PrefName.MpvHue).toString())
     }
 
-    private fun applyAudioInitOptions(m: MPV) {
-        m.setOptionString("audio-channels", PrefManager.getVal<String>(PrefName.MpvAudioChannels).ifBlank { "auto-safe" })
-        m.setOptionString("audio-pitch-correction", if (PrefManager.getVal(PrefName.MpvAudioPitchCorrection)) "yes" else "no")
-        m.setOptionString("audio-delay", (PrefManager.getVal<Int>(PrefName.MpvAudioDelay) / 1000.0).toString())
+    private fun applyAudioInitOptions(setSafe: (String, String) -> Unit) {
+        setSafe("alang", "jpn,ja,eng,en")
+        setSafe("audio-channels", PrefManager.getVal<String>(PrefName.MpvAudioChannels).ifBlank { "auto-safe" })
+        setSafe("audio-pitch-correction", if (PrefManager.getVal(PrefName.MpvAudioPitchCorrection)) "yes" else "no")
+        setSafe("audio-delay", (PrefManager.getVal<Int>(PrefName.MpvAudioDelay) / 1000.0).toString())
         val volMax = PrefManager.getVal<Int>(PrefName.MpvVolumeBoostCap).coerceIn(100, 200)
-        m.setOptionString("volume-max", volMax.toString())
-        m.setOptionString("volume", "100")
-        m.setOptionString("audio-buffer", "0.5")
+        setSafe("volume-max", volMax.toString())
+        setSafe("volume", "100")
+        setSafe("audio-buffer", "0.5")
     }
 
-    private fun applyCacheInitOptions(m: MPV) {
+    private fun applyCacheInitOptions(setSafe: (String, String) -> Unit) {
         val bufferSecs = PrefManager.getVal<Int>(PrefName.PlayerBufferSize).coerceIn(10, 240)
-        m.setOptionString("demuxer-thread", "yes")
-        m.setOptionString("demuxer-readahead-secs", bufferSecs.toString())
-        m.setOptionString("cache", "yes")
-        m.setOptionString("cache-pause", "yes")
-        m.setOptionString("cache-pause-initial", "yes")
-        m.setOptionString("cache-pause-wait", "3")
+        setSafe("demuxer-thread", "yes")
+        setSafe("demuxer-readahead-secs", bufferSecs.toString())
+        setSafe("cache", "yes")
+        setSafe("cache-pause", "yes")
+        setSafe("cache-pause-initial", "yes")
+        setSafe("cache-pause-wait", "3")
         val defaultMb = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) 64 else 32
         val cacheMb = PrefManager.getVal<Int>(PrefName.MpvDemuxerCacheMb).coerceIn(16, 256).takeIf { it > 0 } ?: defaultMb
         val cacheBytes = cacheMb.toLong() * 1024L * 1024L
-        m.setOptionString("demuxer-max-bytes", cacheBytes.toString())
-        m.setOptionString("demuxer-max-back-bytes", cacheBytes.toString())
+        setSafe("demuxer-max-bytes", cacheBytes.toString())
+        setSafe("demuxer-max-back-bytes", cacheBytes.toString())
     }
 
-    private fun applySubtitleInitOptions(m: MPV, configDir: String) {
+    private fun applySubtitleInitOptions(setSafe: (String, String) -> Unit, configDir: String) {
         val enabled = PrefManager.getVal<Boolean>(PrefName.Subtitles)
-        m.setOptionString("sub-visibility", if (enabled) "yes" else "no")
-        m.setOptionString("sub-fonts-dir", File(configDir, "fonts").absolutePath)
+        setSafe("sub-visibility", if (enabled) "yes" else "no")
+        setSafe("sub-fonts-dir", File(configDir, "fonts").absolutePath)
         val fontNames = listOf("Poppins SemiBold", "Poppins Bold", "Poppins", "Poppins Thin", "Century Gothic", "Levenim MT", "Blocky")
         val fontName = fontNames.getOrNull(PrefManager.getVal(PrefName.Font)) ?: "Poppins SemiBold"
-        m.setOptionString("sub-font", fontName)
-        m.setOptionString("sub-font-size", (PrefManager.getVal<Int>(PrefName.FontSize).coerceIn(10, 80) * 2).toString())
-        m.setOptionString("sub-ass-override", PrefManager.getVal<String>(PrefName.MpvSubAssOverride).ifBlank { "yes" })
-        m.setOptionString("sub-delay", (PrefManager.getVal<Int>(PrefName.MpvSubDelay) / 1000.0).toString())
-        m.setOptionString("sub-speed", PrefManager.getVal<Float>(PrefName.MpvSubSpeed).toString())
-        m.setOptionString("secondary-sub-delay", (PrefManager.getVal<Int>(PrefName.MpvSubSecondaryDelay) / 1000.0).toString())
-        m.setOptionString("sub-color", intColorToMpvHex(PrefManager.getVal(PrefName.PrimaryColor)))
-        m.setOptionString("sub-outline-color", intColorToMpvHex(PrefManager.getVal(PrefName.SecondaryColor)))
-        m.setOptionString("sub-back-color", intColorToMpvHex(PrefManager.getVal(PrefName.SubBackground)))
-        m.setOptionString("sub-outline-size", (PrefManager.getVal<Float>(PrefName.SubStroke) / 2f).toString())
-        m.setOptionString("sub-pos", (100 - PrefManager.getVal<Float>(PrefName.SubBottomMargin).toInt().coerceIn(0, 50)).toString())
+        setSafe("sub-font", fontName)
+        setSafe("sub-font-size", (PrefManager.getVal<Int>(PrefName.FontSize).coerceIn(10, 80) * 2).toString())
+        setSafe("sub-ass-override", PrefManager.getVal<String>(PrefName.MpvSubAssOverride).ifBlank { "yes" })
+        setSafe("sub-delay", (PrefManager.getVal<Int>(PrefName.MpvSubDelay) / 1000.0).toString())
+        setSafe("sub-speed", PrefManager.getVal<Float>(PrefName.MpvSubSpeed).toString())
+        setSafe("secondary-sub-delay", (PrefManager.getVal<Int>(PrefName.MpvSubSecondaryDelay) / 1000.0).toString())
+        setSafe("sub-color", intColorToMpvHex(PrefManager.getVal(PrefName.PrimaryColor)))
+        setSafe("sub-outline-color", intColorToMpvHex(PrefManager.getVal(PrefName.SecondaryColor)))
+        setSafe("sub-back-color", intColorToMpvHex(PrefManager.getVal(PrefName.SubBackground)))
+        setSafe("sub-outline-size", (PrefManager.getVal<Float>(PrefName.SubStroke) / 2f).toString())
+        setSafe("sub-pos", (100 - PrefManager.getVal<Float>(PrefName.SubBottomMargin).toInt().coerceIn(0, 50)).toString())
     }
 
     private fun intColorToMpvHex(color: Int): String {
@@ -305,6 +362,17 @@ class MpvVideoView @JvmOverloads constructor(
         ).forEach { (prop, format) ->
             m.observeProperty(prop, format)
         }
+        val luaActions = listOf(
+            "show_text", "toggle_ui", "show_panel", "software_keyboard",
+            "set_button_title", "reset_button_title", "toggle_button",
+            "switch_episode", "pause", "seek_by", "seek_to",
+            "seek_by_with_text", "seek_to_with_text", "launch_int_picker", "show_seek_text"
+        )
+        listOf("user-data/aniyomi", "user-data/dantotsu").forEach { ns ->
+            luaActions.forEach { action ->
+                m.observeProperty("$ns/$action", MPV.mpvFormat.MPV_FORMAT_STRING)
+            }
+        }
     }
 
     private fun handleEvent(eventId: Int, data: MPVNode) {
@@ -316,10 +384,8 @@ class MpvVideoView @JvmOverloads constructor(
                 initialBufferingDone = false
                 httpError = null
                 pendingMediaState?.let { pending ->
+                    m.command("set", "start", "none")
                     attachPendingExternalTracks(m, pending)
-                    if (pending.startPositionMs > 0) {
-                        seekTo(pending.startPositionMs)
-                    }
                     pendingMediaState = null
                 }
                 refreshTracks()
@@ -359,24 +425,49 @@ class MpvVideoView @JvmOverloads constructor(
         }
     }
 
+    private fun formatHttpHeaders(headers: Map<String, String>): String {
+        if (headers.isEmpty()) return ""
+        val deduped = linkedMapOf<String, String>()
+        headers.forEach { (rawKey, rawVal) ->
+            val key = rawKey.replace("\r", "").replace("\n", "").trim()
+            val value = rawVal.replace("\r", "").replace("\n", "").trim()
+            if (key.isBlank()) return@forEach
+            deduped.keys.removeAll { it.equals(key, ignoreCase = true) }
+            deduped[key] = value
+        }
+        return deduped.entries.joinToString(",") { (key, value) ->
+            "$key: ${value.replace(",", "\\,")}"
+        }
+    }
+
+    private fun applyHttpHeaders(m: MPV, url: String, headers: Map<String, String>) {
+        val headerStr = if (headers.isNotEmpty() && url.startsWith("http", ignoreCase = true)) {
+            formatHttpHeaders(headers)
+        } else {
+            ""
+        }
+        m.setOptionString("http-header-fields", headerStr)
+        m.setPropertyString("http-header-fields", headerStr)
+    }
+
     private fun attachPendingExternalTracks(m: MPV, state: PendingMediaState) {
-        state.audioTracks.forEach { audio ->
+        val currentAid = m.getPropertyString("aid")?.toIntOrNull() ?: 0
+        state.audioTracks.distinctBy { it.url }.forEachIndexed { idx, audio ->
             if (audio.headers.isNotEmpty()) {
-                val hdr = audio.headers.entries.joinToString("\r\n") { "${it.key}: ${it.value}" } + "\r\n"
-                m.setPropertyString("http-header-fields", hdr)
+                applyHttpHeaders(m, audio.url, audio.headers)
             }
-            val cmd = mutableListOf("audio-add", audio.url, "auto")
-            if (!audio.label.isNullOrBlank()) cmd.add(audio.label)
+            val flag = if (idx == 0 && currentAid <= 0 && !userDisabledAudio) "select" else "auto"
+            val title = audio.label?.takeIf { it.isNotBlank() } ?: "Audio ${idx + 1}"
+            val cmd = mutableListOf("audio-add", audio.url, flag, title)
             if (!audio.language.isNullOrBlank()) cmd.add(audio.language)
             m.command(*cmd.toTypedArray())
         }
-        state.subtitles.forEach { sub ->
+        state.subtitles.distinctBy { it.url }.forEachIndexed { idx, sub ->
             if (sub.headers.isNotEmpty()) {
-                val hdr = sub.headers.entries.joinToString("\r\n") { "${it.key}: ${it.value}" } + "\r\n"
-                m.setPropertyString("http-header-fields", hdr)
+                applyHttpHeaders(m, sub.url, sub.headers)
             }
-            val cmd = mutableListOf("sub-add", sub.url, "auto")
-            if (!sub.label.isNullOrBlank()) cmd.add(sub.label)
+            val title = sub.label?.takeIf { it.isNotBlank() } ?: sub.language ?: "Subtitle ${idx + 1}"
+            val cmd = mutableListOf("sub-add", sub.url, "auto", title)
             if (!sub.language.isNullOrBlank()) cmd.add(sub.language)
             m.command(*cmd.toTypedArray())
         }
@@ -447,6 +538,10 @@ class MpvVideoView @JvmOverloads constructor(
         }
         _playbackState.value = state
         _isPlaying.value = state == PlaybackState.PLAYING
+        if (state == PlaybackState.ENDED && isFileLoaded && !eofNotified && _duration.value > 0L) {
+            eofNotified = true
+            onEnded?.invoke()
+        }
     }
 
     private fun refreshTracks() {
@@ -457,7 +552,13 @@ class MpvVideoView @JvmOverloads constructor(
         _subtitleTracks.value = sub
         _videoTracks.value = video
         val aid = m.getPropertyString("aid")?.toIntOrNull()
-        _currentAudioTrack.value = audio.firstOrNull { it.id == aid } ?: audio.firstOrNull { it.isSelected }
+        var currentAudio = audio.firstOrNull { it.id == aid } ?: audio.firstOrNull { it.isSelected }
+        if (currentAudio == null && audio.isNotEmpty() && !userDisabledAudio) {
+            val fallbackAudio = audio.firstOrNull { it.isDefault } ?: audio.first()
+            m.setPropertyInt("aid", fallbackAudio.id)
+            currentAudio = fallbackAudio
+        }
+        _currentAudioTrack.value = currentAudio
         val sid = m.getPropertyString("sid")?.toIntOrNull()
         _currentSubtitleTrack.value = sub.firstOrNull { it.id == sid } ?: sub.firstOrNull { it.isSelected }
         val vid = m.getPropertyString("vid")?.toIntOrNull()
@@ -471,8 +572,9 @@ class MpvVideoView @JvmOverloads constructor(
         audioTracks: List<ExternalAudio> = emptyList(),
         subtitles: List<ExternalSubtitle> = emptyList(),
         cencKeyHex: String? = null,
+        mpvArgs: List<Pair<String, String>> = emptyList(),
     ) {
-        val state = PendingMediaState(videoUrl, headers, startPositionMs, audioTracks, subtitles, cencKeyHex)
+        val state = PendingMediaState(videoUrl, headers, startPositionMs, audioTracks, subtitles, cencKeyHex, mpvArgs)
         pendingMediaState = state
         wasBackgrounded = false
         playWhenReady = true
@@ -488,6 +590,8 @@ class MpvVideoView @JvmOverloads constructor(
         val m = mpv ?: return
         isFileLoaded = false
         initialBufferingDone = false
+        eofNotified = false
+        userDisabledAudio = false
         httpError = null
         _playbackState.value = PlaybackState.BUFFERING
         _duration.value = 0L
@@ -497,10 +601,7 @@ class MpvVideoView @JvmOverloads constructor(
         _subtitleTracks.value = emptyList()
         _videoTracks.value = emptyList()
 
-        val headerStr = if (state.headers.isNotEmpty() && state.videoUrl.startsWith("http", ignoreCase = true)) {
-            state.headers.entries.joinToString("\r\n") { "${it.key}: ${it.value}" } + "\r\n"
-        } else ""
-        m.setPropertyString("http-header-fields", headerStr)
+        applyHttpHeaders(m, state.videoUrl, state.headers)
 
         if (!state.cencKeyHex.isNullOrBlank()) {
             m.setOptionString("demuxer-lavf-o", "cenc_decryption_key=${state.cencKeyHex}")
@@ -525,8 +626,22 @@ class MpvVideoView @JvmOverloads constructor(
             state.videoUrl
         }
 
+        if (state.startPositionMs > 0L) {
+            m.command("set", "start", (state.startPositionMs / 1000.0).toString())
+        } else {
+            m.command("set", "start", "none")
+        }
         m.command("set", "pause", if (playWhenReady) "no" else "yes")
-        m.command("loadfile", targetUrl, "replace")
+        val mergedOpts = linkedMapOf(
+            "vid" to "auto",
+            "aid" to "auto",
+            "sid" to if (PrefManager.getVal(PrefName.Subtitles)) "auto" else "no",
+        )
+        state.mpvArgs.forEach { (k, v) -> mergedOpts[k] = v }
+        val videoOptions = mergedOpts.entries.joinToString(",") { (option, value) ->
+            "$option=\"${value.replace("\"", "\\\"")}\""
+        }
+        m.command("loadfile", targetUrl, "replace", "0", videoOptions)
     }
 
     fun play() {
@@ -562,7 +677,13 @@ class MpvVideoView @JvmOverloads constructor(
     fun selectAudioTrack(trackId: Int) {
         if (!isInitialized || isShutdown.get()) return
         val m = mpv ?: return
-        if (trackId == -1) m.setPropertyString("aid", "no") else m.setPropertyInt("aid", trackId)
+        if (trackId == -1) {
+            userDisabledAudio = true
+            m.setPropertyString("aid", "no")
+        } else {
+            userDisabledAudio = false
+            m.setPropertyInt("aid", trackId)
+        }
     }
 
     fun selectSubtitleTrack(trackId: Int) {
@@ -571,15 +692,44 @@ class MpvVideoView @JvmOverloads constructor(
         if (trackId == -1) m.setPropertyString("sid", "no") else m.setPropertyInt("sid", trackId)
     }
 
+    fun selectVideoTrack(trackId: Int) {
+        if (!isInitialized || isShutdown.get()) return
+        val m = mpv ?: return
+        if (trackId == -1) m.setPropertyString("vid", "no") else m.setPropertyInt("vid", trackId)
+    }
+
+    fun setLuaPropertyString(property: String, value: String) {
+        if (!isInitialized || isShutdown.get()) return
+        mpv?.setPropertyString(property, value)
+    }
+
+    fun setLuaPropertyInt(property: String, value: Int) {
+        if (!isInitialized || isShutdown.get()) return
+        mpv?.setPropertyInt(property, value)
+    }
+
+    fun getLuaPropertyInt(property: String): Int? {
+        if (!isInitialized || isShutdown.get()) return null
+        return mpv?.getPropertyInt(property)
+    }
+
+    fun setAnimeMetadata(animeTitle: String, episodeTitle: String, episodeNumber: String, introLengthSec: Int = 0) {
+        if (!isInitialized || isShutdown.get()) return
+        val m = mpv ?: return
+        m.setPropertyString("user-data/current-anime/anime-title", animeTitle)
+        m.setPropertyString("user-data/current-anime/episode-title", episodeTitle)
+        episodeNumber.toDoubleOrNull()?.let { m.setPropertyDouble("user-data/current-anime/episode-number", it) }
+        m.setPropertyInt("user-data/current-anime/intro-length", introLengthSec)
+    }
+
     fun addAndSelectExternalSubtitle(url: String, headers: Map<String, String> = emptyMap(), label: String? = null, language: String? = null) {
         if (!isInitialized || isShutdown.get()) return
         val m = mpv ?: return
-        if (headers.isNotEmpty() && url.startsWith("http", ignoreCase = true)) {
-            val hdr = headers.entries.joinToString("\r\n") { "${it.key}: ${it.value}" } + "\r\n"
-            m.setPropertyString("http-header-fields", hdr)
+        if (headers.isNotEmpty()) {
+            applyHttpHeaders(m, url, headers)
         }
-        val cmd = mutableListOf("sub-add", url, "select")
-        if (!label.isNullOrBlank()) cmd.add(label)
+        val title = label?.takeIf { it.isNotBlank() } ?: language ?: "Subtitle"
+        val cmd = mutableListOf("sub-add", url, "select", title)
         if (!language.isNullOrBlank()) cmd.add(language)
         m.command(*cmd.toTypedArray())
         m.setPropertyString("sub-visibility", "yes")
@@ -640,7 +790,7 @@ class MpvVideoView @JvmOverloads constructor(
         val m = mpv ?: return
         if (!isInitialized || isShutdown.get()) return
         val configDir = File(context.filesDir, "mpv_config").absolutePath
-        applySubtitleInitOptions(m, configDir)
+        applySubtitleInitOptions({ k, v -> m.setPropertyString(k, v) }, configDir)
         m.setPropertyDouble("brightness", PrefManager.getVal<Int>(PrefName.MpvBrightness).toDouble())
         m.setPropertyDouble("contrast", PrefManager.getVal<Int>(PrefName.MpvContrast).toDouble())
         m.setPropertyDouble("saturation", PrefManager.getVal<Int>(PrefName.MpvSaturation).toDouble())
