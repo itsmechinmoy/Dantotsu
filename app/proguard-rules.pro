@@ -158,7 +158,13 @@
 #############################################
 # libtorrent4j
 #############################################
--keep class org.libtorrent4j.swig.libtorrent_jni { *; }
+-keep class org.libtorrent4j.swig.** { *; }
+
+#############################################
+# MPV Player (io.github.animiruorg:mpv-android-lib)
+#############################################
+-keep class is.xyz.mpv.** { *; }
+-dontwarn is.xyz.mpv.**
 
 #############################################
 # FFmpegKit (com.arthenica.ffmpegkit)
