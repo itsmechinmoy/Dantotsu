@@ -169,6 +169,7 @@ dependencies {
     implementation(libs.gms.cast)
     implementation(libs.mediarouter)
     implementation(libs.mpd.parser)
+    implementation(libs.stax.api)
 
     // Firebase
     add("googleImplementation", platform(libs.firebase.bom))
