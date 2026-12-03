@@ -179,3 +179,14 @@
 -dontwarn com.google.mlkit.vision.**
 -keep class com.google.android.gms.internal.mlkit_vision_text** { *; }
 -dontwarn com.google.android.gms.internal.mlkit_vision_text**
+
+#############################################
+# MPD Parser (io.lindstrom:mpd-parser / Woodstox)
+#############################################
+-keep class io.lindstrom.mpd.** { *; }
+-keep class com.ctc.wstx.stax.** { *; }
+-keep class org.codehaus.stax2.** { *; }
+-keep class javax.xml.stream.** { *; }
+-dontwarn aQute.bnd.annotation.**
+-dontwarn com.ctc.wstx.shaded.msv_core.driver.textui.Driver
+-dontwarn org.osgi.framework.**

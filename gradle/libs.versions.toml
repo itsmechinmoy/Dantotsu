@@ -1,6 +1,6 @@
 [versions]
 kotlin = "2.4.21"
-ksp = "2.3.14"
+ksp = "2.3.15"
 agp = "9.5.3"
 serialization = "1.13.0"
 coroutines = "1.11.0"
@@ -16,7 +16,7 @@ nanohttpd = "2.3.1"
 metro = "1.6.0"
 metrox-viewmodel = "1.6.0"
 materialKolor = "5.0.1"
-compose-runtime = "1.13.0"
+compose-runtime = "1.13.1"
 coil = "3.5.0"
 kotlinx-datetime = "0.8.0-0.6.x-compat"
 sqldelight = "2.4.1"
@@ -95,6 +95,7 @@ glide-transform = "jp.wasabeef:glide-transformations:4.3.0"
 mpv-lib = { module = "io.github.animiruorg:mpv-android-lib", version.ref = "mpv" }
 gms-cast = "com.google.android.gms:play-services-cast-framework:23.0.0"
 mpd-parser = "io.lindstrom:mpd-parser:0.23"
+stax-api = "javax.xml.stream:stax-api:1.0-2"
 
 # UI
 material = "com.google.android.material:material:1.14.0"
