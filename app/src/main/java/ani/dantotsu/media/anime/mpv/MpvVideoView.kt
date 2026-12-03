@@ -78,6 +78,7 @@ class MpvVideoView @JvmOverloads constructor(
     var onError: ((String) -> Unit)? = null
     var onEnded: (() -> Unit)? = null
     var onFileLoaded: (() -> Unit)? = null
+    var onSeekCompleted: (() -> Unit)? = null
     var onLuaEvent: ((property: String, value: String) -> Unit)? = null
 
     var isInitialized = false
@@ -89,6 +90,8 @@ class MpvVideoView @JvmOverloads constructor(
 
     private var isFileLoaded = false
     private var initialBufferingDone = false
+    private var waitingForPlaybackStart = false
+    private var wasSeeking = false
     private var eofNotified = false
     private var userDisabledAudio = false
     private var pendingMediaState: PendingMediaState? = null
@@ -97,6 +100,7 @@ class MpvVideoView @JvmOverloads constructor(
     private var httpError: String? = null
     private var activeContentPfd: android.os.ParcelFileDescriptor? = null
     private val isShutdown = AtomicBoolean(false)
+    private val startPlaybackFallbackRunnable = Runnable { completePlaybackStart(force = true) }
 
     private val eventObserver = object : MPV.EventObserver {
         override fun eventProperty(property: String) = mainHandler.post { handlePropertyChange(property) }.let {}
@@ -359,6 +363,8 @@ class MpvVideoView @JvmOverloads constructor(
             "paused-for-cache" to MPV.mpvFormat.MPV_FORMAT_FLAG,
             "seeking" to MPV.mpvFormat.MPV_FORMAT_FLAG,
             "core-idle" to MPV.mpvFormat.MPV_FORMAT_FLAG,
+            "vo-configured" to MPV.mpvFormat.MPV_FORMAT_FLAG,
+            "video-params/w" to MPV.mpvFormat.MPV_FORMAT_DOUBLE,
         ).forEach { (prop, format) ->
             m.observeProperty(prop, format)
         }
@@ -397,6 +403,11 @@ class MpvVideoView @JvmOverloads constructor(
                     m.command("script-binding", "stats/display-page-$statsPage")
                 }
                 onFileLoaded?.invoke()
+                if (waitingForPlaybackStart) {
+                    mainHandler.removeCallbacks(startPlaybackFallbackRunnable)
+                    mainHandler.postDelayed(startPlaybackFallbackRunnable, 400L)
+                    maybeCompletePlaybackStart()
+                }
             }
             MPV.mpvEvent.MPV_EVENT_END_FILE -> {
                 val errorMsg = data.asMap()?.get("file_error")?.asString()
@@ -481,13 +492,21 @@ class MpvVideoView @JvmOverloads constructor(
                 val pos = ((m.getPropertyDouble("time-pos") ?: 0.0) * 1000.0).toLong()
                 _currentPosition.value = pos.coerceAtLeast(0L)
                 _bufferedPosition.value = (_currentPosition.value + ((m.getPropertyDouble("demuxer-cache-duration") ?: 0.0) * 1000.0).toLong()).coerceAtLeast(_currentPosition.value)
+                if (waitingForPlaybackStart) maybeCompletePlaybackStart()
             }
-            "duration" -> _duration.value = ((m.getPropertyDouble("duration") ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+            "duration" -> {
+                _duration.value = ((m.getPropertyDouble("duration") ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+                if (waitingForPlaybackStart) maybeCompletePlaybackStart()
+            }
             "speed" -> _playbackSpeed.value = (m.getPropertyDouble("speed") ?: 1.0).toFloat()
-            "track-list" -> refreshTracks()
+            "track-list" -> {
+                refreshTracks()
+                if (waitingForPlaybackStart) maybeCompletePlaybackStart()
+            }
             "vid" -> {
                 val vid = m.getPropertyString("vid")?.toIntOrNull() ?: 0
                 _currentVideoTrack.value = _videoTracks.value.firstOrNull { it.id == vid }
+                if (waitingForPlaybackStart) maybeCompletePlaybackStart()
             }
             "aid" -> {
                 val aid = m.getPropertyString("aid")?.toIntOrNull() ?: 0
@@ -497,12 +516,19 @@ class MpvVideoView @JvmOverloads constructor(
                 val sid = m.getPropertyString("sid")?.toIntOrNull() ?: -1
                 _currentSubtitleTrack.value = _subtitleTracks.value.firstOrNull { it.id == sid }
             }
+            "vo-configured", "video-params/w" -> {
+                if (waitingForPlaybackStart) maybeCompletePlaybackStart()
+            }
             "demuxer-cache-duration" -> {
                 val cacheMs = ((m.getPropertyDouble("demuxer-cache-duration") ?: 0.0) * 1000.0).toLong()
                 _bufferedPosition.value = (_currentPosition.value + cacheMs).coerceAtLeast(_currentPosition.value)
                 refreshPlayerState()
+                if (waitingForPlaybackStart) maybeCompletePlaybackStart()
             }
-            "pause", "paused-for-cache", "core-idle", "seeking", "eof-reached" -> refreshPlayerState()
+            "pause", "paused-for-cache", "core-idle", "seeking", "eof-reached" -> {
+                refreshPlayerState()
+                if (waitingForPlaybackStart) maybeCompletePlaybackStart()
+            }
         }
     }
 
@@ -512,6 +538,35 @@ class MpvVideoView @JvmOverloads constructor(
         if (dur > 0L) _duration.value = dur
         val pos = ((m.getPropertyDouble("time-pos") ?: 0.0) * 1000.0).toLong()
         _currentPosition.value = pos.coerceAtLeast(0L)
+    }
+
+    private fun maybeCompletePlaybackStart() {
+        if (!waitingForPlaybackStart || !isFileLoaded || !surfaceReady || wasBackgrounded || isShutdown.get()) return
+        val hasDuration = _duration.value > 0L
+        val hasVideoTracks = _videoTracks.value.isNotEmpty()
+        val hasVideoFrame = !hasVideoTracks || (mpv?.getPropertyBoolean("vo-configured") == true && getVideoWidth() > 0 && getVideoHeight() > 0)
+        val isCoreIdle = mpv?.getPropertyBoolean("core-idle") ?: true
+        val pausedForCache = mpv?.getPropertyBoolean("paused-for-cache") ?: false
+        if (hasDuration && hasVideoFrame && (!isCoreIdle || !pausedForCache)) {
+            mainHandler.post { completePlaybackStart(force = false) }
+        }
+    }
+
+    private fun completePlaybackStart(force: Boolean) {
+        if (!waitingForPlaybackStart || !isFileLoaded || !surfaceReady || wasBackgrounded || isShutdown.get()) return
+        if (!force) {
+            val hasDuration = _duration.value > 0L
+            val hasVideoTracks = _videoTracks.value.isNotEmpty()
+            val hasVideoFrame = !hasVideoTracks || (mpv?.getPropertyBoolean("vo-configured") == true && getVideoWidth() > 0 && getVideoHeight() > 0)
+            if (!hasDuration || !hasVideoFrame) return
+        }
+        mainHandler.removeCallbacks(startPlaybackFallbackRunnable)
+        waitingForPlaybackStart = false
+        forceUpdateDurationAndPosition()
+        if (playWhenReady) {
+            mpv?.command("set", "pause", "no")
+        }
+        refreshPlayerState()
     }
 
     private fun refreshPlayerState() {
@@ -524,6 +579,9 @@ class MpvVideoView @JvmOverloads constructor(
         val pausedForCache = m.getPropertyBoolean("paused-for-cache") ?: false
         val cacheDur = m.getPropertyDouble("demuxer-cache-duration") ?: 0.0
 
+        val seekCompletedNow = wasSeeking && !seeking && isFileLoaded
+        wasSeeking = seeking
+
         if (!initialBufferingDone && isFileLoaded && (!isCoreIdle || cacheDur >= 1.5)) {
             initialBufferingDone = true
         }
@@ -531,13 +589,16 @@ class MpvVideoView @JvmOverloads constructor(
         val state = when {
             eof && !wasBackgrounded -> PlaybackState.ENDED
             !isFileLoaded -> if (pendingMediaState != null) PlaybackState.BUFFERING else PlaybackState.IDLE
-            !initialBufferingDone || seeking || pausedForCache -> PlaybackState.BUFFERING
+            !initialBufferingDone || waitingForPlaybackStart || seeking || pausedForCache -> PlaybackState.BUFFERING
             isPaused -> PlaybackState.PAUSED
             isCoreIdle -> PlaybackState.BUFFERING
             else -> PlaybackState.PLAYING
         }
         _playbackState.value = state
         _isPlaying.value = state == PlaybackState.PLAYING
+        if (seekCompletedNow) {
+            onSeekCompleted?.invoke()
+        }
         if (state == PlaybackState.ENDED && isFileLoaded && !eofNotified && _duration.value > 0L) {
             eofNotified = true
             onEnded?.invoke()
@@ -590,9 +651,12 @@ class MpvVideoView @JvmOverloads constructor(
         val m = mpv ?: return
         isFileLoaded = false
         initialBufferingDone = false
+        waitingForPlaybackStart = playWhenReady
+        wasSeeking = false
         eofNotified = false
         userDisabledAudio = false
         httpError = null
+        mainHandler.removeCallbacks(startPlaybackFallbackRunnable)
         _playbackState.value = PlaybackState.BUFFERING
         _duration.value = 0L
         _currentPosition.value = 0L
@@ -631,7 +695,7 @@ class MpvVideoView @JvmOverloads constructor(
         } else {
             m.command("set", "start", "none")
         }
-        m.command("set", "pause", if (playWhenReady) "no" else "yes")
+        m.command("set", "pause", "yes")
         val mergedOpts = linkedMapOf(
             "vid" to "auto",
             "aid" to "auto",
@@ -647,11 +711,15 @@ class MpvVideoView @JvmOverloads constructor(
     fun play() {
         playWhenReady = true
         if (!isInitialized || isShutdown.get()) return
-        mpv?.command("set", "pause", "no")
+        if (!waitingForPlaybackStart) {
+            mpv?.command("set", "pause", "no")
+        }
     }
 
     fun pause() {
         playWhenReady = false
+        waitingForPlaybackStart = false
+        mainHandler.removeCallbacks(startPlaybackFallbackRunnable)
         if (!isInitialized || isShutdown.get()) return
         mpv?.command("set", "pause", "yes")
     }
@@ -849,6 +917,8 @@ class MpvVideoView @JvmOverloads constructor(
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         surfaceReady = false
+        waitingForPlaybackStart = false
+        mainHandler.removeCallbacks(startPlaybackFallbackRunnable)
         lastGoodPositionMs = _currentPosition.value
         val m = mpv ?: return
         if (!isShutdown.get()) {
@@ -880,6 +950,8 @@ class MpvVideoView @JvmOverloads constructor(
         isInitialized = false
         surfaceReady = false
         isFileLoaded = false
+        waitingForPlaybackStart = false
+        wasSeeking = false
         pendingMediaState = null
         releaseInternal()
         isShutdown.set(true)

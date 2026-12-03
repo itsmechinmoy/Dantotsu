@@ -18,6 +18,7 @@ class Swipy @JvmOverloads constructor(
     var vertical = true
 
     var child: View? = getChildAt(0)
+    var canChildScrollCallback: ((direction: Int, vertical: Boolean) -> Boolean)? = null
 
     var topBeingSwiped: ((Float) -> Unit) = {}
     var onTopSwiped: (() -> Unit) = {}
@@ -45,32 +46,39 @@ class Swipy @JvmOverloads constructor(
     private var horizontalPos = HorizontalPosition.None
     private var verticalPos = VerticalPosition.None
 
+    private fun childCanScroll(view: View, direction: Int): Boolean {
+        canChildScrollCallback?.let { return it(direction, vertical) }
+        return if (vertical) view.canScrollVertically(direction) else view.canScrollHorizontally(direction)
+    }
+
     private fun setChildPosition() {
         child?.let {
+            val canPos = childCanScroll(it, 1)
+            val canNeg = childCanScroll(it, -1)
             if (vertical) {
                 verticalPos = when {
-                    !it.canScrollVertically(1) && !it.canScrollVertically(-1) -> {
+                    !canPos && !canNeg -> {
                         if (initialDown > Resources.getSystem().displayMetrics.heightPixels / 2)
                             VerticalPosition.Bottom
                         else
                             VerticalPosition.Top
                     }
 
-                    !it.canScrollVertically(1) -> VerticalPosition.Bottom
-                    !it.canScrollVertically(-1) -> VerticalPosition.Top
+                    !canPos -> VerticalPosition.Bottom
+                    !canNeg -> VerticalPosition.Top
                     else -> VerticalPosition.None
                 }
             } else {
                 horizontalPos = when {
-                    !it.canScrollHorizontally(1) && !it.canScrollHorizontally(-1) -> {
+                    !canPos && !canNeg -> {
                         if (initialDown > Resources.getSystem().displayMetrics.widthPixels / 2)
                             HorizontalPosition.Right
                         else
                             HorizontalPosition.Left
                     }
 
-                    !it.canScrollHorizontally(1) -> HorizontalPosition.Right
-                    !it.canScrollHorizontally(-1) -> HorizontalPosition.Left
+                    !canPos -> HorizontalPosition.Right
+                    !canNeg -> HorizontalPosition.Left
                     else -> HorizontalPosition.None
                 }
             }

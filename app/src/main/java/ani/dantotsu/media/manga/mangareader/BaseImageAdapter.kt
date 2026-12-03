@@ -284,6 +284,21 @@ abstract class BaseImageAdapter(
                     )
                 }
             }
+            view.setOnTouchListener(null)
+            view.setOnLongClickListener(null)
+            view.isClickable = false
+            view.isLongClickable = false
+            view.findViewById<View>(R.id.imgProgCover)?.apply {
+                setOnTouchListener(null)
+                setOnLongClickListener(null)
+                isClickable = false
+                isLongClickable = false
+            }
+            view.findViewById<View>(R.id.imgProgImageNoGestures)?.apply {
+                setOnLongClickListener(null)
+                isClickable = false
+                isLongClickable = false
+            }
             view.updateLayoutParams {
                 if (settings.direction != CurrentReaderSettings.Directions.LEFT_TO_RIGHT && settings.direction != CurrentReaderSettings.Directions.RIGHT_TO_LEFT) {
                     width = ViewGroup.LayoutParams.MATCH_PARENT
@@ -298,34 +313,36 @@ abstract class BaseImageAdapter(
                 override fun onSingleClick(event: MotionEvent) =
                     activity.handleController(event = event)
             })
+            val onLongClick = View.OnLongClickListener {
+                val pos = holder.bindingAdapterPosition
+                val targetItem = items.getOrNull(pos) ?: return@OnLongClickListener false
+                val (pagePos, img1, img2) = when (targetItem) {
+                    is ReaderItem.Page -> Triple(targetItem.pageNumber - 1, targetItem.image, null)
+                    is ReaderItem.DualPage -> Triple(targetItem.pageNumber - 1, targetItem.first, targetItem.second)
+                    else -> return@OnLongClickListener false
+                }
+                activity.onImageLongClicked(pagePos.coerceAtLeast(0), img1, img2) { dialog ->
+                    activity.lifecycleScope.launch {
+                        loadImage(pos, view)
+                    }
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    dialog.dismiss()
+                }
+            }
             view.setOnTouchListener { _, event ->
                 detector.onTouchEvent(event)
                 false
             }
-            view.findViewById<View>(R.id.imgProgCover)?.setOnTouchListener { _, event ->
-                detector.onTouchEvent(event)
-                false
-            }
-        }
-        val onLongClick = View.OnLongClickListener {
-            val pos = holder.bindingAdapterPosition
-            val targetItem = items.getOrNull(pos) ?: return@OnLongClickListener false
-            val (pagePos, img1, img2) = when (targetItem) {
-                is ReaderItem.Page -> Triple(targetItem.pageNumber - 1, targetItem.image, null)
-                is ReaderItem.DualPage -> Triple(targetItem.pageNumber - 1, targetItem.first, targetItem.second)
-                else -> return@OnLongClickListener false
-            }
-            activity.onImageLongClicked(pagePos.coerceAtLeast(0), img1, img2) { dialog ->
-                activity.lifecycleScope.launch {
-                    loadImage(pos, view)
+            view.setOnLongClickListener(null)
+            view.isLongClickable = false
+            view.findViewById<View>(R.id.imgProgCover)?.apply {
+                setOnTouchListener { _, event ->
+                    detector.onTouchEvent(event)
+                    false
                 }
-                view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                dialog.dismiss()
+                setOnLongClickListener(onLongClick)
             }
         }
-        view.setOnLongClickListener(onLongClick)
-        view.findViewById<View>(R.id.imgProgCover)?.setOnLongClickListener(onLongClick)
-        view.findViewById<View>(R.id.imgProgImageNoGestures)?.setOnLongClickListener(onLongClick)
         loadJobs.remove(holder)?.cancel()
         val targetPos = holder.bindingAdapterPosition.takeIf { it != RecyclerView.NO_POSITION } ?: position
         val job = activity.lifecycleScope.launch { loadImage(targetPos, view) }

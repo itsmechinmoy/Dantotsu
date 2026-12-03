@@ -10,7 +10,7 @@ class MangaReaderAutoScroll {
     var isRunning: Boolean = false
         private set
 
-    private var recyclerView: RecyclerView? = null
+    private var scrollConsumer: ((Int, Int) -> Unit)? = null
     private var direction: CurrentReaderSettings.Directions = CurrentReaderSettings.Directions.TOP_TO_BOTTOM
 
     private var lastFrameTimeNanos: Long = 0L
@@ -18,8 +18,8 @@ class MangaReaderAutoScroll {
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
-            val rv = recyclerView
-            if (!isRunning || rv == null) return
+            val consumer = scrollConsumer
+            if (!isRunning || consumer == null) return
 
             if (lastFrameTimeNanos != 0L) {
                 val dt = (frameTimeNanos - lastFrameTimeNanos).coerceAtMost(50_000_000L) / 1_000_000_000f
@@ -34,10 +34,10 @@ class MangaReaderAutoScroll {
                     accumulatedScroll -= pixelsToScroll
 
                     when (direction) {
-                        CurrentReaderSettings.Directions.TOP_TO_BOTTOM -> rv.scrollBy(0, pixelsToScroll)
-                        CurrentReaderSettings.Directions.BOTTOM_TO_TOP -> rv.scrollBy(0, -pixelsToScroll)
-                        CurrentReaderSettings.Directions.LEFT_TO_RIGHT -> rv.scrollBy(pixelsToScroll, 0)
-                        CurrentReaderSettings.Directions.RIGHT_TO_LEFT -> rv.scrollBy(-pixelsToScroll, 0)
+                        CurrentReaderSettings.Directions.TOP_TO_BOTTOM -> consumer(0, pixelsToScroll)
+                        CurrentReaderSettings.Directions.BOTTOM_TO_TOP -> consumer(0, -pixelsToScroll)
+                        CurrentReaderSettings.Directions.LEFT_TO_RIGHT -> consumer(pixelsToScroll, 0)
+                        CurrentReaderSettings.Directions.RIGHT_TO_LEFT -> consumer(-pixelsToScroll, 0)
                     }
                 }
             }
@@ -50,13 +50,17 @@ class MangaReaderAutoScroll {
     }
 
     fun attach(rv: RecyclerView, dir: CurrentReaderSettings.Directions) {
-        recyclerView = rv
+        attach(dir) { dx, dy -> rv.scrollBy(dx, dy) }
+    }
+
+    fun attach(dir: CurrentReaderSettings.Directions, onScroll: (dx: Int, dy: Int) -> Unit) {
+        scrollConsumer = onScroll
         direction = dir
     }
 
     fun start() {
         if (isRunning) stop()
-        if (recyclerView == null) return
+        if (scrollConsumer == null) return
         isRunning = true
         accumulatedScroll = 0f
         lastFrameTimeNanos = 0L
@@ -81,6 +85,6 @@ class MangaReaderAutoScroll {
 
     fun destroy() {
         stop()
-        recyclerView = null
+        scrollConsumer = null
     }
 }

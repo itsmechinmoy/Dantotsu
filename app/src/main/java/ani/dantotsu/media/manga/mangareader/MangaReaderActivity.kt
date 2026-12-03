@@ -736,10 +736,22 @@ class MangaReaderActivity : AppCompatActivity() {
         return chapImages
     }
 
+    private fun attachActiveAutoScroll() {
+        val webGpu = webGpuReaderView
+        if (webGpu != null && defaultSettings.webGpuRenderer && WebGpuManager.isSupported(this)) {
+            autoScrollHelper.attach(defaultSettings.direction) { dx, dy ->
+                val isVertical = defaultSettings.direction == TOP_TO_BOTTOM || defaultSettings.direction == BOTTOM_TO_TOP
+                webGpu.autoScrollBy((if (isVertical) dy else dx).toFloat())
+            }
+        } else {
+            autoScrollHelper.attach(binding.mangaReaderRecycler, defaultSettings.direction)
+        }
+    }
+
     private fun setupAutoScrollSettings() {
         if (defaultSettings.autoScroll && defaultSettings.layout != PAGED) {
             autoScrollHelper.speed = defaultSettings.autoScrollSpeed
-            autoScrollHelper.attach(binding.mangaReaderRecycler, defaultSettings.direction)
+            attachActiveAutoScroll()
             autoScrollHelper.stop()
             binding.mangaReaderAutoScrollPlayBar.isVisible = true
             binding.autoScrollPlayPause.setImageResource(R.drawable.ic_round_play_arrow_24)
@@ -833,7 +845,7 @@ class MangaReaderActivity : AppCompatActivity() {
         binding.mangaReaderRecyclerContainer.visibility = View.GONE
         binding.mangaReaderPager.visibility = View.GONE
         binding.mangaReaderWebGpuContainer.visibility = View.VISIBLE
-        binding.mangaReaderSwipy.isEnabled = false
+        binding.mangaReaderSwipy.isEnabled = true
 
         val isContinuous = defaultSettings.layout != PAGED
         val isVertical = defaultSettings.direction == TOP_TO_BOTTOM || defaultSettings.direction == BOTTOM_TO_TOP
@@ -854,6 +866,9 @@ class MangaReaderActivity : AppCompatActivity() {
             webGpuReaderView = newGpu
         }
         binding.mangaReaderSwipy.child = webGpuReaderView?.viewer
+        binding.mangaReaderSwipy.canChildScrollCallback = { dir, vertical ->
+            webGpuReaderView?.canScrollInDirection(dir, vertical) ?: false
+        }
         webGpuReaderView?.bind(chapter, currentPage)
 
         onVolumeUp = {
@@ -1187,7 +1202,6 @@ class MangaReaderActivity : AppCompatActivity() {
         applyColorFilter()
 
         val chapImages = setupChapterImagesAndAdapter()
-        setupAutoScrollSettings()
         setupSwipeNavigation()
 
         val currentPage = if (directionPagedBT) {
@@ -1199,6 +1213,7 @@ class MangaReaderActivity : AppCompatActivity() {
         if (defaultSettings.webGpuRenderer && WebGpuManager.isSupported(this)) {
             setupWebGpuRenderer(currentPage)
         } else {
+            binding.mangaReaderSwipy.canChildScrollCallback = null
             binding.mangaReaderSwipy.isEnabled = true
             if (webGpuReaderView != null) {
                 webGpuReaderView?.destroy()
@@ -1213,6 +1228,7 @@ class MangaReaderActivity : AppCompatActivity() {
                 setupPagedReader(currentPage)
             }
         }
+        setupAutoScrollSettings()
     }
 
     private var onVolumeUp: (() -> Unit)? = null
@@ -1751,7 +1767,7 @@ class MangaReaderActivity : AppCompatActivity() {
             binding.mangaReaderAutoScrollPlayBar.isVisible = enabled && defaultSettings.layout != PAGED
             if (enabled && defaultSettings.layout != PAGED) {
                 autoScrollHelper.speed = defaultSettings.autoScrollSpeed
-                autoScrollHelper.attach(binding.mangaReaderRecycler, defaultSettings.direction)
+                attachActiveAutoScroll()
                 autoScrollHelper.stop()
                 binding.autoScrollPlayPause.setImageResource(R.drawable.ic_round_play_arrow_24)
             } else {
