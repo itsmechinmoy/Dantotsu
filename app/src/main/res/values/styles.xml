@@ -13,7 +13,7 @@
     <style name="ExoMediaButton">
         <item name="android:background">?android:attr/selectableItemBackgroundBorderless</item>
         <item name="android:tint">#FFFFFFFF</item>
-        <item name="android:scaleType">fitCenter</item>
+        <item name="android:scaleType">center</item>
     </style>
 
     <style name="ExoMediaButton.Play" parent="ExoMediaButton" />

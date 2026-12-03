@@ -986,12 +986,12 @@ class MpvPlayerActivity : AppCompatActivity() {
                 isPlayerPlaying = mpv.isPlaying.value
                 (exoPlay.drawable as? Animatable)?.start()
                 if (isPlayerPlaying || castManager.isCasting()) {
-                    Glide.with(this).load(R.drawable.anim_play_to_pause).into(exoPlay)
+                    Glide.with(this).load(R.drawable.anim_pause_to_play).into(exoPlay)
                     mpv.pause()
                     castManager.pause()
                     WatchRoomManager.notifyLocalPlayPause(true, mpv.currentPosition.value)
                 } else {
-                    Glide.with(this).load(R.drawable.anim_pause_to_play).into(exoPlay)
+                    Glide.with(this).load(R.drawable.anim_play_to_pause).into(exoPlay)
                     mpv.play()
                     WatchRoomManager.notifyLocalPlayPause(false, mpv.currentPosition.value)
                 }
