@@ -275,6 +275,8 @@
                         style="@style/ExoMediaButton.Play"
                         android:layout_width="72dp"
                         android:layout_height="72dp"
+                        android:padding="12dp"
+                        android:scaleType="fitCenter"
                         android:src="@drawable/anim_play_to_pause"
                         tools:ignore="ContentDescription" />
 
@@ -313,10 +315,9 @@
 
                     <ImageButton
                         android:id="@+id/exo_next_ep"
+                        style="@style/ExoMediaButton.Pause"
                         android:layout_width="72dp"
                         android:layout_height="72dp"
-                        android:layout_weight="1"
-                        android:background="?android:attr/selectableItemBackground"
                         android:scaleX="1.5"
                         android:scaleY="1.5"
                         android:src="@drawable/ic_round_skip_next_24"

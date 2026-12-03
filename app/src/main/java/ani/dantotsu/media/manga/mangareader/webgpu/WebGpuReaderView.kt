@@ -242,6 +242,44 @@ class WebGpuReaderView(
         }
     }
 
+    fun autoScrollBy(deltaPx: Float) {
+        if (isContinuous) {
+            continuousViewer?.state?.scrollBy(deltaPx)
+        }
+    }
+
+    fun canScrollInDirection(direction: Int, vertical: Boolean): Boolean {
+        if (images.isEmpty()) return false
+        if (isContinuous) {
+            val s = continuousViewer?.state ?: return false
+            if (!vertical) return false
+            if (direction < 0) {
+                return currentPosition > 0 || s.scrollY > 2f
+            }
+            val remainingCount = images.lastIndex - currentPosition
+            if (remainingCount > 20) return true
+            var totalHeight = 0f
+            for (delta in 0..remainingCount) {
+                val page = pageCache[currentPosition + delta] ?: return true
+                val h = s.getPageHeight(page)
+                if (h <= 0f) return true
+                totalHeight += h
+                if (delta < remainingCount) totalHeight += s.pageGap
+            }
+            val safeScale = s.scale.takeIf { it > 0.01f } ?: 1f
+            val bandHeight = s.viewportHeight / safeScale
+            val maxScroll = (totalHeight - bandHeight).coerceAtLeast(0f)
+            return s.scrollY < maxScroll - 2f
+        }
+        val state = pagedViewer?.state ?: return false
+        val currentPage = state.getPage(0)
+        if (currentPage != null && currentPage.scale > currentPage.minScale * 1.05f) {
+            return true
+        }
+        val checksChapterStart = if (isReversed) direction > 0 else direction < 0
+        return if (checksChapterStart) currentPosition > 0 else currentPosition < images.lastIndex
+    }
+
     private fun getPageForDelta(delta: Int): ImagePage? {
         val targetIdx = currentPosition + delta
         if (targetIdx !in images.indices) return null

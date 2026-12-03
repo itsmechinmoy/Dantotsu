@@ -491,7 +491,6 @@
                         style="@style/ExoMediaButton.Pause"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
-                        android:layout_weight="1"
                         android:contentDescription="@string/next"
                         android:scaleX="1.5"
                         android:scaleY="1.5"

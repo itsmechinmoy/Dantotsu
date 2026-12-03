@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings.System
 import android.util.Rational
 import android.view.KeyEvent
@@ -192,6 +193,7 @@ class MpvPlayerActivity : AppCompatActivity() {
     private lateinit var episodeTitleArr: ArrayList<String>
     private var currentEpisodeIndex = 0
     private var epChanging = false
+    private var resolvingEpisodeNumber: String? = null
 
     private var extractor: VideoExtractor? = null
     private var video: Video? = null
@@ -201,6 +203,11 @@ class MpvPlayerActivity : AppCompatActivity() {
     private var playbackPosition: Long = 0
     private var isFullscreen: Int = 0
     private var isPlayerPlaying = false
+    private val rpcSyncHandler = Handler(Looper.getMainLooper())
+    private var lastRpcSentWallMs = 0L
+    private var lastRpcPosMs = 0L
+    private var pendingRpcPlaying = false
+    private val rpcSyncRunnable = Runnable { syncDiscordPresenceNow(pendingRpcPlaying) }
     private var changingServer = false
     private var interacted = true
     private var pipEnabled = false
@@ -540,6 +547,25 @@ class MpvPlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun scheduleDiscordPresenceSync(isPlaying: Boolean, delayMs: Long = 0L) {
+        pendingRpcPlaying = isPlaying
+        rpcSyncHandler.removeCallbacks(rpcSyncRunnable)
+        if (delayMs <= 0L) {
+            syncDiscordPresenceNow(isPlaying)
+        } else {
+            rpcSyncHandler.postDelayed(rpcSyncRunnable, delayMs)
+        }
+    }
+
+    private fun syncDiscordPresenceNow(isPlaying: Boolean) {
+        if (!initialized || isStandaloneMode || !this::episode.isInitialized || isDestroyed) return
+        val mpv = playerManager.mpvView
+        if (mpv.duration.value <= 0L && isPlaying) return
+        lastRpcSentWallMs = SystemClock.elapsedRealtime()
+        lastRpcPosMs = mpv.currentPosition.value
+        discordManager.updatePresence(media, episode, mpv, isPlaying)
+    }
+
     private fun updatePlayingUi(isPlaying: Boolean) {
         if (isPlayerPlaying == isPlaying) return
         isPlayerPlaying = isPlaying
@@ -550,16 +576,14 @@ class MpvPlayerActivity : AppCompatActivity() {
                 .load(if (isPlaying) R.drawable.anim_play_to_pause else R.drawable.anim_pause_to_play)
                 .into(exoPlay)
         }
-        val mpv = playerManager.mpvView
-        if (initialized && !isStandaloneMode && this::episode.isInitialized) {
-            discordManager.updatePresence(media, episode, mpv, isPlaying)
-        }
+        scheduleDiscordPresenceSync(isPlaying)
         updatePipActions(isPlaying)
     }
 
     private fun observeMpvCallbacks() {
         val mpv = playerManager.mpvView
         mpv.onFileLoaded = { handleFileLoaded() }
+        mpv.onSeekCompleted = { scheduleDiscordPresenceSync(isPlayerPlaying, delayMs = 600L) }
         mpv.onEnded = { handlePlaybackEnded() }
         mpv.onError = { msg -> onPlayerError(msg) }
         mpv.onLuaEvent = { prop, value -> handleLuaInvocation(prop, value) }
@@ -622,6 +646,24 @@ class MpvPlayerActivity : AppCompatActivity() {
                 updateTrackButtonVisibility()
             }
         }
+
+        lifecycleScope.launch {
+            mpv.currentPosition.collect { posMs ->
+                if (!isPlayerPlaying || mpv.duration.value <= 0L) return@collect
+                val now = SystemClock.elapsedRealtime()
+                if (lastRpcSentWallMs == 0L) {
+                    scheduleDiscordPresenceSync(true)
+                    return@collect
+                }
+                val elapsed = now - lastRpcSentWallMs
+                val expectedPosMs = lastRpcPosMs + (elapsed * mpv.playbackSpeed.value).toLong()
+                val driftMs = kotlin.math.abs(posMs - expectedPosMs)
+                when {
+                    driftMs > 2500L && elapsed >= 1500L -> scheduleDiscordPresenceSync(true, delayMs = 600L)
+                    elapsed >= 10_000L -> scheduleDiscordPresenceSync(true)
+                }
+            }
+        }
     }
 
     private fun updateTrackButtonVisibility() {
@@ -676,7 +718,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         }
 
         if (initialized && !isStandaloneMode && this::episode.isInitialized) {
-            discordManager.updatePresence(media, episode, mpv, mpv.isPlaying.value || mpv.playWhenReady)
+            scheduleDiscordPresenceSync(mpv.isPlaying.value || mpv.playWhenReady)
         }
 
         checkAndLoadTimestamps()
@@ -944,12 +986,12 @@ class MpvPlayerActivity : AppCompatActivity() {
                 isPlayerPlaying = mpv.isPlaying.value
                 (exoPlay.drawable as? Animatable)?.start()
                 if (isPlayerPlaying || castManager.isCasting()) {
-                    Glide.with(this).load(R.drawable.anim_play_to_pause).into(exoPlay)
+                    Glide.with(this).load(R.drawable.anim_pause_to_play).into(exoPlay)
                     mpv.pause()
                     castManager.pause()
                     WatchRoomManager.notifyLocalPlayPause(true, mpv.currentPosition.value)
                 } else {
-                    Glide.with(this).load(R.drawable.anim_pause_to_play).into(exoPlay)
+                    Glide.with(this).load(R.drawable.anim_play_to_pause).into(exoPlay)
                     mpv.play()
                     WatchRoomManager.notifyLocalPlayPause(false, mpv.currentPosition.value)
                 }
@@ -1167,7 +1209,8 @@ class MpvPlayerActivity : AppCompatActivity() {
 
     private fun onObservedEpisodeChanged(ep: Episode?) {
         hideSystemBarsExtendView()
-        if (ep != null && (!epChanging || ep.extractors?.isNotEmpty() == true)) {
+        val hasPlayableStreams = ep?.extractors?.any { it.videos.isNotEmpty() } == true
+        if (ep != null && (!epChanging || hasPlayableStreams || ep.allStreams)) {
             epChanging = false
             val currentPos = playerManager.mpvView.currentPosition.value.takeIf { it > 0L }
             episode = ep
@@ -1363,6 +1406,8 @@ class MpvPlayerActivity : AppCompatActivity() {
             media.anime?.selectedEpisode = newEpKey
             val targetEpisode = episodes[newEpKey] ?: return
             model.setMedia(media)
+            epChanging = true
+            setResolvingSpinner(true)
             model.epChanged.postValue(false)
             model.setEpisode(targetEpisode, "change")
             model.onEpisodeClick(media, newEpKey, supportFragmentManager, false, prevEpKey ?: "", false)
@@ -1598,9 +1643,25 @@ class MpvPlayerActivity : AppCompatActivity() {
 
         lifecycleScope.launch(Dispatchers.IO) { extractor?.onVideoStopped(video) }
 
-        val ext = episode.extractors?.find { it.server.name == episode.selectedExtractor }
-            ?: episode.extractors?.firstOrNull { it.isPreferred }
-            ?: episode.extractors?.firstOrNull()
+        val playableExtractors = episode.extractors?.filter { it.videos.isNotEmpty() }.orEmpty()
+        if (playableExtractors.isEmpty() && !episode.allStreams) {
+            setResolvingSpinner(true)
+            if (resolvingEpisodeNumber != episode.number) {
+                resolvingEpisodeNumber = episode.number
+                val targetEp = episode
+                val sourceIndex = media.selected?.sourceIndex ?: 0
+                lifecycleScope.launch(Dispatchers.IO) {
+                    model.loadEpisodeVideos(targetEp, sourceIndex, post = true)
+                }
+            }
+            return
+        }
+        resolvingEpisodeNumber = null
+        setResolvingSpinner(false)
+
+        val ext = playableExtractors.find { it.server.name == episode.selectedExtractor }
+            ?: playableExtractors.firstOrNull { it.isPreferred }
+            ?: playableExtractors.firstOrNull()
         if (ext == null) {
             toast("No stream source available, select a server")
             sourceClick()
@@ -1763,6 +1824,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         customSubtitleView.text = ""
         progressManager.stopTracking()
         progressManager.updateWidgetState(isExiting = true)
+        rpcSyncHandler.removeCallbacks(rpcSyncRunnable)
         discordManager.clear()
         playerManager.release()
     }

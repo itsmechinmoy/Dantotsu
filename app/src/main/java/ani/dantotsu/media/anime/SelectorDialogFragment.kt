@@ -617,7 +617,7 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         }
 
         val hasMatchingExtractor = ep.extractors?.any {
-            it.server.name == serverName || it.isPreferred
+            (it.server.name == serverName || it.isPreferred) && it.videos.isNotEmpty()
         } == true
 
         if (!hasMatchingExtractor) {
