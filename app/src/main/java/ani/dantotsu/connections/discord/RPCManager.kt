@@ -79,13 +79,13 @@ object RPCManager {
                 }
             }
 
-            if (hasBinder) {
+            if (hasGateway) {
+                client?.shutdown()
+                DiscordGatewayClient.updatePresence(presence)
+            } else if (hasBinder) {
                 val rpc = client ?: DiscordRpcClient(appContext, Discord.application_Id.toLong())
                     .also { client = it }
                 rpc.setPresence(presence)
-            }
-            if (hasGateway) {
-                DiscordGatewayClient.updatePresence(presence)
             }
 
             if (data.state?.contains("Paused", ignoreCase = true) == true) {
