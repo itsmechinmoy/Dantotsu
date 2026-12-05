@@ -50,7 +50,7 @@ class DantotsuTimeBar @JvmOverloads constructor(
         strokeCap = Paint.Cap.ROUND
     }
     private val adMarkerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xB3FFFFFF.toInt()
+        color = 0xA9FFFFFF.toInt()
     }
     private val playedAdMarkerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0x66FFFFFF
@@ -60,10 +60,10 @@ class DantotsuTimeBar @JvmOverloads constructor(
     }
 
     private val density = context.resources.displayMetrics.density
-    private val barHeightPx = 3f * density
+    private val barHeightPx = 2f * density
     private val thumbRadiusNormal = 6f * density
     private val thumbRadiusScrub = 9f * density
-    private val markerWidthPx = 3f * density
+    private val markerWidthPx = 2f * density
 
     fun addListener(listener: OnScrubListener) {
         if (!listeners.contains(listener)) listeners += listener
@@ -129,7 +129,7 @@ class DantotsuTimeBar @JvmOverloads constructor(
                 val frac = (timeMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
                 val x = padLeft + barWidth * frac
                 val paint = if (playedAdGroups?.getOrNull(idx) == true) playedAdMarkerPaint else adMarkerPaint
-                canvas.drawRect(x - markerWidthPx / 2f, top - density, x + markerWidthPx / 2f, bottom + density, paint)
+                canvas.drawRect(x - markerWidthPx / 2f, top, x + markerWidthPx / 2f, bottom, paint)
             }
 
             val radius = if (scrubbing) thumbRadiusScrub else thumbRadiusNormal

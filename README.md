@@ -12,9 +12,11 @@
   </p>
 </div>
 
-# Dantotsu: Anilist-Only Tracking Client
+# Dantotsu: Anime, Manga & Novel Tracking Client
 
 **Dantotsu (断トツ; Dan-totsu)** literally means "the best of the best" in Japanese. Try it out for yourself and be the judge!
+
+It integrates with [**AniList**](https://anilist.co/), [**MyAnimeList**](https://myanimelist.net/), [**MangaBaka**](https://mangabaka.org/), [**Comick**](https://comick.dev/), and [**Discord**](https://discord.com/).
 
 > [!IMPORTANT]  
 > **Dantotsu is a tracking tool only.** It does not host, provide, distribute, or endorse any streaming content, media, or third-party extensions.
@@ -23,9 +25,9 @@
 >
 > **No Liability:** The developer(s) are not responsible for third-party extensions, user actions, misuse, legal issues, or violations. The developers do not provide, maintain, or endorse any extensions that enable access to unauthorized content. Legal concerns should be directed to the respective third-party services, not Dantotsu. The app is provided "as-is" without warranties.
 >
-> **Services:** Dantotsu integrates only with the official API of Anilist. The extension system is designed to integrate with legal streaming services like Jellyfin. Third-party extensions are the responsibility of their creators, not the Dantotsu developer(s).
+> **Services:** Dantotsu integrates only with official APIs of supported services (AniList, MyAnimeList, MangaBaka, Comick, and Discord). The extension system is designed to integrate with legal streaming services like Jellyfin. Third-party extensions are the responsibility of their creators, not the Dantotsu developer(s).
 >
-> **By using Dantotsu, you agree to comply with our [Terms of Service](./privacy_policy.md). Please review the ToS to understand our DMCA-compliant, tracking functionality and our non-involvement with any content or services beyond AniList, MyAnimeList, and Discord.**
+> **By using Dantotsu, you agree to comply with our [Terms of Service & Privacy Policy](./privacy_policy.md). Please review it to understand our DMCA-compliant, tracking functionality and our non-involvement with any content or services beyond AniList, MyAnimeList, MangaBaka, Comick, and Discord.**
 
 ## Downloads
 <div align="center">

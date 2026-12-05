@@ -1,6 +1,6 @@
-# Privacy Policy
+# Privacy Policy & Terms of Service
 
-Last Updated: Dec 30, 2024
+Last Updated: Dec 5, 2026
 
 ## Introduction
 This Privacy Policy describes how we collect, use, and handle your information when you use Dantotsu. We are committed to protecting your privacy and ensuring transparency about our data practices.
@@ -22,31 +22,39 @@ Crash reports are associated with your AniList username to allow us to contact y
 Firebase Analytics collects anonymous usage data, including country-level geolocation information. This helps us understand how Dantotsu is being used across different regions.
 
 ### Third-Party Authentication and Integration
-Dantotsu allows you to authenticate with the following third-party services:
+Dantotsu allows you to connect with the following third-party services (only the services you enable are contacted):
 - AniList
 - MyAnimeList
+- MangaBaka
+- Comick
 - Discord
 
-When using Discord Rich Presence (RPC) functionality, the app will share your current watching activity with Discord, including:
-- The series you are watching
-- The current episode number
+When connecting tracking services (AniList, MyAnimeList, MangaBaka, and Comick), Dantotsu reads and, when you update an entry, writes your anime, manga, or novel lists, reading/watching progress, and scores/ratings to the connected service. OAuth sign-in happens through the service's own login page, so Dantotsu never sees your password.
+
+When using Discord Rich Presence (RPC) functionality (optional, off unless enabled), the app shares your active watching or reading status with Discord (through optional Discord sign-in or the Discord app on your device), including:
+- The title you are watching or reading
+- The current episode or chapter number (and playback timestamps when watching)
 
 This information is only shared while you are actively using Dantotsu and have Discord RPC enabled.
 
-While we facilitate these connections, we do not store your login credentials. Authentication tokens are stored securely on your device only. Please note that these third-party services may collect additional information according to their own privacy policies, which we encourage you to review:
-- [AniList Privacy Policy Link](https://anilist.co/terms)
-- [MyAnimeList Privacy Policy Link](https://myanimelist.net/about/privacy_policy)
-- [Discord Privacy Policy Link](https://discord.com/privacy)
+While we facilitate these connections, we do not store your login credentials or tokens on Dantotsu servers. Authentication tokens are stored locally on your device only, and logging out of a service or uninstalling the app removes them. Please note that these third-party services handle your data according to their own policies, which we encourage you to review:
+- [AniList Terms & Privacy](https://anilist.co/terms)
+- [MyAnimeList Privacy Policy](https://myanimelist.net/about/privacy_policy)
+- [MangaBaka](https://mangabaka.org)
+- [Comick](https://comick.dev)
+- [Discord Privacy Policy](https://discord.com/privacy)
 
-### Comments System
-Our in-house comments API uses your AniList authentication token for verification purposes when you initially open Dantotsu. While this token is used for authentication, it is never stored on our servers. We only store:
+### Comments & Media Uploads
+Our in-house comments API (`api.dantotsu.app`) uses your AniList authentication token for verification purposes when you authenticate. While this token is verified, it is never stored on our servers. We only store:
 - Your AniList ID (for authentication)
 - Profile picture URL
 - Comments you post
 - Your upvotes on comments
 
+If you choose to attach local images to comments or AniList markdown posts, the selected file is uploaded anonymously to external image hosts without sending your AniList credentials.
+
 We do not track or store:
-- Your AniList authentication token
+- Your AniList, MyAnimeList, MangaBaka, Comick, or Discord authentication tokens on our servers
 - Content you view or watch
 - Browsing history
 - Watch history
@@ -98,6 +106,15 @@ Our service is not directed to children under 13. We do not knowingly collect pe
 
 ## Changes to This Privacy Policy
 We may update this Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page and updating the "Last Updated" date.
+
+## Terms of Service
+By downloading, installing, or using Dantotsu, you agree to:
+- Use the app in compliance with all applicable laws.
+- Not use the app to infringe on copyrighted content.
+- Take full responsibility for any third-party extensions or services you choose to install or use.
+- Understand that the developer(s) are not responsible for third-party extensions or user actions.
+
+Dantotsu does not host, provide, distribute, or endorse any unauthorized streaming content or third-party extensions, and provides integrations only with supported tracking and metadata APIs.
 
 ## Contact Us
 If you have any questions about this Privacy Policy, please contact us via:

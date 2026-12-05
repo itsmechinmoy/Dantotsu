@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -19,16 +20,21 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * In-process Discord Gateway client used when the user is signed into a Discord account token,
@@ -43,7 +49,17 @@ object DiscordGatewayClient {
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .build()
     }
+    private val restClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
     private val json = Json { ignoreUnknownKeys = true }
+    private val externalAssetCache = ConcurrentHashMap<String, String>()
+    private val presenceSeq = AtomicLong(0L)
+    private const val ASSET_CACHE_MAX = 256
 
     @Volatile private var socket: WebSocket? = null
     @Volatile private var ready = false
@@ -58,7 +74,7 @@ object DiscordGatewayClient {
         pendingClearOnly = false
         val ws = socket
         if (ws != null && ready) {
-            sendPresencePayload(ws, presence)
+            dispatchPresenceUpdate(ws, presence, token)
         } else if (ws == null) {
             connect(token)
         }
@@ -66,8 +82,9 @@ object DiscordGatewayClient {
 
     fun updateStatusOnly() {
         val ws = socket
+        val token = Discord.token?.takeIf { it.isNotBlank() } ?: return
         if (ws != null && ready) {
-            sendPresencePayload(ws, pendingPresence)
+            dispatchPresenceUpdate(ws, pendingPresence, token)
         }
     }
 
@@ -126,7 +143,7 @@ object DiscordGatewayClient {
                             ready = true
                             val p = pendingPresence
                             if (p != null && !pendingClearOnly) {
-                                sendPresencePayload(webSocket, p)
+                                dispatchPresenceUpdate(webSocket, p, token)
                             }
                         }
                     }
@@ -179,6 +196,79 @@ object DiscordGatewayClient {
             }
         }.toString()
         ws.send(payload)
+    }
+
+    private fun dispatchPresenceUpdate(ws: WebSocket, p: DiscordPresence?, token: String) {
+        val mySeq = presenceSeq.incrementAndGet()
+        if (p == null || !hasUncachedHttpAssets(p)) {
+            sendPresencePayload(ws, p?.let(::withCachedAssets))
+            return
+        }
+        scope.launch {
+            resolveExternalAssets(p, token)
+            if (presenceSeq.get() != mySeq || socket !== ws || !ready || pendingClearOnly) return@launch
+            sendPresencePayload(ws, withCachedAssets(p))
+        }
+    }
+
+    private fun isHttpUrl(url: String?): Boolean =
+        !url.isNullOrBlank() && (url.startsWith("http://") || url.startsWith("https://"))
+
+    private fun hasUncachedHttpAssets(p: DiscordPresence): Boolean =
+        (isHttpUrl(p.largeImageKey) && !externalAssetCache.containsKey(p.largeImageKey)) ||
+            (isHttpUrl(p.smallImageKey) && !externalAssetCache.containsKey(p.smallImageKey))
+
+    private fun withCachedAssets(p: DiscordPresence): DiscordPresence {
+        val largeKey = p.largeImageKey?.let { key ->
+            if (isHttpUrl(key)) externalAssetCache[key] else key
+        }
+        val smallKey = p.smallImageKey?.let { key ->
+            if (isHttpUrl(key)) externalAssetCache[key] else key
+        }
+        return p.copy(largeImageKey = largeKey, smallImageKey = smallKey)
+    }
+
+    private suspend fun resolveExternalAssets(p: DiscordPresence, token: String) = withContext(Dispatchers.IO) {
+        val toResolve = listOfNotNull(p.largeImageKey, p.smallImageKey)
+            .distinct()
+            .filter { isHttpUrl(it) && !externalAssetCache.containsKey(it) }
+        if (toResolve.isEmpty()) return@withContext
+
+        val reqBody = buildJsonObject {
+            put("urls", JsonArray(toResolve.map(::JsonPrimitive)))
+        }.toString().toRequestBody("application/json".toMediaType())
+
+        val req = Request.Builder()
+            .url("https://discord.com/api/v9/applications/${Discord.application_Id}/external-assets")
+            .header("Authorization", token)
+            .header("Accept", "application/json")
+            .post(reqBody)
+            .build()
+
+        runCatching {
+            restClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    Logger.log("DiscordGateway: external-assets HTTP ${resp.code}")
+                    return@use
+                }
+                val body = resp.body.string()
+                val arr = json.parseToJsonElement(body) as? JsonArray ?: return@use
+                if (externalAssetCache.size > ASSET_CACHE_MAX) {
+                    externalAssetCache.clear()
+                }
+                arr.forEach { el ->
+                    val obj = el as? JsonObject ?: return@forEach
+                    val origUrl = obj["url"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+                    val rawPath = obj["external_asset_path"]?.jsonPrimitive?.contentOrNull ?: return@forEach
+                    if (rawPath.isNotBlank()) {
+                        val mpPath = if (rawPath.startsWith("mp:")) rawPath else "mp:$rawPath"
+                        externalAssetCache[origUrl] = mpPath
+                    }
+                }
+            }
+        }.onFailure { e ->
+            Logger.log("DiscordGateway: external-assets failed - ${e.message}")
+        }
     }
 
     private fun sendPresencePayload(ws: WebSocket, p: DiscordPresence?) {

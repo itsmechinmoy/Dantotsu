@@ -101,6 +101,11 @@ class MpvVideoView @JvmOverloads constructor(
     private var activeContentPfd: android.os.ParcelFileDescriptor? = null
     private val isShutdown = AtomicBoolean(false)
     private val startPlaybackFallbackRunnable = Runnable { completePlaybackStart(force = true) }
+    private val seekCompletedFallbackRunnable = Runnable {
+        if (isFileLoaded && !isShutdown.get()) {
+            onSeekCompleted?.invoke()
+        }
+    }
 
     private val eventObserver = object : MPV.EventObserver {
         override fun eventProperty(property: String) = mainHandler.post { handlePropertyChange(property) }.let {}
@@ -252,10 +257,6 @@ class MpvVideoView @JvmOverloads constructor(
             applyCacheInitOptions(::setSafe)
             applySubtitleInitOptions(::setSafe, configDir)
 
-            setSafe("video-sync", "audio")
-            setSafe("initial-audio-sync", "yes")
-            setSafe("framedrop", "vo")
-            setSafe("vd-lavc-framedrop", "nonkey")
             setSafe("network-timeout", "15")
             setSafe("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_delay_max=5")
 
@@ -303,7 +304,6 @@ class MpvVideoView @JvmOverloads constructor(
         val volMax = PrefManager.getVal<Int>(PrefName.MpvVolumeBoostCap).coerceIn(100, 200)
         setSafe("volume-max", volMax.toString())
         setSafe("volume", "100")
-        setSafe("audio-buffer", "0.5")
     }
 
     private fun applyCacheInitOptions(setSafe: (String, String) -> Unit) {
@@ -328,7 +328,9 @@ class MpvVideoView @JvmOverloads constructor(
         val fontNames = listOf("Poppins SemiBold", "Poppins Bold", "Poppins", "Poppins Thin", "Century Gothic", "Levenim MT", "Blocky")
         val fontName = fontNames.getOrNull(PrefManager.getVal(PrefName.Font)) ?: "Poppins SemiBold"
         setSafe("sub-font", fontName)
-        setSafe("sub-font-size", (PrefManager.getVal<Int>(PrefName.FontSize).coerceIn(10, 80) * 2).toString())
+        val scaledSubFontSize = ((PrefManager.getVal<Int>(PrefName.FontSize).coerceIn(10, 80) * 55 + 10) / 20)
+            .coerceIn(20, 200)
+        setSafe("sub-font-size", scaledSubFontSize.toString())
         setSafe("sub-ass-override", PrefManager.getVal<String>(PrefName.MpvSubAssOverride).ifBlank { "yes" })
         setSafe("sub-delay", (PrefManager.getVal<Int>(PrefName.MpvSubDelay) / 1000.0).toString())
         setSafe("sub-speed", PrefManager.getVal<Float>(PrefName.MpvSubSpeed).toString())
@@ -581,6 +583,9 @@ class MpvVideoView @JvmOverloads constructor(
 
         val seekCompletedNow = wasSeeking && !seeking && isFileLoaded
         wasSeeking = seeking
+        if (seeking) {
+            mainHandler.removeCallbacks(seekCompletedFallbackRunnable)
+        }
 
         if (!initialBufferingDone && isFileLoaded && (!isCoreIdle || cacheDur >= 1.5)) {
             initialBufferingDone = true
@@ -597,6 +602,7 @@ class MpvVideoView @JvmOverloads constructor(
         _playbackState.value = state
         _isPlaying.value = state == PlaybackState.PLAYING
         if (seekCompletedNow) {
+            mainHandler.removeCallbacks(seekCompletedFallbackRunnable)
             onSeekCompleted?.invoke()
         }
         if (state == PlaybackState.ENDED && isFileLoaded && !eofNotified && _duration.value > 0L) {
@@ -733,6 +739,10 @@ class MpvVideoView @JvmOverloads constructor(
         val clamped = positionMs.coerceAtLeast(0L)
         mpv?.command("seek", (clamped / 1000.0).toString(), "absolute")
         _currentPosition.value = clamped
+        if (isFileLoaded) {
+            mainHandler.removeCallbacks(seekCompletedFallbackRunnable)
+            mainHandler.postDelayed(seekCompletedFallbackRunnable, 150L)
+        }
     }
 
     fun setPlaybackSpeed(speed: Float) {

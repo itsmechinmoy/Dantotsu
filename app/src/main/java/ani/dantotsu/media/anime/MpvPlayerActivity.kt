@@ -207,7 +207,11 @@ class MpvPlayerActivity : AppCompatActivity() {
     private var lastRpcSentWallMs = 0L
     private var lastRpcPosMs = 0L
     private var pendingRpcPlaying = false
-    private val rpcSyncRunnable = Runnable { syncDiscordPresenceNow(pendingRpcPlaying) }
+    private var hasPendingRpcSync = false
+    private val rpcSyncRunnable = Runnable {
+        hasPendingRpcSync = false
+        syncDiscordPresenceNow(pendingRpcPlaying)
+    }
     private var changingServer = false
     private var interacted = true
     private var pipEnabled = false
@@ -551,8 +555,10 @@ class MpvPlayerActivity : AppCompatActivity() {
         pendingRpcPlaying = isPlaying
         rpcSyncHandler.removeCallbacks(rpcSyncRunnable)
         if (delayMs <= 0L) {
+            hasPendingRpcSync = false
             syncDiscordPresenceNow(isPlaying)
         } else {
+            hasPendingRpcSync = true
             rpcSyncHandler.postDelayed(rpcSyncRunnable, delayMs)
         }
     }
@@ -583,7 +589,7 @@ class MpvPlayerActivity : AppCompatActivity() {
     private fun observeMpvCallbacks() {
         val mpv = playerManager.mpvView
         mpv.onFileLoaded = { handleFileLoaded() }
-        mpv.onSeekCompleted = { scheduleDiscordPresenceSync(isPlayerPlaying, delayMs = 600L) }
+        mpv.onSeekCompleted = { scheduleDiscordPresenceSync(isPlayerPlaying, delayMs = 0L) }
         mpv.onEnded = { handlePlaybackEnded() }
         mpv.onError = { msg -> onPlayerError(msg) }
         mpv.onLuaEvent = { prop, value -> handleLuaInvocation(prop, value) }
@@ -658,9 +664,8 @@ class MpvPlayerActivity : AppCompatActivity() {
                 val elapsed = now - lastRpcSentWallMs
                 val expectedPosMs = lastRpcPosMs + (elapsed * mpv.playbackSpeed.value).toLong()
                 val driftMs = kotlin.math.abs(posMs - expectedPosMs)
-                when {
-                    driftMs > 2500L && elapsed >= 1500L -> scheduleDiscordPresenceSync(true, delayMs = 600L)
-                    elapsed >= 10_000L -> scheduleDiscordPresenceSync(true)
+                if (driftMs > 2500L && elapsed >= 1500L && !hasPendingRpcSync) {
+                    scheduleDiscordPresenceSync(true, delayMs = 300L)
                 }
             }
         }
