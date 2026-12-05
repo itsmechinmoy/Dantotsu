@@ -60,6 +60,7 @@ object DiscordGatewayClient {
     private val externalAssetCache = ConcurrentHashMap<String, String>()
     private val presenceSeq = AtomicLong(0L)
     private const val ASSET_CACHE_MAX = 256
+    private const val CLEAR_FLUSH_MS = 300L
 
     @Volatile private var socket: WebSocket? = null
     @Volatile private var ready = false
@@ -88,10 +89,12 @@ object DiscordGatewayClient {
         }
     }
 
-    fun clearAndDisconnect() {
+    fun clearAndDisconnect(blocking: Boolean = false) {
         pendingPresence = null
         pendingClearOnly = true
+        presenceSeq.incrementAndGet()
         val ws = socket
+        var sentClear = false
         if (ws != null && ready) {
             runCatching {
                 val payload = buildJsonObject {
@@ -103,8 +106,11 @@ object DiscordGatewayClient {
                         put("afk", false)
                     }
                 }.toString()
-                ws.send(payload)
+                sentClear = ws.send(payload)
             }
+        }
+        if (blocking && sentClear) {
+            runCatching { Thread.sleep(CLEAR_FLUSH_MS) }
         }
         disconnectImmediate()
     }

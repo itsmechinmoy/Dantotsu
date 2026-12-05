@@ -60,6 +60,10 @@ class DiscordRpcController(
         if (state == DiscordRpcState.READY) sendClear()
     }
 
+    fun isAwaitingClearAck(): Boolean = synchronized(lock) {
+        state == DiscordRpcState.CLOSING && clearNonce != null
+    }
+
     fun shutdown(): Boolean = synchronized(lock) {
         val sentClear = if (state == DiscordRpcState.READY && transport != null) {
             sendClear()

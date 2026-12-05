@@ -12,11 +12,25 @@ import ani.dantotsu.connections.discord.RPCManager
 class DiscordTaskCleanupService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        isRunning = true
+        return START_NOT_STICKY
+    }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
         RPCManager.clearPresenceBlocking()
+        isRunning = false
         stopSelf()
+    }
+
+    override fun onDestroy() {
+        isRunning = false
+        super.onDestroy()
+    }
+
+    companion object {
+        @Volatile
+        var isRunning: Boolean = false
     }
 }

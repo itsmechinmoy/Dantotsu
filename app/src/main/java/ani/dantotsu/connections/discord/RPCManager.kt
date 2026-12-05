@@ -29,8 +29,6 @@ object RPCManager {
 
     @Volatile
     private var client: DiscordRpcClient? = null
-    @Volatile
-    private var cleanupStarted = false
 
     /** Debounce job — keep near-zero delay so presence updates immediately across screens. */
     private var debounceJob: Job? = null
@@ -72,8 +70,7 @@ object RPCManager {
                 .onFailure { Logger.log("RPCManager: bad presence - ${it.message}") }
                 .getOrNull() ?: return@launch
 
-            if (!cleanupStarted) {
-                cleanupStarted = true
+            if (!DiscordTaskCleanupService.isRunning) {
                 runCatching {
                     appContext.startService(Intent(appContext, DiscordTaskCleanupService::class.java))
                 }
@@ -115,7 +112,7 @@ object RPCManager {
         this.owner = null
         debounceJob?.cancel()
         autoClearJob?.cancel()
-        DiscordGatewayClient.clearAndDisconnect()
+        DiscordGatewayClient.clearAndDisconnect(blocking = true)
         client?.shutdownBlocking()
         client = null
     }

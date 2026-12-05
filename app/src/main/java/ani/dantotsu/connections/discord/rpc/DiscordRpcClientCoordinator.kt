@@ -91,12 +91,13 @@ class DiscordRpcClientCoordinator(
      * then disconnects and unbinds synchronously before the process terminates.
      */
     fun shutdownBlocking() {
-        val sentClear = synchronized(lock) {
+        val shouldFlush = synchronized(lock) {
             cancelRecoveryLocked()
             pendingShutdown?.let { scheduler.cancel(it); pendingShutdown = null }
-            controller.shutdown()
+            val sentClear = controller.shutdown()
+            (sentClear || controller.isAwaitingClearAck()) && activeRun?.connection != null
         }
-        if (sentClear) {
+        if (shouldFlush) {
             runCatching { Thread.sleep(TASK_REMOVED_FLUSH_MS) }
         }
         synchronized(lock) {
