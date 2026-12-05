@@ -618,13 +618,18 @@ class MangaReaderActivity : AppCompatActivity() {
                 media.idMAL?.let {
                     buttons.add(RPC.Link("View on MyAnimeList", "https://myanimelist.net/manga/$it"))
                 }
+                val cleanChapNum = MediaNameAdapter.findChapterNumber(chap.number)?.let {
+                    if (it % 1f == 0f) it.toInt().toString() else it.toString()
+                } ?: chap.number.replace(Regex("^(?:chapter|ch\\.?)\\s*", RegexOption.IGNORE_CASE), "")
+                    .trim()
+                    .ifEmpty { chap.number }
                 val rpcData = RPC.Companion.RPCData(
                     applicationId = Discord.application_Id,
                     type = RPC.Type.WATCHING,
                     activityName = media.userPreferredName,
                     details = chap.title?.takeIf { it.isNotEmpty() }
-                        ?: getString(R.string.chapter_num, chap.number),
-                    state = "Chapter : ${chap.number}/${media.manga?.totalChapters ?: "??"}",
+                        ?: getString(R.string.chapter_num, cleanChapNum),
+                    state = "Chapter : $cleanChapNum/${media.manga?.totalChapters ?: "??"}",
                     largeImage = media.cover?.let { cover ->
                         RPC.Link(
                             media.userPreferredName,

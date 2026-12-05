@@ -10,7 +10,9 @@ class UserAgentInterceptor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val originalRequest = chain.request()
 
-        return if (originalRequest.header("User-Agent").isNullOrEmpty()) {
+        val currentUa = originalRequest.header("User-Agent")
+
+        return if (currentUa.isNullOrBlank() || currentUa.startsWith("Dalvik/", ignoreCase = true)) {
             val newRequest = originalRequest
                 .newBuilder()
                 .removeHeader("User-Agent")

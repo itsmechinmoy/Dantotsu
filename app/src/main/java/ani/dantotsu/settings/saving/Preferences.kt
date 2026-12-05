@@ -190,7 +190,7 @@ enum class PrefName(val data: Pref) {
 
     // MPV Specific Preferences
     MpvHwDec(Pref(Location.Player, String::class, "mediacodec,mediacodec-copy")),
-    MpvGpuNext(Pref(Location.Player, Boolean::class, true)),
+    MpvGpuNext(Pref(Location.Player, Boolean::class, false)),
     MpvDebanding(Pref(Location.Player, Int::class, 0)),
     MpvYuv420p(Pref(Location.Player, Boolean::class, false)),
     MpvBrightness(Pref(Location.Player, Int::class, 0)),

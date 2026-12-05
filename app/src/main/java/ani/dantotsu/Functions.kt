@@ -1706,32 +1706,31 @@ fun buildMarkwon(
         })
         .usePlugin(GlideImagesPlugin.create(object : GlideImagesPlugin.GlideStore {
 
-            private val requestManager: RequestManager = glideContext.apply {
-                addDefaultRequestListener(object : RequestListener<Any> {
-                    override fun onResourceReady(
-                        resource: Any,
-                        model: Any,
-                        target: Target<Any>,
-                        dataSource: DataSource,
-                        isFirstResource: Boolean
-                    ): Boolean {
-                        if (resource is GifDrawable) {
-                            resource.start()
-                        }
-                        return false
+            private val requestManager: RequestManager = glideContext
+            private val imageRequestListener = object : RequestListener<Drawable> {
+                override fun onResourceReady(
+                    resource: Drawable,
+                    model: Any,
+                    target: Target<Drawable>?,
+                    dataSource: DataSource,
+                    isFirstResource: Boolean
+                ): Boolean {
+                    if (resource is GifDrawable) {
+                        resource.start()
                     }
+                    return false
+                }
 
-                    override fun onLoadFailed(
-                        e: GlideException?,
-                        model: Any?,
-                        target: Target<Any>,
-                        isFirstResource: Boolean
-                    ): Boolean {
-                        Logger.log("Image failed to load: $model")
-                        Logger.log(e as Exception)
-                        return false
-                    }
-                })
+                override fun onLoadFailed(
+                    e: GlideException?,
+                    model: Any?,
+                    target: Target<Drawable>,
+                    isFirstResource: Boolean
+                ): Boolean {
+                    Logger.log("Image failed to load: $model")
+                    e?.let { Logger.log(it) }
+                    return false
+                }
             }
 
             override fun load(drawable: AsyncDrawable): RequestBuilder<Drawable> {
@@ -1739,6 +1738,7 @@ fun buildMarkwon(
                 return requestManager
                     .load(drawable.destination)
                     .apply(markdownImageRequestOptions)
+                    .listener(imageRequestListener)
             }
 
             override fun cancel(target: Target<*>) {
