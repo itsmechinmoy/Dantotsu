@@ -168,7 +168,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
                 shutterView?.isVisible = state == PlaybackState.IDLE
                 updatePlayPauseIcon(state == PlaybackState.PLAYING)
                 if (state == PlaybackState.PLAYING && isControllerFullyVisible) {
-                    scheduleAutoHide()
+                    scheduleAutoHide(forceIfPlaying = true)
                 } else if (state == PlaybackState.PAUSED) {
                     cancelAutoHide()
                 }
@@ -230,9 +230,16 @@ class DantotsuPlayerView @JvmOverloads constructor(
         }
     }
 
-    private fun scheduleAutoHide() {
+    private var compactDownX = 0f
+    private var compactDownY = 0f
+    private var compactTrackingTap = false
+
+    private fun scheduleAutoHide(forceIfPlaying: Boolean = false) {
         cancelAutoHide()
-        if (controllerShowTimeoutMs > 0 && mpvView.isPlaying.value) {
+        val isPlayingNow = forceIfPlaying ||
+            mpvView.isPlaying.value ||
+            mpvView.playbackState.value == PlaybackState.PLAYING
+        if (controllerShowTimeoutMs > 0 && isPlayingNow) {
             hideHandler.postDelayed(hideRunnable, controllerShowTimeoutMs.toLong())
         }
     }
@@ -241,10 +248,58 @@ class DantotsuPlayerView @JvmOverloads constructor(
         hideHandler.removeCallbacks(hideRunnable)
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (isCompact && useController && ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            cancelAutoHide()
+        }
+        val handled = super.dispatchTouchEvent(ev)
+        if (
+            isCompact &&
+            useController &&
+            isControllerFullyVisible &&
+            !isScrubbing &&
+            (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL)
+        ) {
+            scheduleAutoHide()
+        }
+        return handled
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (isCompact && event.action == MotionEvent.ACTION_UP) {
-            toggleController()
-            return true
+        if (isCompact && useController) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    compactDownX = event.x
+                    compactDownY = event.y
+                    compactTrackingTap = true
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (compactTrackingTap) {
+                        val slop = android.view.ViewConfiguration.get(context).scaledTouchSlop
+                        if (kotlin.math.hypot(
+                                (event.x - compactDownX).toDouble(),
+                                (event.y - compactDownY).toDouble()
+                            ) > slop
+                        ) {
+                            compactTrackingTap = false
+                        }
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    compactTrackingTap = false
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val wasTap = compactTrackingTap
+                    compactTrackingTap = false
+                    if (wasTap) {
+                        toggleController()
+                    }
+                    return true
+                }
+            }
         }
         return super.onTouchEvent(event)
     }

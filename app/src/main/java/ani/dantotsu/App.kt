@@ -253,9 +253,10 @@ class App : Application(), GraphProvider<AppGraph> {
                 details = "Browsing Home"
             }
             activityName == "MediaDetailsActivity" -> {
+                val mediaDetailsActivity = activity as? ani.dantotsu.media.MediaDetailsActivity
+                if (mediaDetailsActivity?.isCompactPlayerActive == true) return
                 details = "Browsing Info"
                 runCatching {
-                    val mediaDetailsActivity = activity as? ani.dantotsu.media.MediaDetailsActivity
                     val media = mediaDetailsActivity?.media
                     if (media != null) {
                         details = if (media.anime != null) "Browsing Anime Info" else "Browsing Manga Info"
