@@ -5,6 +5,9 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -19,6 +22,7 @@ import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
 import androidx.core.text.bold
 import androidx.core.text.color
+import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updateMargins
@@ -28,6 +32,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.adapter.FragmentStateAdapter
+import ani.dantotsu.App
 import ani.dantotsu.GesturesListener
 import ani.dantotsu.MainActivity
 import ani.dantotsu.R
@@ -42,12 +47,16 @@ import ani.dantotsu.getThemeColor
 import ani.dantotsu.initActivity
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.anime.AnimeWatchFragment
+import ani.dantotsu.media.anime.Episode
 import ani.dantotsu.media.anime.MpvPlayerActivity
 import ani.dantotsu.media.anime.getEpisode
 import ani.dantotsu.media.anime.mpv.DantotsuPlayerView
+import ani.dantotsu.media.anime.mpv.PlaybackState
 import ani.dantotsu.media.anime.player.DantotsuPlayerManager
+import ani.dantotsu.media.anime.player.PlayerDiscordManager
 import ani.dantotsu.media.anime.player.PlayerSubtitleManager
 import ani.dantotsu.others.Xubtitle
+import ani.dantotsu.settings.PlayerSettingsActivity
 import ani.dantotsu.media.comments.CommentsFragment
 import ani.dantotsu.snackString
 import ani.dantotsu.parsers.StreamTypeDetector
@@ -76,7 +85,9 @@ import com.flaviofaria.kenburnsview.RandomTransitionGenerator
 import com.google.android.material.appbar.AppBarLayout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -101,12 +112,47 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     private var adult = false
     lateinit var media: Media
     private var compactPlayerActive = false
+    val isCompactPlayerActive: Boolean get() = compactPlayerActive
     private var compactPlayerManager: DantotsuPlayerManager? = null
     private var compactSubtitleManager: PlayerSubtitleManager? = null
+    private var compactDiscordManager: PlayerDiscordManager? = null
     private val compactOkHttpClient by lazy { OkHttpClient() }
     private var compactCurrentEpisodeKey: String? = null
+    private var compactCurrentEpisode: Episode? = null
     private var compactSubtitlesVisible = true
+    private var compactEpisodeObserverRegistered = false
+    private var compactObserverJob: Job? = null
+    private var compactLastPlayingState = false
+    private val compactRpcSyncHandler = Handler(Looper.getMainLooper())
+    private var hasPendingCompactRpcSync = false
+    private var compactPendingRpcPlaying = false
+    private var lastCompactRpcSentWallMs = 0L
+    private var lastCompactRpcPosMs = 0L
+    private val compactRpcSyncRunnable = Runnable {
+        hasPendingCompactRpcSync = false
+        syncCompactDiscordPresenceNow(compactPendingRpcPlaying)
+    }
+    private val compactSettingsLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (!compactPlayerActive || !::binding.isInitialized) return@registerForActivityResult
+        val playerView = binding.compactPlayerView ?: return@registerForActivityResult
+        playerView.useController = true
+        compactPlayerManager?.mpvView?.applyRuntimePreferences()
+        compactSubtitleManager?.setupSubFormatting()
+        playerView.findViewById<Xubtitle>(R.id.customSubtitleView)?.let { customSub ->
+            compactSubtitleManager?.applySubtitleStyles(customSub)
+        }
+        if (compactPlayerManager?.isInitialized == true) {
+            compactPlayerManager?.play()
+        }
+        playerView.showController()
+    }
     private var trailerBannerHelper: TrailerBannerHelper? = null
+    private val interfaceHandler = Handler(Looper.getMainLooper())
+    private val interfaceRunnable = Runnable { fadeTrailerOverlayInterface() }
+    private var isUserLeaveHint = false
+    private var isTrailerInterfaceHidden = false
     private val compactBackCallback = object : androidx.activity.OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             stopCompactPlayback()
@@ -508,6 +554,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                     binding.mediaBanner.isVisible = bannerAnimations
                     binding.mediaBannerNoKen.isVisible = !bannerAnimations
                     if (bannerAnimations) binding.mediaBanner.resume()
+                    showTrailerOverlayInterface()
                 }
             },
             onTrailerReadyUi = {
@@ -515,6 +562,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                     if (bannerAnimations) binding.mediaBanner.pause()
                     binding.mediaBanner.isVisible = false
                     binding.mediaBannerNoKen.isVisible = false
+                    setInterfaceTimeout()
                 }
             }
         ).also { trailerBannerHelper = it }
@@ -612,6 +660,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                     maybeStartTrailerBanner(PrefManager.getVal(PrefName.BannerAnimations))
                 } else {
                     trailerBannerHelper?.hideAndFallback()
+                    showTrailerOverlayInterface()
                 }
             }
         })
@@ -645,8 +694,19 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
 
     override fun onResume() {
         super.onResume()
+        isUserLeaveHint = false
         if (!::binding.isInitialized) return
         syncExtensionPrefsUi()
+        if (compactPlayerActive) {
+            val mpv = compactPlayerManager?.mpvView
+            val isPlaying = mpv?.let {
+                it.isPlaying.value || it.playbackState.value == PlaybackState.PLAYING
+            } ?: false
+            scheduleCompactDiscordPresenceSync(isPlaying, delayMs = 0L)
+        } else {
+            showTrailerOverlayInterface()
+            setInterfaceTimeout()
+        }
         binding.root.requestLayout()
     }
 
@@ -655,8 +715,82 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         trailerBannerHelper?.pause()
         if (compactPlayerActive) {
             saveCompactPosition()
+            scheduleCompactDiscordPresenceSync(false, delayMs = 0L)
             compactPlayerManager?.pause()
+        } else {
+            showTrailerOverlayInterface()
         }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        isUserLeaveHint = true
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        if (!isUserLeaveHint && ::binding.isInitialized && isTrailerAutoHideEligible()) {
+            showTrailerOverlayInterface()
+            setInterfaceTimeout()
+        }
+    }
+
+    private fun isTrailerAutoHideEligible(): Boolean {
+        return ::binding.isInitialized &&
+            !compactPlayerActive &&
+            selected == 0 &&
+            !isCollapsed &&
+            binding.mediaTrailerWebView.isVisible
+    }
+
+    private fun showTrailerOverlayInterface() {
+        if (!::binding.isInitialized) return
+        interfaceHandler.removeCallbacks(interfaceRunnable)
+        isTrailerInterfaceHidden = false
+        if (compactPlayerActive) return
+        listOf(binding.mediaCover, binding.mediaTitleCollapse, binding.mediaStatus).forEach { view ->
+            view.animate().cancel()
+            view.alpha = 1f
+            if (view !== binding.mediaCover || view.scaleX != 0f) {
+                view.isInvisible = false
+            }
+        }
+    }
+
+    private fun fadeTrailerOverlayInterface() {
+        if (!isTrailerAutoHideEligible()) {
+            showTrailerOverlayInterface()
+            return
+        }
+        isTrailerInterfaceHidden = true
+        listOf(binding.mediaCover, binding.mediaTitleCollapse, binding.mediaStatus).forEach { view ->
+            view.animate().cancel()
+            if (!view.isVisible) return@forEach
+            view.animate()
+                .alpha(0f)
+                .setDuration(500L)
+                .withEndAction {
+                    if (isTrailerAutoHideEligible()) {
+                        view.isInvisible = true
+                    } else {
+                        isTrailerInterfaceHidden = false
+                        if (view !== binding.mediaCover || view.scaleX != 0f) {
+                            view.isInvisible = false
+                        }
+                    }
+                    view.alpha = 1f
+                }
+                .start()
+        }
+    }
+
+    private fun setInterfaceTimeout() {
+        interfaceHandler.removeCallbacks(interfaceRunnable)
+        if (!isTrailerAutoHideEligible()) {
+            if (!isCollapsed) showTrailerOverlayInterface()
+            return
+        }
+        interfaceHandler.postDelayed(interfaceRunnable, 5000L)
     }
 
     fun startCompactPlayback(targetMedia: Media): Boolean {
@@ -683,8 +817,19 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         }
 
         trailerBannerHelper?.hideAndFallback()
+        interfaceHandler.removeCallbacks(interfaceRunnable)
+        isTrailerInterfaceHidden = false
+        binding.mediaCover.animate().cancel()
+        binding.mediaCover.alpha = 1f
+        binding.mediaTitleCollapse.animate().cancel()
+        binding.mediaTitleCollapse.alpha = 1f
+        binding.mediaTitleCollapse.isInvisible = false
+        binding.mediaStatus.animate().cancel()
+        binding.mediaStatus.alpha = 1f
+        binding.mediaStatus.isInvisible = false
         this.media = targetMedia
         compactCurrentEpisodeKey = epKey
+        compactCurrentEpisode = ep
 
         val container = binding.compactPlayerContainer ?: return false
         val playerView = binding.compactPlayerView ?: return false
@@ -711,17 +856,20 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             compactPlayerActive = true
             compactBackCallback.isEnabled = true
             initCompactPlayerControls(playerView)
-            model.getEpisode().observe(this) { updatedEp ->
-                if (!compactPlayerActive || updatedEp == null) return@observe
-                val updatedKey = updatedEp.number
-                val uExt = updatedEp.extractors?.find { it.server.name == updatedEp.selectedExtractor }
-                    ?: updatedEp.extractors?.firstOrNull { it.isPreferred }
-                    ?: updatedEp.extractors?.firstOrNull()
-                    ?: return@observe
-                val uVideo = uExt.videos.getOrNull(updatedEp.selectedVideo) ?: uExt.videos.firstOrNull() ?: return@observe
-                if (updatedKey != compactCurrentEpisodeKey || uVideo.file.url != compactPlayerManager?.currentVideo?.file?.url) {
-                    compactCurrentEpisodeKey = updatedKey
-                    playVideoInCompact(uExt, uVideo, updatedEp)
+            if (!compactEpisodeObserverRegistered) {
+                compactEpisodeObserverRegistered = true
+                model.getEpisode().observe(this) { updatedEp ->
+                    if (!compactPlayerActive || updatedEp == null) return@observe
+                    val updatedKey = updatedEp.number
+                    val uExt = updatedEp.extractors?.find { it.server.name == updatedEp.selectedExtractor }
+                        ?: updatedEp.extractors?.firstOrNull { it.isPreferred }
+                        ?: updatedEp.extractors?.firstOrNull()
+                        ?: return@observe
+                    val uVideo = uExt.videos.getOrNull(updatedEp.selectedVideo) ?: uExt.videos.firstOrNull() ?: return@observe
+                    if (updatedKey != compactCurrentEpisodeKey || uVideo.file.url != compactPlayerManager?.currentVideo?.file?.url) {
+                        compactCurrentEpisodeKey = updatedKey
+                        playVideoInCompact(uExt, uVideo, updatedEp)
+                    }
                 }
             }
         }
@@ -741,12 +889,19 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         compactPlayerManager = DantotsuPlayerManager(this, playerView, subMgr, compactOkHttpClient) { msg ->
             snackString("Player Error: $msg")
         }
+        compactDiscordManager = PlayerDiscordManager(this)
+        observeCompactMpv(playerView)
 
         playerView.findViewById<View>(R.id.exo_back)?.setOnClickListener {
             stopCompactPlayback()
         }
         playerView.findViewById<View>(R.id.exo_screen)?.setOnClickListener {
             expandCompactToFullscreen()
+        }
+        playerView.findViewById<View>(R.id.exo_settings)?.setOnClickListener {
+            saveCompactPosition()
+            compactPlayerManager?.pause()
+            compactSettingsLauncher.launch(Intent(this, PlayerSettingsActivity::class.java))
         }
         playerView.findViewById<View>(R.id.exo_source)?.setOnClickListener {
             val epKey = compactCurrentEpisodeKey ?: media.anime?.selectedEpisode ?: return@setOnClickListener
@@ -783,6 +938,79 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         }
     }
 
+    private fun observeCompactMpv(playerView: DantotsuPlayerView) {
+        compactObserverJob?.cancel()
+        compactLastPlayingState = false
+        val mpv = playerView.mpvView
+        mpv.onSeekCompleted = {
+            val isPlaying = mpv.isPlaying.value || mpv.playbackState.value == PlaybackState.PLAYING
+            scheduleCompactDiscordPresenceSync(isPlaying, delayMs = 0L)
+        }
+        compactObserverJob = scope.launch {
+            launch {
+                mpv.playbackState.collectLatest { state ->
+                    when (state) {
+                        PlaybackState.PLAYING -> {
+                            playerView.keepScreenOn = true
+                            compactLastPlayingState = true
+                            scheduleCompactDiscordPresenceSync(true)
+                        }
+                        PlaybackState.PAUSED -> {
+                            playerView.keepScreenOn = false
+                            compactLastPlayingState = false
+                            scheduleCompactDiscordPresenceSync(false)
+                        }
+                        PlaybackState.ENDED, PlaybackState.IDLE -> {
+                            playerView.keepScreenOn = false
+                            compactLastPlayingState = false
+                        }
+                        PlaybackState.BUFFERING -> Unit
+                    }
+                }
+            }
+            launch {
+                mpv.currentPosition.collect { posMs ->
+                    if (!compactPlayerActive || !compactLastPlayingState || mpv.duration.value <= 0L) {
+                        return@collect
+                    }
+                    val now = SystemClock.elapsedRealtime()
+                    if (lastCompactRpcSentWallMs == 0L) {
+                        scheduleCompactDiscordPresenceSync(true)
+                        return@collect
+                    }
+                    val elapsed = now - lastCompactRpcSentWallMs
+                    val expectedPosMs = lastCompactRpcPosMs + (elapsed * mpv.playbackSpeed.value).toLong()
+                    val driftMs = abs(posMs - expectedPosMs)
+                    if (driftMs > 2500L && elapsed >= 1500L && !hasPendingCompactRpcSync) {
+                        scheduleCompactDiscordPresenceSync(true, delayMs = 300L)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun scheduleCompactDiscordPresenceSync(isPlaying: Boolean, delayMs: Long = 0L) {
+        compactPendingRpcPlaying = isPlaying
+        compactRpcSyncHandler.removeCallbacks(compactRpcSyncRunnable)
+        if (delayMs <= 0L) {
+            hasPendingCompactRpcSync = false
+            syncCompactDiscordPresenceNow(isPlaying)
+        } else {
+            hasPendingCompactRpcSync = true
+            compactRpcSyncHandler.postDelayed(compactRpcSyncRunnable, delayMs)
+        }
+    }
+
+    private fun syncCompactDiscordPresenceNow(isPlaying: Boolean) {
+        if (!compactPlayerActive || !::media.isInitialized || isDestroyed) return
+        val episode = compactCurrentEpisode ?: return
+        val mpv = compactPlayerManager?.mpvView ?: return
+        if (mpv.duration.value <= 0L && isPlaying) return
+        lastCompactRpcSentWallMs = SystemClock.elapsedRealtime()
+        lastCompactRpcPosMs = mpv.currentPosition.value
+        compactDiscordManager?.updatePresence(media, episode, mpv, isPlaying)
+    }
+
     private fun playVideoInCompact(
         ext: ani.dantotsu.parsers.VideoExtractor,
         video: ani.dantotsu.parsers.Video,
@@ -790,6 +1018,12 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     ) {
         val subMgr = compactSubtitleManager ?: return
         val playerMgr = compactPlayerManager ?: return
+        compactCurrentEpisode = ep
+        media.anime?.selectedEpisode = ep.number
+        lastCompactRpcSentWallMs = 0L
+        lastCompactRpcPosMs = 0L
+        hasPendingCompactRpcSync = false
+        compactRpcSyncHandler.removeCallbacks(compactRpcSyncRunnable)
         val extSubs = subMgr.buildExternalSubtitles(
             subtitles = ext.subtitles,
             embedUrl = ext.server.embed.url,
@@ -810,6 +1044,9 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             speed = 1.0f
         )
         subMgr.setupSubFormatting()
+        binding.compactPlayerView?.findViewById<Xubtitle>(R.id.customSubtitleView)?.let { customSub ->
+            subMgr.applySubtitleStyles(customSub)
+        }
     }
 
     private fun saveCompactPosition() {
@@ -823,20 +1060,32 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     private fun expandCompactToFullscreen() {
         saveCompactPosition()
         val resumePos = compactPlayerManager?.mpvView?.currentPosition?.value ?: 0L
-        stopCompactPlayback()
+        stopCompactPlayback(restoreAppRpc = false)
         MpvPlayerActivity.media = media
         MpvPlayerActivity.initialized = true
         MpvPlayerActivity.targetStartPosition = resumePos
         startActivity(Intent(this, MpvPlayerActivity::class.java))
     }
 
-    fun stopCompactPlayback() {
+    fun stopCompactPlayback(restoreAppRpc: Boolean = true) {
         if (!::binding.isInitialized) return
         if (compactPlayerActive) {
             saveCompactPosition()
         }
         compactPlayerActive = false
         compactBackCallback.isEnabled = false
+        compactLastPlayingState = false
+        compactObserverJob?.cancel()
+        compactObserverJob = null
+        compactRpcSyncHandler.removeCallbacks(compactRpcSyncRunnable)
+        hasPendingCompactRpcSync = false
+        compactDiscordManager?.clear()
+        compactDiscordManager = null
+        compactCurrentEpisode = null
+        compactPlayerManager?.mpvView?.let { mpv ->
+            mpv.onSeekCompleted = null
+        }
+        binding.compactPlayerView?.keepScreenOn = false
         compactPlayerManager?.release()
         compactSubtitleManager?.release()
         compactPlayerManager = null
@@ -848,6 +1097,11 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         binding.mediaBannerNoKen.isVisible = !bannerAnimations
         binding.mediaCollapseContainer.isVisible = true
         binding.mediaCover.isVisible = true
+        binding.mediaCover.alpha = 1f
+        binding.mediaTitleCollapse.isInvisible = false
+        binding.mediaTitleCollapse.alpha = 1f
+        binding.mediaStatus.isInvisible = false
+        binding.mediaStatus.alpha = 1f
         binding.mediaClose.isVisible = true
         binding.mediaHome.isVisible = true
         binding.incognito.isVisible = PrefManager.getVal(PrefName.Incognito)
@@ -858,6 +1112,9 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 AppBarLayout.LayoutParams.SCROLL_FLAG_EXIT_UNTIL_COLLAPSED or
                 AppBarLayout.LayoutParams.SCROLL_FLAG_SNAP
             binding.mediaCollapsing.layoutParams = lp
+        }
+        if (restoreAppRpc && !isFinishing && !isDestroyed) {
+            App.instance?.updateDiscordPresence(this)
         }
     }
 
@@ -939,12 +1196,15 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         if (mMaxScrollSize == 0) mMaxScrollSize = appBar.totalScrollRange
         val percentage = abs(i) * 100 / mMaxScrollSize
 
-        binding.mediaCover.visibility =
-            if (binding.mediaCover.scaleX == 0f) View.GONE else View.VISIBLE
+        if (!isTrailerInterfaceHidden) {
+            binding.mediaCover.visibility =
+                if (binding.mediaCover.scaleX == 0f) View.GONE else View.VISIBLE
+        }
         val animSpeed: Float = PrefManager.getVal(PrefName.AnimationSpeed)
         val duration = (200 * animSpeed).toLong()
         if (percentage >= percent && !isCollapsed) {
             isCollapsed = true
+            showTrailerOverlayInterface()
             ObjectAnimator.ofFloat(binding.mediaTitle, "translationX", 0f).setDuration(duration)
                 .start()
             ObjectAnimator.ofFloat(binding.mediaAccessContainer, "translationX", screenWidth)
@@ -957,6 +1217,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         }
         if (percentage <= percent && isCollapsed) {
             isCollapsed = false
+            setInterfaceTimeout()
             ObjectAnimator.ofFloat(binding.mediaTitle, "translationX", -screenWidth)
                 .setDuration(duration).start()
             ObjectAnimator.ofFloat(binding.mediaAccessContainer, "translationX", 0f)
@@ -1061,9 +1322,11 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     }
 
     override fun onDestroy() {
+        interfaceHandler.removeCallbacks(interfaceRunnable)
+        compactRpcSyncHandler.removeCallbacks(compactRpcSyncRunnable)
         trailerBannerHelper?.release()
         trailerBannerHelper = null
-        stopCompactPlayback()
+        stopCompactPlayback(restoreAppRpc = false)
         super.onDestroy()
         Refresh.activity.remove(this.hashCode())
         mediaSingleton = null
