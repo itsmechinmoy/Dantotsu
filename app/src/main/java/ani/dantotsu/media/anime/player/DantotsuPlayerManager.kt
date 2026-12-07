@@ -113,7 +113,8 @@ class DantotsuPlayerManager(
         startPositionMs: Long,
         externalSubtitles: List<ExternalSubtitle>,
         audioTracks: List<Track> = emptyList(),
-        speed: Float = 1.0f
+        speed: Float = 1.0f,
+        subtitlesEnabled: Boolean = ani.dantotsu.settings.saving.PrefManager.getVal(ani.dantotsu.settings.saving.PrefName.Subtitles)
     ) {
         loadJob?.cancel()
         currentVideo = video
@@ -151,13 +152,13 @@ class DantotsuPlayerManager(
                         onPlayerErrorCallback("Failed to acquire ClearKey decryption key")
                         return@withContext
                     }
-                    startMpvPlayback(video.file.url, headers, startPositionMs, extAudio, externalSubtitles, speed, cencKeyHex)
+                    startMpvPlayback(video.file.url, headers, startPositionMs, extAudio, externalSubtitles, speed, cencKeyHex, subtitlesEnabled)
                 }
             }
             return
         }
 
-        startMpvPlayback(video.file.url, headers, startPositionMs, extAudio, externalSubtitles, speed, cencKeyHex = null)
+        startMpvPlayback(video.file.url, headers, startPositionMs, extAudio, externalSubtitles, speed, cencKeyHex = null, subtitlesEnabled = subtitlesEnabled)
     }
 
     private fun startMpvPlayback(
@@ -167,7 +168,8 @@ class DantotsuPlayerManager(
         extAudio: List<ExternalAudio>,
         externalSubtitles: List<ExternalSubtitle>,
         speed: Float,
-        cencKeyHex: String?
+        cencKeyHex: String?,
+        subtitlesEnabled: Boolean
     ) {
         isInitialized = true
         requestAudioFocus()
@@ -178,7 +180,8 @@ class DantotsuPlayerManager(
             audioTracks = extAudio,
             subtitles = externalSubtitles,
             cencKeyHex = cencKeyHex,
-            mpvArgs = currentVideo?.mpvArgs.orEmpty()
+            mpvArgs = currentVideo?.mpvArgs.orEmpty(),
+            subtitlesEnabled = subtitlesEnabled
         )
         if (speed != 1.0f) {
             mpvView.setPlaybackSpeed(speed)

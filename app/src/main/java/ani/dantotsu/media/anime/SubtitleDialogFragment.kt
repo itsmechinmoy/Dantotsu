@@ -1018,7 +1018,6 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
                 episode.selectedSubtitle = subIdx
                 model.setEpisode(episode, "Subtitle")
                 PrefManager.setCustomVal("subLang_${ctx.mediaId}", item.language)
-                PrefManager.setVal(PrefName.Subtitles, true)
                 ctx.mpvActivity?.subtitleManager?.clearOnlineSubtitle(ctx.mediaId, episode.number)
                 val resolvedUrl = PlayerSubtitleManager.resolveSubtitleUrl(
                     item.file.url,
@@ -1050,7 +1049,6 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
             itemBinding.subtitleCardRoot.setOnClickListener {
                 episode.selectedSubtitle = null
                 PrefManager.setCustomVal("subLang_${ctx.mediaId}", uniqueKey)
-                PrefManager.setVal(PrefName.Subtitles, true)
                 ctx.mpvActivity?.subtitleManager?.clearOnlineSubtitle(ctx.mediaId, episode.number)
                 ctx.mpvActivity?.subtitleManager?.applyOtherServerSubtitle(item.subtitle, item.serverName, uniqueKey)
                 updateActiveSubtitleBadge()

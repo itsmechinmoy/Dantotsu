@@ -281,6 +281,7 @@ class MpvPlayerActivity : AppCompatActivity() {
 
     private val getContent = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         playerView.useController = true
+        playerView.scheduleAutoHideIfVisible()
         uri?.let { applyLocalSubtitle(it) }
     }
 
@@ -299,6 +300,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { _: ActivityResult ->
         playerView.useController = true
+        playerView.scheduleAutoHideIfVisible()
         playerManager.mpvView.applyRuntimePreferences()
         subtitleManager.setupSubFormatting()
         subtitleManager.applySubtitleStyles(customSubtitleView)
@@ -319,6 +321,9 @@ class MpvPlayerActivity : AppCompatActivity() {
             "Polish", "Portuguese", "Punjabi", "Romanian", "Russian", "Serbian", "Slovak", "Slovenian", "Spanish",
             "Turkish", "Ukrainian", "Urdu", "Vietnamese"
         )
+
+        fun resolveDefaultSubtitleLanguage(): String =
+            SUBTITLE_LANGUAGES.getOrNull(PrefManager.getVal<Int>(PrefName.SubLanguage)) ?: "English"
         const val ACTION_PIP_PREV_EP = "ani.dantotsu.PIP_PREV_EP"
         const val ACTION_PIP_REWIND = "ani.dantotsu.PIP_REWIND"
         const val ACTION_PIP_PLAY_PAUSE = "ani.dantotsu.PIP_PLAY_PAUSE"
@@ -998,6 +1003,7 @@ class MpvPlayerActivity : AppCompatActivity() {
                 } else {
                     Glide.with(this).load(R.drawable.anim_play_to_pause).into(exoPlay)
                     mpv.play()
+                    playerView.scheduleAutoHideIfVisible()
                     WatchRoomManager.notifyLocalPlayPause(false, mpv.currentPosition.value)
                 }
             }
@@ -1463,6 +1469,12 @@ class MpvPlayerActivity : AppCompatActivity() {
             PrefManager.setCustomVal("subLang_${media.id}", null)
             savedSubLang = null
         }
+        val subsEnabled = PrefManager.getVal<Boolean>(PrefName.Subtitles)
+        if (!subsEnabled || savedSubLang == "None") {
+            hasExtSubtitles = ext.subtitles.isNotEmpty()
+            subtitleManager.initialSubtitleLabel = null
+            return null
+        }
         val hasSavedOnlineSub = subtitleManager.restoreSavedOnlineSubtitle(media.id, episode.number)
         if (hasSavedOnlineSub) {
             subtitle = null
@@ -1596,14 +1608,24 @@ class MpvPlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun resolvePlaybackSubtitleState(lang: String): Pair<Boolean, String?> {
+        val subsEnabled = PrefManager.getVal<Boolean>(PrefName.Subtitles)
+        val savedSubLang: String? = PrefManager.getNullableCustomVal("subLang_${media.id}", null, String::class.java)
+        if (!subsEnabled || savedSubLang == "None") {
+            return false to null
+        }
+        return true to (subtitle?.language ?: lang)
+    }
+
     private fun startPlaybackWithVideo(ext: VideoExtractor, playbackVideo: Video, lang: String) {
         val resolvedPlaybackVideo = resolveOfflineVideo(ext, playbackVideo)
+        val (subsEnabled, targetSubLang) = resolvePlaybackSubtitleState(lang)
         val extSubtitles: List<ExternalSubtitle> = subtitleManager.buildExternalSubtitles(
             ext.subtitles,
             ext.server.embed.url,
             resolvedPlaybackVideo.file.url,
             hasExtSubtitles,
-            subtitle?.language ?: lang
+            targetSubLang
         )
 
         lifecycleScope.launch(Dispatchers.IO) { ext.onVideoPlayed(playbackVideo) }
@@ -1622,7 +1644,8 @@ class MpvPlayerActivity : AppCompatActivity() {
             startPositionMs = savedPosition,
             externalSubtitles = extSubtitles,
             audioTracks = ext.audioTracks,
-            speed = currentSpeed
+            speed = currentSpeed,
+            subtitlesEnabled = subsEnabled
         )
         playerManager.mpvView.setAnimeMetadata(
             animeTitle = media.userPreferredName,
@@ -1697,7 +1720,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         }
         video = rawVideo
 
-        val lang = SUBTITLE_LANGUAGES.getOrNull(PrefManager.getVal<Int>(PrefName.SubLanguage)) ?: "English"
+        val lang = resolveDefaultSubtitleLanguage()
         subtitle = resolveInitialSubtitle(ext, lang)
 
         exoSource.setOnClickListener { sourceClick() }
@@ -1744,7 +1767,7 @@ class MpvPlayerActivity : AppCompatActivity() {
     }
 
     private fun setResolvingSpinner(show: Boolean) {
-        playerView.findViewById<View>(R.id.exo_buffering)?.isVisible = show
+        playerView.setResolving(show)
     }
 
     private fun getNextEpisodeKeyForSmartDownload(currentExt: VideoExtractor): String? {
@@ -1953,16 +1976,18 @@ class MpvPlayerActivity : AppCompatActivity() {
             playerErrorRetryCount++
             val savedPos = getErrorRecoveryPosition()
             playbackPosition = savedPos
-            val lang = SUBTITLE_LANGUAGES.getOrNull(PrefManager.getVal<Int>(PrefName.SubLanguage)) ?: "English"
+            val lang = resolveDefaultSubtitleLanguage()
+            val (subsEnabled, targetSubLang) = resolvePlaybackSubtitleState(lang)
             val extSubtitles = subtitleManager.buildExternalSubtitles(
-                ext.subtitles, ext.server.embed.url, v.file.url, hasExtSubtitles, subtitle?.language ?: lang
+                ext.subtitles, ext.server.embed.url, v.file.url, hasExtSubtitles, targetSubLang
             )
             playerManager.loadVideo(
                 video = v,
                 startPositionMs = savedPos,
                 externalSubtitles = extSubtitles,
                 audioTracks = ext.audioTracks,
-                speed = resolvePlaybackSpeed()
+                speed = resolvePlaybackSpeed(),
+                subtitlesEnabled = subsEnabled
             )
         } else {
             playerErrorRetryCount = 0
@@ -2099,6 +2124,9 @@ class MpvPlayerActivity : AppCompatActivity() {
 
     private fun onPipModeChangedInternal(isInPictureInPictureMode: Boolean) {
         playerView.useController = !isInPictureInPictureMode
+        if (playerManager.isInitialized) {
+            playerManager.mpvView.setPipMode(isInPictureInPictureMode)
+        }
         if (isInPictureInPictureMode) {
             playerView.hideController()
             if (pipReceiver == null) {
@@ -2201,6 +2229,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         orientationListener?.enable()
         hideSystemBarsExtendView()
         playerView.useController = true
+        playerView.scheduleAutoHideIfVisible()
         if (playerManager.isInitialized && wasPlayingOnPause) {
             wasPlayingOnPause = false
             playerManager.play()

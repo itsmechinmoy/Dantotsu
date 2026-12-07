@@ -286,7 +286,8 @@ class PlayerSubtitleManager(
     ): List<ExternalSubtitle> {
         loadLocalFonts()
         val targetLabel = defaultSubLanguage ?: initialSubtitleLabel
-        val preferredSub = if (pendingSubtitleLabel == null) {
+        val disableAutoSelect = targetLabel.isNullOrBlank() || targetLabel.equals("None", ignoreCase = true)
+        val preferredSub = if (pendingSubtitleLabel == null && !disableAutoSelect) {
             selectPreferredServerSubtitle(subtitles, targetLabel)
         } else {
             null
@@ -326,9 +327,7 @@ class PlayerSubtitleManager(
 
     fun setupSubFormatting() {
         loadLocalFonts()
-        (getMpv() ?: playerView.mpvView).applyRuntimePreferences()
-        val visible = PrefManager.getVal<Boolean>(PrefName.Subtitles)
-        (getMpv() ?: playerView.mpvView).setSubVisibility(visible)
+        (getMpv() ?: playerView.mpvView).applyRuntimePreferences(syncSubtitlePref = false)
     }
 
     fun applySubtitleStyles(textView: Xubtitle) {
@@ -630,7 +629,6 @@ class PlayerSubtitleManager(
             }
         }
 
-        PrefManager.setVal(PrefName.Subtitles, true)
         mpv.addAndSelectExternalSubtitle(
             url = file.absolutePath,
             label = label,
@@ -723,7 +721,6 @@ class PlayerSubtitleManager(
             pendingTrackId = stableId
             pendingSubtitleLabel = label
 
-            PrefManager.setVal(PrefName.Subtitles, true)
             mpv.addAndSelectExternalSubtitle(
                 url = cacheFile.absolutePath,
                 label = label,
@@ -740,7 +737,6 @@ class PlayerSubtitleManager(
         val mpv = getMpv() ?: return
         mpv.selectSubtitleTrack(trackId)
         val isDisabled = trackId == -1
-        PrefManager.setVal(PrefName.Subtitles, !isDisabled)
         mpv.setSubVisibility(!isDisabled)
         if (!isDisabled) {
             setupSubFormatting()
@@ -805,11 +801,16 @@ class PlayerSubtitleManager(
     }
 
     fun checkTracksForPendingSubtitles(tracks: List<SubtitleTrack>) {
-        if (!PrefManager.getVal<Boolean>(PrefName.Subtitles)) return
         val userLabel = pendingSubtitleLabel
+        val userUrl = pendingSubtitleUrl
+        if (userLabel == null && userUrl == null && !PrefManager.getVal<Boolean>(PrefName.Subtitles)) {
+            return
+        }
         val pendingLabel = userLabel ?: initialSubtitleLabel
-        val pendingUrl = pendingSubtitleUrl
-        if (pendingLabel.isNullOrBlank() && pendingUrl.isNullOrBlank()) return
+        val pendingUrl = userUrl
+        if ((pendingLabel.isNullOrBlank() || pendingLabel.equals("None", ignoreCase = true)) && pendingUrl.isNullOrBlank()) {
+            return
+        }
 
         val match = findMatchingTrack(
             tracks = tracks,

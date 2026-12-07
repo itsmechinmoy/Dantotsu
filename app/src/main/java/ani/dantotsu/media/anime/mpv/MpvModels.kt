@@ -98,6 +98,7 @@ data class PendingMediaState(
     val subtitles: List<ExternalSubtitle>,
     val cencKeyHex: String? = null,
     val mpvArgs: List<Pair<String, String>> = emptyList(),
+    val subtitlesEnabled: Boolean = true,
 )
 
 @Serializable

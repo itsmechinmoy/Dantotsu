@@ -77,6 +77,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
     private var uiScope: CoroutineScope? = null
     private var isScrubbing = false
     private var isCompact = false
+    private var isResolvingStream = false
 
     init {
         setBackgroundColor(0xFF000000.toInt())
@@ -164,7 +165,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
         }
         scope.launch {
             mpvView.playbackState.collectLatest { state ->
-                bufferingView?.isVisible = state == PlaybackState.BUFFERING
+                bufferingView?.isVisible = isResolvingStream || state == PlaybackState.BUFFERING
                 shutterView?.isVisible = state == PlaybackState.IDLE
                 updatePlayPauseIcon(state == PlaybackState.PLAYING)
                 if (state == PlaybackState.PLAYING && isControllerFullyVisible) {
@@ -188,11 +189,26 @@ class DantotsuPlayerView @JvmOverloads constructor(
 
     fun showController() {
         if (!useController) return
+        controllerView.alpha = 1f
+        controllerView.findViewById<View>(R.id.exo_top_cont)?.translationY = 0f
+        controllerView.findViewById<View>(R.id.exo_bottom_cont)?.translationY = 0f
+        controllerView.findViewById<View>(R.id.exo_timeline_cont)?.translationY = 0f
         if (!controllerView.isVisible) {
             controllerView.isVisible = true
             visibilityListener?.onVisibilityChanged(View.VISIBLE)
         }
         scheduleAutoHide()
+    }
+
+    fun setResolving(resolving: Boolean) {
+        isResolvingStream = resolving
+        bufferingView?.isVisible = resolving || mpvView.playbackState.value == PlaybackState.BUFFERING
+    }
+
+    fun scheduleAutoHideIfVisible() {
+        if (useController && isControllerFullyVisible) {
+            scheduleAutoHide()
+        }
     }
 
     fun hideController() {
@@ -249,12 +265,11 @@ class DantotsuPlayerView @JvmOverloads constructor(
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (isCompact && useController && ev.actionMasked == MotionEvent.ACTION_DOWN) {
+        if (useController && ev.actionMasked == MotionEvent.ACTION_DOWN) {
             cancelAutoHide()
         }
         val handled = super.dispatchTouchEvent(ev)
         if (
-            isCompact &&
             useController &&
             isControllerFullyVisible &&
             !isScrubbing &&
