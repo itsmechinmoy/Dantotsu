@@ -18,6 +18,7 @@ enum class PrefName(val data: Pref) {
     SharedUserID(Pref(Location.General, Boolean::class, true)),
     SkipDuplicateChapters(Pref(Location.General, Boolean::class, true)),
     ShowEpisodeRating(Pref(Location.General, Boolean::class, true)),
+    ShowMappedChapterCount(Pref(Location.General, Boolean::class, true)),
     AutoBackupDir(Pref(Location.Irrelevant, String::class, "")),
     PlayerBufferSize(Pref(Location.Player, Int::class, 45)),
     OfflineView(Pref(Location.General, Int::class, 0)),

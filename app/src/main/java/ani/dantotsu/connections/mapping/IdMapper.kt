@@ -10,6 +10,7 @@ import ani.dantotsu.currContext
 import ani.dantotsu.media.Media
 import ani.dantotsu.okHttpClient
 import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.util.Logger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -641,10 +642,12 @@ object IdMapper {
      * Synchronous getter for cached manga chapter count from the MangaBaka dump index.
      */
     fun getCachedChapters(anilistId: Int): Int? {
+        if (!PrefManager.getVal<Boolean>(PrefName.ShowMappedChapterCount)) return null
         return mangaChapters[anilistId] ?: mangaById[anilistId]?.totalChapters
     }
 
     fun getCachedChaptersByMangaBaka(mbId: Int): Int? {
+        if (!PrefManager.getVal<Boolean>(PrefName.ShowMappedChapterCount)) return null
         return mbMangaChapters[mbId] ?: mbToAnilist[mbId]?.let { getCachedChapters(it) }
     }
 
@@ -652,7 +655,7 @@ object IdMapper {
      * Synchronous getter for cached manga chapter count across AniList, MAL, and MangaBaka IDs.
      */
     fun getCachedChapters(media: Media): Int? {
-        if (media.manga == null) return null
+        if (media.manga == null || !PrefManager.getVal<Boolean>(PrefName.ShowMappedChapterCount)) return null
         val service = MediaServiceType.current()
         if (service == MediaServiceType.MAL) {
             media.idMAL?.let { malId -> malMangaChapters[malId]?.let { return it } }
