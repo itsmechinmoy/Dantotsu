@@ -142,7 +142,7 @@ class PlayerAniSkipManager(
                 functionStarted = true
                 skipTimeButton.visibility = View.VISIBLE
                 exoSkip.visibility = View.GONE
-                skipTimeText.text = new.skipType.getType()
+                skipTimeText.text = new.displayLabel()
                 skipTimeButton.setOnClickListener {
                     player.seekTo((new.interval.endTime * 1000).toLong())
                 }
@@ -175,7 +175,7 @@ class PlayerAniSkipManager(
                 } else if (!PrefManager.getVal<Boolean>(PrefName.AutoHideTimeStamps)) {
                     skipTimeButton.visibility = View.VISIBLE
                     exoSkip.visibility = View.GONE
-                    skipTimeText.text = new.skipType.getType()
+                    skipTimeText.text = new.displayLabel()
                     skipTimeButton.setOnClickListener {
                         player.seekTo((new.interval.endTime * 1000).toLong())
                     }
@@ -198,7 +198,7 @@ class PlayerAniSkipManager(
                 skippedTimeStamps.add(new)
             }
 
-            new.skipType.getType()
+            new.displayLabel()
         } else {
             disappeared = false
             functionStarted = false

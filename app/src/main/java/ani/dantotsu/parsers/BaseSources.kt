@@ -86,8 +86,11 @@ abstract class WatchSources : BaseSources() {
                     it.description,
                     it.thumbnail,
                     it.isFiller,
+                    date = it.dateUpload,
                     extra = it.extra,
-                    sEpisode = it.sEpisode
+                    sEpisode = it.sEpisode,
+                    hasSub = it.hasSub,
+                    hasDub = it.hasDub,
                 )
             }
         }

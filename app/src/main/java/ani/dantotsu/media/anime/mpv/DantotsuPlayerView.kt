@@ -236,6 +236,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
         controllerView.findViewById<View>(R.id.exo_screenshot)?.isVisible = !compact
         controllerView.findViewById<View>(R.id.exo_pip)?.isVisible = !compact
         controllerView.findViewById<View>(R.id.exo_audio)?.isVisible = !compact
+        if (compact) controllerView.findViewById<View>(R.id.exo_chapters)?.isVisible = false
         controllerView.findViewById<View>(R.id.exo_ep_sel)?.isVisible = !compact
         controllerView.findViewById<View>(R.id.exo_video_info)?.isVisible = !compact
         controllerView.findViewById<View>(R.id.exo_timeline_cont)?.let { timeline ->

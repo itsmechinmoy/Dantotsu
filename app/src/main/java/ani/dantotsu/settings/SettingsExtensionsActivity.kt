@@ -9,6 +9,7 @@ import ani.dantotsu.copyToClipboard
 import ani.dantotsu.databinding.DialogUserAgentBinding
 import ani.dantotsu.databinding.ItemRepositoryBinding
 import ani.dantotsu.media.MediaType
+import ani.dantotsu.parsers.ExtensionRepoMetaHelper
 import ani.dantotsu.parsers.ParserTestActivity
 import ani.dantotsu.restartApp
 import ani.dantotsu.settings.rows.Kind
@@ -23,6 +24,9 @@ import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.util.customAlertDialog
 import eu.kanade.domain.base.BasePreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -100,8 +104,35 @@ object ExtensionsScreen : SettingsScreen("extensions", R.string.extensions, R.dr
     private fun listRepos(box: ViewGroup, key: PrefName) {
         PrefManager.getVal<Set<String>>(key).forEach { item ->
             val view = ItemRepositoryBinding.inflate(LayoutInflater.from(box.context), box, true)
-            view.repositoryItem.text = item.removePrefix("https://raw.githubusercontent.com/")
-            view.repositoryItem.setOnLongClickListener {
+            view.root.tag = item
+            ExtensionRepoMetaHelper.bindRepoMetadataViews(
+                repoUrl = item,
+                meta = ExtensionRepoMetaHelper.getCachedMeta(item),
+                iconView = view.repositoryIcon,
+                nameView = view.repositoryName,
+                urlView = view.repositoryItem,
+                discordView = view.repositoryDiscord,
+                websiteView = view.repositoryWebsite,
+                gitRepoView = view.repositoryGithub,
+                makeTextClickable = false,
+            )
+            CoroutineScope(Dispatchers.Main).launch {
+                val meta = ExtensionRepoMetaHelper.getMeta(item)
+                if (view.root.tag == item && view.root.isAttachedToWindow) {
+                    ExtensionRepoMetaHelper.bindRepoMetadataViews(
+                        repoUrl = item,
+                        meta = meta,
+                        iconView = view.repositoryIcon,
+                        nameView = view.repositoryName,
+                        urlView = view.repositoryItem,
+                        discordView = view.repositoryDiscord,
+                        websiteView = view.repositoryWebsite,
+                        gitRepoView = view.repositoryGithub,
+                        makeTextClickable = false,
+                    )
+                }
+            }
+            view.root.setOnLongClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 copyToClipboard(item, true)
                 true

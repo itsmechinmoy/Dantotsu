@@ -18,6 +18,7 @@ import ani.dantotsu.media.MediaNameAdapter
 import ani.dantotsu.setAnimation
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.toPx
 import ani.dantotsu.util.customAlertDialog
 import ani.dantotsu.util.SizeFormatter
 import com.bumptech.glide.Glide
@@ -187,6 +188,20 @@ class EpisodeAdapter(
             binding.itemEpisodeDate.text = ep.date
         } else {
             binding.itemEpisodeDate.visibility = View.GONE
+        }
+
+        val showSub = ep.hasSub
+        val showDub = ep.hasDub
+        binding.itemEpisodeSubDubContainer.isVisible = showSub || showDub
+        binding.itemEpisodeSubIcon.isVisible = showSub
+        binding.itemEpisodeDubIcon.isVisible = showDub
+        if (showDub) {
+            val lp = binding.itemEpisodeDubIcon.layoutParams as? ViewGroup.MarginLayoutParams
+            val targetMargin = if (showSub) 6.toPx else 0
+            if (lp != null && lp.marginStart != targetMargin) {
+                lp.marginStart = targetMargin
+                binding.itemEpisodeDubIcon.layoutParams = lp
+            }
         }
 
         binding.itemEpisodeDesc.isVisible = !ep.desc.isNullOrBlank()

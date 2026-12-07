@@ -121,6 +121,95 @@
                     </TableRow>
 
                     <TableRow
+                        android:id="@+id/mediaInfoSubDubContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="24dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:visibility="gone"
+                        tools:visibility="visible">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:alpha="0.58"
+                            android:text="@string/sub_dub_label"
+                            android:textStyle="bold" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="end|center_vertical"
+                            android:orientation="horizontal">
+
+                            <LinearLayout
+                                android:id="@+id/mediaInfoSubGroup"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:visibility="gone"
+                                tools:visibility="visible">
+
+                                <ImageView
+                                    android:layout_width="17dp"
+                                    android:layout_height="17dp"
+                                    android:contentDescription="@string/sub_count_cd"
+                                    app:srcCompat="@drawable/ic_sub_cc_outline_24"
+                                    app:tint="?attr/colorOnBackground" />
+
+                                <TextView
+                                    android:id="@+id/mediaInfoSubCount"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="5dp"
+                                    android:fontFamily="@font/poppins_bold"
+                                    tools:text="10" />
+                            </LinearLayout>
+
+                            <TextView
+                                android:id="@+id/mediaInfoSubDubDivider"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginHorizontal="8dp"
+                                android:alpha="0.45"
+                                android:fontFamily="@font/poppins_bold"
+                                android:text="|"
+                                android:visibility="gone"
+                                tools:ignore="HardcodedText"
+                                tools:visibility="visible" />
+
+                            <LinearLayout
+                                android:id="@+id/mediaInfoDubGroup"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal"
+                                android:visibility="gone"
+                                tools:visibility="visible">
+
+                                <ImageView
+                                    android:layout_width="17dp"
+                                    android:layout_height="17dp"
+                                    android:contentDescription="@string/dub_count_cd"
+                                    app:srcCompat="@drawable/ic_dub_mic_outline_24"
+                                    app:tint="?attr/colorOnBackground" />
+
+                                <TextView
+                                    android:id="@+id/mediaInfoDubCount"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="5dp"
+                                    android:fontFamily="@font/poppins_bold"
+                                    tools:text="7" />
+                            </LinearLayout>
+
+                        </LinearLayout>
+
+                    </TableRow>
+
+                    <TableRow
                         android:id="@+id/mediaInfoDurationContainer"
                         android:layout_width="match_parent"
                         android:layout_height="24dp"

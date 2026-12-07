@@ -174,6 +174,43 @@
                     tools:text="1999-10-20"
                     tools:visibility="visible" />
 
+                <LinearLayout
+                    android:id="@+id/itemEpisodeSubDubContainer"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="start"
+                    android:layout_marginStart="4dp"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone"
+                    tools:visibility="visible">
+
+                    <ImageView
+                        android:id="@+id/itemEpisodeSubIcon"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
+                        android:alpha="0.78"
+                        android:contentDescription="@string/sub_count_cd"
+                        android:visibility="gone"
+                        app:srcCompat="@drawable/ic_sub_cc_outline_24"
+                        app:tint="?attr/colorOnBackground"
+                        tools:visibility="visible" />
+
+                    <ImageView
+                        android:id="@+id/itemEpisodeDubIcon"
+                        android:layout_width="17dp"
+                        android:layout_height="17dp"
+                        android:layout_marginStart="6dp"
+                        android:alpha="0.78"
+                        android:contentDescription="@string/dub_count_cd"
+                        android:visibility="gone"
+                        app:srcCompat="@drawable/ic_dub_mic_outline_24"
+                        app:tint="?attr/colorOnBackground"
+                        tools:visibility="visible" />
+
+                </LinearLayout>
+
             </LinearLayout>
 
             <ImageButton

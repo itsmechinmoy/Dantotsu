@@ -75,6 +75,12 @@ class MpvVideoView @JvmOverloads constructor(
     private val _playbackSpeed = MutableStateFlow(1.0f)
     val playbackSpeed: StateFlow<Float> = _playbackSpeed.asStateFlow()
 
+    private val _chapters = MutableStateFlow<List<MpvChapter>>(emptyList())
+    val chapters: StateFlow<List<MpvChapter>> = _chapters.asStateFlow()
+
+    private val _currentChapterIndex = MutableStateFlow(-1)
+    val currentChapterIndex: StateFlow<Int> = _currentChapterIndex.asStateFlow()
+
     var onError: ((String) -> Unit)? = null
     var onEnded: (() -> Unit)? = null
     var onFileLoaded: (() -> Unit)? = null
@@ -436,6 +442,8 @@ class MpvVideoView @JvmOverloads constructor(
             "core-idle" to MPV.mpvFormat.MPV_FORMAT_FLAG,
             "vo-configured" to MPV.mpvFormat.MPV_FORMAT_FLAG,
             "video-params/w" to MPV.mpvFormat.MPV_FORMAT_DOUBLE,
+            "chapter-list" to MPV.mpvFormat.MPV_FORMAT_NODE,
+            "chapter" to MPV.mpvFormat.MPV_FORMAT_INT64,
         ).forEach { (prop, format) ->
             m.observeProperty(prop, format)
         }
@@ -466,6 +474,7 @@ class MpvVideoView @JvmOverloads constructor(
                     pendingMediaState = null
                 }
                 refreshTracks()
+                refreshChapters()
                 forceUpdateDurationAndPosition()
                 refreshPlayerState()
                 val statsPage = PrefManager.getVal<Int>(PrefName.MpvStatsPage)
@@ -575,6 +584,8 @@ class MpvVideoView @JvmOverloads constructor(
                 refreshTracks()
                 if (waitingForPlaybackStart) maybeCompletePlaybackStart()
             }
+            "chapter-list" -> refreshChapters()
+            "chapter" -> _currentChapterIndex.value = m.getPropertyInt("chapter") ?: -1
             "vid" -> {
                 val vid = m.getPropertyString("vid")?.toIntOrNull() ?: 0
                 _currentVideoTrack.value = _videoTracks.value.firstOrNull { it.id == vid }
@@ -702,6 +713,13 @@ class MpvVideoView @JvmOverloads constructor(
         _currentVideoTrack.value = video.firstOrNull { it.id == vid } ?: video.firstOrNull { it.isSelected }
     }
 
+    private fun refreshChapters() {
+        val m = mpv ?: return
+        val node = m.getPropertyNode("chapter-list")
+        _chapters.value = TrackParser.parseChapterList(node)
+        _currentChapterIndex.value = m.getPropertyInt("chapter") ?: -1
+    }
+
     fun loadMedia(
         videoUrl: String,
         headers: Map<String, String> = emptyMap(),
@@ -750,6 +768,8 @@ class MpvVideoView @JvmOverloads constructor(
         _audioTracks.value = emptyList()
         _subtitleTracks.value = emptyList()
         _videoTracks.value = emptyList()
+        _chapters.value = emptyList()
+        _currentChapterIndex.value = -1
 
         applyHttpHeaders(m, state.videoUrl, state.headers)
 

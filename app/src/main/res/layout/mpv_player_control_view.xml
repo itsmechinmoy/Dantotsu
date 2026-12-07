@@ -147,6 +147,71 @@
                         app:tint="#fff"
                         tools:ignore="ContentDescription,SpeakableTextPresentCheck" />
 
+                    <LinearLayout
+                        android:id="@+id/exo_chapters"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:layout_gravity="bottom"
+                        android:layout_marginStart="4dp"
+                        android:layout_marginBottom="7dp"
+                        android:background="@drawable/bg_chapter_pill"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingHorizontal="8dp"
+                        android:visibility="gone"
+                        tools:visibility="visible">
+
+                        <ImageView
+                            android:layout_width="15dp"
+                            android:layout_height="15dp"
+                            android:layout_marginEnd="5dp"
+                            app:srcCompat="@drawable/ic_chapters_bookmarks_24"
+                            app:tint="#FFFFFFFF"
+                            tools:ignore="ContentDescription" />
+
+                        <TextView
+                            android:id="@+id/exo_chapter_time"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/poppins_bold"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:textColor="#FFD8BBDF"
+                            android:textSize="12sp"
+                            tools:text="00:00" />
+
+                        <TextView
+                            android:id="@+id/exo_chapter_bullet"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="@font/poppins_bold"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:text=" • "
+                            android:textColor="#CCFFFFFF"
+                            android:textSize="12sp"
+                            tools:ignore="HardcodedText" />
+
+                        <TextView
+                            android:id="@+id/exo_chapter_name"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:fontFamily="@font/poppins_semi_bold"
+                            android:includeFontPadding="false"
+                            android:maxWidth="95dp"
+                            android:maxLines="1"
+                            android:singleLine="true"
+                            android:textColor="#FFFFFFFF"
+                            android:textSize="12sp"
+                            android:visibility="gone"
+                            tools:text="Intro"
+                            tools:visibility="visible" />
+
+                    </LinearLayout>
+
                     <View
                         android:layout_width="0dp"
                         android:layout_height="match_parent"

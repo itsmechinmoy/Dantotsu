@@ -43,8 +43,11 @@ object AniSkip {
         val interval: AniSkipInterval,
         val skipType: String,
         val skipId: String,
-        val episodeLength: Double
-    )
+        val episodeLength: Double,
+        @kotlinx.serialization.Transient val displayName: String? = null,
+    ) {
+        fun displayLabel(): String = displayName?.takeIf { it.isNotBlank() } ?: skipType.getType()
+    }
 
 
     fun String.getType(): String {

@@ -331,6 +331,20 @@ class MediaInfoFragment : Fragment() {
         else
             (anime.totalEpisodes ?: "~").toString()
         binding.mediaInfoTotal.text = infoTotal
+        bindSubDubCounts(null)
+    }
+
+    private fun bindSubDubCounts(counts: Pair<Int, Int>?) {
+        val b = _binding ?: return
+        val (subCount, dubCount) = counts ?: return
+        val showSub = subCount > 0
+        val showDub = dubCount > 0
+        b.mediaInfoSubDubContainer.isVisible = showSub || showDub
+        b.mediaInfoSubGroup.isVisible = showSub
+        b.mediaInfoDubGroup.isVisible = showDub
+        b.mediaInfoSubDubDivider.isVisible = showSub && showDub
+        if (showSub) b.mediaInfoSubCount.text = subCount.toString()
+        if (showDub) b.mediaInfoDubCount.text = dubCount.toString()
     }
 
     private fun bindMangaDetails(media: Media, offline: Boolean) {
@@ -1465,7 +1479,11 @@ class MediaInfoFragment : Fragment() {
             if (media != null) {
                 loaded = true
                 bindMediaContent(media, offline)
+                bindSubDubCounts(model.getSubDubCounts().value)
             }
+        }
+        model.getSubDubCounts().observe(viewLifecycleOwner) { counts ->
+            bindSubDubCounts(counts)
         }
 
         setupScrollAnimation()
