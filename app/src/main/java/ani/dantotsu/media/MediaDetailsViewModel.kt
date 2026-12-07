@@ -754,6 +754,18 @@ class MediaDetailsViewModel : ViewModel() {
 
     var watchSources: WatchSources? = null
 
+    private val subDubCounts = MutableLiveData<Pair<Int, Int>>(0 to 0)
+    fun getSubDubCounts(): LiveData<Pair<Int, Int>> = subDubCounts
+    fun updateSubDubCounts(episodesMap: Map<String, Episode>?) {
+        if (episodesMap.isNullOrEmpty()) {
+            subDubCounts.postValue(0 to 0)
+            return
+        }
+        val subCount = episodesMap.values.count { it.hasSub }
+        val dubCount = episodesMap.values.count { it.hasDub }
+        subDubCounts.postValue(subCount to dubCount)
+    }
+
     private val episodes = MutableLiveData<MutableMap<Int, MutableMap<String, Episode>>>(null)
     private val epsLoaded = mutableMapOf<Int, MutableMap<String, Episode>>()
     fun getEpisodes(): LiveData<MutableMap<Int, MutableMap<String, Episode>>> = episodes
@@ -851,50 +863,86 @@ class MediaDetailsViewModel : ViewModel() {
     }
 
     val timeStamps = MutableLiveData<List<AniSkip.Stamp>?>()
-    private val timeStampsMap: MutableMap<Int, List<AniSkip.Stamp>?> = mutableMapOf()
+    private val timeStampsMap: MutableMap<String, List<AniSkip.Stamp>?> = mutableMapOf()
     suspend fun loadTimeStamps(
         malId: Int?,
         episodeNum: Int?,
         duration: Long,
         useProxyForTimeStamps: Boolean,
-        extensionTimestamps: List<eu.kanade.tachiyomi.animesource.model.TimeStamp> = emptyList()
+        extensionTimestamps: List<eu.kanade.tachiyomi.animesource.model.TimeStamp> = emptyList(),
+        mkvChapters: List<ani.dantotsu.media.anime.mpv.MpvChapter> = emptyList(),
+        cacheScopeKey: String = "",
     ) {
         episodeNum ?: return
-        if (timeStampsMap.containsKey(episodeNum) && !timeStampsMap[episodeNum].isNullOrEmpty()) {
-            return timeStamps.postValue(timeStampsMap[episodeNum])
+        val primaryStamps = resolvePrimaryTimeStamps(extensionTimestamps, mkvChapters, duration)
+        val fullCacheKey = "$episodeNum|$cacheScopeKey|${primaryStamps.size}"
+        val cached = timeStampsMap[fullCacheKey]
+        if (!cached.isNullOrEmpty()) {
+            timeStamps.postValue(cached)
+            return
         }
-        if (duration <= 0 && extensionTimestamps.isEmpty()) return
+        if (duration <= 0 && primaryStamps.isEmpty()) return
 
-        // Extension timestamps take priority; fall back to AniSkip when the extension has none
-        val result: List<AniSkip.Stamp>? = if (extensionTimestamps.isNotEmpty()) {
-            extensionTimestamps.map { it.toAniSkipStamp() }
+        val serviceStamps = if (duration > 0 && !hasAllStandardSkipSlots(primaryStamps)) {
+            fetchFallbackTimeStamps(malId, episodeNum, duration, useProxyForTimeStamps)
         } else {
-            var stamps: List<AniSkip.Stamp>? = null
-            // 1. Try Live AniSkip API
-            if (malId != null) {
-                stamps = AniSkip.getResult(malId, episodeNum, duration, useProxyForTimeStamps)
-            }
-            // 2. Try Offline AniSkip CSV Dump DB
-            if (stamps.isNullOrEmpty() && malId != null) {
-                val ctx = currContext()
-                if (ctx != null) {
-                    stamps = AniskipCsvFallback.getInstance(ctx).lookup(malId, episodeNum)
-                }
-            }
-            // 3. Try IntroDB API Fallback
-            if (stamps.isNullOrEmpty()) {
-                val mediaVal = media.value
-                val imdbId = mediaVal?.idIMDB ?: mediaVal?.id?.let { runCatching { IdMappers.getImdbId(it) }.getOrNull() }
-                val tmdbId = mediaVal?.idTMDB?.toIntOrNull() ?: mediaVal?.id?.let { runCatching { IdMappers.getIds(it)?.tmdbId }.getOrNull() }
-                val tvdbId = mediaVal?.id?.let { runCatching { IdMappers.getIds(it)?.tvdbId }.getOrNull() }
-                stamps = IntroDbService.getSkipTimes(imdbId = imdbId, tmdbId = tmdbId, tvdbId = tvdbId, episode = episodeNum.toString())
-            }
-            stamps
+            emptyList()
         }
-        if (result != null || duration > 0) {
-            timeStampsMap[episodeNum] = result
+
+        val merged = ani.dantotsu.media.anime.mpv.ChapterMerger.mergeSkipStamps(
+            primary = primaryStamps,
+            fallback = serviceStamps,
+        ).takeIf { it.isNotEmpty() }
+
+        if (merged != null || duration > 0) {
+            timeStampsMap[fullCacheKey] = merged
         }
-        timeStamps.postValue(result)
+        timeStamps.postValue(merged)
+    }
+
+    private fun resolvePrimaryTimeStamps(
+        extensionTimestamps: List<eu.kanade.tachiyomi.animesource.model.TimeStamp>,
+        mkvChapters: List<ani.dantotsu.media.anime.mpv.MpvChapter>,
+        duration: Long,
+    ): List<AniSkip.Stamp> {
+        if (extensionTimestamps.isNotEmpty()) {
+            return extensionTimestamps.map { it.toAniSkipStamp() }
+        }
+        return ani.dantotsu.media.anime.mpv.ChapterMerger.mkvChaptersToSkipStamps(
+            mkvChapters,
+            duration.toDouble().coerceAtLeast(0.0)
+        )
+    }
+
+    private fun hasAllStandardSkipSlots(stamps: List<AniSkip.Stamp>): Boolean {
+        val coveredStandard = stamps.map { it.skipType.lowercase() }.toSet()
+        val hasOp = "op" in coveredStandard || "mixed-op" in coveredStandard
+        val hasEd = "ed" in coveredStandard || "mixed-ed" in coveredStandard
+        return hasOp && hasEd && "recap" in coveredStandard
+    }
+
+    private suspend fun fetchFallbackTimeStamps(
+        malId: Int?,
+        episodeNum: Int,
+        duration: Long,
+        useProxyForTimeStamps: Boolean,
+    ): List<AniSkip.Stamp> {
+        if (malId != null) {
+            AniSkip.getResult(malId, episodeNum, duration, useProxyForTimeStamps)
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { return it }
+            val ctx = currContext()
+            if (ctx != null) {
+                AniskipCsvFallback.getInstance(ctx).lookup(malId, episodeNum)
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { return it }
+            }
+        }
+        val mediaVal = media.value
+        val imdbId = mediaVal?.idIMDB ?: mediaVal?.id?.let { runCatching { IdMappers.getImdbId(it) }.getOrNull() }
+        val tmdbId = mediaVal?.idTMDB?.toIntOrNull() ?: mediaVal?.id?.let { runCatching { IdMappers.getIds(it)?.tmdbId }.getOrNull() }
+        val tvdbId = mediaVal?.id?.let { runCatching { IdMappers.getIds(it)?.tvdbId }.getOrNull() }
+        return IntroDbService.getSkipTimes(imdbId = imdbId, tmdbId = tmdbId, tvdbId = tvdbId, episode = episodeNum.toString()).orEmpty()
     }
 
     private fun eu.kanade.tachiyomi.animesource.model.TimeStamp.toAniSkipStamp(): AniSkip.Stamp {
@@ -912,7 +960,8 @@ class MediaDetailsViewModel : ViewModel() {
             skipId = name,
             // episodeLength represents total episode duration; use 0.0 as a sentinel since
             // extension timestamps don't carry the full episode length
-            episodeLength = 0.0
+            episodeLength = 0.0,
+            displayName = name.takeIf { it.isNotBlank() }
         )
     }
 

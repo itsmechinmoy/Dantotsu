@@ -1655,6 +1655,10 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="failed_extensions_banner">%d extension(s) failed to load — Tap to inspect</string>
     <string name="failed_extensions_title">Failed Extensions</string>
     <string name="copy_stacktrace">Copy Stacktrace</string>
+    <string name="player_chapters_title">Chapters</string>
+    <string name="sub_dub_label">Sub / Dub</string>
+    <string name="sub_count_cd">Subtitled episodes</string>
+    <string name="dub_count_cd">Dubbed episodes</string>
     <string name="discord_logout_success">Successfully Logged Out</string>
     <string name="discord_warning"><![CDATA[By logging in, your discord will now show what you are watching & reading on Dantotsu\n\nIf you are on invisible mode, logging in will make you online, when you open Dantotsu.\n\nThis does break the Discord TOS. \nAlthough Discord has never banned anyone for using Custom Rich Presence(what Dantotsu uses), You have still been warned.\n\nDantotsu is not responsible for anything that happens to your account.]]></string>
 </resources>

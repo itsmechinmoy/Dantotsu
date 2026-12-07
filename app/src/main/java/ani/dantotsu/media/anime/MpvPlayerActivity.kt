@@ -64,10 +64,14 @@ import ani.dantotsu.media.MediaDetailsViewModel
 import ani.dantotsu.media.MediaNameAdapter
 import ani.dantotsu.media.MediaType
 import ani.dantotsu.media.anime.mpv.AudioTrack
+import ani.dantotsu.media.anime.mpv.ChapterMerger
+import ani.dantotsu.media.anime.mpv.ChaptersBottomSheet
 import ani.dantotsu.media.anime.mpv.DantotsuPlayerView
 import ani.dantotsu.media.anime.mpv.DantotsuTimeBar
 import ani.dantotsu.media.anime.mpv.ExternalSubtitle
+import ani.dantotsu.media.anime.mpv.MpvChapter
 import ani.dantotsu.media.anime.mpv.PlaybackState
+import ani.dantotsu.media.anime.mpv.PlayerChapter
 import ani.dantotsu.media.anime.mpv.SubtitleTrack
 import ani.dantotsu.media.anime.mpv.VideoScaleMode
 import ani.dantotsu.media.anime.mpv.VideoTrack
@@ -155,6 +159,10 @@ class MpvPlayerActivity : AppCompatActivity() {
     private lateinit var exoSettings: ImageButton
     private lateinit var exoSubtitle: ImageButton
     private lateinit var exoAudioTrack: ImageButton
+    private lateinit var exoChapters: View
+    private lateinit var exoChapterTime: TextView
+    private lateinit var exoChapterBullet: TextView
+    private lateinit var exoChapterName: TextView
     private lateinit var exoRotate: ImageButton
     private lateinit var exoSpeed: ImageButton
     private lateinit var exoScreen: ImageButton
@@ -186,6 +194,10 @@ class MpvPlayerActivity : AppCompatActivity() {
         private set
     private var currentAudioTracks: List<AudioTrack> = emptyList()
     private var currentVideoTracks: List<VideoTrack> = emptyList()
+    private var currentMpvChapters: List<MpvChapter> = emptyList()
+    private var mergedChapters: List<PlayerChapter> = emptyList()
+    private var activeMergedChapterIndex: Int = -1
+    private var timestampsIncludedMkv: Boolean = false
 
     lateinit var episode: Episode
     private lateinit var episodes: MutableMap<String, Episode>
@@ -498,6 +510,10 @@ class MpvPlayerActivity : AppCompatActivity() {
         exoSettings = playerView.findViewById(R.id.exo_settings)
         exoSubtitle = playerView.findViewById(R.id.exo_sub)
         exoAudioTrack = playerView.findViewById(R.id.exo_audio)
+        exoChapters = playerView.findViewById(R.id.exo_chapters)
+        exoChapterTime = playerView.findViewById(R.id.exo_chapter_time)
+        exoChapterBullet = playerView.findViewById(R.id.exo_chapter_bullet)
+        exoChapterName = playerView.findViewById(R.id.exo_chapter_name)
 
         exoRotate = playerView.findViewById(R.id.exo_rotate)
         exoSpeed = playerView.findViewById(R.id.exo_playback_speed)
@@ -520,6 +536,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         customCastButton = playerView.findViewById(R.id.exo_cast)
         playerView.controllerShowTimeoutMs = 5000
         exoSource.setOnClickListener { sourceClick() }
+        exoChapters.setOnClickListener { showChaptersSheet() }
     }
 
     private fun initPlayerManagers() {
@@ -659,7 +676,24 @@ class MpvPlayerActivity : AppCompatActivity() {
         }
 
         lifecycleScope.launch {
+            mpv.chapters.collectLatest { chapters ->
+                currentMpvChapters = chapters
+                refreshMergedChapters()
+                if (chapters.isNotEmpty() && !timestampsIncludedMkv) {
+                    checkAndLoadTimestamps(forceForMkvChapters = true)
+                }
+            }
+        }
+
+        if (!isStandaloneMode) {
+            model.timeStamps.observe(this) {
+                refreshMergedChapters()
+            }
+        }
+
+        lifecycleScope.launch {
             mpv.currentPosition.collect { posMs ->
+                updateActiveChapterForPosition(posMs)
                 if (!isPlayerPlaying || mpv.duration.value <= 0L) return@collect
                 val now = SystemClock.elapsedRealtime()
                 if (lastRpcSentWallMs == 0L) {
@@ -685,6 +719,51 @@ class MpvPlayerActivity : AppCompatActivity() {
                 videoTracks = currentVideoTracks
             ).show(supportFragmentManager, "dialog")
         }
+    }
+
+    private fun refreshMergedChapters() {
+        val durMs = if (playerManager.isInitialized) playerManager.mpvView.duration.value else 0L
+        val durSec = if (durMs > 0L) durMs / 1000.0 else null
+        val stamps = if (isStandaloneMode) emptyList() else model.timeStamps.value.orEmpty()
+        mergedChapters = ChapterMerger.mergePlayerChapters(currentMpvChapters, stamps, durSec)
+        activeMergedChapterIndex = -1
+        val posMs = if (playerManager.isInitialized) playerManager.mpvView.currentPosition.value else 0L
+        updateActiveChapterForPosition(posMs, forceUiUpdate = true)
+    }
+
+    private fun updateActiveChapterForPosition(posMs: Long, forceUiUpdate: Boolean = false) {
+        if (mergedChapters.isEmpty()) {
+            if (exoChapters.isVisible) exoChapters.isVisible = false
+            activeMergedChapterIndex = -1
+            return
+        }
+        val nextIndex = ChapterMerger.findActiveChapterIndex(mergedChapters, posMs)
+        if (!forceUiUpdate && nextIndex == activeMergedChapterIndex && exoChapters.isVisible) return
+        activeMergedChapterIndex = nextIndex
+
+        val chapter = mergedChapters.getOrNull(nextIndex) ?: return
+        exoChapters.isVisible = true
+        exoChapterTime.text = ChaptersBottomSheet.formatChapterTime(chapter.startTimeSec)
+        val hasName = chapter.name.isNotBlank()
+        exoChapterBullet.isVisible = hasName
+        exoChapterName.isVisible = hasName
+        if (hasName) {
+            exoChapterName.text = chapter.name
+        }
+    }
+
+    private fun showChaptersSheet() {
+        if (mergedChapters.isEmpty()) return
+        ChaptersBottomSheet.newInstance(
+            chapters = mergedChapters,
+            activeIndex = activeMergedChapterIndex,
+            onSelected = { chapter ->
+                if (playerManager.isInitialized) {
+                    playerManager.mpvView.seekTo((chapter.startTimeSec * 1000.0).toLong())
+                }
+            },
+            onDismissed = { hideSystemBarsExtendView() }
+        ).show(supportFragmentManager, "chapters")
     }
 
     private fun handlePlaybackEnded() {
@@ -1237,6 +1316,9 @@ class MpvPlayerActivity : AppCompatActivity() {
             }
             playbackPosition = resolveEpisodeResumePosition(epKey, ep.number, currentPos)
             aniSkipManager.resetForNewEpisode()
+            timestampsIncludedMkv = false
+            currentMpvChapters = emptyList()
+            refreshMergedChapters()
             initPlayer()
             changingServer = false
             if (!isStandaloneMode) {
@@ -1412,6 +1494,9 @@ class MpvPlayerActivity : AppCompatActivity() {
             }
             playerManager.pause()
             aniSkipManager.resetForNewEpisode()
+            timestampsIncludedMkv = false
+            currentMpvChapters = emptyList()
+            refreshMergedChapters()
             progressManager.episodeLength = 0f
             val newEpKey = episodeArr[index]
             media.anime?.selectedEpisode = newEpKey
@@ -1682,6 +1767,9 @@ class MpvPlayerActivity : AppCompatActivity() {
         torrentStartJob = null
         gestureManager.checkNotch()
         aniSkipManager.resetForNewEpisode()
+        timestampsIncludedMkv = false
+        currentMpvChapters = emptyList()
+        refreshMergedChapters()
         val selEp = media.anime?.selectedEpisode ?: episodeArr.firstOrNull() ?: return
         recordAnimeContinuation(selEp)
 
@@ -1933,24 +2021,30 @@ class MpvPlayerActivity : AppCompatActivity() {
         subtitleManager.applyOpenSubRestSubtitle(item)
     }
 
-    private fun checkAndLoadTimestamps() {
+    private fun checkAndLoadTimestamps(forceForMkvChapters: Boolean = false) {
         if (isStandaloneMode) return
         val mpv = playerManager.mpvView
-        if (!aniSkipManager.isTimeStampsLoaded && PrefManager.getVal(PrefName.TimeStampsEnabled)) {
+        val shouldLoad = !aniSkipManager.isTimeStampsLoaded || (forceForMkvChapters && !timestampsIncludedMkv)
+        if (shouldLoad && PrefManager.getVal(PrefName.TimeStampsEnabled)) {
             val dur = mpv.duration.value
             val extTimestamps = extractor?.server?.video?.timestamps ?: emptyList()
-            if (extTimestamps.isNotEmpty() || dur > 0) {
+            val mkvChapters = currentMpvChapters
+            if (extTimestamps.isNotEmpty() || mkvChapters.isNotEmpty() || dur > 0) {
+                if (mkvChapters.isNotEmpty()) timestampsIncludedMkv = true
                 val epString = currentEpisodeNumber
                 val epNum = Regex("""\d+""").find(epString)?.value?.toIntOrNull()
                     ?: epString.trim().toIntOrNull()
                     ?: 1
+                val scopeKey = "${media.selected?.sourceIndex ?: -1}_${media.selected?.server.orEmpty()}"
                 lifecycleScope.launch(Dispatchers.IO) {
                     model.loadTimeStamps(
                         media.idMAL,
                         epNum,
                         if (dur > 0) dur / 1000 else 0L,
                         PrefManager.getVal(PrefName.UseProxyForTimeStamps),
-                        extTimestamps
+                        extTimestamps,
+                        mkvChapters,
+                        scopeKey,
                     )
                 }
             }

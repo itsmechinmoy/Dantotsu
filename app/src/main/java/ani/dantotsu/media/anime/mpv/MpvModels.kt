@@ -101,6 +101,18 @@ data class PendingMediaState(
     val subtitlesEnabled: Boolean = true,
 )
 
+data class MpvChapter(
+    val index: Int,
+    val title: String,
+    val startTimeSec: Double,
+)
+
+@Serializable
+private data class RawMpvChapter(
+    val title: String? = null,
+    val time: Double = 0.0,
+)
+
 @Serializable
 private data class RawMpvTrack(
     val id: Int,
@@ -147,6 +159,21 @@ object TrackParser {
             }
         }
         return Triple(audio, subtitle, video)
+    }
+
+    fun parseChapterList(node: MPVNode?): List<MpvChapter> {
+        if (node == null) return emptyList()
+        val rawChapters = runCatching {
+            json.decodeFromString<List<RawMpvChapter>>(node.toJson())
+        }.getOrNull() ?: return emptyList()
+
+        return rawChapters.mapIndexed { idx, ch ->
+            MpvChapter(
+                index = idx,
+                title = ch.title?.trim().orEmpty(),
+                startTimeSec = ch.time.coerceAtLeast(0.0),
+            )
+        }.sortedBy { it.startTimeSec }
     }
 
     private fun parseAudioTrack(t: RawMpvTrack): AudioTrack {

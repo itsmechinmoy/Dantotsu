@@ -66,61 +66,17 @@ class RepoItem(
     }
 
     private fun bindMeta(viewBinding: ItemRepoBinding, meta: ExtensionRepoMeta?) {
-        val context = viewBinding.root.context
-        val cleanUrl = ExtensionRepoMetaHelper.cleanShownUrl(url)
-        val name = meta?.name?.takeIf { it.isNotBlank() }
-            ?: meta?.shortName?.takeIf { it.isNotBlank() }
-            ?: cleanUrl
-
-        val repoPageUrl = ExtensionRepoMetaHelper.getRepoPageUrl(url, meta)
-        val displayUrl = repoPageUrl?.removePrefix("https://")?.removePrefix("http://") ?: cleanUrl
-
-        viewBinding.repoNameTextView.text = name
-        viewBinding.repoUrlTextView.text = displayUrl
-
-        val openRepoPage: (View) -> Unit = {
-            val target = repoPageUrl ?: meta?.website?.takeIf { it.isNotBlank() }
-            if (target != null) {
-                context.openInBrowser(target)
-            }
-        }
-
-        if (repoPageUrl != null || meta?.website?.isNotBlank() == true) {
-            viewBinding.repoNameTextView.setOnClickListener(openRepoPage)
-            viewBinding.repoUrlTextView.setOnClickListener(openRepoPage)
-        } else {
-            viewBinding.repoNameTextView.setOnClickListener(null)
-            viewBinding.repoUrlTextView.setOnClickListener(null)
-        }
-
-        if (repoPageUrl != null) {
-            viewBinding.repoGithubImageView.isVisible = true
-            viewBinding.repoGithubImageView.setOnClickListener {
-                context.openInBrowser(repoPageUrl)
-            }
-        } else {
-            viewBinding.repoGithubImageView.isGone = true
-        }
-
-        val websiteUrl = meta?.website?.takeIf { it.isNotBlank() }
-        if (websiteUrl != null && websiteUrl != repoPageUrl && websiteUrl != "$repoPageUrl/") {
-            viewBinding.repoWebsiteImageView.isVisible = true
-            viewBinding.repoWebsiteImageView.setOnClickListener {
-                context.openInBrowser(websiteUrl)
-            }
-        } else {
-            viewBinding.repoWebsiteImageView.isGone = true
-        }
-
-        val discordUrl = meta?.discord?.takeIf { it.isNotBlank() }
-        if (discordUrl != null) {
-            viewBinding.repoDiscordImageView.isVisible = true
-            viewBinding.repoDiscordImageView.setOnClickListener {
-                context.openInBrowser(discordUrl)
-            }
-        } else {
-            viewBinding.repoDiscordImageView.isGone = true
-        }
+        ExtensionRepoMetaHelper.bindRepoMetadataViews(
+            repoUrl = url,
+            meta = meta,
+            iconView = viewBinding.repoIconImageView,
+            nameView = viewBinding.repoNameTextView,
+            urlView = viewBinding.repoUrlTextView,
+            discordView = viewBinding.repoDiscordImageView,
+            websiteView = viewBinding.repoWebsiteImageView,
+            gitRepoView = viewBinding.repoGithubImageView,
+            makeTextClickable = true,
+        )
     }
 
     override fun initializeViewBinding(view: View): ItemRepoBinding {

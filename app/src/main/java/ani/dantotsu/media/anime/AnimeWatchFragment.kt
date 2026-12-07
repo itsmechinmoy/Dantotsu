@@ -27,6 +27,7 @@ import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
+import ani.dantotsu.FileUrl
 import ani.dantotsu.R
 import ani.dantotsu.addons.download.DownloadAddonManager
 import ani.dantotsu.databinding.FragmentMediaSourceBinding
@@ -361,65 +362,79 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
         metadataPriority: Int
     ) {
         val epNum = episode.number
-        if (!isTorrentSource) {
-            applyFillerMetadata(episode, epNum)
-            if (metadataPriority == 0) {
-                applyAniZipMetadata(episode, epNum)
-                applyKitsuMetadata(episode, epNum)
-            } else {
-                applyKitsuMetadata(episode, epNum)
-                applyAniZipMetadata(episode, epNum)
-            }
-            episode.title = resolveEpisodeTitle(episode, indexKey, epNum)
-        } else {
+        val sEp = episode.sEpisode
+        if (sEp != null) {
+            val audio = EpisodeAudioHelper.parseSubDub(sEp)
+            if (audio.hasSub) episode.hasSub = true
+            if (audio.hasDub) episode.hasDub = true
+        }
+
+        if (isTorrentSource) {
             if (episode.title.isNullOrBlank()) {
-                episode.title = episode.sEpisode?.name ?: buildFallbackEpisodeTitle(indexKey, episode)
+                episode.title = sEp?.name ?: buildFallbackEpisodeTitle(indexKey, episode)
             }
+            return
+        }
+
+        val kitsuEp = lookupServiceEpisode(media.anime?.kitsuEpisodes, epNum)
+        val anifyEp = lookupServiceEpisode(media.anime?.anifyEpisodes, epNum)
+        val fillerEp = lookupServiceEpisode(media.anime?.fillerEpisodes, epNum)
+        val primaryEp = if (metadataPriority == 0) kitsuEp else anifyEp
+        val secondaryEp = if (metadataPriority == 0) anifyEp else kitsuEp
+        val streamingEp = findStreamingEpisode(epNum)
+
+        // Extension metadata takes top priority; external services only fill missing holes.
+        episode.filler = sEp?.fillermark == true || fillerEp?.filler == true
+
+        val extDesc = cleanTitle(sEp?.summary)
+        episode.desc = extDesc
+            ?: cleanTitle(primaryEp?.desc)
+            ?: cleanTitle(secondaryEp?.desc)
+            ?: episode.desc
+
+        val extThumb = sEp?.preview_url?.takeIf { it.isNotBlank() }?.let { FileUrl(it) }
+        episode.thumb = extThumb
+            ?: primaryEp?.thumb
+            ?: secondaryEp?.thumb
+            ?: streamingEp?.thumbnail?.takeIf { it.isNotBlank() }?.let { FileUrl(it) }
+            ?: episode.thumb
+
+        val extDate = sEp?.let { EpisodeAudioHelper.formatUploadDate(it.date_upload) }
+        val primaryDate = primaryEp?.extra?.get("airDate")?.takeIf { it.isNotBlank() }?.substringBefore("T")
+        val secondaryDate = secondaryEp?.extra?.get("airDate")?.takeIf { it.isNotBlank() }?.substringBefore("T")
+        episode.date = extDate
+            ?: primaryDate
+            ?: secondaryDate
+            ?: fillerEp?.date?.takeIf { it.isNotBlank() }
+            ?: episode.date
+
+        episode.rating = anifyEp?.extra?.get("rating")?.takeIf { it.isNotBlank() } ?: episode.rating
+
+        val extTitle = cleanTitle(sEp?.name)
+        episode.title = if (extTitle != null && !EpisodeAudioHelper.isGenericEpisodeTitle(extTitle, epNum)) {
+            extTitle
+        } else {
+            cleanTitle(primaryEp?.title)
+                ?: cleanTitle(secondaryEp?.title)
+                ?: cleanTitle(fillerEp?.title)
+                ?: cleanTitle(streamingEp?.title?.let { MediaNameAdapter.removeEpisodeNumber(it) })
+                ?: extTitle
+                ?: buildFallbackEpisodeTitle(indexKey, episode)
         }
     }
 
-    private fun resolveEpisodeTitle(episode: Episode, indexKey: String, epNum: String): String {
-        val anifyTitle = cleanTitle((media.anime?.anifyEpisodes?.get(epNum) ?: media.anime?.anifyEpisodes?.getEpisode(epNum))?.title)
-        val kitsuTitle = cleanTitle((media.anime?.kitsuEpisodes?.get(epNum) ?: media.anime?.kitsuEpisodes?.getEpisode(epNum))?.title)
-        val jikanTitle = cleanTitle((media.anime?.fillerEpisodes?.get(epNum) ?: media.anime?.fillerEpisodes?.getEpisode(epNum))?.title)
-        return anifyTitle ?: kitsuTitle ?: jikanTitle ?: buildFallbackEpisodeTitle(indexKey, episode)
+    private fun lookupServiceEpisode(map: Map<String, Episode>?, epNum: String): Episode? {
+        if (map == null) return null
+        return map[epNum] ?: map.getEpisode(epNum)
     }
 
-    private fun applyFillerMetadata(episode: Episode, epNum: String) {
-        if (media.anime?.fillerEpisodes != null) {
-            val fillerEp = media.anime!!.fillerEpisodes!![epNum]
-                ?: media.anime!!.fillerEpisodes!!.getEpisode(epNum)
-            if (fillerEp != null) {
-                episode.filler = fillerEp.filler
-                episode.date = fillerEp.date ?: episode.date
-            }
-        }
-    }
-
-    private fun applyKitsuMetadata(episode: Episode, epNum: String) {
-        if (media.anime?.kitsuEpisodes != null) {
-            val kitsuEp = media.anime!!.kitsuEpisodes!![epNum]
-                ?: media.anime!!.kitsuEpisodes!!.getEpisode(epNum)
-            if (kitsuEp != null) {
-                episode.desc = kitsuEp.desc ?: episode.desc
-                episode.thumb = kitsuEp.thumb ?: episode.thumb
-            }
-        }
-    }
-
-    private fun applyAniZipMetadata(episode: Episode, epNum: String) {
-        if (media.anime?.anifyEpisodes != null) {
-            val anifyEp = media.anime!!.anifyEpisodes!![epNum]
-                ?: media.anime!!.anifyEpisodes!!.getEpisode(epNum)
-            if (anifyEp != null) {
-                episode.desc = anifyEp.desc ?: episode.desc
-                episode.thumb = anifyEp.thumb ?: episode.thumb
-                episode.rating = anifyEp.extra?.get("rating") ?: episode.rating
-                val airDate = anifyEp.extra?.get("airDate")
-                if (!airDate.isNullOrBlank()) {
-                    episode.date = airDate.substringBefore("T")
-                }
-            }
+    private fun findStreamingEpisode(epNum: String): ani.dantotsu.connections.anilist.api.MediaStreamingEpisode? {
+        val list = media.streamingEpisodes ?: return null
+        val target = MediaNameAdapter.findEpisodeNumber(epNum) ?: epNum.toFloatOrNull() ?: return null
+        return list.firstOrNull { se ->
+            val t = se.title ?: return@firstOrNull false
+            val num = MediaNameAdapter.findEpisodeNumber(t)
+            num != null && kotlin.math.abs(num - target) < 0.01f
         }
     }
 
@@ -462,6 +477,7 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
         val episodes = loadedEpisodes[media.selected!!.sourceIndex] ?: return
         val filteredEpisodes = filterHiddenScanlators(episodes)
         media.anime?.episodes = filteredEpisodes.toMutableMap()
+        model.updateSubDubCounts(filteredEpisodes)
         setupEpisodePagination(filteredEpisodes)
         headerAdapter.subscribeButton(true)
         reload()

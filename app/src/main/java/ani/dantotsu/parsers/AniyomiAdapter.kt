@@ -5,6 +5,7 @@ import ani.dantotsu.FileUrl
 import ani.dantotsu.currContext
 import ani.dantotsu.media.MediaNameAdapter
 import ani.dantotsu.media.SubtitleDownloader
+import ani.dantotsu.media.anime.EpisodeAudioHelper
 import ani.dantotsu.media.manga.ImageData
 import ani.dantotsu.media.manga.MangaCache
 import ani.dantotsu.snackString
@@ -485,6 +486,8 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
             } else {
                 sEpisode.episode_number
             }
+        val audioInfo = EpisodeAudioHelper.parseSubDub(sEpisode)
+        val formattedDate = EpisodeAudioHelper.formatUploadDate(sEpisode.date_upload)
         return Episode(
             if (episodeNumberInt.toInt() != -1) {
                 if (sEpisode.episode_number % 1 == 0f) {
@@ -501,7 +504,10 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
             sEpisode.summary,
             sEpisode.fillermark,
             null,
-            sEpisode
+            sEpisode,
+            dateUpload = formattedDate,
+            hasSub = audioInfo.hasSub,
+            hasDub = audioInfo.hasDub,
         )
     }
 

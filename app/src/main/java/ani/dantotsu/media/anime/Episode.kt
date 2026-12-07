@@ -23,7 +23,9 @@ data class Episode(
     var watched: Long? = null,
     var maxLength: Long? = null,
     val extra: Map<String, String>? = null,
-    val sEpisode: eu.kanade.tachiyomi.animesource.model.SEpisode? = null
+    val sEpisode: eu.kanade.tachiyomi.animesource.model.SEpisode? = null,
+    var hasSub: Boolean = false,
+    var hasDub: Boolean = false,
 ) : Serializable
 
 
