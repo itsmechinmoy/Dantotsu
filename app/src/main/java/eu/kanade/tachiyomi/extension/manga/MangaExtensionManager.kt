@@ -11,6 +11,9 @@ import eu.kanade.tachiyomi.extension.manga.api.MangaExtensionApi
 import eu.kanade.tachiyomi.extension.manga.model.AvailableMangaSources
 import eu.kanade.tachiyomi.extension.manga.model.MangaExtension
 import eu.kanade.tachiyomi.extension.manga.model.MangaLoadResult
+import eu.kanade.tachiyomi.extension.model.ExtensionLoadError
+import eu.kanade.tachiyomi.extension.model.withFailure
+import eu.kanade.tachiyomi.extension.model.withoutPackage
 import eu.kanade.tachiyomi.extension.util.ExtensionInstallReceiver
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
@@ -107,6 +110,9 @@ class MangaExtensionManager(
     private val _untrustedExtensionsFlow = MutableStateFlow(emptyList<MangaExtension.Untrusted>())
     val untrustedExtensionsFlow = _untrustedExtensionsFlow.asStateFlow()
 
+    private val _failedExtensionsFlow = MutableStateFlow(emptyList<ExtensionLoadError>())
+    val failedExtensionsFlow = _failedExtensionsFlow.asStateFlow()
+
     init {
         scope.launch {
             initExtensions()
@@ -127,6 +133,10 @@ class MangaExtensionManager(
         _untrustedExtensionsFlow.value = extensions
             .filterIsInstance<MangaLoadResult.Untrusted>()
             .map { it.extension }
+
+        _failedExtensionsFlow.value = extensions
+            .filterIsInstance<MangaLoadResult.Error>()
+            .map { it.error }
 
         isInitialized = true
         _isInitializedFlow.value = true
@@ -297,6 +307,7 @@ class MangaExtensionManager(
      * @param extension The extension to be registered.
      */
     private fun registerNewExtension(extension: MangaExtension.Installed) {
+        _failedExtensionsFlow.value = _failedExtensionsFlow.value.withoutPackage(extension.pkgName)
         _installedExtensionsFlow.value += extension
     }
 
@@ -307,6 +318,7 @@ class MangaExtensionManager(
      * @param extension The extension to be registered.
      */
     private fun registerUpdatedExtension(extension: MangaExtension.Installed) {
+        _failedExtensionsFlow.value = _failedExtensionsFlow.value.withoutPackage(extension.pkgName)
         val mutInstalledExtensions = _installedExtensionsFlow.value.toMutableList()
         val index = mutInstalledExtensions.indexOfFirst { it.pkgName == extension.pkgName }
         if (index != -1) {
@@ -332,6 +344,7 @@ class MangaExtensionManager(
         if (untrustedExtension != null) {
             _untrustedExtensionsFlow.value -= untrustedExtension
         }
+        _failedExtensionsFlow.value = _failedExtensionsFlow.value.withoutPackage(pkgName)
     }
 
     /**
@@ -351,6 +364,10 @@ class MangaExtensionManager(
 
         override fun onExtensionUntrusted(extension: MangaExtension.Untrusted) {
             _untrustedExtensionsFlow.value += extension
+        }
+
+        override fun onExtensionLoadFailed(error: ExtensionLoadError) {
+            _failedExtensionsFlow.value = _failedExtensionsFlow.value.withFailure(error)
         }
 
         override fun onPackageUninstalled(pkgName: String) {

@@ -69,8 +69,14 @@ object ExtensionRepoFetchHelper {
         return try {
             val response = networkService.client.newCall(GET(url)).awaitSuccess()
             val raw = response.body.bytes()
-            if (raw.isEmpty()) null else raw.decompressIfGzipped()
-        } catch (_: Throwable) {
+            if (raw.isEmpty()) {
+                Logger.log("ExtensionRepoFetchHelper: Empty response from $url (HTTP ${response.code})")
+                null
+            } else {
+                raw.decompressIfGzipped()
+            }
+        } catch (e: Throwable) {
+            Logger.log("ExtensionRepoFetchHelper: Failed to fetch $url: ${e::class.java.simpleName}: ${e.message}")
             null
         }
     }
@@ -79,9 +85,13 @@ object ExtensionRepoFetchHelper {
     fun <T> decodeJsonOrProto(bytes: ByteArray, json: Json, serializer: KSerializer<T>): T? {
         if (bytes.isEmpty()) return null
         return if (bytes[0] == 0x7B.toByte()) {
-            runCatching { json.decodeFromString(serializer, bytes.toString(Charsets.UTF_8)) }.getOrNull()
+            runCatching { json.decodeFromString(serializer, bytes.toString(Charsets.UTF_8)) }
+                .onFailure { Logger.log("ExtensionRepoFetchHelper: JSON decode error: ${it.message}") }
+                .getOrNull()
         } else {
-            runCatching { ProtoBuf.decodeFromByteArray(serializer, bytes) }.getOrNull()
+            runCatching { ProtoBuf.decodeFromByteArray(serializer, bytes) }
+                .onFailure { Logger.log("ExtensionRepoFetchHelper: Protobuf decode error: ${it.message}") }
+                .getOrNull()
         }
     }
 

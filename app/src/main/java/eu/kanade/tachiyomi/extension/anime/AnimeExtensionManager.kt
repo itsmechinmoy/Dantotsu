@@ -9,6 +9,9 @@ import eu.kanade.domain.source.service.SourcePreferences
 import eu.kanade.tachiyomi.extension.InstallStep
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.extension.anime.model.AnimeLoadResult
+import eu.kanade.tachiyomi.extension.model.ExtensionLoadError
+import eu.kanade.tachiyomi.extension.model.withFailure
+import eu.kanade.tachiyomi.extension.model.withoutPackage
 import eu.kanade.tachiyomi.extension.anime.model.AvailableAnimeSources
 import eu.kanade.tachiyomi.extension.anime.api.AnimeExtensionApi
 import eu.kanade.tachiyomi.extension.util.ExtensionInstallReceiver
@@ -110,6 +113,10 @@ class AnimeExtensionManager(
         MutableStateFlow(emptyList<AnimeExtension.Untrusted>())
     val untrustedExtensionsFlow = _untrustedAnimeExtensionsFlow.asStateFlow()
 
+    private val _failedAnimeExtensionsFlow =
+        MutableStateFlow(emptyList<ExtensionLoadError>())
+    val failedExtensionsFlow = _failedAnimeExtensionsFlow.asStateFlow()
+
     init {
         scope.launch {
             initAnimeExtensions()
@@ -130,6 +137,10 @@ class AnimeExtensionManager(
         _untrustedAnimeExtensionsFlow.value = animeextensions
             .filterIsInstance<AnimeLoadResult.Untrusted>()
             .map { it.extension }
+
+        _failedAnimeExtensionsFlow.value = animeextensions
+            .filterIsInstance<AnimeLoadResult.Error>()
+            .map { it.error }
 
         isInitialized = true
         _isInitializedFlow.value = true
@@ -301,6 +312,7 @@ class AnimeExtensionManager(
      * @param extension The anime extension to be registered.
      */
     private fun registerNewExtension(extension: AnimeExtension.Installed) {
+        _failedAnimeExtensionsFlow.value = _failedAnimeExtensionsFlow.value.withoutPackage(extension.pkgName)
         _installedAnimeExtensionsFlow.value += extension
     }
 
@@ -311,6 +323,7 @@ class AnimeExtensionManager(
      * @param extension The anime extension to be registered.
      */
     private fun registerUpdatedExtension(extension: AnimeExtension.Installed) {
+        _failedAnimeExtensionsFlow.value = _failedAnimeExtensionsFlow.value.withoutPackage(extension.pkgName)
         val mutInstalledAnimeExtensions = _installedAnimeExtensionsFlow.value.toMutableList()
         val index = mutInstalledAnimeExtensions.indexOfFirst { it.pkgName == extension.pkgName }
         if (index != -1) {
@@ -338,6 +351,7 @@ class AnimeExtensionManager(
         if (untrustedAnimeExtension != null) {
             _untrustedAnimeExtensionsFlow.value -= untrustedAnimeExtension
         }
+        _failedAnimeExtensionsFlow.value = _failedAnimeExtensionsFlow.value.withoutPackage(pkgName)
     }
 
     /**
@@ -357,6 +371,10 @@ class AnimeExtensionManager(
 
         override fun onExtensionUntrusted(extension: AnimeExtension.Untrusted) {
             _untrustedAnimeExtensionsFlow.value += extension
+        }
+
+        override fun onExtensionLoadFailed(error: ExtensionLoadError) {
+            _failedAnimeExtensionsFlow.value = _failedAnimeExtensionsFlow.value.withFailure(error)
         }
 
         override fun onPackageUninstalled(pkgName: String) {

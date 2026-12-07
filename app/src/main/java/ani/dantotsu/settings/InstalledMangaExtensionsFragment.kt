@@ -106,6 +106,12 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         setupExtensionsRecyclerView(extensionsRecyclerView, extensionsAdapter) {
             extensionsAdapter.updatePref()
         }
+        observeFailedExtensions(
+            binding.failedExtensionsBanner,
+            mangaExtensionManager.failedExtensionsFlow
+        ) { pkgName ->
+            mangaExtensionManager.uninstallExtension(pkgName)
+        }
 
 
         lifecycleScope.launch {

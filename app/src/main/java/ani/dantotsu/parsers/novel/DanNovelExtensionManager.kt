@@ -6,6 +6,11 @@ import ani.dantotsu.media.MediaType
 import ani.dantotsu.snackString
 import ani.dantotsu.util.Logger
 import eu.kanade.tachiyomi.extension.InstallStep
+import eu.kanade.tachiyomi.extension.model.ExtensionLoadError
+import eu.kanade.tachiyomi.extension.model.ExtensionLoadFailureReason
+import eu.kanade.tachiyomi.extension.model.rootSummary
+import eu.kanade.tachiyomi.extension.model.withFailure
+import eu.kanade.tachiyomi.extension.model.withoutPackage
 import eu.kanade.tachiyomi.extension.util.ExtensionInstallReceiver
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
@@ -40,6 +45,10 @@ class DanNovelExtensionManager(private val context: Context) {
         MutableStateFlow(emptyList<NovelExtension.Available>())
     val availableExtensionsFlow = _availableNovelExtensionsFlow.asStateFlow()
 
+    private val _failedNovelExtensionsFlow =
+        MutableStateFlow(emptyList<ExtensionLoadError>())
+    val failedExtensionsFlow = _failedNovelExtensionsFlow.asStateFlow()
+
     private var availableNovelExtensionsSourcesData: Map<Long, NovelSourceData> = emptyMap()
 
     fun getAppIcon(pkgName: String): Drawable? {
@@ -63,6 +72,19 @@ class DanNovelExtensionManager(private val context: Context) {
         _installedNovelExtensionsFlow.value = novelExtensions
             .filterIsInstance<NovelLoadResult.Success>()
             .map { it.extension }
+        _failedNovelExtensionsFlow.value = novelExtensions
+            .filterIsInstance<NovelLoadResult.Error>()
+            .mapNotNull { err ->
+                err.loadError ?: ExtensionLoadError(
+                    name = "Novel extension",
+                    pkgName = "",
+                    versionName = "",
+                    reason = ExtensionLoadFailureReason.FAILED,
+                    message = err.error.rootSummary(),
+                    stackTrace = err.error.stackTraceToString(),
+                    mediaTypeLabel = "Novel",
+                )
+            }
         isInitialized = true
         updatedInstalledNovelExtensionsStatuses(_availableNovelExtensionsFlow.value)
     }
@@ -171,6 +193,7 @@ class DanNovelExtensionManager(private val context: Context) {
     fun uninstallExtension(pkgName: String) = installer.uninstallApk(pkgName)
 
     private fun registerNewExtension(ext: NovelExtension.Installed) {
+        _failedNovelExtensionsFlow.value = _failedNovelExtensionsFlow.value.withoutPackage(ext.pkgName)
         val mut = _installedNovelExtensionsFlow.value.toMutableList()
         mut.removeAll { isSameNovelExtension(it.pkgName, it.name, ext.pkgName, ext.name) }
         mut.add(ext)
@@ -178,6 +201,7 @@ class DanNovelExtensionManager(private val context: Context) {
     }
 
     private fun registerUpdatedExtension(ext: NovelExtension.Installed) {
+        _failedNovelExtensionsFlow.value = _failedNovelExtensionsFlow.value.withoutPackage(ext.pkgName)
         val mut = _installedNovelExtensionsFlow.value.toMutableList()
         val index = mut.indexOfFirst { isSameNovelExtension(it.pkgName, it.name, ext.pkgName, ext.name) }
         if (index != -1) {
@@ -189,6 +213,7 @@ class DanNovelExtensionManager(private val context: Context) {
     }
 
     private fun unregisterNovelExtension(pkgName: String) {
+        _failedNovelExtensionsFlow.value = _failedNovelExtensionsFlow.value.withoutPackage(pkgName)
         val mut = _installedNovelExtensionsFlow.value.toMutableList()
         mut.removeAll { isSameNovelExtension(it.pkgName, it.name, pkgName, "") }
         _installedNovelExtensionsFlow.value = mut
@@ -200,6 +225,10 @@ class DanNovelExtensionManager(private val context: Context) {
 
         override fun onExtensionUpdated(extension: NovelExtension.Installed) =
             registerUpdatedExtension(extension.withUpdateCheck())
+
+        override fun onExtensionLoadFailed(error: ExtensionLoadError) {
+            _failedNovelExtensionsFlow.value = _failedNovelExtensionsFlow.value.withFailure(error)
+        }
 
         override fun onPackageUninstalled(pkgName: String) =
             unregisterNovelExtension(pkgName)

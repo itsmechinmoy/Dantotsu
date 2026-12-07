@@ -81,9 +81,15 @@ class App : Application(), GraphProvider<AppGraph> {
             ani.dantotsu.connections.crashlytics.CrashlyticsFactory.createCrashlytics()
         Injekt.addSingletonFactory<CrashlyticsInterface> { crashlytics }
         crashlytics.initialize(this)
-        Logger.init(this)
+        val isErrorProcess = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P &&
+            getProcessName().endsWith(":error_process")
+        if (!isErrorProcess) {
+            Logger.init(this)
+        }
         Thread.setDefaultUncaughtExceptionHandler(FinalExceptionHandler())
-        Logger.log(Log.WARN, "App: Logging started")
+        if (!isErrorProcess) {
+            Logger.log(Log.WARN, "App: Logging started")
+        }
 
 
         val useMaterialYou: Boolean = PrefManager.getVal(PrefName.UseMaterialYou)

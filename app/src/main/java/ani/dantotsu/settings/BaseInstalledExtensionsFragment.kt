@@ -22,6 +22,11 @@ import com.google.android.material.tabs.TabLayout
 import com.google.android.material.textfield.TextInputLayout
 import eu.kanade.tachiyomi.data.notification.Notifications
 import eu.kanade.tachiyomi.extension.InstallStep
+import eu.kanade.tachiyomi.extension.model.ExtensionLoadError
+import eu.kanade.tachiyomi.util.system.copyToClipboard
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 import rx.Observable
 import rx.android.schedulers.AndroidSchedulers
 import uy.kohesive.injekt.Injekt
@@ -176,5 +181,93 @@ open class BaseInstalledExtensionsFragment : Fragment() {
         } else {
             openPrefFragment(allSettings[0])
         }
+    }
+
+    fun observeFailedExtensions(
+        banner: TextView,
+        failedFlow: StateFlow<List<ExtensionLoadError>>,
+        onUninstall: (String) -> Unit
+    ) {
+        viewLifecycleOwner.lifecycleScope.launch {
+            failedFlow.collect { failed ->
+                if (failed.isEmpty()) {
+                    banner.isVisible = false
+                    banner.setOnClickListener(null)
+                } else {
+                    banner.text = getString(R.string.failed_extensions_banner, failed.size)
+                    banner.isVisible = true
+                    banner.setOnClickListener {
+                        showFailedExtensionsDialog(failed, onUninstall)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showFailedExtensionsDialog(
+        failed: List<ExtensionLoadError>,
+        onUninstall: (String) -> Unit
+    ) {
+        val ctx = context ?: return
+        if (failed.size == 1) {
+            showExtensionFailureDetailDialog(ctx, failed.first(), onUninstall)
+            return
+        }
+        val items = failed.map { "${it.name} — ${it.reason.label}" }.toTypedArray()
+        ctx.customAlertDialog().apply {
+            setTitle(getString(R.string.failed_extensions_title))
+            singleChoiceItems(items, -1) { which ->
+                failed.getOrNull(which)?.let {
+                    showExtensionFailureDetailDialog(ctx, it, onUninstall)
+                }
+            }
+            setNegButton(getString(R.string.close))
+            show()
+        }
+    }
+
+    private fun showExtensionFailureDetailDialog(
+        context: Context,
+        error: ExtensionLoadError,
+        onUninstall: (String) -> Unit
+    ) {
+        val reportText = Logger.formatExtensionFailure(error)
+        val density = context.resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+
+        val messageView = TextView(context).apply {
+            text = reportText
+            textSize = 12f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setTextIsSelectable(true)
+            setPadding(pad, (8 * density).toInt(), pad, pad)
+        }
+        val scrollView = android.widget.ScrollView(context).apply {
+            addView(messageView)
+        }
+
+        val dialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(context)
+            .setTitle("${error.name} (${error.reason.label})")
+            .setView(scrollView)
+            .setPositiveButton(R.string.copy_stacktrace) { _, _ ->
+                context.copyToClipboard(
+                    error.pkgName.ifBlank { error.name },
+                    error.stackTrace ?: reportText
+                )
+            }
+            .setNeutralButton(R.string.export_crash_logs) { _, _ ->
+                Logger.dumpCrashLogs(context)
+            }
+            .apply {
+                if (error.pkgName.isNotBlank()) {
+                    setNegativeButton(R.string.delete) { _, _ ->
+                        onUninstall(error.pkgName)
+                    }
+                } else {
+                    setNegativeButton(R.string.close, null)
+                }
+            }
+            .create()
+        dialog.show()
     }
 }

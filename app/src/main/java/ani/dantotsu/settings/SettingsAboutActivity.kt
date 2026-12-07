@@ -7,7 +7,6 @@ import ani.dantotsu.R
 import ani.dantotsu.buildMarkwon
 import ani.dantotsu.client
 import ani.dantotsu.others.CustomBottomDialog
-import ani.dantotsu.restartApp
 import ani.dantotsu.settings.rows.Section
 import ani.dantotsu.settings.rows.SettingsHost
 import ani.dantotsu.settings.rows.SettingsScreen
@@ -47,10 +46,12 @@ object AboutScreen : SettingsScreen("about", R.string.about, R.drawable.ic_round
             switchRow(PrefName.LogToFile, R.string.log_to_file, R.string.logging_warning,
                 R.drawable.ic_round_edit_note_24,
                 trailing = { host, box -> shareLogButton(host, box) },
-                onChange = { host, _ ->
-                    Logger.clearLog()
-                    host.activity.restartApp()
+                onChange = { host, enabled ->
+                    Logger.setFileLoggingEnabled(host.activity.applicationContext, enabled)
                 }),
+            actionRow("export_crash_logs", R.string.export_crash_logs, R.string.export_crash_logs_desc,
+                R.drawable.ic_round_share_24,
+                onClick = { host, _ -> Logger.dumpCrashLogs(host.activity) }),
             switchRow(PrefName.TrackMemoryLeaks, R.string.track_memory_leaks, R.string.track_memory_leaks_desc,
                 R.drawable.ic_round_history_24),
         )),
