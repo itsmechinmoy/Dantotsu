@@ -385,7 +385,7 @@ object ExtensionRepoMetaHelper {
             discord = discord ?: existing?.discord,
             githubUrl = githubUrl ?: existing?.githubUrl,
             iconUrl = iconUrl?.takeIf { it.isNotBlank() } ?: existing?.iconUrl,
-            hasFetchedMeta = hasFetchedMeta || (existing?.hasFetchedMeta == true),
+            hasFetchedMeta = hasFetchedMeta || existing?.hasFetchedMeta == true,
         )
         metaCache[key] = meta
         persistMetaCache()
@@ -497,7 +497,7 @@ object ExtensionRepoMetaHelper {
             val legacyRepo = runCatching { json.decodeFromString<NetworkLegacyExtensionRepo>(bodyString) }.getOrNull()
 
             val rootObj = runCatching { json.parseToJsonElement(bodyString).jsonObject }.getOrNull()
-            val metaObj = (rootObj?.get("meta") as? JsonObject) ?: rootObj
+            val metaObj = rootObj?.get("meta") as? JsonObject ?: rootObj
             val iconUrl = extractJsonString(metaObj, "icon", "iconUrl", "avatar")
                 ?: extractJsonString(rootObj, "icon", "iconUrl", "avatar")
 

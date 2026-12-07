@@ -384,7 +384,7 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
         val streamingEp = findStreamingEpisode(epNum)
 
         // Extension metadata takes top priority; external services only fill missing holes.
-        episode.filler = (sEp?.fillermark == true) || (fillerEp?.filler == true)
+        episode.filler = sEp?.fillermark == true || fillerEp?.filler == true
 
         val extDesc = cleanTitle(sEp?.summary)
         episode.desc = extDesc

@@ -92,39 +92,8 @@ object ChapterMerger {
         stamps: List<AniSkip.Stamp>,
         durationSec: Double?,
     ): List<PlayerChapter> {
-        val sortedStamps = stamps.sortedBy { it.interval.startTime }
-        val externalChapters = sortedStamps.flatMapIndexed { index, stamp ->
-            val startTime = if (index == 0 && stamp.interval.startTime < 1.0) 0.0 else stamp.interval.startTime
-            val startEntry = PlayerChapter(
-                name = stamp.displayLabel(),
-                startTimeSec = startTime,
-                isExternal = true,
-            )
-            val nextStart = sortedStamps.getOrNull(index + 1)?.interval?.startTime
-            val isNotLast = durationSec == null || abs(stamp.interval.endTime - durationSec) > 1.0
-            val isNotAdjacent = nextStart == null || abs(stamp.interval.endTime - nextStart) > 1.0
-            if (isNotLast && isNotAdjacent && stamp.interval.endTime > startTime + 1.0) {
-                listOf(startEntry, PlayerChapter(name = "", startTimeSec = stamp.interval.endTime, isExternal = false))
-            } else {
-                listOf(startEntry)
-            }
-        }
-
-        val nativeChapters = mpvChapters
-            .filter { native ->
-                externalChapters.none { ext ->
-                    ext.isExternal && abs(ext.startTimeSec - native.startTimeSec) < 1.0
-                }
-            }
-            .sortedBy { it.startTimeSec }
-            .mapIndexed { idx, native ->
-                PlayerChapter(
-                    name = native.title,
-                    startTimeSec = if (idx == 0 && native.startTimeSec < 1.0) 0.0 else native.startTimeSec,
-                    isExternal = false,
-                )
-            }
-
+        val externalChapters = buildExternalChapters(stamps, durationSec)
+        val nativeChapters = filterNativeChapters(mpvChapters, externalChapters)
         val filteredExternal = externalChapters.filter { ext ->
             nativeChapters.none { native ->
                 !ext.isExternal && abs(ext.startTimeSec - native.startTimeSec) < 1.0
@@ -143,6 +112,49 @@ object ChapterMerger {
         return withZero.filterIndexed { idx, chapter ->
             idx == 0 || !(chapter.name.isEmpty() && withZero[idx - 1].name.isEmpty())
         }
+    }
+
+    private fun buildExternalChapters(
+        stamps: List<AniSkip.Stamp>,
+        durationSec: Double?,
+    ): List<PlayerChapter> {
+        val sortedStamps = stamps.sortedBy { it.interval.startTime }
+        return sortedStamps.flatMapIndexed { index, stamp ->
+            val startTime = if (index == 0 && stamp.interval.startTime < 1.0) 0.0 else stamp.interval.startTime
+            val startEntry = PlayerChapter(
+                name = stamp.displayLabel(),
+                startTimeSec = startTime,
+                isExternal = true,
+            )
+            val nextStart = sortedStamps.getOrNull(index + 1)?.interval?.startTime
+            val isNotLast = durationSec == null || abs(stamp.interval.endTime - durationSec) > 1.0
+            val isNotAdjacent = nextStart == null || abs(stamp.interval.endTime - nextStart) > 1.0
+            if (isNotLast && isNotAdjacent && stamp.interval.endTime > startTime + 1.0) {
+                listOf(startEntry, PlayerChapter(name = "", startTimeSec = stamp.interval.endTime, isExternal = false))
+            } else {
+                listOf(startEntry)
+            }
+        }
+    }
+
+    private fun filterNativeChapters(
+        mpvChapters: List<MpvChapter>,
+        externalChapters: List<PlayerChapter>,
+    ): List<PlayerChapter> {
+        return mpvChapters
+            .filter { native ->
+                externalChapters.none { ext ->
+                    ext.isExternal && abs(ext.startTimeSec - native.startTimeSec) < 1.0
+                }
+            }
+            .sortedBy { it.startTimeSec }
+            .mapIndexed { idx, native ->
+                PlayerChapter(
+                    name = native.title,
+                    startTimeSec = if (idx == 0 && native.startTimeSec < 1.0) 0.0 else native.startTimeSec,
+                    isExternal = false,
+                )
+            }
     }
 
     fun findActiveChapterIndex(chapters: List<PlayerChapter>, positionMs: Long): Int {
