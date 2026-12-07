@@ -62,6 +62,8 @@ data class SubtitleTrack(
     val isSelected: Boolean = false,
     val isForced: Boolean = false,
     val isExternal: Boolean = false,
+    val rawTitle: String? = null,
+    val externalFilename: String? = null,
 )
 
 data class ExternalSubtitle(
@@ -110,6 +112,7 @@ private data class RawMpvTrack(
     val selected: Boolean = false,
     val forced: Boolean = false,
     val external: Boolean = false,
+    @SerialName("external-filename") val externalFilename: String? = null,
     @SerialName("demux-channel-count") val demuxChannelCount: Int? = null,
     @SerialName("audio-channels") val audioChannels: Int? = null,
     @SerialName("channel-layout") val channelLayout: String? = null,
@@ -218,6 +221,8 @@ object TrackParser {
             isSelected = t.selected,
             isForced = t.forced,
             isExternal = t.external,
+            rawTitle = t.title?.trim()?.takeIf { it.isNotEmpty() },
+            externalFilename = t.externalFilename,
         )
     }
 

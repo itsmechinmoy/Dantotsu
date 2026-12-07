@@ -1020,7 +1020,12 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
                 PrefManager.setCustomVal("subLang_${ctx.mediaId}", item.language)
                 PrefManager.setVal(PrefName.Subtitles, true)
                 ctx.mpvActivity?.subtitleManager?.clearOnlineSubtitle(ctx.mediaId, episode.number)
-                val selected = ctx.mpvActivity?.subtitleManager?.selectSubtitleByLabel(item.language) == true
+                val resolvedUrl = PlayerSubtitleManager.resolveSubtitleUrl(
+                    item.file.url,
+                    curExt?.server?.embed?.url.orEmpty(),
+                    ""
+                )
+                val selected = ctx.mpvActivity?.subtitleManager?.selectSubtitleByLabel(item.language, resolvedUrl) == true
                 if (!selected && item.file.url.isNotBlank()) {
                     ctx.mpvActivity?.subtitleManager?.applyOtherServerSubtitle(item, episode.selectedExtractor ?: "Server", item.language)
                 }
