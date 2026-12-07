@@ -60,6 +60,8 @@ import ani.dantotsu.settings.PlayerSettingsActivity
 import ani.dantotsu.media.comments.CommentsFragment
 import ani.dantotsu.snackString
 import ani.dantotsu.parsers.StreamTypeDetector
+import ani.dantotsu.parsers.Video
+import ani.dantotsu.parsers.VideoExtractor
 import ani.dantotsu.torrent.TorrentRelayLink
 import okhttp3.OkHttpClient
 import ani.dantotsu.notifications.comment.MediaNameFetch
@@ -793,88 +795,101 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         interfaceHandler.postDelayed(interfaceRunnable, 5000L)
     }
 
-    fun startCompactPlayback(targetMedia: Media): Boolean {
-        if (!::binding.isInitialized) return false
-        if (targetMedia.anime == null) return false
-        if (!PrefManager.getVal<Boolean>(PrefName.CompactPlayerViewEnabled)) return false
-        if (resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return false
+    private data class CompactPlaybackSource(
+        val epKey: String,
+        val episode: Episode,
+        val extractor: VideoExtractor,
+        val video: Video,
+    )
 
-        val epKey = targetMedia.anime?.selectedEpisode ?: return false
-        val ep = targetMedia.anime?.episodes?.getEpisode(epKey) ?: model.getEpisode().value ?: return false
-        val ext = ep.extractors?.find { it.server.name == ep.selectedExtractor }
-            ?: ep.extractors?.firstOrNull { it.isPreferred }
-            ?: ep.extractors?.firstOrNull()
-            ?: return false
-        val video = ext.videos.getOrNull(ep.selectedVideo) ?: ext.videos.firstOrNull() ?: return false
-
+    private fun isUnsupportedCompactStream(extractor: VideoExtractor, video: Video): Boolean {
         val rawUrl = video.file.url
-        val isTorrent = TorrentRelayLink.parse(rawUrl) != null ||
+        if (video.drm != null || extractor.server.offline) return true
+        return TorrentRelayLink.parse(rawUrl) != null ||
             StreamTypeDetector.isTorrentStreamUrl(rawUrl) ||
             rawUrl.startsWith("magnet:", ignoreCase = true) ||
             rawUrl.endsWith(".torrent", ignoreCase = true)
-        if (isTorrent || video.drm != null || ext.server.offline) {
-            return false
-        }
+    }
 
+    private fun resolveCompactPlaybackSource(targetMedia: Media): CompactPlaybackSource? {
+        if (!::binding.isInitialized || targetMedia.anime == null) return null
+        if (!PrefManager.getVal<Boolean>(PrefName.CompactPlayerViewEnabled)) return null
+        if (resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return null
+        val epKey = targetMedia.anime.selectedEpisode ?: return null
+        val ep = targetMedia.anime.episodes?.getEpisode(epKey) ?: model.getEpisode().value ?: return null
+        val ext = selectEpisodeExtractor(ep) ?: return null
+        val video = ext.videos.getOrNull(ep.selectedVideo) ?: ext.videos.firstOrNull() ?: return null
+        if (isUnsupportedCompactStream(ext, video)) return null
+        return CompactPlaybackSource(epKey, ep, ext, video)
+    }
+
+    private fun selectEpisodeExtractor(ep: Episode): VideoExtractor? {
+        return ep.extractors?.find { it.server.name == ep.selectedExtractor }
+            ?: ep.extractors?.firstOrNull { it.isPreferred }
+            ?: ep.extractors?.firstOrNull()
+    }
+
+    private fun applyCompactPlayerLayout(playerView: DantotsuPlayerView, container: View) {
         trailerBannerHelper?.hideAndFallback()
         interfaceHandler.removeCallbacks(interfaceRunnable)
         isTrailerInterfaceHidden = false
-        binding.mediaCover.animate().cancel()
-        binding.mediaCover.alpha = 1f
-        binding.mediaTitleCollapse.animate().cancel()
-        binding.mediaTitleCollapse.alpha = 1f
-        binding.mediaTitleCollapse.isInvisible = false
-        binding.mediaStatus.animate().cancel()
-        binding.mediaStatus.alpha = 1f
-        binding.mediaStatus.isInvisible = false
-        this.media = targetMedia
-        compactCurrentEpisodeKey = epKey
-        compactCurrentEpisode = ep
-
-        val container = binding.compactPlayerContainer ?: return false
-        val playerView = binding.compactPlayerView ?: return false
+        listOf(binding.mediaCover, binding.mediaTitleCollapse, binding.mediaStatus).forEach { view ->
+            view.animate().cancel()
+            view.alpha = 1f
+            if (view !== binding.mediaCover) view.isInvisible = false
+        }
         val screenW = resources.displayMetrics.widthPixels
         playerView.updateLayoutParams { height = screenW * 9 / 16 }
         container.setPadding(0, statusBarHeight, 0, 0)
-
-        binding.mediaBanner.isVisible = false
-        binding.mediaBannerNoKen.isVisible = false
-        binding.mediaCollapseContainer.isVisible = false
-        binding.mediaCover.isVisible = false
-        binding.mediaClose.isVisible = false
-        binding.mediaHome.isVisible = false
-        binding.incognito.isVisible = false
+        listOf(
+            binding.mediaBanner, binding.mediaBannerNoKen, binding.mediaCollapseContainer,
+            binding.mediaCover, binding.mediaClose, binding.mediaHome, binding.incognito
+        ).forEach { it.isVisible = false }
         container.isVisible = true
-
         (binding.mediaCollapsing.layoutParams as? AppBarLayout.LayoutParams)?.let { lp ->
             lp.scrollFlags = 0
             binding.mediaCollapsing.layoutParams = lp
         }
         binding.mediaAppBar.setExpanded(true, false)
+    }
+
+    private fun ensureCompactEpisodeObserver() {
+        if (compactEpisodeObserverRegistered) return
+        compactEpisodeObserverRegistered = true
+        model.getEpisode().observe(this) { updatedEp ->
+            handleCompactEpisodeUpdate(updatedEp)
+        }
+    }
+
+    private fun handleCompactEpisodeUpdate(updatedEp: Episode?) {
+        if (!compactPlayerActive || updatedEp == null) return
+        val uExt = selectEpisodeExtractor(updatedEp) ?: return
+        val uVideo = uExt.videos.getOrNull(updatedEp.selectedVideo) ?: uExt.videos.firstOrNull() ?: return
+        val updatedKey = updatedEp.number
+        if (updatedKey != compactCurrentEpisodeKey || uVideo.file.url != compactPlayerManager?.currentVideo?.file?.url) {
+            compactCurrentEpisodeKey = updatedKey
+            playVideoInCompact(uExt, uVideo, updatedEp)
+        }
+    }
+
+    fun startCompactPlayback(targetMedia: Media): Boolean {
+        val source = resolveCompactPlaybackSource(targetMedia) ?: return false
+        val container = binding.compactPlayerContainer ?: return false
+        val playerView = binding.compactPlayerView ?: return false
+
+        this.media = targetMedia
+        compactCurrentEpisodeKey = source.epKey
+        compactCurrentEpisode = source.episode
+        applyCompactPlayerLayout(playerView, container)
 
         if (!compactPlayerActive) {
             compactPlayerActive = true
             compactBackCallback.isEnabled = true
             initCompactPlayerControls(playerView)
-            if (!compactEpisodeObserverRegistered) {
-                compactEpisodeObserverRegistered = true
-                model.getEpisode().observe(this) { updatedEp ->
-                    if (!compactPlayerActive || updatedEp == null) return@observe
-                    val updatedKey = updatedEp.number
-                    val uExt = updatedEp.extractors?.find { it.server.name == updatedEp.selectedExtractor }
-                        ?: updatedEp.extractors?.firstOrNull { it.isPreferred }
-                        ?: updatedEp.extractors?.firstOrNull()
-                        ?: return@observe
-                    val uVideo = uExt.videos.getOrNull(updatedEp.selectedVideo) ?: uExt.videos.firstOrNull() ?: return@observe
-                    if (updatedKey != compactCurrentEpisodeKey || uVideo.file.url != compactPlayerManager?.currentVideo?.file?.url) {
-                        compactCurrentEpisodeKey = updatedKey
-                        playVideoInCompact(uExt, uVideo, updatedEp)
-                    }
-                }
-            }
+            ensureCompactEpisodeObserver()
         }
 
-        playVideoInCompact(ext, video, ep)
+        playVideoInCompact(source.extractor, source.video, source.episode)
         return true
     }
 

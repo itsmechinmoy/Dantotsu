@@ -84,6 +84,7 @@ class AnimeDownloaderService : Service() {
     private val mutex = Mutex()
     private var queueJob: Job? = null
     private val queueMutex = Mutex()
+    private val mediaInfoMutex = Mutex()
     private val currentTasks get() = AnimeServiceDataSingleton.currentTasks
     private val ffExtension = Injekt.get<DownloadAddonManager>().extension?.extension
 
@@ -554,34 +555,31 @@ class AnimeDownloaderService : Service() {
 
     private fun CoroutineScope.saveMediaInfo(task: AnimeDownloadTask, directory: DocumentFile) {
         launch(Dispatchers.IO) {
-            try {
-                directory.findFile("media.json")?.forceDelete(this@AnimeDownloaderService)
-                val file = directory.createFile("application/json", "media.json")
-                    ?: return@launch
-                val episodeDirectory =
-                    getSubDirectory(
-                        this@AnimeDownloaderService,
-                        MediaType.ANIME,
-                        false,
-                        task.title,
-                        task.episode
-                    )
-                        ?: return@launch
+            mediaInfoMutex.withLock {
+                try {
+                    val episodeDirectory =
+                        getSubDirectory(
+                            this@AnimeDownloaderService,
+                            MediaType.ANIME,
+                            false,
+                            task.title,
+                            task.episode
+                        )
+                            ?: return@withLock
 
-                val gson = GsonBuilder()
-                    .registerTypeAdapter(SChapter::class.java, InstanceCreator<SChapter> {
-                        SChapterImpl() // Provide an instance of SChapterImpl
-                    })
-                    .registerTypeAdapter(SAnime::class.java, InstanceCreator<SAnime> {
-                        SAnimeImpl() // Provide an instance of SAnimeImpl
-                    })
-                    .registerTypeAdapter(SEpisode::class.java, InstanceCreator<SEpisode> {
-                        SEpisodeImpl() // Provide an instance of SEpisodeImpl
-                    })
-                    .create()
-                val mediaJson = gson.toJson(task.sourceMedia)
-                val media = gson.fromJson(mediaJson, Media::class.java)
-                if (media != null) {
+                    val gson = GsonBuilder()
+                        .registerTypeAdapter(SChapter::class.java, InstanceCreator<SChapter> {
+                            SChapterImpl() // Provide an instance of SChapterImpl
+                        })
+                        .registerTypeAdapter(SAnime::class.java, InstanceCreator<SAnime> {
+                            SAnimeImpl() // Provide an instance of SAnimeImpl
+                        })
+                        .registerTypeAdapter(SEpisode::class.java, InstanceCreator<SEpisode> {
+                            SEpisodeImpl() // Provide an instance of SEpisodeImpl
+                        })
+                        .create()
+                    val mediaJson = gson.toJson(task.sourceMedia)
+                    val media = gson.fromJson(mediaJson, Media::class.java) ?: return@withLock
                     media.cover = media.cover?.let {
                         ensureImage(it, directory, "cover.jpg")
                     }
@@ -599,25 +597,16 @@ class AnimeDownloaderService : Service() {
                     }
 
                     val jsonString = gson.toJson(media)
-                    withContext(Dispatchers.Main) {
-                        try {
-                            file.openOutputStream(this@AnimeDownloaderService, false).use { output ->
-                                if (output == null) throw Exception("Output stream is null")
-                                output.write(jsonString.toByteArray())
-                            }
-                        } catch (e: android.system.ErrnoException) {
-                            e.printStackTrace()
-                            Toast.makeText(
-                                this@AnimeDownloaderService,
-                                "Error while saving: ${e.localizedMessage}",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }
+                    directory.findFile("media.json")?.forceDelete(this@AnimeDownloaderService)
+                    val file = directory.createFile("application/json", "media.json")
+                        ?: throw IllegalStateException("Failed to create media.json")
+                    file.openOutputStream(this@AnimeDownloaderService, false)?.use { output ->
+                        output.write(jsonString.toByteArray())
+                    } ?: throw IllegalStateException("Output stream is null")
+                } catch (e: Exception) {
+                    Logger.log("Failed to save media info: ${e.message}")
+                    e.printStackTrace()
                 }
-            } catch (e: Exception) {
-                Logger.log("Failed to save media info: ${e.message}")
-                e.printStackTrace()
             }
         }
     }

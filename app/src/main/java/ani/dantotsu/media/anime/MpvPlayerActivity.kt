@@ -1431,14 +1431,30 @@ class MpvPlayerActivity : AppCompatActivity() {
         PrefManager.setCustomVal("continueAnimeList", list)
     }
 
+    private fun isForcedOrSignsSubtitle(language: String): Boolean {
+        return Regex("""(?i)\b(forced|signs(?:\s*(?:&|and)?\s*songs?)?|songs?)\b""").containsMatchIn(language)
+    }
+
     private fun isMatchingSubtitleLanguage(language: String, lang: String): Boolean {
-        return language.contains(lang, true) ||
-            language.contains("English", true) ||
+        if (language.equals(lang, true) || language.contains(lang, true)) return true
+        val wantsEnglish = lang.equals("English", true) ||
+            Regex("""(?i)^en(?:g)?$""").matches(lang.trim())
+        if (!wantsEnglish) return false
+        return language.contains("English", true) ||
             Regex("""(?i)(?:^|[^a-zA-Z])(en|eng)(?:[^a-zA-Z]|$)""").containsMatchIn(language)
     }
 
     private fun findDefaultSubtitle(subtitles: List<Subtitle>, lang: String): Subtitle? {
-        return subtitles.find { isMatchingSubtitleLanguage(it.language, lang) } ?: subtitles.firstOrNull()
+        if (subtitles.isEmpty()) return null
+        val wantForced = isForcedOrSignsSubtitle(lang)
+        val fullSubtitles = if (wantForced) subtitles else subtitles.filterNot { isForcedOrSignsSubtitle(it.language) }
+        return fullSubtitles.firstOrNull { it.language.equals(lang, true) }
+            ?: fullSubtitles.firstOrNull { isMatchingSubtitleLanguage(it.language, lang) }
+            ?: fullSubtitles.firstOrNull { isMatchingSubtitleLanguage(it.language, "English") }
+            ?: subtitles.firstOrNull { it.language.equals(lang, true) }
+            ?: subtitles.firstOrNull { isMatchingSubtitleLanguage(it.language, lang) }
+            ?: subtitles.firstOrNull { isMatchingSubtitleLanguage(it.language, "English") }
+            ?: subtitles.firstOrNull()
     }
 
     private fun resolveInitialSubtitle(ext: VideoExtractor, lang: String): Subtitle? {

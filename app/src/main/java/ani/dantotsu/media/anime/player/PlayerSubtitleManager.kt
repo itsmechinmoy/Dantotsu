@@ -71,6 +71,7 @@ class PlayerSubtitleManager(
     private var serverSubJob: Job? = null
 
     @Volatile var pendingSubtitleLabel: String? = null
+    @Volatile var pendingSubtitleUrl: String? = null
     @Volatile var pendingTrackId: String? = null
     @Volatile var initialSubtitleLabel: String? = null
 
@@ -249,14 +250,31 @@ class PlayerSubtitleManager(
         }
     }
 
+    private fun isForcedOrSignsLabel(label: String?): Boolean {
+        if (label.isNullOrBlank()) return false
+        return Regex("""(?i)\b(forced|signs(?:\s*(?:&|and)?\s*songs?)?|songs?)\b""").containsMatchIn(label)
+    }
+
     private fun isTargetSubtitleMatch(language: String, targetLabel: String?): Boolean {
-        if (targetLabel == null) return false
+        if (targetLabel.isNullOrBlank()) return false
         if (language.equals(targetLabel, ignoreCase = true) || language.contains(targetLabel, ignoreCase = true)) return true
-        if (targetLabel.equals("English", ignoreCase = true)) {
-            if (language.contains("Eng", ignoreCase = true)) return true
-            return Regex("(?i)(?:^|[^a-zA-Z])(en|eng)(?:[^a-zA-Z]|$)").containsMatchIn(language)
+        if (targetLabel.equals("English", ignoreCase = true) ||
+            Regex("""(?i)^en(?:g)?$""").matches(targetLabel.trim())
+        ) {
+            if (language.contains("English", ignoreCase = true) || language.contains("Eng", ignoreCase = true)) return true
+            return Regex("""(?i)(?:^|[^a-zA-Z])(en|eng)(?:[^a-zA-Z]|$)""").containsMatchIn(language)
         }
         return false
+    }
+
+    private fun selectPreferredServerSubtitle(subtitles: List<Subtitle>, targetLabel: String?): Subtitle? {
+        if (targetLabel.isNullOrBlank() || subtitles.isEmpty()) return null
+        val wantForced = isForcedOrSignsLabel(targetLabel)
+        val nonForced = if (wantForced) subtitles else subtitles.filterNot { isForcedOrSignsLabel(it.language) }
+        return nonForced.firstOrNull { it.language.equals(targetLabel, ignoreCase = true) }
+            ?: nonForced.firstOrNull { isTargetSubtitleMatch(it.language, targetLabel) }
+            ?: subtitles.firstOrNull { it.language.equals(targetLabel, ignoreCase = true) }
+            ?: subtitles.firstOrNull { isTargetSubtitleMatch(it.language, targetLabel) }
     }
 
     fun buildExternalSubtitles(
@@ -268,6 +286,11 @@ class PlayerSubtitleManager(
     ): List<ExternalSubtitle> {
         loadLocalFonts()
         val targetLabel = defaultSubLanguage ?: initialSubtitleLabel
+        val preferredSub = if (pendingSubtitleLabel == null) {
+            selectPreferredServerSubtitle(subtitles, targetLabel)
+        } else {
+            null
+        }
         return subtitles.mapIndexedNotNull { index, subtitle ->
             val rawUrl = if (!hasExtSubtitles) currentVideoUrl else subtitle.file.url
             if (rawUrl.isBlank()) return@mapIndexedNotNull null
@@ -275,9 +298,9 @@ class PlayerSubtitleManager(
             val subtitleLangCodeRaw = LanguageMapper.getLanguageCode(subtitle.language)
             val subtitleLanguageCode =
                 subtitleLangCodeRaw.takeUnless { it.equals("all", ignoreCase = true) || it.isBlank() } ?: "und"
-            val isMatch = isTargetSubtitleMatch(subtitle.language, targetLabel)
-            if (isMatch && pendingSubtitleLabel == null) {
+            if (preferredSub === subtitle && pendingSubtitleLabel == null) {
                 pendingSubtitleLabel = subtitle.language
+                pendingSubtitleUrl = resolvedSubtitleUrl
             }
             ExternalSubtitle(
                 url = resolvedSubtitleUrl,
@@ -724,21 +747,59 @@ class PlayerSubtitleManager(
         }
     }
 
-    fun selectSubtitleByLabel(label: String?): Boolean {
+    fun selectSubtitleByLabel(label: String?, subtitleUrl: String? = null): Boolean {
         val mpv = getMpv() ?: return false
         val tracks = mpv.subtitleTracks.value
-        val match = findMatchingTrack(tracks, label) ?: return false
+        val match = findMatchingTrack(tracks, label, subtitleUrl) ?: return false
         selectSubtitleTrack(match.id)
-        snackString("Subtitle loaded: ${match.name}", activity)
+        val displayLabel = match.rawTitle ?: match.name
+        snackString("Subtitle loaded: $displayLabel", activity)
         return true
     }
 
-    private fun findMatchingTrack(tracks: List<SubtitleTrack>, label: String?): SubtitleTrack? {
+    private fun trackBaseName(track: SubtitleTrack): String {
+        return track.rawTitle ?: track.name.substringBefore(" · ").trim()
+    }
+
+    private fun isForcedTrack(track: SubtitleTrack): Boolean {
+        return track.isForced || isForcedOrSignsLabel(trackBaseName(track))
+    }
+
+    private fun findMatchingTrack(
+        tracks: List<SubtitleTrack>,
+        label: String?,
+        url: String? = null,
+        allowForcedFallback: Boolean = true
+    ): SubtitleTrack? {
+        if (!url.isNullOrBlank()) {
+            tracks.firstOrNull { it.externalFilename == url }?.let { return it }
+        }
         if (label.isNullOrBlank()) return null
+
+        val wantForced = isForcedOrSignsLabel(label)
+        val exactTitleMatches = tracks.filter {
+            trackBaseName(it).equals(label, ignoreCase = true) || it.name.equals(label, ignoreCase = true)
+        }
+        if (exactTitleMatches.isNotEmpty()) {
+            return if (wantForced) {
+                exactTitleMatches.firstOrNull()
+            } else {
+                exactTitleMatches.firstOrNull { !isForcedTrack(it) } ?: exactTitleMatches.firstOrNull()
+            }
+        }
+
+        val candidates = if (wantForced) tracks else tracks.filterNot { isForcedTrack(it) }
+        val nonForcedMatch = candidates.firstOrNull { track ->
+            track.language.equals(label, ignoreCase = true) ||
+                isTargetSubtitleMatch(trackBaseName(track), label) ||
+                (!track.language.isNullOrBlank() && isTargetSubtitleMatch(track.language, label))
+        }
+        if (nonForcedMatch != null) return nonForcedMatch
+        if (!allowForcedFallback) return null
+
         return tracks.firstOrNull { track ->
-            track.name.equals(label, ignoreCase = true) ||
-                track.language.equals(label, ignoreCase = true) ||
-                isTargetSubtitleMatch(track.name, label) ||
+            track.language.equals(label, ignoreCase = true) ||
+                isTargetSubtitleMatch(trackBaseName(track), label) ||
                 (!track.language.isNullOrBlank() && isTargetSubtitleMatch(track.language, label))
         }
     }
@@ -747,16 +808,24 @@ class PlayerSubtitleManager(
         if (!PrefManager.getVal<Boolean>(PrefName.Subtitles)) return
         val userLabel = pendingSubtitleLabel
         val pendingLabel = userLabel ?: initialSubtitleLabel
-        if (pendingLabel.isNullOrBlank()) return
+        val pendingUrl = pendingSubtitleUrl
+        if (pendingLabel.isNullOrBlank() && pendingUrl.isNullOrBlank()) return
 
-        val match = findMatchingTrack(tracks, pendingLabel) ?: return
+        val match = findMatchingTrack(
+            tracks = tracks,
+            label = pendingLabel,
+            url = pendingUrl,
+            allowForcedFallback = pendingUrl.isNullOrBlank()
+        ) ?: return
         loadLocalFonts()
         pendingTrackId = null
         pendingSubtitleLabel = null
+        pendingSubtitleUrl = null
         initialSubtitleLabel = null
         selectSubtitleTrack(match.id)
         if (userLabel != null) {
-            snackString("Subtitle loaded: ${match.name}", activity)
+            val displayLabel = match.rawTitle ?: match.name
+            snackString("Subtitle loaded: $displayLabel", activity)
         }
     }
 

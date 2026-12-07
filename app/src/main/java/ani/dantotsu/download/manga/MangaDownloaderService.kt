@@ -83,6 +83,7 @@ class MangaDownloaderService : Service() {
     private val mutex = Mutex()
     private var queueJob: Job? = null
     private val queueMutex = Mutex()
+    private val mediaInfoMutex = Mutex()
 
     override fun onBind(intent: Intent?): IBinder? {
         // This is only required for bound services.
@@ -424,32 +425,32 @@ class MangaDownloaderService : Service() {
     @OptIn(DelicateCoroutinesApi::class)
     private fun saveMediaInfo(task: DownloadTask, directory: DocumentFile) {
         launchIO {
-            directory.findFile("media.json")?.forceDelete(this@MangaDownloaderService)
-            val file = directory.createFile("application/json", "media.json")
-                ?: throw Exception("File not created")
-            val gson = GsonBuilder()
-                .registerTypeAdapter(SChapter::class.java, InstanceCreator<SChapter> {
-                    SChapterImpl() // Provide an instance of SChapterImpl
-                })
-                .create()
-            val mediaJson = gson.toJson(task.sourceMedia)
-            val media = gson.fromJson(mediaJson, Media::class.java)
-            if (media != null) {
-                media.cover = media.cover?.let { downloadImage(it, directory, "cover.jpg") }
-                media.banner = media.banner?.let { downloadImage(it, directory, "banner.jpg") }
+            mediaInfoMutex.withLock {
+                try {
+                    val gson = GsonBuilder()
+                        .registerTypeAdapter(SChapter::class.java, InstanceCreator<SChapter> {
+                            SChapterImpl() // Provide an instance of SChapterImpl
+                        })
+                        .create()
+                    val mediaJson = gson.toJson(task.sourceMedia)
+                    val media = gson.fromJson(mediaJson, Media::class.java) ?: return@withLock
+                    media.cover = media.cover?.let { ensureImage(it, directory, "cover.jpg") }
+                    media.banner = media.banner?.let { ensureImage(it, directory, "banner.jpg") }
 
-                val jsonString = gson.toJson(media)
-                withContext(Dispatchers.Main) {
-                    try {
-                        file.openOutputStream(this@MangaDownloaderService, false).use { output ->
-                            if (output == null) throw Exception("Output stream is null")
-                            output.write(jsonString.toByteArray())
-                        }
-                    } catch (e: android.system.ErrnoException) {
-                        e.printStackTrace()
+                    val jsonString = gson.toJson(media)
+                    directory.findFile("media.json")?.forceDelete(this@MangaDownloaderService)
+                    val file = directory.createFile("application/json", "media.json")
+                        ?: throw IllegalStateException("Failed to create media.json")
+                    file.openOutputStream(this@MangaDownloaderService, false)?.use { output ->
+                        output.write(jsonString.toByteArray())
+                    } ?: throw IllegalStateException("Output stream is null")
+                } catch (e: Exception) {
+                    Logger.log("Failed to save media.json: ${e.message}")
+                    Injekt.get<CrashlyticsInterface>().logException(e)
+                    withContext(Dispatchers.Main) {
                         Toast.makeText(
                             this@MangaDownloaderService,
-                            "Error while saving: ${e.localizedMessage}",
+                            "Error while saving: ${e.localizedMessage ?: e.message}",
                             Toast.LENGTH_LONG
                         ).show()
                     }
@@ -457,6 +458,15 @@ class MangaDownloaderService : Service() {
             }
         }
     }
+
+    private suspend fun ensureImage(url: String, directory: DocumentFile, name: String): String? =
+        withContext(Dispatchers.IO) {
+            val existing = directory.findFile(name)
+            if (existing != null && existing.isFile && existing.length() > 0L) {
+                return@withContext existing.uri.toString()
+            }
+            downloadImage(url, directory, name)
+        }
 
 
     private suspend fun downloadImage(url: String, directory: DocumentFile, name: String): String? =
