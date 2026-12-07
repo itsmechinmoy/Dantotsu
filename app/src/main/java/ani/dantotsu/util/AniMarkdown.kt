@@ -76,6 +76,26 @@ class AniMarkdown { //istg anilist has the worst api
             }
         }
 
+        private val RAW_SPOILER_REGEX = Regex("""~!(?:\{([^}\r\n<>]*)\})?([\s\S]+?)!~""")
+
+        private fun String.convertRawSpoilersToHtml(): String {
+            return RAW_SPOILER_REGEX.replace(this) { match ->
+                val rawLabel = match.groupValues[1].trim()
+                val body = match.groupValues[2]
+                val labelAttr = if (rawLabel.isNotEmpty()) {
+                    val escaped = rawLabel
+                        .replace("&", "&amp;")
+                        .replace("\"", "&quot;")
+                        .replace("<", "&lt;")
+                        .replace(">", "&gt;")
+                    """ data-label="$escaped""""
+                } else {
+                    ""
+                }
+                """<span class="markdown-spoiler"$labelAttr>$body</span>"""
+            }
+        }
+
         private fun String.replaceLeftovers(): String {
             return this.replace("&nbsp;", " ")
                 .replace("&amp;", "&")
@@ -112,6 +132,7 @@ class AniMarkdown { //istg anilist has the worst api
                 .convertYoutubeToHtml()
                 .convertWebmToHtml()
                 .convertCenterToHtml()
+                .convertRawSpoilersToHtml()
                 .replaceLeftovers()
                 .underlineToHtml()
         }
@@ -129,6 +150,7 @@ class AniMarkdown { //istg anilist has the worst api
                 .convertYoutubeToHtml(interactive = true)
                 .convertWebmToHtml()
                 .convertCenterToHtml()
+                .convertRawSpoilersToHtml()
                 .replaceLeftovers()
                 .underlineToHtml()
             val contentHtml = if (isProfileBio) {

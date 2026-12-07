@@ -16,7 +16,8 @@
         "com.github.tachiyomiorg:unifile",
         "com.github.mihon:unifile",
         "com.github.mihonapp:injekt",
-        "com.github.mihon.sqldelight-androidx-driver:sqldelight-androidx-driver"
+        "com.github.mihon.sqldelight-androidx-driver:sqldelight-androidx-driver",
+        "javax.xml.stream:stax-api"
       ],
       "enabled": false
     }
@@ -24,7 +25,7 @@
   "customManagers": [
     {
       "customType": "regex",
-      "fileMatch": ["(^|/)gradle/libs\\.versions\\.toml$"],
+      "managerFilePatterns": ["/(^|/)gradle/libs\\.versions\\.toml$/"],
       "matchStrings": [
         "injekt\\s*=\\s*\"(?<currentDigest>[0-9a-f]{7,40})\""
       ],
