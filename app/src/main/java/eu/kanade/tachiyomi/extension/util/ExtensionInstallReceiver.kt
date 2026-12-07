@@ -13,6 +13,8 @@ import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.extension.anime.model.AnimeLoadResult
 import eu.kanade.tachiyomi.extension.manga.model.MangaExtension
 import eu.kanade.tachiyomi.extension.manga.model.MangaLoadResult
+import eu.kanade.tachiyomi.extension.model.ExtensionLoadError
+import eu.kanade.tachiyomi.extension.model.ExtensionLoadFailureReason
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -84,20 +86,20 @@ internal class ExtensionInstallReceiver : BroadcastReceiver() {
                     when (val result = getAnimeExtensionFromIntent(context, intent)) {
                         is AnimeLoadResult.Success -> animeListener?.onExtensionInstalled(result.extension)
                         is AnimeLoadResult.Untrusted -> animeListener?.onExtensionUntrusted(result.extension)
-                        else -> {}
+                        is AnimeLoadResult.Error -> animeListener?.onExtensionLoadFailed(result.error)
                     }
                 }
                 MediaType.MANGA -> {
                     when (val result = getMangaExtensionFromIntent(context, intent)) {
                         is MangaLoadResult.Success -> mangaListener?.onExtensionInstalled(result.extension)
                         is MangaLoadResult.Untrusted -> mangaListener?.onExtensionUntrusted(result.extension)
-                        else -> {}
+                        is MangaLoadResult.Error -> mangaListener?.onExtensionLoadFailed(result.error)
                     }
                 }
                 MediaType.NOVEL -> {
                     when (val result = getNovelExtensionFromIntent(context, intent)) {
                         is NovelLoadResult.Success -> novelListener?.onExtensionInstalled(result.extension)
-                        else -> {}
+                        is NovelLoadResult.Error -> result.loadError?.let { novelListener?.onExtensionLoadFailed(it) }
                     }
                 }
                 else -> {}
@@ -111,19 +113,21 @@ internal class ExtensionInstallReceiver : BroadcastReceiver() {
                 MediaType.ANIME -> {
                     when (val result = getAnimeExtensionFromIntent(context, intent)) {
                         is AnimeLoadResult.Success -> animeListener?.onExtensionUpdated(result.extension)
+                        is AnimeLoadResult.Error -> animeListener?.onExtensionLoadFailed(result.error)
                         else -> {}
                     }
                 }
                 MediaType.MANGA -> {
                     when (val result = getMangaExtensionFromIntent(context, intent)) {
                         is MangaLoadResult.Success -> mangaListener?.onExtensionUpdated(result.extension)
+                        is MangaLoadResult.Error -> mangaListener?.onExtensionLoadFailed(result.error)
                         else -> {}
                     }
                 }
                 MediaType.NOVEL -> {
                     when (val result = getNovelExtensionFromIntent(context, intent)) {
                         is NovelLoadResult.Success -> novelListener?.onExtensionUpdated(result.extension)
-                        else -> {}
+                        is NovelLoadResult.Error -> result.loadError?.let { novelListener?.onExtensionLoadFailed(it) }
                     }
                 }
                 else -> {}
@@ -157,7 +161,16 @@ internal class ExtensionInstallReceiver : BroadcastReceiver() {
         val pkgName = getPackageNameFromIntent(intent)
         if (pkgName == null) {
             Logger.log("Package name not found")
-            return AnimeLoadResult.Error
+            return AnimeLoadResult.Error(
+                ExtensionLoadError(
+                    name = "Unknown",
+                    pkgName = "",
+                    versionName = "",
+                    reason = ExtensionLoadFailureReason.MALFORMED,
+                    message = "Package name missing from broadcast intent",
+                    mediaTypeLabel = "Anime",
+                )
+            )
         }
         return GlobalScope.async(Dispatchers.Default, CoroutineStart.DEFAULT) {
             ExtensionLoader.loadAnimeExtensionFromPkgName(
@@ -175,7 +188,16 @@ internal class ExtensionInstallReceiver : BroadcastReceiver() {
         val pkgName = getPackageNameFromIntent(intent)
         if (pkgName == null) {
             Logger.log("Package name not found")
-            return MangaLoadResult.Error
+            return MangaLoadResult.Error(
+                ExtensionLoadError(
+                    name = "Unknown",
+                    pkgName = "",
+                    versionName = "",
+                    reason = ExtensionLoadFailureReason.MALFORMED,
+                    message = "Package name missing from broadcast intent",
+                    mediaTypeLabel = "Manga",
+                )
+            )
         }
         return GlobalScope.async(Dispatchers.Default, CoroutineStart.DEFAULT) {
             ExtensionLoader.loadMangaExtensionFromPkgName(
@@ -210,6 +232,7 @@ internal class ExtensionInstallReceiver : BroadcastReceiver() {
         fun onExtensionInstalled(extension: AnimeExtension.Installed)
         fun onExtensionUpdated(extension: AnimeExtension.Installed)
         fun onExtensionUntrusted(extension: AnimeExtension.Untrusted)
+        fun onExtensionLoadFailed(error: ExtensionLoadError)
         fun onPackageUninstalled(pkgName: String)
     }
 
@@ -217,12 +240,14 @@ internal class ExtensionInstallReceiver : BroadcastReceiver() {
         fun onExtensionInstalled(extension: MangaExtension.Installed)
         fun onExtensionUpdated(extension: MangaExtension.Installed)
         fun onExtensionUntrusted(extension: MangaExtension.Untrusted)
+        fun onExtensionLoadFailed(error: ExtensionLoadError)
         fun onPackageUninstalled(pkgName: String)
     }
 
     interface NovelListener {
         fun onExtensionInstalled(extension: NovelExtension.Installed)
         fun onExtensionUpdated(extension: NovelExtension.Installed)
+        fun onExtensionLoadFailed(error: ExtensionLoadError)
         fun onPackageUninstalled(pkgName: String)
     }
 

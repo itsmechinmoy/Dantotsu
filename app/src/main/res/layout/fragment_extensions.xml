@@ -6,6 +6,22 @@
     android:paddingStart="16dp"
     android:paddingEnd="16dp">
 
+    <TextView
+        android:id="@+id/failedExtensionsBanner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="4dp"
+        android:background="@drawable/round_corner"
+        android:backgroundTint="#33B00020"
+        android:drawablePadding="8dp"
+        android:fontFamily="@font/poppins_semi_bold"
+        android:gravity="center_vertical"
+        android:padding="12dp"
+        android:textColor="#FFCF6679"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/allExtensionsRecyclerView"
         android:layout_width="match_parent"

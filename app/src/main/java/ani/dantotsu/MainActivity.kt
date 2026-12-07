@@ -602,7 +602,11 @@ class MainActivity : AppCompatActivity() {
         val supportedSchemes = setOf("tachiyomi", "aniyomi", "novelyomi", "mihon", "dantotsu")
         if (!isRepoHost || schemeLower !in supportedSchemes) return false
 
-        val url = uri.getQueryParameter("url") ?: throw Exception("No url for repo import")
+        val url = uri.getQueryParameter("url")
+        if (url.isNullOrBlank()) {
+            toast("Missing repository URL")
+            return true
+        }
         val (prefName, name) = resolveRepoPref(schemeLower, uri)
         val savedRepos: Set<String> = PrefManager.getVal(prefName)
         val newRepos = savedRepos.toMutableSet()
@@ -616,15 +620,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleSettingsFileImport(uri: Uri, intent: Intent) {
         if (intent.type == null) return
-        val jsonString = contentResolver.openInputStream(uri)?.readBytes()
-            ?: throw Exception("Error reading file")
-        val name = DocumentFile.fromSingleUri(this, uri)?.name ?: "settings"
-        if (name.endsWith(".sani")) {
-            unpackEncryptedSettings(jsonString)
-        } else if (name.endsWith(".ani")) {
-            unpackPlainSettings(jsonString)
-        } else {
+        val name = DocumentFile.fromSingleUri(this, uri)?.name
+            ?: uri.lastPathSegment
+            ?: "settings"
+        val isEncrypted = name.endsWith(".sani", ignoreCase = true)
+        val isPlain = name.endsWith(".ani", ignoreCase = true)
+        if (!isEncrypted && !isPlain) {
             toast("Invalid file type")
+            return
+        }
+        val jsonString = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: throw Exception("Error reading file")
+        if (isEncrypted) {
+            unpackEncryptedSettings(jsonString)
+        } else {
+            unpackPlainSettings(jsonString)
         }
     }
 

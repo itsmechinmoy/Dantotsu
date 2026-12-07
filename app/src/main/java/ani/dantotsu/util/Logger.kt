@@ -5,21 +5,32 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import androidx.core.content.FileProvider
+import androidx.webkit.WebViewCompat
 import ani.dantotsu.App
 import ani.dantotsu.BuildConfig
 import ani.dantotsu.connections.crashlytics.CrashlyticsInterface
 import ani.dantotsu.others.CrashActivity
+import ani.dantotsu.parsers.novel.NovelExtensionManager
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
 import ani.dantotsu.util.Logger.getDeviceAndAppInfo
+import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
+import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
+import eu.kanade.tachiyomi.extension.model.ExtensionLoadError
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
 import java.util.Date
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.system.exitProcess
 
 object Logger {
@@ -106,26 +117,105 @@ object Logger {
         }
     }
 
-    fun shareLog(context: Context) {
-        if (file == null) {
-            snackString("No log file found")
-            return
+    fun setFileLoggingEnabled(context: Context, enabled: Boolean) {
+        if (enabled) {
+            init(context.applicationContext)
+        } else {
+            clearLog()
         }
-        val shareIntent = Intent(Intent.ACTION_SEND)
-        shareIntent.type = "text/plain"
-        shareIntent.putExtra(
-            Intent.EXTRA_STREAM,
-            FileProvider.getUriForFile(
-                context,
-                "${BuildConfig.APPLICATION_ID}.provider",
-                file!!
-            )
-        )
-        shareIntent.putExtra(Intent.EXTRA_SUBJECT, "Log file")
-        shareIntent.putExtra(Intent.EXTRA_TEXT, "Log file")
-        shareIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        context.startActivity(Intent.createChooser(shareIntent, "Share log file"))
     }
+
+    fun flush(timeoutMs: Long = 1500L) {
+        val latch = CountDownLatch(1)
+        try {
+            loggerExecutor.execute { latch.countDown() }
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: Throwable) {
+        }
+    }
+
+    fun shareLog(context: Context) {
+        dumpCrashLogs(context)
+    }
+
+    fun dumpCrashLogs(context: Context) {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val outFile = File(context.cacheDir, "dantotsu_crash_logs.txt")
+                val dump = buildDiagnosticReport(context)
+                outFile.writeText(dump)
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    "${BuildConfig.APPLICATION_ID}.provider",
+                    outFile
+                )
+                withContext(Dispatchers.Main) {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, "Dantotsu Debug & Crash Logs")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Share crash logs"))
+                }
+            } catch (e: Throwable) {
+                withContext(Dispatchers.Main) {
+                    snackString("Failed to export logs: ${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun buildDiagnosticReport(context: Context): String = buildString {
+        append(getDeviceAndAppInfo(context))
+        val problematic = collectProblematicExtensionsReport()
+        if (!problematic.isNullOrBlank()) {
+            appendLine()
+            appendLine(problematic)
+            appendLine("--------------------------------")
+        }
+        val logcat = readLogcat(maxLines = 800)
+        if (logcat.isNotBlank()) {
+            appendLine()
+            appendLine("=== Process Logcat ===")
+            appendLine(logcat)
+        }
+        val persistedLog = file ?: File(context.getExternalFilesDir(null), "log.txt")
+        if (persistedLog.exists() && persistedLog.length() > 0L) {
+            appendLine()
+            appendLine("=== File Log Tail ===")
+            val text = runCatching { persistedLog.readText() }.getOrNull().orEmpty()
+            val maxTail = 131_072
+            appendLine(if (text.length > maxTail) text.takeLast(maxTail) else text)
+        }
+    }
+
+    private fun collectProblematicExtensionsReport(): String? {
+        val failed = buildList {
+            runCatching { addAll(Injekt.get<AnimeExtensionManager>().failedExtensionsFlow.value) }
+            runCatching { addAll(Injekt.get<MangaExtensionManager>().failedExtensionsFlow.value) }
+            runCatching { addAll(Injekt.get<NovelExtensionManager>().failedExtensionsFlow.value) }
+        }
+        if (failed.isEmpty()) return null
+        return buildString {
+            appendLine("Problematic extensions (${failed.size}):")
+            failed.forEach { err ->
+                append(formatExtensionFailure(err))
+                appendLine()
+            }
+        }.trimEnd()
+    }
+
+    fun formatExtensionFailure(err: ExtensionLoadError): String = buildString {
+        val ver = err.versionName.ifBlank { "?" }
+        val lib = err.libVersion?.toString() ?: "?"
+        appendLine("- [${err.mediaTypeLabel}] ${err.name} (${err.pkgName} v$ver, lib $lib)")
+        appendLine("  Reason: ${err.reason.label} - ${err.message}")
+        if (!err.stackTrace.isNullOrBlank()) {
+            appendLine("  Stacktrace:")
+            append(err.stackTrace.trimEnd().prependIndent("    "))
+        }
+    }.trimEnd()
 
     fun clearLog() {
         file?.delete()
@@ -169,6 +259,10 @@ object Logger {
             append("Supported 32 bit ABIs: ${Build.SUPPORTED_32_BIT_ABIS.joinToString()}\n")
             append("Supported 64 bit ABIs: ${Build.SUPPORTED_64_BIT_ABIS.joinToString()}\n")
             append("Is emulator: ${Build.FINGERPRINT.contains("generic")}\n")
+            val webViewPkg = runCatching { WebViewCompat.getCurrentWebViewPackage(context) }.getOrNull()
+            if (webViewPkg != null) {
+                append("WebView: ${webViewPkg.packageName} ${webViewPkg.versionName}\n")
+            }
             append("--------------------------------\n")
         }
     }
@@ -219,6 +313,7 @@ class FinalExceptionHandler : Thread.UncaughtExceptionHandler {
                 report.append(stackTraceString)
                 val reportString = report.toString()
                 Logger.uncaughtException(t, Error(reportString))
+                Logger.flush()
 
                 // --- logcat snapshot taken at crash time ---
                 val logcatString = Logger.readLogcat()
@@ -242,6 +337,7 @@ class FinalExceptionHandler : Thread.UncaughtExceptionHandler {
         } else {
             Logger.log("App context is null")
             Logger.uncaughtException(t, e)
+            Logger.flush()
         }
 
         defaultUEH?.uncaughtException(t, e)

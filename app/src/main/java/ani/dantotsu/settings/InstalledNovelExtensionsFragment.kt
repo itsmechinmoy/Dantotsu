@@ -154,6 +154,12 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         setupExtensionsRecyclerView(extensionsRecyclerView, extensionsAdapter) {
             extensionsAdapter.updatePref()
         }
+        observeFailedExtensions(
+            binding.failedExtensionsBanner,
+            novelExtensionManager.failedExtensionsFlow
+        ) { pkgName ->
+            novelExtensionManager.uninstallExtension(pkgName)
+        }
 
 
         lifecycleScope.launch {

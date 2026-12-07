@@ -106,6 +106,12 @@ class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         setupExtensionsRecyclerView(extensionsRecyclerView, extensionsAdapter) {
             extensionsAdapter.updatePref()
         }
+        observeFailedExtensions(
+            binding.failedExtensionsBanner,
+            animeExtensionManager.failedExtensionsFlow
+        ) { pkgName ->
+            animeExtensionManager.uninstallExtension(pkgName)
+        }
 
 
         lifecycleScope.launch {

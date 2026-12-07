@@ -8,6 +8,7 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import eu.kanade.tachiyomi.extension.InstallStep
+import eu.kanade.tachiyomi.extension.model.ExtensionLoadError
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -33,6 +34,9 @@ class NovelExtensionManager(private val context: Context) {
 
     val availableExtensionsFlow: StateFlow<List<NovelExtension.Available>>
         get() = danNovelManager.availableExtensionsFlow
+
+    val failedExtensionsFlow: StateFlow<List<ExtensionLoadError>>
+        get() = danNovelManager.failedExtensionsFlow
 
     val allInstalledExtensionsFlow: Flow<List<NovelExtension>> =
         danNovelManager.installedExtensionsFlow.combine(lnReaderManager.installedPluginsFlow) { apk, js ->
