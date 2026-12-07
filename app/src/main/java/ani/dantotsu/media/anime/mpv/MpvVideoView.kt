@@ -412,7 +412,7 @@ class MpvVideoView @JvmOverloads constructor(
     }
 
     private fun intColorToMpvHex(color: Int, alphaMultiplier: Float = 1.0f): String {
-        val a = (Color.alpha(color) / 255.0) * alphaMultiplier.coerceIn(0f, 1f)
+        val a = Color.alpha(color) / 255.0 * alphaMultiplier.coerceIn(0f, 1f)
         val r = Color.red(color) / 255.0
         val g = Color.green(color) / 255.0
         val b = Color.blue(color) / 255.0
