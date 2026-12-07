@@ -1,10 +1,5 @@
 package ani.dantotsu.others
 
-import android.text.Spannable
-import android.text.TextPaint
-import android.text.style.ClickableSpan
-import android.view.View
-import android.widget.TextView
 import io.noties.markwon.MarkwonConfiguration
 import io.noties.markwon.RenderProps
 import io.noties.markwon.html.HtmlTag
@@ -27,19 +22,8 @@ class SpoilerTagHandler : SimpleTagHandler() {
         val isSpoiler = "markdown-spoiler" in classes || "markdown_spoiler" in classes || attrs["rel"] == "spoiler"
         if (!isSpoiler) return null
 
-        val spoilerSpan = SpoilerPlugin.RedditSpoilerSpan()
-        val clickableSpan = object : ClickableSpan() {
-            override fun onClick(widget: View) {
-                spoilerSpan.setRevealed(true)
-                if (widget is TextView && widget.text is Spannable) {
-                    (widget.text as Spannable).removeSpan(this)
-                }
-                widget.postInvalidateOnAnimation()
-            }
-
-            override fun updateDrawState(ds: TextPaint) {}
-        }
-        return arrayOf(spoilerSpan, clickableSpan)
+        val label = attrs["data-label"]?.trim()?.takeIf { it.isNotEmpty() }
+        return SpoilerPlugin.SpoilerMarkerSpan(label)
     }
 
     override fun supportedTags(): Collection<String> = setOf("span", "div")
