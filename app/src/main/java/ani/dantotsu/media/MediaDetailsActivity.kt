@@ -140,6 +140,8 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         if (!compactPlayerActive || !::binding.isInitialized) return@registerForActivityResult
         val playerView = binding.compactPlayerView ?: return@registerForActivityResult
         playerView.useController = true
+        val subsEnabled = PrefManager.getVal<Boolean>(PrefName.Subtitles)
+        compactSubtitlesVisible = subsEnabled
         compactPlayerManager?.mpvView?.applyRuntimePreferences()
         compactSubtitleManager?.setupSubFormatting()
         playerView.findViewById<Xubtitle>(R.id.customSubtitleView)?.let { customSub ->
@@ -846,6 +848,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             binding.mediaCover, binding.mediaClose, binding.mediaHome, binding.incognito
         ).forEach { it.isVisible = false }
         container.isVisible = true
+        binding.compactPlayerClose?.isVisible = playerView.isControllerFullyVisible
         (binding.mediaCollapsing.layoutParams as? AppBarLayout.LayoutParams)?.let { lp ->
             lp.scrollFlags = 0
             binding.mediaCollapsing.layoutParams = lp
@@ -884,18 +887,23 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
 
         if (!compactPlayerActive) {
             compactPlayerActive = true
+            compactSubtitlesVisible = PrefManager.getVal(PrefName.Subtitles)
             compactBackCallback.isEnabled = true
             initCompactPlayerControls(playerView)
             ensureCompactEpisodeObserver()
         }
 
         playVideoInCompact(source.extractor, source.video, source.episode)
+        playerView.showController()
         return true
     }
 
     private fun initCompactPlayerControls(playerView: DantotsuPlayerView) {
         playerView.setCompactMode(true)
         playerView.controllerShowTimeoutMs = 4000
+        playerView.setControllerVisibilityListener { visibility ->
+            binding.compactPlayerClose?.isVisible = visibility == View.VISIBLE
+        }
         val customSub = playerView.findViewById<Xubtitle>(R.id.customSubtitleView)
         val subMgr = PlayerSubtitleManager(this, playerView, customSub, model) {
             compactPlayerManager?.mpvView
@@ -934,7 +942,15 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         }
         playerView.findViewById<View>(R.id.exo_sub)?.setOnClickListener {
             compactSubtitlesVisible = !compactSubtitlesVisible
-            compactPlayerManager?.mpvView?.setSubVisibility(compactSubtitlesVisible)
+            val mpv = compactPlayerManager?.mpvView
+            if (compactSubtitlesVisible && mpv != null && mpv.currentSubtitleTrack.value == null) {
+                val track = mpv.subtitleTracks.value.firstOrNull { !it.isForced }
+                    ?: mpv.subtitleTracks.value.firstOrNull()
+                if (track != null) {
+                    compactSubtitleManager?.selectSubtitleTrack(track.id)
+                }
+            }
+            mpv?.setSubVisibility(compactSubtitlesVisible)
             snackString(if (compactSubtitlesVisible) "Subtitles ON" else "Subtitles OFF")
         }
         val seekStepMs = 10_000L
@@ -1039,12 +1055,21 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         lastCompactRpcPosMs = 0L
         hasPendingCompactRpcSync = false
         compactRpcSyncHandler.removeCallbacks(compactRpcSyncRunnable)
+        val savedSubLang: String? = PrefManager.getNullableCustomVal("subLang_${media.id}", null, String::class.java)
+        val allowSubs = compactSubtitlesVisible && savedSubLang != "None"
+        val defaultLang = if (allowSubs) {
+            savedSubLang?.takeUnless {
+                it.startsWith("Online:") || it.startsWith("[Local]") || it.startsWith("Embedded:")
+            } ?: MpvPlayerActivity.resolveDefaultSubtitleLanguage()
+        } else {
+            null
+        }
         val extSubs = subMgr.buildExternalSubtitles(
             subtitles = ext.subtitles,
             embedUrl = ext.server.embed.url,
             currentVideoUrl = video.file.url,
             hasExtSubtitles = ext.subtitles.isNotEmpty(),
-            defaultSubLanguage = "English"
+            defaultSubLanguage = defaultLang
         )
         val epKey = compactCurrentEpisodeKey ?: ep.number
         val savedPos = PrefManager.getCustomVal("${media.id}_$epKey", 0L)
@@ -1056,7 +1081,8 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             startPositionMs = savedPos,
             externalSubtitles = extSubs,
             audioTracks = ext.audioTracks,
-            speed = 1.0f
+            speed = 1.0f,
+            subtitlesEnabled = allowSubs
         )
         subMgr.setupSubFormatting()
         binding.compactPlayerView?.findViewById<Xubtitle>(R.id.customSubtitleView)?.let { customSub ->
@@ -1143,6 +1169,9 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         binding.mediaViewPager.isVisible = !hasExtFragment
         binding.mediaCover.isVisible = !hasExtFragment && !compactPlayerActive
         binding.mediaClose.isVisible = !hasExtFragment && !compactPlayerActive
+        binding.mediaHome.isVisible = !hasExtFragment && !compactPlayerActive
+        binding.incognito.isVisible =
+            !hasExtFragment && !compactPlayerActive && PrefManager.getVal<Boolean>(PrefName.Incognito)
         binding.commentInputLayout.isVisible = !hasExtFragment && selected == 2
         if (::navBar.isInitialized) {
             navBar.isVisible = !hasExtFragment

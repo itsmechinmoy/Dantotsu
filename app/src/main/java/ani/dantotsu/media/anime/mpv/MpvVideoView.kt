@@ -97,6 +97,7 @@ class MpvVideoView @JvmOverloads constructor(
     private var pendingMediaState: PendingMediaState? = null
     private var lastGoodPositionMs = 0L
     private var wasBackgrounded = false
+    private var isInPipMode = false
     private var httpError: String? = null
     private var activeContentPfd: android.os.ParcelFileDescriptor? = null
     private val isShutdown = AtomicBoolean(false)
@@ -324,26 +325,94 @@ class MpvVideoView @JvmOverloads constructor(
     private fun applySubtitleInitOptions(setSafe: (String, String) -> Unit, configDir: String) {
         val enabled = PrefManager.getVal<Boolean>(PrefName.Subtitles)
         setSafe("sub-visibility", if (enabled) "yes" else "no")
-        setSafe("sub-fonts-dir", File(configDir, "fonts").absolutePath)
-        val fontNames = listOf("Poppins SemiBold", "Poppins Bold", "Poppins", "Poppins Thin", "Century Gothic", "Levenim MT", "Blocky")
-        val fontName = fontNames.getOrNull(PrefManager.getVal(PrefName.Font)) ?: "Poppins SemiBold"
-        setSafe("sub-font", fontName)
-        val scaledSubFontSize = ((PrefManager.getVal<Int>(PrefName.FontSize).coerceIn(10, 80) * 55 + 10) / 20)
-            .coerceIn(20, 200)
-        setSafe("sub-font-size", scaledSubFontSize.toString())
-        setSafe("sub-ass-override", PrefManager.getVal<String>(PrefName.MpvSubAssOverride).ifBlank { "yes" })
-        setSafe("sub-delay", (PrefManager.getVal<Int>(PrefName.MpvSubDelay) / 1000.0).toString())
-        setSafe("sub-speed", PrefManager.getVal<Float>(PrefName.MpvSubSpeed).toString())
-        setSafe("secondary-sub-delay", (PrefManager.getVal<Int>(PrefName.MpvSubSecondaryDelay) / 1000.0).toString())
-        setSafe("sub-color", intColorToMpvHex(PrefManager.getVal(PrefName.PrimaryColor)))
-        setSafe("sub-outline-color", intColorToMpvHex(PrefManager.getVal(PrefName.SecondaryColor)))
-        setSafe("sub-back-color", intColorToMpvHex(PrefManager.getVal(PrefName.SubBackground)))
-        setSafe("sub-outline-size", (PrefManager.getVal<Float>(PrefName.SubStroke) / 2f).toString())
-        setSafe("sub-pos", (100 - PrefManager.getVal<Float>(PrefName.SubBottomMargin).toInt().coerceIn(0, 50)).toString())
+        applySubtitleStyleOptions(setSafe, configDir)
     }
 
-    private fun intColorToMpvHex(color: Int): String {
-        val a = Color.alpha(color) / 255.0
+    private fun applySubtitleStyleOptions(setOpt: (String, String) -> Unit, configDir: String) {
+        setOpt("sub-fonts-dir", File(configDir, "fonts").absolutePath)
+        val fontSpec = SUBTITLE_FONTS.getOrNull(PrefManager.getVal(PrefName.Font)) ?: SUBTITLE_FONTS[0]
+        setOpt("sub-font", fontSpec.familyName)
+        setOpt("sub-bold", if (fontSpec.isBold) "yes" else "no")
+
+        val baseSubSize = (PrefManager.getVal<Int>(PrefName.FontSize).coerceIn(10, 80) * 55 + 10) / 20f
+        val pipScale = if (isInPipMode) 0.55f else 1.0f
+        val scaledSubFontSize = kotlin.math.round(baseSubSize * fontSpec.sizeScale * pipScale)
+            .toInt()
+            .coerceIn(14, 220)
+        setOpt("sub-font-size", scaledSubFontSize.toString())
+
+        setOpt("sub-ass-override", PrefManager.getVal<String>(PrefName.MpvSubAssOverride).ifBlank { "yes" })
+        setOpt("sub-delay", (PrefManager.getVal<Int>(PrefName.MpvSubDelay) / 1000.0).toString())
+        setOpt("sub-speed", PrefManager.getVal<Float>(PrefName.MpvSubSpeed).toString())
+        setOpt("secondary-sub-delay", (PrefManager.getVal<Int>(PrefName.MpvSubSecondaryDelay) / 1000.0).toString())
+
+        val subAlpha = PrefManager.getVal<Float>(PrefName.SubAlpha).coerceIn(0.05f, 1.0f)
+        val primaryColor = PrefManager.getVal<Int>(PrefName.PrimaryColor)
+        val secondaryColor = PrefManager.getVal<Int>(PrefName.SecondaryColor)
+        setOpt("sub-color", intColorToMpvHex(primaryColor, subAlpha))
+        applySubtitleBackgroundAndOutline(setOpt, secondaryColor, subAlpha)
+
+        val bottomMargin = PrefManager.getVal<Float>(PrefName.SubBottomMargin).coerceIn(0f, 50f)
+        val marginY = kotlin.math.round(18f + bottomMargin * 3.5f).toInt()
+        setOpt("sub-margin-y", marginY.toString())
+        setOpt("sub-pos", "100")
+        setOpt("sub-use-margins", "yes")
+    }
+
+    private fun applySubtitleBackgroundAndOutline(
+        setOpt: (String, String) -> Unit,
+        secondaryColor: Int,
+        subAlpha: Float
+    ) {
+        val subBg = PrefManager.getVal<Int>(PrefName.SubBackground)
+        val subWindow = PrefManager.getVal<Int>(PrefName.SubWindow)
+        val effectiveBg = if (Color.alpha(subBg) > 0) subBg else subWindow
+        if (Color.alpha(effectiveBg) > 0) {
+            setOpt("sub-border-style", "background-box")
+            setOpt("sub-back-color", intColorToMpvHex(effectiveBg, subAlpha))
+        } else {
+            setOpt("sub-border-style", "outline-and-shadow")
+            setOpt("sub-back-color", "0.000/0.000/0.000/0.000")
+        }
+
+        val subStroke = PrefManager.getVal<Float>(PrefName.SubStroke).coerceIn(0f, 16f)
+        val secHex = intColorToMpvHex(secondaryColor, subAlpha)
+        when (PrefManager.getVal<Int>(PrefName.Outline)) {
+            1 -> {
+                // Shine / halo effect using blurred outline
+                setOpt("sub-outline-color", secHex)
+                setOpt("sub-outline-size", "%.2f".format(java.util.Locale.US, kotlin.math.max(1.5f, subStroke * 0.30f)))
+                setOpt("sub-shadow-color", "0.000/0.000/0.000/0.000")
+                setOpt("sub-shadow-offset", "0")
+                setOpt("sub-blur", "1.8")
+            }
+            2 -> {
+                // Drop shadow using secondary color
+                setOpt("sub-outline-color", secHex)
+                setOpt("sub-outline-size", "0")
+                setOpt("sub-shadow-color", secHex)
+                setOpt("sub-shadow-offset", "%.2f".format(java.util.Locale.US, kotlin.math.max(2.0f, subStroke * 0.35f)))
+                setOpt("sub-blur", "0")
+            }
+            3 -> {
+                // None
+                setOpt("sub-outline-size", "0")
+                setOpt("sub-shadow-offset", "0")
+                setOpt("sub-blur", "0")
+            }
+            else -> {
+                // Standard outline
+                setOpt("sub-outline-color", secHex)
+                setOpt("sub-outline-size", "%.2f".format(java.util.Locale.US, subStroke * 0.25f))
+                setOpt("sub-shadow-color", "0.000/0.000/0.000/0.000")
+                setOpt("sub-shadow-offset", "0")
+                setOpt("sub-blur", "0")
+            }
+        }
+    }
+
+    private fun intColorToMpvHex(color: Int, alphaMultiplier: Float = 1.0f): String {
+        val a = (Color.alpha(color) / 255.0) * alphaMultiplier.coerceIn(0f, 1f)
         val r = Color.red(color) / 255.0
         val g = Color.green(color) / 255.0
         val b = Color.blue(color) / 255.0
@@ -475,12 +544,13 @@ class MpvVideoView @JvmOverloads constructor(
             if (!audio.language.isNullOrBlank()) cmd.add(audio.language)
             m.command(*cmd.toTypedArray())
         }
+        val subFlag = if (state.subtitlesEnabled) "auto" else "cached"
         state.subtitles.distinctBy { it.url }.forEachIndexed { idx, sub ->
             if (sub.headers.isNotEmpty()) {
                 applyHttpHeaders(m, sub.url, sub.headers)
             }
             val title = sub.label?.takeIf { it.isNotBlank() } ?: sub.language ?: "Subtitle ${idx + 1}"
-            val cmd = mutableListOf("sub-add", sub.url, "auto", title)
+            val cmd = mutableListOf("sub-add", sub.url, subFlag, title)
             if (!sub.language.isNullOrBlank()) cmd.add(sub.language)
             m.command(*cmd.toTypedArray())
         }
@@ -592,8 +662,8 @@ class MpvVideoView @JvmOverloads constructor(
         }
 
         val state = when {
-            eof && !wasBackgrounded -> PlaybackState.ENDED
             !isFileLoaded -> if (pendingMediaState != null) PlaybackState.BUFFERING else PlaybackState.IDLE
+            eof && !wasBackgrounded -> PlaybackState.ENDED
             !initialBufferingDone || waitingForPlaybackStart || seeking || pausedForCache -> PlaybackState.BUFFERING
             isPaused -> PlaybackState.PAUSED
             isCoreIdle -> PlaybackState.BUFFERING
@@ -640,8 +710,18 @@ class MpvVideoView @JvmOverloads constructor(
         subtitles: List<ExternalSubtitle> = emptyList(),
         cencKeyHex: String? = null,
         mpvArgs: List<Pair<String, String>> = emptyList(),
+        subtitlesEnabled: Boolean = PrefManager.getVal(PrefName.Subtitles),
     ) {
-        val state = PendingMediaState(videoUrl, headers, startPositionMs, audioTracks, subtitles, cencKeyHex, mpvArgs)
+        val state = PendingMediaState(
+            videoUrl = videoUrl,
+            headers = headers,
+            startPositionMs = startPositionMs,
+            audioTracks = audioTracks,
+            subtitles = subtitles,
+            cencKeyHex = cencKeyHex,
+            mpvArgs = mpvArgs,
+            subtitlesEnabled = subtitlesEnabled,
+        )
         pendingMediaState = state
         wasBackgrounded = false
         playWhenReady = true
@@ -705,9 +785,12 @@ class MpvVideoView @JvmOverloads constructor(
         val mergedOpts = linkedMapOf(
             "vid" to "auto",
             "aid" to "auto",
-            "sid" to if (PrefManager.getVal(PrefName.Subtitles)) "auto" else "no",
+            "sid" to if (state.subtitlesEnabled) "auto" else "no",
         )
         state.mpvArgs.forEach { (k, v) -> mergedOpts[k] = v }
+        if (!state.subtitlesEnabled) {
+            mergedOpts["sid"] = "no"
+        }
         val videoOptions = mergedOpts.entries.joinToString(",") { (option, value) ->
             "$option=\"${value.replace("\"", "\\\"")}\""
         }
@@ -864,11 +947,34 @@ class MpvVideoView @JvmOverloads constructor(
         }
     }
 
-    fun applyRuntimePreferences() {
+    fun setPipMode(inPip: Boolean) {
+        if (isInPipMode == inPip) return
+        isInPipMode = inPip
+        applySubtitleStylePreferences()
+    }
+
+    fun applySubtitleStylePreferences() {
         val m = mpv ?: return
         if (!isInitialized || isShutdown.get()) return
         val configDir = File(context.filesDir, "mpv_config").absolutePath
-        applySubtitleInitOptions({ k, v -> m.setPropertyString(k, v) }, configDir)
+        applySubtitleStyleOptions({ k, v -> m.setPropertyString(k, v) }, configDir)
+    }
+
+    fun applyRuntimePreferences(syncSubtitlePref: Boolean = true) {
+        val m = mpv ?: return
+        if (!isInitialized || isShutdown.get()) return
+        val configDir = File(context.filesDir, "mpv_config").absolutePath
+        applySubtitleStyleOptions({ k, v -> m.setPropertyString(k, v) }, configDir)
+        if (syncSubtitlePref) {
+            val enabled = PrefManager.getVal<Boolean>(PrefName.Subtitles)
+            m.setPropertyString("sub-visibility", if (enabled) "yes" else "no")
+            if (!enabled) {
+                m.setPropertyString("sid", "no")
+            } else {
+                val curSid = m.getPropertyString("sid")
+                if (curSid == null || curSid == "no") m.setPropertyString("sid", "auto")
+            }
+        }
         m.setPropertyDouble("brightness", PrefManager.getVal<Int>(PrefName.MpvBrightness).toDouble())
         m.setPropertyDouble("contrast", PrefManager.getVal<Int>(PrefName.MpvContrast).toDouble())
         m.setPropertyDouble("saturation", PrefManager.getVal<Int>(PrefName.MpvSaturation).toDouble())
@@ -967,5 +1073,23 @@ class MpvVideoView @JvmOverloads constructor(
         isShutdown.set(true)
         _playbackState.value = PlaybackState.IDLE
         _isPlaying.value = false
+    }
+
+    private data class MpvSubtitleFont(
+        val familyName: String,
+        val isBold: Boolean,
+        val sizeScale: Float,
+    )
+
+    companion object {
+        private val SUBTITLE_FONTS = listOf(
+            MpvSubtitleFont("Poppins SemiBold", isBold = false, sizeScale = 1.00f),
+            MpvSubtitleFont("Poppins", isBold = true, sizeScale = 1.16f),
+            MpvSubtitleFont("Poppins", isBold = false, sizeScale = 1.18f),
+            MpvSubtitleFont("Poppins Thin", isBold = false, sizeScale = 1.00f),
+            MpvSubtitleFont("Century Gothic", isBold = false, sizeScale = 0.88f),
+            MpvSubtitleFont("Levenim MT", isBold = true, sizeScale = 1.00f),
+            MpvSubtitleFont("Minecraft", isBold = false, sizeScale = 0.72f),
+        )
     }
 }

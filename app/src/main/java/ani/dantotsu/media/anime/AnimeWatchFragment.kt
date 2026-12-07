@@ -701,10 +701,12 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
         val changeUIVisibility: (Boolean) -> Unit = { show ->
             val activity = activity
             if (activity is MediaDetailsActivity && isAdded) {
+                val showNonCompact = show && !activity.isCompactPlayerActive
                 activity.findViewById<AppBarLayout>(R.id.mediaAppBar).isVisible = show
                 activity.findViewById<ViewPager2>(R.id.mediaViewPager).isVisible = show
-                activity.findViewById<CardView>(R.id.mediaCover).isVisible = show
-                activity.findViewById<CardView>(R.id.mediaClose).isVisible = show
+                activity.findViewById<CardView>(R.id.mediaCover).isVisible = showNonCompact
+                activity.findViewById<CardView>(R.id.mediaClose).isVisible = showNonCompact
+                activity.findViewById<CardView>(R.id.mediaHome)?.isVisible = showNonCompact
                 activity.navBar.isVisible = show
                 activity.findViewById<FrameLayout>(R.id.fragmentExtensionsContainer).isGone = show
             }
