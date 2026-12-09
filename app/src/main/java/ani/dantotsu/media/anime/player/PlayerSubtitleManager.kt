@@ -149,6 +149,48 @@ class PlayerSubtitleManager(
         }
     }
 
+    /** Translates the currently active external/server subtitle and loads the result as a new track. */
+    fun translateActiveSubtitle(
+        targetLang: String,
+        targetName: String,
+        onProgress: (Float) -> Unit,
+        onFinished: () -> Unit
+    ) {
+        val raw = currentActiveSubRawContent
+        if (raw.isNullOrBlank()) {
+            snackString("Pick an external or server subtitle first (embedded tracks can't be translated)", activity)
+            onFinished()
+            return
+        }
+        val format = currentActiveSubFormat
+        val mime = currentActiveSubMimeType
+        val sourceName = activeSubtitleDisplayName?.takeIf { it.isNotBlank() } ?: "Subtitle"
+        activity.lifecycleScope.launch {
+            try {
+                val ext = format.lowercase(Locale.ROOT).takeIf { it in setOf("srt", "vtt", "ass") } ?: "srt"
+                val file = File(activity.cacheDir, "translated_${targetLang}_${raw.hashCode()}.$ext")
+                // Re-selecting a language that was already translated is instant.
+                if (!file.exists() || file.length() == 0L) {
+                    val translated = SubtitleTranslator.translate(raw, format, targetLang, onProgress)
+                    withContext(Dispatchers.IO) { file.writeText(translated) }
+                }
+                applySubtitleFromFile(
+                    file = file,
+                    lang = targetLang,
+                    mimeType = mime,
+                    displayName = "$sourceName → $targetName",
+                    id = file.name,
+                    provider = "Translated"
+                )
+            } catch (e: Exception) {
+                Logger.log(e)
+                snackString("Translation failed: ${e.message}", activity)
+            } finally {
+                onFinished()
+            }
+        }
+    }
+
     fun setSubtitleDelay(delayMs: Long) {
         subtitleDelayMs = delayMs
         getMpv()?.setSubDelaySeconds(delayMs / 1000.0)

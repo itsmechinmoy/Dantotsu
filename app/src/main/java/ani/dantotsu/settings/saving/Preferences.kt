@@ -21,6 +21,7 @@ enum class PrefName(val data: Pref) {
     ShowMappedChapterCount(Pref(Location.General, Boolean::class, true)),
     AutoBackupDir(Pref(Location.Irrelevant, String::class, "")),
     PlayerBufferSize(Pref(Location.Player, Int::class, 45)),
+    SubtitleTranslateLang(Pref(Location.Player, String::class, "en")),
     OfflineView(Pref(Location.General, Int::class, 0)),
     DownloadManager(Pref(Location.General, Int::class, 0)),
     MaxParallelDownloads(Pref(Location.General, Int::class, 0)),
