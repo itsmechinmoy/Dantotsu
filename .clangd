@@ -1,0 +1,4 @@
+CompileFlags:
+  Add:
+    - "-I/storage/emulated/0/Acside/Dantotsu"
+  CompilationDatabase: "/storage/emulated/0/Acside/Dantotsu"
