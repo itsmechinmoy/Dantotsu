@@ -31,6 +31,7 @@ import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.source.SourceFactory
 import eu.kanade.tachiyomi.util.lang.Hash
 import android.content.pm.ApplicationInfo
+import android.graphics.drawable.Drawable
 import eu.kanade.tachiyomi.util.system.getApplicationIcon
 import eu.kanade.tachiyomi.util.system.ChildFirstPathClassLoader
 import kotlinx.coroutines.Dispatchers
@@ -503,6 +504,20 @@ internal object ExtensionLoader {
     }
 
     /**
+     * Returns the icon of an extension. A shared extension loads its icon from the system.
+     * A private extension is not installed, so its icon is read from the APK file.
+     */
+    private fun loadExtensionIcon(context: Context, appInfo: ApplicationInfo): Drawable? {
+        context.getApplicationIcon(appInfo.packageName)?.let { return it }
+        return try {
+            context.packageManager.getApplicationIcon(appInfo)
+        } catch (e: Throwable) {
+            Logger.log("Failed to load icon of ${appInfo.packageName}: $e")
+            null
+        }
+    }
+
+    /**
      * Loads an extension given its package name.
      *
      * @param context The application context.
@@ -609,7 +624,7 @@ internal object ExtensionLoader {
             sources = sources,
             pkgFactory = appInfo.metaData?.getString("$ANIME_PACKAGE$XX_METADATA_SOURCE_FACTORY"),
             isUnofficial = true,
-            icon = context.getApplicationIcon(pkgName),
+            icon = loadExtensionIcon(context, appInfo),
             repository = savedRepo?.first,
             repoName = savedRepo?.second,
         )
@@ -841,7 +856,7 @@ internal object ExtensionLoader {
             sources = sources,
             pkgFactory = appInfo.metaData?.getString("$MANGA_PACKAGE$XX_METADATA_SOURCE_FACTORY"),
             isUnofficial = true,
-            icon = context.getApplicationIcon(pkgName),
+            icon = loadExtensionIcon(context, appInfo),
             repository = savedRepo?.first,
             repoName = savedRepo?.second,
         )

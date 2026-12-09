@@ -1086,6 +1086,8 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="install_anime_extensions_private">Install anime extensions only to Dantotsu</string>
     <string name="install_anime_extensions_private_desc">Install anime extensions privately without Android Package Manager.</string>
     <string name="manga_add_repository_desc">Add Manga Extensions from various stores</string>
+    <string name="install_manga_extensions_private">Install manga extensions only to Dantotsu</string>
+    <string name="install_manga_extensions_private_desc">Install manga extensions privately without Android Package Manager.</string>
     <string name="novel_add_repository_desc">Add Novel Extensions from various stores</string>
     <string name="user_agent_desc">Change your default user agent</string>
     <string name="force_legacy_installer_desc">Use the legacy installer to install extensions (For older android phones)</string>

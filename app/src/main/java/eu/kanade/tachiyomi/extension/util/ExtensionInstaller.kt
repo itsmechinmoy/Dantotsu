@@ -174,7 +174,8 @@ class ExtensionInstaller(private val context: Context) {
     fun installApk(type: Type, downloadId: Long, uri: Uri) {
         var installer = extensionInstaller.get()
         val installPrivately = installer == BasePreferences.ExtensionInstaller.PRIVATE ||
-            (type == MediaType.ANIME && PrefManager.getVal<Boolean>(PrefName.AnimePrivateExtensionInstall))
+            (type == MediaType.ANIME && PrefManager.getVal<Boolean>(PrefName.AnimePrivateExtensionInstall)) ||
+            (type == MediaType.MANGA && PrefManager.getVal<Boolean>(PrefName.MangaPrivateExtensionInstall))
         if (installPrivately) {
             if (type is MediaType) {
                 try {

@@ -154,15 +154,28 @@ class AddRepositoryBottomSheet : BottomSheetDialogFragment() {
         }
     }
 
-    /** Anime only: choose private (in-app) or Android Package Manager installation. */
+    /** Anime and manga only: choose private (in-app) or Android Package Manager installation. */
     private fun bindPrivateInstallToggle() {
-        val isAnime = mediaType == MediaType.ANIME
-        binding.privateInstallRow.isVisible = isAnime
-        if (!isAnime) return
-        binding.privateInstallSwitch.isChecked =
-            PrefManager.getVal<Boolean>(PrefName.AnimePrivateExtensionInstall)
+        val isExtension = mediaType == MediaType.ANIME || mediaType == MediaType.MANGA
+        binding.privateInstallRow.isVisible = isExtension
+        if (!isExtension) return
+        val titleRes: Int
+        val summaryRes: Int
+        val prefName: PrefName
+        if (mediaType == MediaType.MANGA) {
+            titleRes = R.string.install_manga_extensions_private
+            summaryRes = R.string.install_manga_extensions_private_desc
+            prefName = PrefName.MangaPrivateExtensionInstall
+        } else {
+            titleRes = R.string.install_anime_extensions_private
+            summaryRes = R.string.install_anime_extensions_private_desc
+            prefName = PrefName.AnimePrivateExtensionInstall
+        }
+        binding.privateInstallTitle.setText(titleRes)
+        binding.privateInstallSummary.setText(summaryRes)
+        binding.privateInstallSwitch.isChecked = PrefManager.getVal<Boolean>(prefName)
         binding.privateInstallSwitch.setOnCheckedChangeListener { _, isChecked ->
-            PrefManager.setVal(PrefName.AnimePrivateExtensionInstall, isChecked)
+            PrefManager.setVal(prefName, isChecked)
         }
         binding.privateInstallRow.setOnClickListener {
             binding.privateInstallSwitch.toggle()
