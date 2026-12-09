@@ -95,18 +95,33 @@ class InputFilterMinMax(
 class ZoomOutPageTransformer :
     ViewPager2.PageTransformer {
     override fun transformPage(view: View, position: Float) {
-        if (position == 0.0f && PrefManager.getVal(PrefName.LayoutAnimations)) {
-            setAnimation(
-                view.context,
-                view,
-                300,
-                floatArrayOf(1.3f, 1f, 1.3f, 1f),
-                0.5f to 0f
-            )
-            ObjectAnimator.ofFloat(view, "alpha", 0f, 1.0f)
-                .setDuration((200 * PrefManager.getVal(PrefName.AnimationSpeed) as Float).toLong())
-                .start()
-        }
+        if (position == 0.0f) playPageEntrance(view)
+    }
+}
+
+/** The zoom-out + fade "bounce" played when a pager page becomes the current one. */
+fun playPageEntrance(view: View) {
+    if (!PrefManager.getVal<Boolean>(PrefName.LayoutAnimations)) return
+    setAnimation(
+        view.context,
+        view,
+        300,
+        floatArrayOf(1.3f, 1f, 1.3f, 1f),
+        0.5f to 0f
+    )
+    ObjectAnimator.ofFloat(view, "alpha", 0f, 1.0f)
+        .setDuration((200 * PrefManager.getVal(PrefName.AnimationSpeed) as Float).toLong())
+        .start()
+}
+
+/**
+ * Plays [playPageEntrance] on the page at [position]. Needed for non-smooth `setCurrentItem`
+ * calls: with off-screen pages kept attached the pager's own transformer callback may not fire.
+ */
+fun ViewPager2.playEntranceForPage(position: Int) {
+    post {
+        val recycler = getChildAt(0) as? androidx.recyclerview.widget.RecyclerView ?: return@post
+        recycler.findViewHolderForAdapterPosition(position)?.itemView?.let(::playPageEntrance)
     }
 }
 

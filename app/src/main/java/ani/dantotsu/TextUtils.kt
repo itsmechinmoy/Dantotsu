@@ -1,5 +1,6 @@
 package ani.dantotsu
 
+import android.graphics.Rect
 import android.content.Context
 import android.graphics.drawable.Drawable
 import androidx.fragment.app.Fragment
@@ -29,6 +30,7 @@ import io.noties.markwon.ext.tasklist.TaskListPlugin
 import io.noties.markwon.html.HtmlPlugin
 import io.noties.markwon.html.TagHandlerNoOp
 import io.noties.markwon.image.AsyncDrawable
+import io.noties.markwon.image.ImageSizeResolverDef
 import io.noties.markwon.image.glide.GlideImagesPlugin
 import uy.kohesive.injekt.api.get
 import java.util.Locale
@@ -37,6 +39,22 @@ import kotlin.io.encoding.ExperimentalEncodingApi
 import kotlin.math.min
 
 private const val MARKDOWN_IMAGE_MAX_SCREEN_SCALE_FACTOR = 2L
+
+/** User-written images (comments etc.) are shown at most this fraction of the screen height tall. */
+private const val COMMENT_IMAGE_MAX_HEIGHT_FRACTION = 0.4f
+
+/**
+ * Fits images to the available width like Markwon does, then shrinks over-tall ones so a single
+ * huge image cannot turn a comment into a screen-long scroll. The aspect ratio is kept.
+ */
+private class HeightCappedImageSizeResolver(private val maxHeight: Int) : ImageSizeResolverDef() {
+    override fun resolveImageSize(drawable: AsyncDrawable): Rect {
+        val size = super.resolveImageSize(drawable)
+        if (size.height() <= maxHeight || size.height() <= 0) return size
+        val scale = maxHeight.toFloat() / size.height()
+        return Rect(0, 0, (size.width() * scale).toInt().coerceAtLeast(1), maxHeight)
+    }
+}
 
 fun levenshtein(lhs: CharSequence, rhs: CharSequence): Int {
     if (lhs == rhs) {
@@ -152,6 +170,13 @@ fun buildMarkwon(
             override fun configureConfiguration(builder: MarkwonConfiguration.Builder) {
                 builder.linkResolver { _, link ->
                     openOrCopyAnilistLink(link)
+                }
+                if (userInputContent) {
+                    builder.imageSizeResolver(
+                        HeightCappedImageSizeResolver(
+                            (metrics.heightPixels * COMMENT_IMAGE_MAX_HEIGHT_FRACTION).toInt()
+                        )
+                    )
                 }
             }
         })

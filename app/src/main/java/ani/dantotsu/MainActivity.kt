@@ -289,6 +289,7 @@ class MainActivity : AppCompatActivity() {
                 navbar.animate().translationZ(12f).setDuration(200).start()
                 selectedOption = newIndex
                 mainViewPager.setCurrentItem(newIndex, false)
+                if (newIndex != lastIndex) mainViewPager.playEntranceForPage(newIndex)
             }
         })
     }
