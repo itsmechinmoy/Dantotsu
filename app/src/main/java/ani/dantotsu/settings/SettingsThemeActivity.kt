@@ -1,11 +1,12 @@
 package ani.dantotsu.settings
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.lifecycle.lifecycleScope
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import androidx.activity.addCallback
 import ani.dantotsu.R
 import ani.dantotsu.reloadActivity
@@ -64,10 +65,11 @@ class SettingsThemeActivity : SettingsScreenActivity(), SimpleDialog.OnDialogRes
 
     fun reload() {
         PrefManager.setCustomVal("reload", true)
-        Handler(Looper.getMainLooper()).postDelayed({
+        lifecycleScope.launch {
+            delay(100)
             reloadActivity()
             finishAndRemoveTask()
-        }, 100)
+        }
     }
 
     companion object {

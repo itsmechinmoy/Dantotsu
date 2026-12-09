@@ -1,10 +1,11 @@
 package ani.dantotsu.home
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.lifecycle.lifecycleScope
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.addCallback
@@ -61,10 +62,10 @@ class NoInternet : AppCompatActivity() {
             }
             doubleBackToExitPressedOnce = true
             snackString(this@NoInternet.getString(R.string.back_to_exit))
-            Handler(Looper.getMainLooper()).postDelayed(
-                { doubleBackToExitPressedOnce = false },
-                2000
-            )
+            lifecycleScope.launch {
+                delay(2000)
+                doubleBackToExitPressedOnce = false
+            }
         }
 
         binding.root.doOnAttach {
