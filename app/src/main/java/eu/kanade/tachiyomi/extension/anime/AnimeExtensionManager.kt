@@ -18,6 +18,7 @@ import eu.kanade.tachiyomi.extension.util.ExtensionInstallReceiver
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
 import eu.kanade.tachiyomi.util.preference.plusAssign
+import eu.kanade.tachiyomi.util.system.getApplicationIcon
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -86,13 +87,14 @@ class AnimeExtensionManager(
     private var subLanguagesEnabledOnFirstRun = preferences.enabledLanguages().isSet()
 
     fun getAppIconForSource(sourceId: Long): Drawable? {
-        val pkgName =
-            _installedAnimeExtensionsFlow.value.find { ext -> ext.sources.any { it.id == sourceId } }?.pkgName
-        if (pkgName != null) {
-            return iconMap[pkgName]
-                ?: iconMap.getOrPut(pkgName) { context.packageManager.getApplicationIcon(pkgName) }
-        }
-        return null
+        val extension = _installedAnimeExtensionsFlow.value
+            .find { ext -> ext.sources.any { it.id == sourceId } } ?: return null
+        iconMap[extension.pkgName]?.let { return it }
+        val icon = extension.icon
+            ?: context.getApplicationIcon(extension.pkgName)
+            ?: return null
+        iconMap[extension.pkgName] = icon
+        return icon
     }
 
     private val _availableAnimeExtensionsFlow =
