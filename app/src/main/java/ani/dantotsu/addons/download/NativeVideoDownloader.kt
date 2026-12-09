@@ -288,7 +288,7 @@ class NativeVideoDownloader(private val context: Context) : DownloadAddonApiV2 {
         FFprobeKit.executeAsync(
             request,
             { session ->
-                val output = session.getOutput()
+                val output = session.getOutput().orEmpty()
                 if (output != null) {
                     val duration = output.lines().map { it.trim() }.firstOrNull { it.toDoubleOrNull() != null }
                     if (duration != null) {
@@ -1641,7 +1641,7 @@ class NativeVideoDownloader(private val context: Context) : DownloadAddonApiV2 {
             Logger.log("Built-in: FFprobe verification skipped: ${e.message}")
             return
         }
-        val output = probe.getOutput().trim()
+        val output = probe.getOutput().orEmpty().trim()
         if (output.isBlank()) {
             Logger.log("Built-in: FFprobe returned empty output, skipping codec assertion")
             return

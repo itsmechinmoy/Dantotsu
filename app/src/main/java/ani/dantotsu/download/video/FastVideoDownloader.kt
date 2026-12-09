@@ -356,7 +356,7 @@ class FastVideoDownloader(
         return runCatching {
             val args = FFmpegKitConfig.parseArguments("-v error -hide_banner -show_entries format=duration -of csv=\"p=0\" $videoInput")
             val session = FFprobeKit.executeWithArguments(args)
-            session.getOutput().lines().map { it.trim() }.firstOrNull { it.toDoubleOrNull() != null }?.toDoubleOrNull()
+            session.getOutput().orEmpty().lines().map { it.trim() }.firstOrNull { it.toDoubleOrNull() != null }?.toDoubleOrNull()
         }.getOrNull()
     }
 

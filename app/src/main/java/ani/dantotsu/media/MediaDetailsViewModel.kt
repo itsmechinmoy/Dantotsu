@@ -1192,7 +1192,7 @@ class MediaDetailsViewModel : ViewModel() {
         novelCover = novelResponse.coverUrl
 
         book = resolveAndSaveNovelBook(source, sourceKey, novelResponse, book, invalidate, isOffline, i, novelCover)
-        if (book == null || book.links.isEmpty()) {
+        if (book == null || book.links.orEmpty().isEmpty()) {
             if (novelLoaded[i] == null) novelLoaded[i] = emptyList()
             return
         }
@@ -1248,9 +1248,9 @@ class MediaDetailsViewModel : ViewModel() {
         sourceName: String
     ) {
         val chapterResponses = targetBook.links.mapIndexed { index, fileUrl ->
-            val chapterName = fileUrl.headers.get("X-Chapter-Name") ?: "Chapter ${index + 1}"
-            val releaseTime = fileUrl.headers.get("X-Release-Time")
-            val chapterNumber = fileUrl.headers.get("X-Chapter-Number")
+            val chapterName = fileUrl.headers.orEmpty().get("X-Chapter-Name") ?: "Chapter ${index + 1}"
+            val releaseTime = fileUrl.headers.orEmpty().get("X-Release-Time")
+            val chapterNumber = fileUrl.headers.orEmpty().get("X-Chapter-Number")
             ShowResponse(
                 name = chapterName,
                 link = fileUrl.url,

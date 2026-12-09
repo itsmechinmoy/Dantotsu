@@ -1,8 +1,6 @@
 package ani.dantotsu.home
 
 import android.content.Intent
-import android.os.Handler
-import android.os.Looper
 import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.View

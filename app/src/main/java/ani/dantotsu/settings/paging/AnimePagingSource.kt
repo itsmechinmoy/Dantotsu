@@ -1,6 +1,6 @@
 package ani.dantotsu.settings.paging
 
-import ani.dantotsu.settings.extensionDisplayVersion
+import ani.dantotsu.settings.animeExtensionDisplayVersion
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
@@ -166,7 +166,7 @@ class AnimeExtensionAdapter(private val clickListener: OnAnimeInstallClickListen
             val nsfw = extension.contentWarning.badgeLabel()
             val lang = LanguageMapper.getLanguageName(extension.lang)
             binding.extensionNameTextView.text = extension.name
-            val displayVersion = extensionDisplayVersion(extension.libVersion, extension.versionName)
+            val displayVersion = animeExtensionDisplayVersion(extension.libVersion, extension.versionName)
             val repo = extension.repoName ?: ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(extension.repository)
             val repoBadge = if (repo.isNotBlank()) "@$repo" else ""
             val versionText = listOf(lang, displayVersion, nsfw, repoBadge).filter { it.isNotBlank() }.joinToString(" ")

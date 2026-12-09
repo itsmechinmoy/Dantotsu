@@ -175,7 +175,7 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
             val nsfw = extension.contentWarning.badgeLabel()
             val lang = getLanguageName(extension.lang)
             holder.extensionNameTextView.text = extension.name
-            val displayVersion = extensionDisplayVersion(extension.libVersion, extension.versionName)
+            val displayVersion = mangaExtensionDisplayVersion(extension.libVersion, extension.versionName)
             val repo = extension.repoName ?: extension.repository?.let { ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(it) } ?: ani.dantotsu.parsers.ExtensionRepoMetaHelper.getInstalledRepo(extension.pkgName)?.let { ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(it) }
             val repoBadge = if (!repo.isNullOrBlank()) "@$repo" else ""
             val versionText = listOf(lang, displayVersion, nsfw, repoBadge).filter { it.isNotBlank() }.joinToString(" ")
