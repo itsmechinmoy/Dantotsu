@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
@@ -96,7 +97,7 @@ private val CardSide = 16.dp
 private val CardGap = 2.dp
 private const val DisabledAlpha = 0.38f
 
-private val SemiBold14 = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+internal val SemiBold14 = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
 
 /** One settings screen: the title block, then the section headers and cards. */
 @Composable
@@ -123,23 +124,35 @@ fun SettingsScreenContent(
             .verticalFadingEdges(),
     ) {
         item(key = "screen-title") { ScreenTitle(title, icon, onBack) }
-        itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
-            val prev = items.getOrNull(index - 1)
-            val next = items.getOrNull(index + 1)
-            val first = !isCardItem(prev)
-            val last = !isCardItem(next)
-            val top = if (isStandaloneCard(prev)) 8.dp else 0.dp
-            when (item) {
-                is ScreenItem.Header -> SectionHeader(item)
-                is ScreenItem.More -> SectionCard(first, last, top) {
-                    MoreRow(item) { onToggleSection(item.section) }
-                }
-                is ScreenItem.RowItem -> SettingRow(
-                    row = item.row, host = host, tick = tick, iconSlot = iconSlot,
-                    first = first, last = last, topMargin = top,
-                    flash = item.row.id == highlightId,
-                )
+        settingsItems(items, host, tick, iconSlot, highlightId, onToggleSection)
+    }
+}
+
+/** The section headers, cards and rows of [items]; shared by the group screens and the settings home. */
+internal fun LazyListScope.settingsItems(
+    items: List<ScreenItem>,
+    host: SettingsHost,
+    tick: Int,
+    iconSlot: Boolean,
+    highlightId: String?,
+    onToggleSection: (Int) -> Unit,
+) {
+    itemsIndexed(items, key = { _, item -> item.key }) { index, item ->
+        val prev = items.getOrNull(index - 1)
+        val next = items.getOrNull(index + 1)
+        val first = !isCardItem(prev)
+        val last = !isCardItem(next)
+        val top = if (isStandaloneCard(prev)) 8.dp else 0.dp
+        when (item) {
+            is ScreenItem.Header -> SectionHeader(item)
+            is ScreenItem.More -> SectionCard(first, last, top) {
+                MoreRow(item) { onToggleSection(item.section) }
             }
+            is ScreenItem.RowItem -> SettingRow(
+                row = item.row, host = host, tick = tick, iconSlot = iconSlot,
+                first = first, last = last, topMargin = top,
+                flash = item.row.id == highlightId,
+            )
         }
     }
 }
@@ -209,7 +222,7 @@ private fun SectionHeader(item: ScreenItem.Header) {
 
 /** The rounded card background for one row at its place in the section. */
 @Composable
-private fun SectionCard(
+internal fun SectionCard(
     first: Boolean,
     last: Boolean,
     topMargin: Dp,
