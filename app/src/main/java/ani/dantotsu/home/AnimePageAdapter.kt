@@ -49,8 +49,6 @@ class AnimePageAdapter : RecyclerView.Adapter<AnimePageAdapter.AnimePageViewHold
     val ready = MutableLiveData(false)
     lateinit var binding: ItemAnimePageBinding
     private lateinit var trendingBinding: LayoutTrendingBinding
-    private var trendHandler: Handler? = null
-    private lateinit var trendRun: Runnable
     var trendingViewPager: ViewPager2? = null
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AnimePageViewHolder {
@@ -169,26 +167,7 @@ class AnimePageAdapter : RecyclerView.Adapter<AnimePageAdapter.AnimePageViewHold
 
     fun updateTrending(adaptor: MediaAdaptor) {
         trendingBinding.trendingProgressBar.visibility = View.GONE
-        trendingBinding.trendingViewPager.adapter = adaptor
-        trendingBinding.trendingViewPager.offscreenPageLimit = 3
-        trendingBinding.trendingViewPager.getChildAt(0).overScrollMode =
-            RecyclerView.OVER_SCROLL_NEVER
-        trendingBinding.trendingViewPager.setPageTransformer(MediaPageTransformer())
-        trendHandler = Handler(Looper.getMainLooper())
-        trendRun = Runnable {
-            trendingBinding.trendingViewPager.currentItem += 1
-        }
-        trendingBinding.trendingViewPager.registerOnPageChangeCallback(
-            object : ViewPager2.OnPageChangeCallback() {
-                override fun onPageSelected(position: Int) {
-                    super.onPageSelected(position)
-                    trendHandler?.removeCallbacks(trendRun)
-                    if (PrefManager.getVal(PrefName.TrendingScroller)) {
-                        trendHandler!!.postDelayed(trendRun, 4000)
-                    }
-                }
-            }
-        )
+        trendingBinding.trendingViewPager.setupTrending(adaptor)
 
         trendingBinding.trendingViewPager.layoutAnimation =
             LayoutAnimationController(setSlideIn(), 0.25f)
