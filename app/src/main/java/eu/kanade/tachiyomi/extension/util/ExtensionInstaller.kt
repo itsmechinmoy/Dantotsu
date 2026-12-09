@@ -16,8 +16,7 @@ import ani.dantotsu.R
 import ani.dantotsu.media.AddonType
 import ani.dantotsu.media.MediaType
 import ani.dantotsu.media.Type
-import ani.dantotsu.settings.saving.PrefManager
-import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.settings.saving.PrivateExtensionInstall
 import ani.dantotsu.toast
 import ani.dantotsu.util.Logger
 import com.jakewharton.rxrelay.PublishRelay
@@ -174,8 +173,7 @@ class ExtensionInstaller(private val context: Context) {
     fun installApk(type: Type, downloadId: Long, uri: Uri) {
         var installer = extensionInstaller.get()
         val installPrivately = installer == BasePreferences.ExtensionInstaller.PRIVATE ||
-            (type == MediaType.ANIME && PrefManager.getVal<Boolean>(PrefName.AnimePrivateExtensionInstall)) ||
-            (type == MediaType.MANGA && PrefManager.getVal<Boolean>(PrefName.MangaPrivateExtensionInstall))
+            (type is MediaType && PrivateExtensionInstall.isEnabled(type))
         if (installPrivately) {
             if (type is MediaType) {
                 try {
