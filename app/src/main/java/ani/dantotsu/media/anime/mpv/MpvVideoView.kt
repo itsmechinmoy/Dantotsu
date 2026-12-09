@@ -105,6 +105,7 @@ class MpvVideoView @JvmOverloads constructor(
     private var wasBackgrounded = false
     private var isInPipMode = false
     private var httpError: String? = null
+    @Volatile
     private var activeContentPfd: android.os.ParcelFileDescriptor? = null
     private val isShutdown = AtomicBoolean(false)
     private val startPlaybackFallbackRunnable = Runnable { completePlaybackStart(force = true) }
@@ -117,6 +118,20 @@ class MpvVideoView @JvmOverloads constructor(
     // mpv_get_property blocks while the core is busy (e.g. opening a network stream), which froze
     // the UI thread right after picking a server. Values pushed by the observer are cached here.
     private val propCache = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    // loadfile, option writes and sub-add/audio-add wait on the mpv core (and on HTTP fetches), so
+    // they must not run on the UI thread. One ordered worker keeps their sequence intact.
+    private val mpvWorker = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "mpv-load").apply { isDaemon = true }
+    }
+    private val loadGeneration = java.util.concurrent.atomic.AtomicInteger(0)
+
+    private fun runOnMpvWorker(m: MPV, generation: Int, block: () -> Unit) {
+        mpvWorker.execute {
+            if (generation != loadGeneration.get() || isShutdown.get() || mpv !== m) return@execute
+            runCatching(block).onFailure { Logger.log(it) }
+        }
+    }
 
     private fun cachedFlag(name: String, default: Boolean): Boolean =
         propCache[name] as? Boolean ?: default
@@ -492,9 +507,11 @@ class MpvVideoView @JvmOverloads constructor(
                 initialBufferingDone = false
                 httpError = null
                 pendingMediaState?.let { pending ->
-                    m.command("set", "start", "none")
-                    attachPendingExternalTracks(m, pending)
                     pendingMediaState = null
+                    runOnMpvWorker(m, loadGeneration.get()) {
+                        m.command("set", "start", "none")
+                        attachPendingExternalTracks(m, pending)
+                    }
                 }
                 refreshTracks()
                 refreshChapters()
@@ -791,50 +808,53 @@ class MpvVideoView @JvmOverloads constructor(
         _chapters.value = emptyList()
         _currentChapterIndex.value = -1
 
-        applyHttpHeaders(m, state.videoUrl, state.headers)
+        val generation = loadGeneration.incrementAndGet()
+        runOnMpvWorker(m, generation) {
+            applyHttpHeaders(m, state.videoUrl, state.headers)
 
-        if (!state.cencKeyHex.isNullOrBlank()) {
-            m.setOptionString("demuxer-lavf-o", "cenc_decryption_key=${state.cencKeyHex}")
-        } else {
-            m.setOptionString("demuxer-lavf-o", "")
-        }
+            if (!state.cencKeyHex.isNullOrBlank()) {
+                m.setOptionString("demuxer-lavf-o", "cenc_decryption_key=${state.cencKeyHex}")
+            } else {
+                m.setOptionString("demuxer-lavf-o", "")
+            }
 
-        runCatching { activeContentPfd?.close() }
-        activeContentPfd = null
+            runCatching { activeContentPfd?.close() }
+            activeContentPfd = null
 
-        val targetUrl = if (state.videoUrl.startsWith("content://")) {
-            val pfd = runCatching {
-                context.contentResolver.openFileDescriptor(android.net.Uri.parse(state.videoUrl), "r")
-            }.getOrNull()
-            if (pfd != null) {
-                activeContentPfd = pfd
-                "fd://${pfd.fd}"
+            val targetUrl = if (state.videoUrl.startsWith("content://")) {
+                val pfd = runCatching {
+                    context.contentResolver.openFileDescriptor(android.net.Uri.parse(state.videoUrl), "r")
+                }.getOrNull()
+                if (pfd != null) {
+                    activeContentPfd = pfd
+                    "fd://${pfd.fd}"
+                } else {
+                    state.videoUrl
+                }
             } else {
                 state.videoUrl
             }
-        } else {
-            state.videoUrl
-        }
 
-        if (state.startPositionMs > 0L) {
-            m.command("set", "start", (state.startPositionMs / 1000.0).toString())
-        } else {
-            m.command("set", "start", "none")
+            if (state.startPositionMs > 0L) {
+                m.command("set", "start", (state.startPositionMs / 1000.0).toString())
+            } else {
+                m.command("set", "start", "none")
+            }
+            m.command("set", "pause", "yes")
+            val mergedOpts = linkedMapOf(
+                "vid" to "auto",
+                "aid" to "auto",
+                "sid" to if (state.subtitlesEnabled) "auto" else "no",
+            )
+            state.mpvArgs.forEach { (k, v) -> mergedOpts[k] = v }
+            if (!state.subtitlesEnabled) {
+                mergedOpts["sid"] = "no"
+            }
+            val videoOptions = mergedOpts.entries.joinToString(",") { (option, value) ->
+                "$option=\"${value.replace("\"", "\\\"")}\""
+            }
+            m.command("loadfile", targetUrl, "replace", "0", videoOptions)
         }
-        m.command("set", "pause", "yes")
-        val mergedOpts = linkedMapOf(
-            "vid" to "auto",
-            "aid" to "auto",
-            "sid" to if (state.subtitlesEnabled) "auto" else "no",
-        )
-        state.mpvArgs.forEach { (k, v) -> mergedOpts[k] = v }
-        if (!state.subtitlesEnabled) {
-            mergedOpts["sid"] = "no"
-        }
-        val videoOptions = mergedOpts.entries.joinToString(",") { (option, value) ->
-            "$option=\"${value.replace("\"", "\\\"")}\""
-        }
-        m.command("loadfile", targetUrl, "replace", "0", videoOptions)
     }
 
     fun play() {
@@ -1069,6 +1089,9 @@ class MpvVideoView @JvmOverloads constructor(
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         surfaceReady = true
         mpv?.setPropertyString("android-surface-size", "${width}x$height")
+        // sub-font-size is relative to the window height, which is ~2x larger in portrait; size
+        // against the video instead there so subtitles stay proportional to the picture.
+        mpv?.setPropertyString("sub-scale-with-window", if (height > width) "no" else "yes")
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
