@@ -89,7 +89,8 @@ class ProfileFragment : Fragment() {
         val styledHtml = getFullAniHTML(
             user.about ?: "",
             ContextCompat.getColor(activity, R.color.bg_opp),
-            isProfileBio = true
+            isProfileBio = true,
+            profileColor = user.options?.profileColor
         )
         binding.profileUserBio.loadDataWithBaseURL(
             null,
