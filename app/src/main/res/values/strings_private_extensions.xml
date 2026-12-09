@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings for the private extension install switch. -->
+<resources>
+    <string name="install_anime_extensions_private">Install anime extensions only to Dantotsu</string>
+    <string name="install_anime_extensions_private_desc">Install anime extensions privately without Android Package Manager.</string>
+    <string name="install_manga_extensions_private">Install manga extensions only to Dantotsu</string>
+    <string name="install_manga_extensions_private_desc">Install manga extensions privately without Android Package Manager.</string>
+</resources>

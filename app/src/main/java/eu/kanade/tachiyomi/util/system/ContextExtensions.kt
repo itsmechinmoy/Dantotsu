@@ -179,6 +179,31 @@ fun Context.getApplicationIcon(pkgName: String): Drawable? {
     return try {
         packageManager.getApplicationIcon(pkgName)
     } catch (e: PackageManager.NameNotFoundException) {
+        // A private (in-app) extension is not installed, so its icon is read from its APK file.
+        getPrivateExtensionIcon(pkgName)
+    }
+}
+
+/**
+ * Returns the icon of a private extension, which lives in the app's private directory and is not
+ * installed as a package.
+ */
+private fun Context.getPrivateExtensionIcon(pkgName: String): Drawable? {
+    val apkFile = File(File(filesDir, "exts"), "$pkgName.ext")
+    if (!apkFile.isFile) return null
+    return try {
+        val archiveInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getPackageArchiveInfo(apkFile.absolutePath, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
+        }
+        val appInfo = archiveInfo?.applicationInfo ?: return null
+        appInfo.sourceDir = apkFile.absolutePath
+        appInfo.publicSourceDir = apkFile.absolutePath
+        packageManager.getApplicationIcon(appInfo)
+    } catch (e: Throwable) {
+        Logger.log("Failed to load the icon of private extension $pkgName: $e")
         null
     }
 }
