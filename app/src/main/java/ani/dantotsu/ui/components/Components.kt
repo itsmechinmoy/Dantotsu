@@ -63,21 +63,23 @@ abstract class ComposeBottomSheetFragment : BottomSheetDialogFragment() {
 
 /** The sheet surface (rounded top, theme surface) with the accent drag handle on top. */
 @Composable
-fun SheetSurface(content: @Composable () -> Unit) {
+fun SheetSurface(handle: Boolean = true, content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
             .background(MaterialTheme.colorScheme.surface),
     ) {
-        Box(
-            Modifier
-                .padding(top = 14.dp)
-                .align(Alignment.CenterHorizontally)
-                .size(width = 32.dp, height = 4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(MaterialTheme.colorScheme.primary),
-        )
+        if (handle) {
+            Box(
+                Modifier
+                    .padding(top = 14.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .size(width = 32.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
         content()
     }
 }
