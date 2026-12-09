@@ -114,9 +114,7 @@ class ExtensionTestSettingsBottomDialog : BottomSheetDialogFragment() {
             "anime" -> animeExtension.installedExtensionsFlow.value.map { ExtData(it.name, it.icon, null) }
             "manga" -> mangaExtensions.installedExtensionsFlow.value.map { ExtData(it.name, it.icon, null) }
             "novel" -> {
-                val apk = novelExtensions.installedExtensionsFlow.value.map { ExtData(it.name, it.icon, null) }
-                val js = novelExtensions.lnReaderManager.installedPluginsFlow.value.map { ExtData(it.name, null, it.iconUrl) }
-                apk + js
+                novelExtensions.lnReaderManager.installedPluginsFlow.value.map { ExtData(it.name, null, it.iconUrl) }
             }
             else -> emptyList()
         }

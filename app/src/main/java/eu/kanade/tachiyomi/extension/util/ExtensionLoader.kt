@@ -7,9 +7,6 @@ import android.os.Build
 import androidx.core.content.pm.PackageInfoCompat
 import ani.dantotsu.connections.crashlytics.CrashlyticsInterface
 import ani.dantotsu.media.MediaType
-import ani.dantotsu.parsers.NovelInterface
-import ani.dantotsu.parsers.novel.NovelExtension
-import ani.dantotsu.parsers.novel.NovelLoadResult
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.util.Logger
@@ -370,58 +367,6 @@ internal object ExtensionLoader {
             deferred.map { it.await() }
         }
     }
-
-    fun loadNovelExtensions(context: Context): List<NovelLoadResult> {
-        val pkgManager = context.packageManager
-
-        val installedPkgs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pkgManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(PACKAGE_FLAGS.toLong()))
-        } else {
-            pkgManager.getInstalledPackages(PACKAGE_FLAGS)
-        }
-
-        val sharedExtPkgs = installedPkgs
-            .asSequence()
-            .filter { isPackageAnExtension(MediaType.NOVEL, it) }
-            .map { ExtensionInfo(packageInfo = it, isShared = true) }
-
-        val privateExtPkgs = getPrivateExtensionDir(context)
-            .listFiles()
-            ?.asSequence()
-            ?.filter { it.isFile && it.extension == PRIVATE_EXTENSION_EXTENSION }
-            ?.mapNotNull {
-                if (it.canWrite()) {
-                    it.setReadOnly()
-                }
-                val path = it.absolutePath
-                getPackageArchiveInfoSafe(pkgManager, path)
-                    ?.apply { applicationInfo?.fixBasePaths(path) }
-            }
-            ?.filter { isPackageAnExtension(MediaType.NOVEL, it) }
-            ?.map { ExtensionInfo(packageInfo = it, isShared = false) }
-            ?: emptySequence()
-
-        @Suppress("UnnecessaryParentheses") // Required for operator precedence before .distinctBy
-        val extPkgs = (sharedExtPkgs + privateExtPkgs)
-            .distinctBy { it.packageInfo.packageName }
-            .mapNotNull { sharedPkg ->
-                val privatePkg = privateExtPkgs
-                    .singleOrNull { it.packageInfo.packageName == sharedPkg.packageInfo.packageName }
-                selectExtensionPackage(sharedPkg, privatePkg)
-            }
-            .toList()
-
-        if (extPkgs.isEmpty()) return emptyList()
-
-        // Load each extension concurrently and wait for completion
-        return runBlocking(Dispatchers.IO) {
-            val deferred = extPkgs.map {
-                async { loadNovelExtension(context, it) }
-            }
-            deferred.map { it.await() }
-        }
-    }
-
     /**
      * Attempts to load an extension from the given package name. It checks if the extension
      * contains the required feature flag before trying to load it.
@@ -455,23 +400,6 @@ internal object ExtensionLoader {
             )
         return loadMangaExtension(context, extensionInfo)
     }
-
-    fun loadNovelExtensionFromPkgName(context: Context, pkgName: String): NovelLoadResult {
-        val extensionInfo = getExtensionInfoFromPkgName(context, pkgName, MediaType.NOVEL)
-            ?: return NovelLoadResult.Error(
-                Exception("Extension info not found for $pkgName"),
-                recordLoadFailure(
-                    name = pkgName,
-                    pkgName = pkgName,
-                    versionName = "",
-                    mediaTypeLabel = "Novel",
-                    reason = ExtensionLoadFailureReason.MALFORMED,
-                    message = "Package $pkgName does not expose novel extension metadata",
-                )
-            )
-        return loadNovelExtension(context, extensionInfo)
-    }
-
     private fun recordLoadFailure(
         name: String,
         pkgName: String,
@@ -934,171 +862,6 @@ internal object ExtensionLoader {
             else -> "all"
         }
     }
-
-    private fun loadNovelExtension(
-        context: Context,
-        extensionInfo: ExtensionInfo
-    ): NovelLoadResult {
-        val pkgInfo = extensionInfo.packageInfo
-        val pkgName = pkgInfo.packageName
-        val pkgManager = context.packageManager
-
-        val appInfo = pkgInfo.applicationInfo ?: run {
-            val ex = Exception("ApplicationInfo is null")
-            return NovelLoadResult.Error(
-                ex,
-                recordLoadFailure(pkgName, pkgName, pkgInfo.versionName.orEmpty(), "Novel", ExtensionLoadFailureReason.MALFORMED, ex.message.orEmpty()),
-            )
-        }
-
-        if (!extensionInfo.isShared) {
-            val privateFile = File(getPrivateExtensionDir(context), "$pkgName.$PRIVATE_EXTENSION_EXTENSION")
-            appInfo.fixBasePaths(privateFile.absolutePath)
-        }
-
-        val extName =
-            pkgManager.getApplicationLabel(appInfo).toString().substringAfter("Tachiyomi: ")
-        val versionName = pkgInfo.versionName
-        val versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo)
-
-        if (versionName.isNullOrEmpty()) {
-            val ex = Exception("Missing versionName for extension $extName")
-            return NovelLoadResult.Error(
-                ex,
-                recordLoadFailure(extName, pkgName, "", "Novel", ExtensionLoadFailureReason.MALFORMED, ex.message.orEmpty()),
-            )
-        }
-
-        val classLoader = try {
-            dalvik.system.PathClassLoader(appInfo.sourceDir, null, context.classLoader)
-        } catch (_: Throwable) {
-            ChildFirstPathClassLoader(appInfo.sourceDir, null, context.classLoader)
-        }
-
-        val novelInterfaceInstance = try {
-            val loadedClass = findNovelExtensionClass(context, appInfo, classLoader, pkgName)
-            if (loadedClass == null) {
-                val ex = ClassNotFoundException("No entry class found for $extName in $pkgName")
-                return NovelLoadResult.Error(
-                    ex,
-                    recordLoadFailure(extName, pkgName, versionName, "Novel", ExtensionLoadFailureReason.MALFORMED, ex.message.orEmpty()),
-                )
-            }
-
-            val parsedInterface = instantiateNovelExtension(loadedClass)
-            if (parsedInterface == null) {
-                val ex = ClassCastException("${loadedClass.name} does not implement NovelInterface")
-                return NovelLoadResult.Error(
-                    ex,
-                    recordLoadFailure(extName, pkgName, versionName, "Novel", ExtensionLoadFailureReason.FAILED, ex.message.orEmpty()),
-                )
-            }
-            parsedInterface
-        } catch (e: Throwable) {
-            val ex = if (e is Exception) e else Exception(e)
-            val err = recordLoadFailure(
-                name = extName,
-                pkgName = pkgName,
-                versionName = versionName,
-                mediaTypeLabel = "Novel",
-                reason = ExtensionLoadFailureReason.FAILED,
-                message = e.rootSummary(),
-                throwable = e,
-            )
-            return NovelLoadResult.Error(ex, err)
-        }
-
-        val savedRepo = ani.dantotsu.parsers.ExtensionRepoMetaHelper.getInstalledExtensionRepo(pkgName)
-        val extension = NovelExtension.Installed(
-            name = extName,
-            pkgName = pkgName,
-            versionName = versionName,
-            versionCode = versionCode,
-            sources = listOfNotNull(novelInterfaceInstance),
-            isUnofficial = true,
-            icon = context.getApplicationIcon(pkgName),
-            repository = savedRepo?.first,
-            repoName = savedRepo?.second,
-        )
-        return NovelLoadResult.Success(extension)
-    }
-
-    private fun findNovelExtensionClass(
-        context: Context,
-        appInfo: ApplicationInfo,
-        classLoader: ClassLoader,
-        pkgName: String
-    ): Class<*>? {
-        val rawLabel = appInfo.loadLabel(context.packageManager).toString()
-        val cleanLabel = rawLabel.replace(" ", "").replace("-", "").replace("'", "")
-        val pkgSuffix = pkgName.substringAfterLast('.')
-        val metaDataClass = appInfo.metaData?.getString("dantotsu.novelextension.class")
-            ?: appInfo.metaData?.getString("tachiyomi.novelextension.class")
-
-        val candidateNames = mutableListOf<String>()
-        metaDataClass?.let { candidateNames.add(it) }
-        candidateNames.add("$pkgName.$cleanLabel")
-        candidateNames.add("$pkgName.${cleanLabel.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }}")
-        candidateNames.add("$pkgName.$pkgSuffix")
-        candidateNames.add("$pkgName.${pkgSuffix.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }}")
-        candidateNames.add("ani.dantotsu.extension.novel.$pkgSuffix.$cleanLabel")
-        candidateNames.add("ani.dantotsu.extension.novel.$pkgSuffix.${pkgSuffix.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }}")
-        if (pkgName.contains('.')) {
-            candidateNames.add("${pkgName.substringBeforeLast('.')}.$pkgSuffix.$cleanLabel")
-        }
-
-        for (cand in candidateNames.distinct()) {
-            try {
-                val loadedClass = classLoader.loadClass(cand)
-                if (loadedClass != null) return loadedClass
-            } catch (_: ClassNotFoundException) {}
-        }
-        return null
-    }
-
-    private fun instantiateNovelExtension(loadedClass: Class<*>): NovelInterface? {
-        val instance = loadedClass.getDeclaredConstructor().newInstance()
-        return if (instance is NovelInterface) {
-            instance
-        } else {
-            createNovelInterfaceProxy(instance)
-        }
-    }
-
-        private fun createNovelInterfaceProxy(instance: Any): NovelInterface? {
-        if (instance is NovelInterface) return instance
-        return try {
-            val instanceClass = instance.javaClass
-            val hasSearch = instanceClass.methods.any { it.name == "search" }
-            val hasLoadBook = instanceClass.methods.any { it.name == "loadBook" }
-            if (!hasSearch || !hasLoadBook) return null
-
-            object : NovelInterface {
-                @Suppress("UNCHECKED_CAST")
-                override suspend fun search(query: String, client: com.lagradost.nicehttp.Requests): List<ani.dantotsu.parsers.ShowResponse> {
-                    val searchMethod = instanceClass.methods.first { it.name == "search" }
-                    val result = kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { cont ->
-                        searchMethod.invoke(instance, query, client, cont)
-                    }
-                    return (result as? List<*>)?.filterIsInstance<ani.dantotsu.parsers.ShowResponse>() ?: emptyList()
-                }
-
-                @Suppress("UNCHECKED_CAST")
-                override suspend fun loadBook(link: String, extra: Map<String, String>?, client: com.lagradost.nicehttp.Requests): ani.dantotsu.parsers.Book {
-                    val loadMethod = instanceClass.methods.first { it.name == "loadBook" }
-                    val result = kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn<Any?> { cont ->
-                        loadMethod.invoke(instance, link, extra, client, cont)
-                    }
-                    return result as? ani.dantotsu.parsers.Book ?: ani.dantotsu.parsers.Book("", "", "", emptyList())
-                }
-            }
-        } catch (e: Throwable) {
-            Logger.log("Proxy creation error: ${e.message}")
-            null
-        }
-    }
-
-
     /**
      * Returns true if the given package is an extension.
      *
@@ -1106,21 +869,10 @@ internal object ExtensionLoader {
      */
     private fun isPackageAnExtension(type: MediaType, pkgInfo: PackageInfo): Boolean {
         return when (type) {
-            MediaType.NOVEL -> isNovelPackageAnExtension(pkgInfo)
+            MediaType.NOVEL -> false
             MediaType.ANIME -> isAnimePackageAnExtension(pkgInfo)
             MediaType.MANGA -> isMangaPackageAnExtension(pkgInfo)
         }
-    }
-
-    private fun isNovelPackageAnExtension(pkgInfo: PackageInfo): Boolean {
-        val meta = pkgInfo.applicationInfo?.metaData
-        val hasFeature = pkgInfo.reqFeatures.orEmpty().any {
-            it.name == "dantotsu.novelextension" || it.name == "ani.dantotsu.novelextension"
-        }
-        if (hasFeature) return true
-        return pkgInfo.packageName.startsWith("ani.dantotsu.extension.novel") ||
-                pkgInfo.packageName.contains(".extension.novel") ||
-                meta?.containsKey("dantotsu.novelextension.class") == true
     }
 
     private fun isAnimePackageAnExtension(pkgInfo: PackageInfo): Boolean {

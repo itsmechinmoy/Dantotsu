@@ -8,7 +8,6 @@ import androidx.appcompat.app.AppCompatActivity
 import ani.dantotsu.addons.download.DownloadAddonManager
 import ani.dantotsu.media.AddonType
 import ani.dantotsu.media.MediaType
-import ani.dantotsu.parsers.novel.NovelExtensionManager
 import eu.kanade.tachiyomi.extension.InstallStep
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
@@ -100,9 +99,7 @@ class ExtensionInstallActivity : AppCompatActivity() {
                     Injekt.get<MangaExtensionManager>().updateInstallStep(downloadId, newStep)
                 }
 
-                else -> {
-                    Injekt.get<NovelExtensionManager>().updateInstallStep(downloadId, newStep)
-                }
+                else -> Unit
             }
         } else {
             when (addonType) {

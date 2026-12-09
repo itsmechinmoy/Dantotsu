@@ -1,7 +1,6 @@
 package ani.dantotsu.parsers
 
 import ani.dantotsu.Lazier
-import ani.dantotsu.parsers.novel.DynamicNovelParser
 import ani.dantotsu.parsers.novel.LnReaderNovelParser
 import ani.dantotsu.parsers.novel.NovelExtension
 import ani.dantotsu.settings.saving.PrefManager
@@ -59,10 +58,6 @@ object NovelSources : NovelReadSources() {
         Logger.log("NovelSources.createParsersFromExtensions: ${extensions.size} extensions")
         return extensions.mapNotNull { ext ->
             when (ext) {
-                is NovelExtension.Installed -> {
-                    val name = ext.name
-                    Lazier({ DynamicNovelParser(ext) }, name)
-                }
                 is NovelExtension.JsPlugin -> {
                     val plugin = ext.plugin
                     Lazier({ LnReaderNovelParser(plugin) }, plugin.name)

@@ -65,13 +65,10 @@ class NovelExtensionsViewModel(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val pagerFlow: Flow<PagingData<NovelExtension.Available>> = combine(
-        novelExtensionManager.availableExtensionsFlow,
-        novelExtensionManager.installedExtensionsFlow,
         novelExtensionManager.lnReaderManager.availablePluginsFlow,
         novelExtensionManager.lnReaderManager.installedPluginsFlow,
         searchQuery
-    ) { available, installed, lnAvailable, lnInstalled, query ->
-        val installedPkgs = installed.map { it.pkgName }.toSet()
+    ) { lnAvailable, lnInstalled, query ->
         val installedLnIds = lnInstalled.map { it.id }.toSet()
 
         val lnAsAvailable = lnAvailable
@@ -89,10 +86,7 @@ class NovelExtensionsViewModel(
                 )
             }
 
-        val combinedAvailable = available.filterNot { avail ->
-            avail.pkgName.isBlank() || avail.versionName.isBlank() ||
-            installed.any { inst -> ani.dantotsu.parsers.novel.isSameNovelExtension(avail.pkgName, avail.name, inst.pkgName, inst.name) }
-        } + lnAsAvailable
+        val combinedAvailable = lnAsAvailable
         Pair(combinedAvailable, query)
     }.flatMapLatest { (combinedAvailable, query) ->
         Pager(
@@ -118,14 +112,9 @@ class NovelExtensionPagingSource(
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, NovelExtension.Available> {
         val position = params.key ?: 0
-        val installed = novelExtensionManager.installedExtensionsFlow.value
         val installedLnIds = novelExtensionManager.lnReaderManager.installedPluginsFlow.value.map { it.id }.toSet()
         val uninstalledAvailable = availableExtensions.filterNot { avail ->
-            if (avail.pkgName.startsWith("lnreader-")) {
-                avail.pkgName.removePrefix("lnreader-") in installedLnIds
-            } else {
-                installed.any { inst -> ani.dantotsu.parsers.novel.isSameNovelExtension(avail.pkgName, avail.name, inst.pkgName, inst.name) }
-            }
+            avail.pkgName.removePrefix("lnreader-") in installedLnIds
         }
         val query = searchQuery
         val filteredExtensions = if (query.isEmpty()) {

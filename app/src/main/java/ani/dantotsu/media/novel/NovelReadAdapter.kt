@@ -150,11 +150,6 @@ class NovelReadAdapter(
                 novelReadSources[idx] is ani.dantotsu.parsers.novel.LnReaderNovelParser
     }
 
-    private fun getDynamicNovelParser(idx: Int): ani.dantotsu.parsers.novel.DynamicNovelParser? {
-        if (idx !in novelReadSources.names.indices) return null
-        return novelReadSources[idx] as? ani.dantotsu.parsers.novel.DynamicNovelParser
-    }
-
     private fun updateLayoutVisibility(binding: ItemNovelHeaderBinding, isLocal: Boolean, isLnReader: Boolean) {
         val searchVisible = !isLocal && !isLnReader
         binding.searchBar.isVisible = searchVisible
@@ -166,24 +161,11 @@ class NovelReadAdapter(
         binding.chaptersHeaderRow.isVisible = true
     }
 
-    private fun setupDynamicParserSettings(
-        binding: ItemNovelHeaderBinding,
-        parser: ani.dantotsu.parsers.novel.DynamicNovelParser?
-    ) {
-        binding.mediaSourceSettings.isVisible = parser != null
-        if (parser != null) {
-            binding.mediaSourceSettings.setOnClickListener {
-                fragment.openSettings(parser.extension)
-            }
-        }
-    }
-
     private fun updateLayoutForSource(binding: ItemNovelHeaderBinding, idx: Int) {
         val isLocal = isLocalSource(idx)
         val isLnReader = isLnReaderSource(idx)
-        val dynamicParser = getDynamicNovelParser(idx)
         updateLayoutVisibility(binding, isLocal, isLnReader)
-        setupDynamicParserSettings(binding, dynamicParser)
+        binding.mediaSourceSettings.isVisible = false
     }
 
     private fun setupNovelActionButtons(binding: ItemNovelHeaderBinding) {

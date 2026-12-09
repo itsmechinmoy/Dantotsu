@@ -76,7 +76,6 @@ class NovelExtensionsFragment : Fragment(),
     }
 
     override fun notifyDataChanged() {
-        novelExtensionManager.danNovelManager.refreshInstalledExtensions()
         viewModel.invalidatePager()
     }
 
@@ -103,49 +102,6 @@ class NovelExtensionsFragment : Fragment(),
                 }
                 return
             }
-
-            novelExtensionManager.installExtension(pkg)
-                .observeOn(AndroidSchedulers.mainThread())
-                .subscribe(
-                    { installStep ->
-                        val builder = NotificationCompat.Builder(
-                            context,
-                            Notifications.CHANNEL_DOWNLOADER_PROGRESS
-                        )
-                            .setSmallIcon(R.drawable.ic_round_sync_24)
-                            .setContentTitle("Installing extension")
-                            .setContentText("Step: $installStep")
-                            .setPriority(NotificationCompat.PRIORITY_LOW)
-                        notificationManager.notify(1, builder.build())
-                    },
-                    { error ->
-                        Injekt.get<CrashlyticsInterface>().logException(error)
-                        val builder = NotificationCompat.Builder(
-                            context,
-                            Notifications.CHANNEL_DOWNLOADER_ERROR
-                        )
-                            .setSmallIcon(R.drawable.ic_round_info_24)
-                            .setContentTitle("Installation failed: ${error.message}")
-                            .setContentText("Error: ${error.message}")
-                            .setPriority(NotificationCompat.PRIORITY_HIGH)
-                        notificationManager.notify(1, builder.build())
-                        snackString("Installation failed: ${error.message}")
-                    },
-                    {
-                        val builder = NotificationCompat.Builder(
-                            context,
-                            Notifications.CHANNEL_DOWNLOADER_PROGRESS
-                        )
-                            .setSmallIcon(R.drawable.ic_download_24)
-                            .setContentTitle("Installation complete")
-                            .setContentText("The extension has been successfully installed.")
-                            .setPriority(NotificationCompat.PRIORITY_LOW)
-                        notificationManager.notify(1, builder.build())
-                        novelExtensionManager.danNovelManager.refreshInstalledExtensions()
-                        viewModel.invalidatePager()
-                        snackString("Extension installed")
-                    }
-                )
         }
     }
 

@@ -10,7 +10,6 @@ import ani.dantotsu.App
 import ani.dantotsu.BuildConfig
 import ani.dantotsu.connections.crashlytics.CrashlyticsInterface
 import ani.dantotsu.others.CrashActivity
-import ani.dantotsu.parsers.novel.NovelExtensionManager
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
@@ -194,7 +193,6 @@ object Logger {
         val failed = buildList {
             runCatching { addAll(Injekt.get<AnimeExtensionManager>().failedExtensionsFlow.value) }
             runCatching { addAll(Injekt.get<MangaExtensionManager>().failedExtensionsFlow.value) }
-            runCatching { addAll(Injekt.get<NovelExtensionManager>().failedExtensionsFlow.value) }
         }
         if (failed.isEmpty()) return null
         return buildString {

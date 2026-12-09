@@ -1,28 +1,10 @@
 package ani.dantotsu.parsers.novel
 
-import android.graphics.drawable.Drawable
-import ani.dantotsu.parsers.NovelInterface
-
 sealed class NovelExtension {
     abstract val name: String
     abstract val pkgName: String
     abstract val versionName: String
     abstract val versionCode: Long
-    data class Installed(
-        override val name: String,
-        override val pkgName: String,
-        override val versionName: String,
-        override val versionCode: Long,
-        val sources: List<NovelInterface>,
-        val icon: Drawable?,
-        val hasUpdate: Boolean = false,
-        val isObsolete: Boolean = false,
-        val isUnofficial: Boolean = false,
-        val lang: String = "all",
-        val repository: String? = null,
-        val repoName: String? = null,
-    ) : NovelExtension()
-
     data class Available(
         override val name: String,
         override val pkgName: String,

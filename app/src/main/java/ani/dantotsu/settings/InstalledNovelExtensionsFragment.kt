@@ -18,8 +18,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.textfield.TextInputLayout
-import ani.dantotsu.settings.extensionprefs.NovelSourcePreferencesFragment
-import ani.dantotsu.parsers.novel.ConfigurableNovelSource
 import ani.dantotsu.util.customAlertDialog
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -55,53 +53,11 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
     private val novelExtensionManager: NovelExtensionManager = Injekt.get()
     private val extensionsAdapter = NovelExtensionsAdapter(
         { ext ->
-            val name = ext.name
-            val changeUIVisibility: (Boolean) -> Unit = { show ->
-                val activity = activity as? ExtensionsActivity
-                if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
-                    activity.findViewById<ViewPager2>(R.id.viewPager).isVisible = show
-                    activity.findViewById<TabLayout>(R.id.tabLayout).isVisible = show
-                    activity.findViewById<TextInputLayout>(R.id.searchView).isVisible = show
-                    activity.findViewById<ImageView>(R.id.languageselect).isVisible = show
-                    activity.findViewById<TextView>(R.id.extensions).text =
-                        if (show) activity.getString(R.string.extensions) else name
-                    activity.findViewById<FrameLayout>(R.id.fragmentExtensionsContainer).isGone = show
-                }
-            }
-
-            when (ext) {
-                is NovelExtension.Installed -> {
-                    val configurable = ext.sources.filterIsInstance<ConfigurableNovelSource>()
-                    val hasPrefMethod = ext.sources.any { src ->
-                        src.javaClass.methods.any { it.name == "setupPreferenceScreen" }
-                    }
-                    if (configurable.isNotEmpty() || hasPrefMethod) {
-                        changeUIVisibility(false)
-                        val fragment = NovelSourcePreferencesFragment().getInstance(ext.pkgName) {
-                            changeUIVisibility(true)
-                        }
-                        parentFragmentManager.beginTransaction()
-                            .setCustomAnimations(R.anim.slide_up, R.anim.slide_down)
-                            .replace(R.id.fragmentExtensionsContainer, fragment)
-                            .addToBackStack(null)
-                            .commit()
-                    } else {
-                        showExtensionInfoDialog(ext)
-                    }
-                }
-                is NovelExtension.JsPlugin -> {
-                    showExtensionInfoDialog(ext)
-                }
-                else -> {}
-            }
+            showExtensionInfoDialog(ext)
         },
         { ext ->
             if (isAdded) {
                 when (ext) {
-                    is NovelExtension.Installed -> {
-                        novelExtensionManager.uninstallExtension(ext.pkgName)
-                        snackString("Extension uninstalled")
-                    }
                     is NovelExtension.JsPlugin -> {
                         novelExtensionManager.uninstallLnReaderPlugin(ext.pkgName)
                         snackString("Extension uninstalled")
@@ -116,13 +72,6 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
                 val notificationManager =
                     context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 when (ext) {
-                    is NovelExtension.Installed -> {
-                        if (ext.hasUpdate) {
-                            subscribeExtensionUpdate(requireContext(), novelExtensionManager.updateExtension(ext), R.drawable.ic_check)
-                        } else {
-                            snackString("No update available")
-                        }
-                    }
                     is NovelExtension.JsPlugin -> {
                         if (ext.hasUpdate) {
                             lifecycleScope.launch {
@@ -154,14 +103,6 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         setupExtensionsRecyclerView(extensionsRecyclerView, extensionsAdapter) {
             extensionsAdapter.updatePref()
         }
-        observeFailedExtensions(
-            binding.failedExtensionsBanner,
-            novelExtensionManager.failedExtensionsFlow
-        ) { pkgName ->
-            novelExtensionManager.uninstallExtension(pkgName)
-        }
-
-
         lifecycleScope.launch {
             novelExtensionManager.allInstalledExtensionsFlow.collect { extensions ->
                 extensionsAdapter.updateData(sortToNovelSourcesList(extensions))
@@ -187,10 +128,6 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
             val msg = buildString {
                 append("Package: ${ext.pkgName}\n")
                 append("Version: ${ext.versionName}\n")
-                if (ext is NovelExtension.Installed) {
-                    ext.repository?.let { append("Repository: $it\n") }
-                    append("Sources: ${ext.sources.size}")
-                }
             }
             setMessage(msg)
             setPosButton(R.string.ok)
@@ -248,16 +185,6 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
             holder.extensionNameTextView.text = extension.name
 
             when (extension) {
-                is NovelExtension.Installed -> {
-                    val lang = LanguageMapper.getLanguageName(extension.lang)
-                    val repo = extension.repoName ?: extension.repository?.let { ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(it) } ?: ani.dantotsu.parsers.ExtensionRepoMetaHelper.getInstalledRepo(extension.pkgName)?.let { ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(it) }
-                    val repoBadge = if (!repo.isNullOrBlank()) "@$repo" else ""
-                    holder.extensionVersionTextView.text = listOf(lang, extension.versionName, repoBadge).filter { it.isNotBlank() }.joinToString(" ")
-                    if (!skipIcons) {
-                        holder.extensionIconImageView.setImageDrawable(extension.icon)
-                    }
-                    holder.updateView.isVisible = extension.hasUpdate
-                }
                 is NovelExtension.JsPlugin -> {
                     val lang = LanguageMapper.getLanguageName(extension.plugin.lang)
                     val repo = ani.dantotsu.parsers.ExtensionRepoMetaHelper.getInstalledRepo(extension.pkgName)?.let { ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(it) }

@@ -12,7 +12,6 @@ import ani.dantotsu.addons.download.DownloadAddonManager
 import ani.dantotsu.media.AddonType
 import ani.dantotsu.media.MediaType
 import ani.dantotsu.media.Type
-import ani.dantotsu.parsers.novel.NovelExtensionManager
 import eu.kanade.tachiyomi.extension.InstallStep
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
@@ -27,7 +26,6 @@ abstract class Installer(private val service: Service) {
 
     private val animeExtensionManager: AnimeExtensionManager by injectLazy()
     private val mangaExtensionManager: MangaExtensionManager by injectLazy()
-    private val novelExtensionManager: NovelExtensionManager by injectLazy()
     private val downloadAddonManager: DownloadAddonManager by injectLazy()
 
     private var waitingInstall = AtomicReference<Entry>(null)
@@ -71,7 +69,7 @@ abstract class Installer(private val service: Service) {
             when (entry.type) {
                 MediaType.ANIME -> animeExtensionManager.setInstalling(entry.downloadId)
                 MediaType.MANGA -> mangaExtensionManager.setInstalling(entry.downloadId)
-                MediaType.NOVEL -> novelExtensionManager.setInstalling(entry.downloadId)
+                MediaType.NOVEL -> Unit
             }
         } else {
             when (entry.type) {
@@ -113,10 +111,7 @@ abstract class Installer(private val service: Service) {
                         resultStep
                     )
 
-                    MediaType.NOVEL -> novelExtensionManager.updateInstallStep(
-                        completedEntry.downloadId,
-                        resultStep
-                    )
+                    MediaType.NOVEL -> Unit
                 }
             } else {
                 when (completedEntry.type) {
@@ -172,10 +167,7 @@ abstract class Installer(private val service: Service) {
                         InstallStep.Error
                     )
 
-                    MediaType.NOVEL -> novelExtensionManager.updateInstallStep(
-                        it.downloadId,
-                        InstallStep.Error
-                    )
+                    MediaType.NOVEL -> Unit
                 }
             } else {
                 when (it.type) {
@@ -220,10 +212,7 @@ abstract class Installer(private val service: Service) {
                         InstallStep.Idle
                     )
 
-                    MediaType.NOVEL -> novelExtensionManager.updateInstallStep(
-                        downloadId,
-                        InstallStep.Idle
-                    )
+                    MediaType.NOVEL -> Unit
                 }
             } else {
                 when (toCancel.type) {
