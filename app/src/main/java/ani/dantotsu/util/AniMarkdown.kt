@@ -146,8 +146,10 @@ class AniMarkdown { //istg anilist has the worst api
         fun getFullAniHTML(
             html: String,
             textColor: Int,
-            isProfileBio: Boolean = false
+            isProfileBio: Boolean = false,
+            profileColor: String? = null
         ): String {
+            val accentCss = resolveProfileAccent(profileColor)
             val preparedInput = if (isProfileBio) sanitizeBioAndConvertRawSpoilers(html) else html
             val rawContentHtml = preparedInput
                 .convertNestedImageToHtml()
@@ -185,6 +187,15 @@ class AniMarkdown { //istg anilist has the worst api
                 display: block;
                 text-align: right;
             }
+            blockquote {
+                margin: 12px 0;
+                padding: 8px 14px;
+                border-left: 4px solid ${accentCss};
+                background: rgba(128, 128, 128, 0.14);
+                border-radius: 0 6px 6px 0;
+            }
+            blockquote > :first-child { margin-top: 0; }
+            blockquote > :last-child { margin-bottom: 0; }
             .ani-spoiler-wrap {
                 display: inline-block;
                 max-width: 100%;
@@ -257,7 +268,7 @@ $bioCss
                 height: auto; /* Maintain aspect ratio */
             }
             a {
-                color: ${textColor.toCssColor()};
+                color: ${if (isProfileBio) accentCss else textColor.toCssColor()};
             }
             .yt-embed {
                 position: relative;
@@ -312,6 +323,21 @@ $bioCss
 </html>
     """.trimIndent()
             return returnHtml
+        }
+
+        // AniList profile highlight colours (named) or a custom hex value.
+        private fun resolveProfileAccent(color: String?): String {
+            val value = color?.trim().orEmpty()
+            if (value.matches(Regex("^#[0-9a-fA-F]{3,8}$"))) return value
+            return when (value.lowercase()) {
+                "purple" -> "#c063ff"
+                "pink" -> "#fc9dd6"
+                "orange" -> "#ef881a"
+                "red" -> "#e13333"
+                "green" -> "#4cca51"
+                "gray" -> "#677b94"
+                else -> "#3db4f2"
+            }
         }
 
         private fun sanitizeBioAndConvertRawSpoilers(raw: String): String {

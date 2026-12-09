@@ -493,6 +493,14 @@ class Query {
         val statistics: NNUserStatisticTypes? = null,
         @SerialName("siteUrl")
         val siteUrl: String? = null,
+        @SerialName("options")
+        val options: UserProfileOptions? = null,
+    ) : java.io.Serializable
+
+    @Serializable
+    data class UserProfileOptions(
+        @SerialName("profileColor")
+        val profileColor: String? = null,
     ) : java.io.Serializable
 
     @Serializable
