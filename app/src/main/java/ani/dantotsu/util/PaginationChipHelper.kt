@@ -64,7 +64,7 @@ object PaginationChipHelper {
         if (select != null) {
             scrollView.post {
                 scrollView.scrollTo(
-                    select!!.left - screenWidth / 2 + select!!.width / 2,
+                    select.left - screenWidth / 2 + select.width / 2,
                     0
                 )
             }

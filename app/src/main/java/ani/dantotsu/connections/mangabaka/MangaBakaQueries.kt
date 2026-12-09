@@ -535,7 +535,7 @@ class MangaBakaQueries {
                 target.format = mapped.format ?: target.format
                 target.shareLink = mapped.shareLink ?: target.shareLink
                 target.manga?.totalChapters = mapped.manga?.totalChapters ?: target.manga?.totalChapters
-                if (mapped.manga?.author != null) target.manga?.author = mapped.manga?.author
+                if (mapped.manga?.author != null) target.manga?.author = mapped.manga.author
             }
         }
         return target

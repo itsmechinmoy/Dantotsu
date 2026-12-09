@@ -339,7 +339,7 @@ class LocalAnimeSource(
             if (coverFile != null) {
                 thumbnail_url = coverFile.uri.toString()
             } else {
-                val firstVideo = (animeDir.listFiles() ?: emptyArray()).firstOrNull { !it.name.orEmpty().startsWith('.') && isSupportedVideo(it) }
+                val firstVideo = animeDir.listFiles().firstOrNull { !it.name.orEmpty().startsWith('.') && isSupportedVideo(it) }
                 if (firstVideo != null) {
                     thumbnail_url = firstVideo.uri.toString()
                 }

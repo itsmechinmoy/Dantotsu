@@ -436,7 +436,7 @@ class LocalFragment : Fragment(), OfflineAnimeSearchListener {
 
                     OfflineAnimeModel(
                         title = title,
-                        folderName = sAnime.url ?: title,
+                        folderName = sAnime.url,
                         score = "0",
                         totalEpisode = totalEps,
                         totalEpisodeList = totalEps,
@@ -739,7 +739,7 @@ class LocalFragment : Fragment(), OfflineAnimeSearchListener {
 
         return OfflineAnimeModel(
             title = title,
-            folderName = sManga.url ?: title,
+            folderName = sManga.url,
             score = "0",
             totalEpisode = totalChaps,
             totalEpisodeList = totalChaps,

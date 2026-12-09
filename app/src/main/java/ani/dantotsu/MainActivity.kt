@@ -9,8 +9,6 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
@@ -150,10 +148,11 @@ class MainActivity : AppCompatActivity() {
                 duration = 200
                 start()
             }
-            Handler(Looper.getMainLooper()).postDelayed({
+            lifecycleScope.launch {
+                delay(200)
                 binding.incognito.visibility = View.GONE
                 if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) syncRescueIconMargin(false)
-            }, 200)
+            }
         }
     }
 
@@ -170,9 +169,10 @@ class MainActivity : AppCompatActivity() {
                 duration = 200
                 start()
             }
-            Handler(Looper.getMainLooper()).postDelayed({
+            lifecycleScope.launch {
+                delay(200)
                 binding.rescueModeIcon.visibility = View.GONE
-            }, 200)
+            }
         }
     }
 
@@ -289,6 +289,7 @@ class MainActivity : AppCompatActivity() {
                 navbar.animate().translationZ(12f).setDuration(200).start()
                 selectedOption = newIndex
                 mainViewPager.setCurrentItem(newIndex, false)
+                if (newIndex != lastIndex) mainViewPager.playEntranceForPage(newIndex)
             }
         })
     }

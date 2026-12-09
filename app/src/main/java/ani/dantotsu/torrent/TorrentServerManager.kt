@@ -760,7 +760,7 @@ class TorrentServerManager(private val context: Context) {
             val request = okhttp3.Request.Builder().url(url).build()
             client.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
-                    val bytes = response.body?.bytes() ?: return null
+                    val bytes = response.body.bytes()
                     val tempFile = File.createTempFile("temp", ".torrent", context.cacheDir)
                     tempFile.writeBytes(bytes)
                     return tempFile

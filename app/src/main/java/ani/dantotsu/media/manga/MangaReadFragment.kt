@@ -148,7 +148,7 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
         if (!mediaDetailsActivity.bindingReady) return
         val actBinding = mediaDetailsActivity.binding
         val baselineAnchor = actBinding.mediaBottomBarContainer ?: actBinding.commentMessageContainer
-        baselineAnchor?.let {
+        baselineAnchor.let {
             val includeSystemPaddings = it != actBinding.mediaBottomBarContainer
             binding.mediaSourceRecycler.setBaseline(it, includeSystemNavBar = includeSystemPaddings)
             binding.mediaSourceRecycler.clipToPadding = false
@@ -225,8 +225,8 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
 
     private fun handleMediaLoaded(it: Media) {
         if (this::media.isInitialized) {
-            if (it.manga != null && it.manga?.chapters == null) {
-                it.manga?.chapters = media.manga?.chapters
+            if (it.manga != null && it.manga.chapters == null) {
+                it.manga.chapters = media.manga?.chapters
             }
         }
         media = it

@@ -16,6 +16,7 @@ import ani.dantotsu.R
 import ani.dantotsu.media.AddonType
 import ani.dantotsu.media.MediaType
 import ani.dantotsu.media.Type
+import ani.dantotsu.settings.saving.PrivateExtensionInstall
 import ani.dantotsu.toast
 import ani.dantotsu.util.Logger
 import com.jakewharton.rxrelay.PublishRelay
@@ -171,7 +172,9 @@ class ExtensionInstaller(private val context: Context) {
      */
     fun installApk(type: Type, downloadId: Long, uri: Uri) {
         var installer = extensionInstaller.get()
-        if (installer == BasePreferences.ExtensionInstaller.PRIVATE) {
+        val installPrivately = installer == BasePreferences.ExtensionInstaller.PRIVATE ||
+            (type is MediaType && PrivateExtensionInstall.isEnabled(type))
+        if (installPrivately) {
             if (type is MediaType) {
                 try {
                     val file = getDownloadFile(downloadId)
@@ -246,6 +249,8 @@ class ExtensionInstaller(private val context: Context) {
                 Intent(Intent.ACTION_UNINSTALL_PACKAGE, "package:$pkgName".toUri())
 
             context.startActivity(intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            // Drop a private copy installed in private mode, if there is one.
+            ExtensionLoader.uninstallPrivateExtension(context, pkgName)
         } else {
             ExtensionLoader.uninstallPrivateExtension(context, pkgName)
             ExtensionInstallReceiver.notifyRemoved(context, pkgName)

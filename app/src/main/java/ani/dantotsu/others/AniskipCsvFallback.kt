@@ -112,10 +112,7 @@ class AniskipCsvFallback(context: Context) {
                     return@withContext
                 }
 
-                val body = response.body ?: run {
-                    Logger.log("$TAG: Empty response body")
-                    return@withContext
-                }
+                val body = response.body
 
                 val helper = DatabaseHelper()
                 try {

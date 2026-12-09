@@ -1,5 +1,6 @@
 package ani.dantotsu.media.manga.mangareader
 
+import ani.dantotsu.util.orDefault
 import android.animation.ObjectAnimator
 import android.content.res.Resources.getSystem
 import android.graphics.Bitmap
@@ -122,7 +123,7 @@ open class ImageAdapter(
         parent.setTag(R.id.imgProgImageNoGestures, bitmap)
 
         val (sWidth, sHeight) = calculateDimensions(parent, bitmap)
-        val quality = settings.imageQuality ?: CurrentReaderSettings.ImageQuality.FAST
+        val quality = settings.imageQuality.orDefault(CurrentReaderSettings.ImageQuality.FAST)
         if (quality != CurrentReaderSettings.ImageQuality.FAST && (bitmap.width > sWidth || bitmap.height > sHeight)) {
             bitmap = maybeScaleBitmap(bitmap, sWidth, sHeight, quality)
             if (!currentCoroutineContext().isActive) return false

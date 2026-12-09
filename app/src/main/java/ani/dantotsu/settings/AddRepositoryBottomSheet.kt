@@ -22,6 +22,7 @@ import ani.dantotsu.parsers.ExtensionRepoMetaHelper
 import ani.dantotsu.parsers.novel.NovelExtensionManager
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.settings.saving.PrivateExtensionInstall
 import ani.dantotsu.util.customAlertDialog
 import com.xwray.groupie.GroupieAdapter
 import com.xwray.groupie.viewbinding.BindableItem
@@ -113,6 +114,8 @@ class AddRepositoryBottomSheet : BottomSheetDialogFragment() {
         )
         adapter.addAll(repositories.map { RepoItem(it, mediaType, ::onRepositoryRemoved) })
 
+        bindPrivateInstallToggle()
+
         binding.repositoryInput.hint = when (mediaType) {
             MediaType.ANIME -> getString(R.string.anime_add_repository)
             MediaType.MANGA -> getString(R.string.manga_add_repository)
@@ -149,6 +152,32 @@ class AddRepositoryBottomSheet : BottomSheetDialogFragment() {
                 }
             }
             false
+        }
+    }
+
+    /** Anime and manga only: choose private (in-app) or Android Package Manager installation. */
+    private fun bindPrivateInstallToggle() {
+        val isExtension = mediaType == MediaType.ANIME || mediaType == MediaType.MANGA
+        binding.privateInstallRow.isVisible = isExtension
+        if (!isExtension) return
+        val titleRes = if (mediaType == MediaType.MANGA) {
+            R.string.install_manga_extensions_private
+        } else {
+            R.string.install_anime_extensions_private
+        }
+        val summaryRes = if (mediaType == MediaType.MANGA) {
+            R.string.install_manga_extensions_private_desc
+        } else {
+            R.string.install_anime_extensions_private_desc
+        }
+        binding.privateInstallTitle.setText(titleRes)
+        binding.privateInstallSummary.setText(summaryRes)
+        binding.privateInstallSwitch.isChecked = PrivateExtensionInstall.isEnabled(mediaType)
+        binding.privateInstallSwitch.setOnCheckedChangeListener { _, isChecked ->
+            PrivateExtensionInstall.setEnabled(mediaType, isChecked)
+        }
+        binding.privateInstallRow.setOnClickListener {
+            binding.privateInstallSwitch.toggle()
         }
     }
 

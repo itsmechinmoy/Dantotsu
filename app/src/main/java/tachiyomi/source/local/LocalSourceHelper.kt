@@ -29,7 +29,7 @@ object LocalSourceHelper {
         query: String
     ): List<DocumentFile> {
         if (targetDir == null) return emptyList()
-        val files = targetDir.listFiles() ?: return emptyList()
+        val files = targetDir.listFiles()
         return files
             .filter { it.isDirectory && !it.name.orEmpty().startsWith('.') }
             .distinctBy { it.name }

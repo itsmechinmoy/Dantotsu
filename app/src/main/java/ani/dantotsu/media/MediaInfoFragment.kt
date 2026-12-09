@@ -202,7 +202,7 @@ class MediaInfoFragment : Fragment() {
 
     private fun setupBaselineAnchor(activity: MediaDetailsActivity) {
         val baselineAnchor = activity.binding.mediaBottomBarContainer ?: activity.binding.commentMessageContainer
-        baselineAnchor?.let {
+        baselineAnchor.let {
             val includeSystemPaddings = it != activity.binding.mediaBottomBarContainer
             binding.mediaInfoScroll.setBaseline(it, includeSystemNavBar = includeSystemPaddings)
             binding.mediaInfoScroll.clipToPadding = false
@@ -406,7 +406,7 @@ class MediaInfoFragment : Fragment() {
                 bind.itemChipGroup,
                 false
             ).root
-            chip.text = producer.name ?: ""
+            chip.text = producer.name
             chip.setSafeOnClickListener {
                 ContextCompat.startActivity(
                     requireActivity(),

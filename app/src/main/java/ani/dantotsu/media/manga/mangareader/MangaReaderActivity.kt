@@ -2032,7 +2032,7 @@ class MangaReaderActivity : AppCompatActivity() {
             try {
                 var parser = model.mangaReadSources?.get(media.selected?.sourceIndex ?: 0) as? DynamicMangaParser
                 if (parser == null) {
-                    parser = model.mangaReadSources?.list?.mapNotNull { it.get?.value as? DynamicMangaParser }?.firstOrNull()
+                    parser = model.mangaReadSources?.list?.mapNotNull { it.get.value as? DynamicMangaParser }?.firstOrNull()
                 }
                 val images = parser?.imageList(nextChapter.sChapter) ?: return@launch
                 if (images.isNotEmpty()) {

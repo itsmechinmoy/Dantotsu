@@ -133,7 +133,7 @@ object CustomFontManager {
                 .build()
             httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use null
-                val body = resp.body?.string().orEmpty()
+                val body = resp.body.string().orEmpty()
                 TTF_URL_REGEX.find(body)?.groupValues?.getOrNull(1)
             }
         }.getOrElse {
@@ -149,7 +149,7 @@ object CustomFontManager {
             val req = Request.Builder().url(ttfUrl).header("User-Agent", CSS_UA).build()
             httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@use false
-                val bytes = resp.body?.bytes() ?: return@use false
+                val bytes = resp.body.bytes()
                 if (bytes.isEmpty()) return@use false
                 temp.writeBytes(bytes)
                 Typeface.createFromFile(temp)

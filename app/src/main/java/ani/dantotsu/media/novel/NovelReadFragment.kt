@@ -1,12 +1,11 @@
 package ani.dantotsu.media.novel
 
+import kotlinx.coroutines.delay
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.os.Parcelable
 import android.view.LayoutInflater
 import android.view.View
@@ -528,9 +527,10 @@ class NovelReadFragment : Fragment(),
                 model.loadNovelChapters(media, source)
             }
         } else {
-            Handler(Looper.getMainLooper()).postDelayed({
+            viewLifecycleOwner.lifecycleScope.launch {
+                delay(100)
                 search(searchQuery, source, auto = sel?.server == null || isLocal)
-            }, 100)
+            }
         }
     }
 

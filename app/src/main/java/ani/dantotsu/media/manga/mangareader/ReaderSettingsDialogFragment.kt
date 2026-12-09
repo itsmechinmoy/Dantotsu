@@ -1,5 +1,6 @@
 package ani.dantotsu.media.manga.mangareader
 
+import ani.dantotsu.util.orDefault
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.os.Bundle
@@ -54,10 +55,10 @@ class ReaderSettingsDialogFragment : BottomSheetDialogFragment() {
         val settings = activity.defaultSettings
 
         // Defensive null safety for settings deserialized from older versions
-        settings.imageQuality = settings.imageQuality ?: CurrentReaderSettings.ImageQuality.FAST
-        settings.layout = settings.layout ?: CurrentReaderSettings.Layouts.CONTINUOUS
-        settings.direction = settings.direction ?: CurrentReaderSettings.Directions.TOP_TO_BOTTOM
-        settings.dualPageMode = settings.dualPageMode ?: CurrentReaderSettings.DualPageModes.Automatic
+        settings.imageQuality = settings.imageQuality.orDefault(CurrentReaderSettings.ImageQuality.FAST)
+        settings.layout = settings.layout.orDefault(CurrentReaderSettings.Layouts.CONTINUOUS)
+        settings.direction = settings.direction.orDefault(CurrentReaderSettings.Directions.TOP_TO_BOTTOM)
+        settings.dualPageMode = settings.dualPageMode.orDefault(CurrentReaderSettings.DualPageModes.Automatic)
 
         // Close button
         binding.closeReaderSheet.setOnClickListener { dismiss() }
@@ -257,7 +258,7 @@ class ReaderSettingsDialogFragment : BottomSheetDialogFragment() {
 
     private fun setupDisplayTab(activity: MangaReaderActivity, settings: CurrentReaderSettings) {
         // Image Quality chips
-        val currentQuality = settings.imageQuality ?: CurrentReaderSettings.ImageQuality.FAST
+        val currentQuality = settings.imageQuality.orDefault(CurrentReaderSettings.ImageQuality.FAST)
         when (currentQuality) {
             CurrentReaderSettings.ImageQuality.FAST     -> binding.readerImageQualityFast.isChecked = true
             CurrentReaderSettings.ImageQuality.BALANCED -> binding.readerImageQualityBalanced.isChecked = true

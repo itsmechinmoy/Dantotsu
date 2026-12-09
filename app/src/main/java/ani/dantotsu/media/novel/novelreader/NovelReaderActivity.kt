@@ -411,7 +411,7 @@ class NovelReaderActivity : AppCompatActivity() {
         chapterTransitionCooldown = 300
         endOfChapterFrames = 0
         binding.progress.visibility = View.VISIBLE
-        val chapterName = chapter.headers?.get("X-Chapter-Name") ?: "Chapter"
+        val chapterName = chapter.headers.orEmpty().get("X-Chapter-Name") ?: "Chapter"
         binding.novelReaderTitle.text = chapterName
 
         scope.launch(Dispatchers.IO) {
@@ -665,7 +665,7 @@ class NovelReaderActivity : AppCompatActivity() {
         val session = ani.dantotsu.media.novel.NovelReaderSession
         if (session.isActive()) {
             val chapterLabels = session.chapters.mapIndexed { index, fileUrl ->
-                fileUrl.headers?.get("X-Chapter-Name") ?: "Chapter ${index + 1}"
+                fileUrl.headers.orEmpty().get("X-Chapter-Name") ?: "Chapter ${index + 1}"
             }
             chapterSelectAdapter = ChapterSelectAdapter(this, chapterLabels, session.currentIndex)
             binding.novelReaderChapterSelect.adapter = chapterSelectAdapter

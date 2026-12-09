@@ -1104,7 +1104,7 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
             }
 
             val onAudioPrompt = {
-                promptAudioTracks(selectedAudioTracks) { onComplete?.invoke() }
+                promptAudioTracks(selectedAudioTracks) { onComplete.invoke() }
             }
 
             if (extractor.subtitles.isNotEmpty()) {

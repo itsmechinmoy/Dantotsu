@@ -43,7 +43,7 @@ fun WebView.setUserAgent(userAgent: String) {
     val fullVersion = majorVersion + versionMatch.groupValues[2].ifEmpty { ".0.0.0" }
 
     try {
-        val metadata = WebSettingsCompat.getUserAgentMetadata(settings) ?: return
+        val metadata = WebSettingsCompat.getUserAgentMetadata(settings)
         val brandVersionList = metadata.brandVersionList.map { brandVersion ->
             val brand = when (brandVersion.brand) {
                 "Android WebView", "WebView" -> "Google Chrome"

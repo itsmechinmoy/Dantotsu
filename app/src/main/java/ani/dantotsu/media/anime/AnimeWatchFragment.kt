@@ -260,22 +260,22 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
         if (it == null) return
         val prevMalId = if (this::media.isInitialized) media.idMAL else null
         if (this::media.isInitialized && it.anime != null) {
-            if (it.anime?.episodes == null) {
-                it.anime?.episodes = media.anime?.episodes
+            if (it.anime.episodes == null) {
+                it.anime.episodes = media.anime?.episodes
             }
-            it.anime?.fillerEpisodes = it.anime?.fillerEpisodes
+            it.anime.fillerEpisodes = it.anime.fillerEpisodes
                 ?: media.anime?.fillerEpisodes
                 ?: model.getFillerEpisodes().value
-            it.anime?.kitsuEpisodes = it.anime?.kitsuEpisodes
+            it.anime.kitsuEpisodes = it.anime.kitsuEpisodes
                 ?: media.anime?.kitsuEpisodes
                 ?: model.getKitsuEpisodes().value
-            it.anime?.anifyEpisodes = it.anime?.anifyEpisodes
+            it.anime.anifyEpisodes = it.anime.anifyEpisodes
                 ?: media.anime?.anifyEpisodes
                 ?: model.getAnifyEpisodes().value
         } else if (it.anime != null) {
-            it.anime?.fillerEpisodes = it.anime?.fillerEpisodes ?: model.getFillerEpisodes().value
-            it.anime?.kitsuEpisodes = it.anime?.kitsuEpisodes ?: model.getKitsuEpisodes().value
-            it.anime?.anifyEpisodes = it.anime?.anifyEpisodes ?: model.getAnifyEpisodes().value
+            it.anime.fillerEpisodes = it.anime.fillerEpisodes ?: model.getFillerEpisodes().value
+            it.anime.kitsuEpisodes = it.anime.kitsuEpisodes ?: model.getKitsuEpisodes().value
+            it.anime.anifyEpisodes = it.anime.anifyEpisodes ?: model.getAnifyEpisodes().value
         }
         media = it
         media.selected = model.loadSelected(media)

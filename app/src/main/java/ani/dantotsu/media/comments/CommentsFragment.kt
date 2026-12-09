@@ -145,7 +145,7 @@ class CommentsFragment : Fragment() {
 
         if (!activity.bindingReady) return
         val baselineAnchor = activity.binding.mediaBottomBarContainer ?: activity.binding.commentMessageContainer
-        baselineAnchor?.let {
+        baselineAnchor.let {
             val includeSystemPaddings = it != activity.binding.mediaBottomBarContainer
             binding.commentsLayout.setBaseline(it, includeSystemNavBar = includeSystemPaddings)
         }
@@ -869,7 +869,7 @@ class CommentsFragment : Fragment() {
         var hops = 0
         while (currentParentId != null && currentParentId > 0 && hops < 10) {
             val parent = withContext(Dispatchers.IO) {
-                CommentsAPI.getSingleComment(currentParentId!!)
+                CommentsAPI.getSingleComment(currentParentId)
             } ?: break
             commentChain.add(parent)
             currentParentId = parent.parentCommentId

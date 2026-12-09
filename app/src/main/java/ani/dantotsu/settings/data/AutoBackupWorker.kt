@@ -37,7 +37,7 @@ class AutoBackupWorker(appContext: Context, workerParams: WorkerParameters) :
 
             val customUriStr = PrefManager.getVal<String>(PrefName.AutoBackupDir)
             val customUri = if (customUriStr.isNotBlank()) android.net.Uri.parse(customUriStr) else null
-            val timestampStr = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.getDefault()).format(Date())
+            val timestampStr = ani.dantotsu.util.formatNow("yyyy-MM-dd_HH-mm")
             val fileName = "dantotsu_autobackup_${timestampStr}.ani"
 
             if (customUri != null) {

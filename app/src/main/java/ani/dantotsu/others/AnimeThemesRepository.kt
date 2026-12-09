@@ -268,7 +268,7 @@ query GetAnimeThemesByExternalId(${'$'}site: ResourceSite!, ${'$'}id: [Int!]) {
                     Logger.log("$TAG: GraphQL HTTP ${response.code} for $site=$externalId")
                     return null
                 }
-                val body = response.body?.string().orEmpty()
+                val body = response.body.string().orEmpty()
                 if (body.isBlank() || body.trimStart().startsWith("<")) return null
                 parseGraphQlResponse(body)
             }
@@ -357,7 +357,7 @@ query GetAnimeThemesByExternalId(${'$'}site: ResourceSite!, ${'$'}id: [Int!]) {
                     Logger.log("$TAG: REST HTTP ${response.code} for $site=$externalId")
                     return null
                 }
-                val body = response.body?.string().orEmpty()
+                val body = response.body.string().orEmpty()
                 if (body.isBlank() || body.trimStart().startsWith("<")) return null
                 parseRestResponse(body)
             }
