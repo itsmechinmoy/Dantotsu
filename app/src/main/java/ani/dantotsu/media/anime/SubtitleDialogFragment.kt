@@ -949,7 +949,7 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
                 model.setEpisode(episode, "Subtitle")
                 PrefManager.setCustomVal("subLang_${ctx.mediaId}", "None")
                 ctx.mpvActivity?.subtitleManager?.clearOnlineSubtitle(ctx.mediaId, episode.number)
-                ctx.mpvActivity?.subtitleManager?.selectSubtitleTrack(-1)
+                ctx.mpvActivity?.subtitleManager?.disableSubtitles()
                 updateActiveSubtitleBadge()
                 dismiss()
             }

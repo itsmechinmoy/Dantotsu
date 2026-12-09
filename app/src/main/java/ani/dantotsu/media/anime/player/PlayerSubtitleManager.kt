@@ -73,7 +73,15 @@ class PlayerSubtitleManager(
     @Volatile var pendingSubtitleLabel: String? = null
     @Volatile var pendingSubtitleUrl: String? = null
     @Volatile var pendingTrackId: String? = null
+    /** Default-language auto selection. Setting a new label (a new video) re-enables auto selection. */
     @Volatile var initialSubtitleLabel: String? = null
+        set(value) {
+            field = value
+            if (value != null) autoSelectSuppressed = false
+        }
+
+    /** True after the user picked "Subtitles Off": no track may be selected automatically until they pick one. */
+    @Volatile private var autoSelectSuppressed = false
 
     private val loadedFontNames = mutableSetOf<String>()
 
@@ -408,8 +416,7 @@ class PlayerSubtitleManager(
         currentActiveSubRawContent = null
         activeSubtitleDisplayName = null
         activeSubtitleId = null
-        pendingTrackId = null
-        pendingSubtitleLabel = null
+        clearPendingSelection()
         serverSubJob?.cancel()
         if (mediaId != null) {
             val savedLang: String? = PrefManager.getNullableCustomVal("subLang_$mediaId", null, String::class.java)
@@ -429,6 +436,23 @@ class PlayerSubtitleManager(
         } catch (e: Exception) {
             Log.e("PlayerSubtitleManager", "clearOnlineSubtitle error: ${e.message}")
         }
+    }
+
+    private fun clearPendingSelection() {
+        pendingTrackId = null
+        pendingSubtitleLabel = null
+        pendingSubtitleUrl = null
+        initialSubtitleLabel = null
+    }
+
+    /**
+     * "Subtitles Off" from the menu. Drops every queued automatic selection first: turning the track off
+     * makes mpv refresh its track list, and a leftover pending label/URL would otherwise re-select a subtitle.
+     */
+    fun disableSubtitles() {
+        serverSubJob?.cancel()
+        clearPendingSelection()
+        selectSubtitleTrack(-1)
     }
 
     fun restoreSavedOnlineSubtitle(mediaId: Int, episodeNumber: String): Boolean {
@@ -779,6 +803,7 @@ class PlayerSubtitleManager(
         val mpv = getMpv() ?: return
         mpv.selectSubtitleTrack(trackId)
         val isDisabled = trackId == -1
+        autoSelectSuppressed = isDisabled
         mpv.setSubVisibility(!isDisabled)
         if (!isDisabled) {
             setupSubFormatting()
@@ -845,7 +870,7 @@ class PlayerSubtitleManager(
     fun checkTracksForPendingSubtitles(tracks: List<SubtitleTrack>) {
         val userLabel = pendingSubtitleLabel
         val userUrl = pendingSubtitleUrl
-        if (userLabel == null && userUrl == null && !PrefManager.getVal<Boolean>(PrefName.Subtitles)) {
+        if (userLabel == null && userUrl == null && (autoSelectSuppressed || !PrefManager.getVal<Boolean>(PrefName.Subtitles))) {
             return
         }
         val pendingLabel = userLabel ?: initialSubtitleLabel
