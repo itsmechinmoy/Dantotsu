@@ -176,12 +176,7 @@ class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
             val nsfw = extension.contentWarning.badgeLabel()
             val lang = getLanguageName(extension.lang)
             holder.extensionNameTextView.text = extension.name
-            val majorLib = extension.libVersion.toInt()
-            val displayVersion = if (extension.versionName.startsWith("$majorLib.") || extension.versionName.startsWith("$majorLib")) {
-                extension.versionName
-            } else {
-                "$majorLib.${extension.versionName}"
-            }
+            val displayVersion = extensionDisplayVersion(extension.libVersion, extension.versionName)
             val repo = extension.repoName ?: extension.repository?.let { ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(it) } ?: ani.dantotsu.parsers.ExtensionRepoMetaHelper.getInstalledRepo(extension.pkgName)?.let { ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(it) }
             val repoBadge = if (!repo.isNullOrBlank()) "@$repo" else ""
             val versionText = listOf(lang, displayVersion, nsfw, repoBadge).filter { it.isNotBlank() }.joinToString(" ")
