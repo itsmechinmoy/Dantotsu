@@ -113,6 +113,8 @@ class AddRepositoryBottomSheet : BottomSheetDialogFragment() {
         )
         adapter.addAll(repositories.map { RepoItem(it, mediaType, ::onRepositoryRemoved) })
 
+        bindPrivateInstallToggle()
+
         binding.repositoryInput.hint = when (mediaType) {
             MediaType.ANIME -> getString(R.string.anime_add_repository)
             MediaType.MANGA -> getString(R.string.manga_add_repository)
@@ -149,6 +151,21 @@ class AddRepositoryBottomSheet : BottomSheetDialogFragment() {
                 }
             }
             false
+        }
+    }
+
+    /** Anime only: choose private (in-app) or Android Package Manager installation. */
+    private fun bindPrivateInstallToggle() {
+        val isAnime = mediaType == MediaType.ANIME
+        binding.privateInstallRow.isVisible = isAnime
+        if (!isAnime) return
+        binding.privateInstallSwitch.isChecked =
+            PrefManager.getVal<Boolean>(PrefName.AnimePrivateExtensionInstall)
+        binding.privateInstallSwitch.setOnCheckedChangeListener { _, isChecked ->
+            PrefManager.setVal(PrefName.AnimePrivateExtensionInstall, isChecked)
+        }
+        binding.privateInstallRow.setOnClickListener {
+            binding.privateInstallSwitch.toggle()
         }
     }
 

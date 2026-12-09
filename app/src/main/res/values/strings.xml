@@ -1083,6 +1083,8 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="recentlyListOnly_desc">Show only your list items in the recent tab</string>
     <string name="adult_only_content_desc">Show only adult content in the explore page</string>
     <string name="anime_add_repository_desc">Add Anime Extensions from various stores</string>
+    <string name="install_anime_extensions_private">Install anime extensions only to Dantotsu</string>
+    <string name="install_anime_extensions_private_desc">Install anime extensions privately without Android Package Manager.</string>
     <string name="manga_add_repository_desc">Add Manga Extensions from various stores</string>
     <string name="novel_add_repository_desc">Add Novel Extensions from various stores</string>
     <string name="user_agent_desc">Change your default user agent</string>

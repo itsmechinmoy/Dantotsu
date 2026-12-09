@@ -43,6 +43,7 @@ enum class PrefName(val data: Pref) {
         )
     ),
     AnimeExtensionRepos(Pref(Location.General, Set::class, setOf<String>())),
+    AnimePrivateExtensionInstall(Pref(Location.General, Boolean::class, false)),
     MangaExtensionRepos(Pref(Location.General, Set::class, setOf<String>())),
     NovelExtensionRepos(Pref(Location.General, Set::class, setOf<String>())),
     ExtensionRepoMeta(Pref(Location.General, String::class, "{}")),
