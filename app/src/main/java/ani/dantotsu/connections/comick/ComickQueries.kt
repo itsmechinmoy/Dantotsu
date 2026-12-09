@@ -249,7 +249,7 @@ class ComickQueries {
         if (!cached.isNullOrBlank()) return cached
 
         return tryWithSuspend {
-            val title = media.userPreferredName?.ifBlank { null } ?: media.name ?: media.nameRomaji
+            val title = media.userPreferredName.ifBlank { null } ?: media.name ?: media.nameRomaji
             if (title.isNullOrBlank()) return@tryWithSuspend null
 
             val isAnime = media.anime != null
@@ -272,7 +272,7 @@ class ComickQueries {
 
                 val links = detail?.comic?.links
                 if (links?.al == media.id.toString() || (media.idMAL != null && links?.mal == media.idMAL.toString())) {
-                    matchedHid = detail?.comic?.hid ?: item.hid
+                    matchedHid = detail.comic?.hid ?: item.hid
                     break
                 }
             }

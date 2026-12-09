@@ -129,7 +129,7 @@ class PlayerSubtitleManager(
                 sub.file.headers.forEach { (k, v) -> requestBuilder.addHeader(k, v) }
                 client.newCall(requestBuilder.build()).execute().use { response ->
                     if (response.isSuccessful) {
-                        val content = response.body?.string()
+                        val content = response.body.string()
                         if (!content.isNullOrBlank()) {
                             val ext = when (formatStr) {
                                 "ASS" -> "ass"
@@ -515,7 +515,7 @@ class PlayerSubtitleManager(
                         return@launch
                     }
 
-                    val subtitleContent = response.body?.string()
+                    val subtitleContent = response.body.string()
                     if (subtitleContent.isNullOrEmpty()) {
                         withContext(Dispatchers.Main) {
                             snackString("Subtitle file is empty", activity)
@@ -561,7 +561,7 @@ class PlayerSubtitleManager(
                         }
                         return@launch
                     }
-                    val subtitleContent = response.body?.string()
+                    val subtitleContent = response.body.string()
                     if (subtitleContent.isNullOrEmpty()) {
                         withContext(Dispatchers.Main) {
                             snackString("Subtitle file is empty", activity)

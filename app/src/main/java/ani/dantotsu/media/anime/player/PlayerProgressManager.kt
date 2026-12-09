@@ -193,7 +193,7 @@ class PlayerProgressManager(
         if (m.status == "FINISHED") return true
         if (m.userStatus == "COMPLETED") return true
         val totalEpisodes = m.anime?.totalEpisodes ?: return false
-        val currentEpisodeNumber = m.anime?.selectedEpisode?.toFloatOrNull() ?: return false
+        val currentEpisodeNumber = m.anime.selectedEpisode?.toFloatOrNull() ?: return false
         return currentEpisodeNumber >= totalEpisodes
     }
 

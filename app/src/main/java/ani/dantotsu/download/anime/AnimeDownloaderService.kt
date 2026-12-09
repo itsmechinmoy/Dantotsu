@@ -409,7 +409,7 @@ class AnimeDownloaderService : Service() {
         notifi: Boolean
     ): Boolean {
         while (!task.cancelled && ffExtension!!.getState(ffTask) != "COMPLETED") {
-            if (ffExtension!!.getState(ffTask) == "FAILED") {
+            if (ffExtension.getState(ffTask) == "FAILED") {
                 handleFfmpegFailed(task, ffTask, notifi)
                 return false
             }
@@ -428,7 +428,7 @@ class AnimeDownloaderService : Service() {
         notifi: Boolean
     ) {
         if (ffExtension!!.getState(ffTask) == "COMPLETED") {
-            if (ffExtension!!.hadError(ffTask)) {
+            if (ffExtension.hadError(ffTask)) {
                 handleFfmpegHadError(task, ffTask, notifi)
                 return
             }
@@ -451,7 +451,7 @@ class AnimeDownloaderService : Service() {
         if (task.cancelled) return
 
         var ffTask = -1L
-        ffTask = ffExtension!!.executeFFMpeg(
+        ffTask = ffExtension.executeFFMpeg(
             task.video.file.url,
             path,
             task.video.file.headers,
@@ -464,7 +464,7 @@ class AnimeDownloaderService : Service() {
         }
         task.sessionId = ffTask
         if (task.cancelled) {
-            ffExtension!!.cancelDownload(ffTask)
+            ffExtension.cancelDownload(ffTask)
             return
         }
         currentTasks.find { it.getTaskName() == task.getTaskName() }?.sessionId = ffTask

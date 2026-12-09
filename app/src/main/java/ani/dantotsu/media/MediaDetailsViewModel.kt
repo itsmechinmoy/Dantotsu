@@ -155,14 +155,14 @@ class MediaDetailsViewModel : ViewModel() {
         if (mappedId != 0) {
             val newMedia = m.copy(id = mappedId)
             val fetchedMedia = Anilist.query.mediaDetails(newMedia)
-            fetchedMedia?.format = m.format
+            fetchedMedia.format = m.format
 
             // Cache
-            fetchedMedia?.cover?.let { PrefManager.setCustomVal("local_cover_$mapKeyStr", it) }
-            fetchedMedia?.banner?.let { PrefManager.setCustomVal("local_banner_$mapKeyStr", it) }
+            fetchedMedia.cover?.let { PrefManager.setCustomVal("local_cover_$mapKeyStr", it) }
+            fetchedMedia.banner?.let { PrefManager.setCustomVal("local_banner_$mapKeyStr", it) }
 
-            fetchedMedia?.folderName = m.folderName ?: m.name
-            fetchedMedia?.selected = m.selected
+            fetchedMedia.folderName = m.folderName ?: m.name
+            fetchedMedia.selected = m.selected
             media.postValue(fetchedMedia)
         }
     }
@@ -540,8 +540,8 @@ class MediaDetailsViewModel : ViewModel() {
         val recs = media.recommendations?.take(15) ?: return
         val recsToEnrich = recs.filter { rec ->
             rec.meanScore == null || rec.meanScore == 0 ||
-            (rec.anime != null && rec.anime?.totalEpisodes == null) ||
-            (rec.manga != null && rec.manga?.totalChapters == null)
+            (rec.anime != null && rec.anime.totalEpisodes == null) ||
+            (rec.manga != null && rec.manga.totalChapters == null)
         }
         if (recsToEnrich.isEmpty()) return
         kotlinx.coroutines.supervisorScope {
@@ -1192,11 +1192,11 @@ class MediaDetailsViewModel : ViewModel() {
         novelCover = novelResponse.coverUrl
 
         book = resolveAndSaveNovelBook(source, sourceKey, novelResponse, book, invalidate, isOffline, i, novelCover)
-        if (book == null || book?.links?.isEmpty() == true) {
+        if (book == null || book.links?.isEmpty() == true) {
             if (novelLoaded[i] == null) novelLoaded[i] = emptyList()
             return
         }
-        postNovelChapters(i, book!!, novelCover, source.name)
+        postNovelChapters(i, book, novelCover, source.name)
     }
 
     private suspend fun resolveAndSaveNovelBook(
@@ -1248,9 +1248,9 @@ class MediaDetailsViewModel : ViewModel() {
         sourceName: String
     ) {
         val chapterResponses = targetBook.links.mapIndexed { index, fileUrl ->
-            val chapterName = fileUrl.headers?.get("X-Chapter-Name") ?: "Chapter ${index + 1}"
-            val releaseTime = fileUrl.headers?.get("X-Release-Time")
-            val chapterNumber = fileUrl.headers?.get("X-Chapter-Number")
+            val chapterName = fileUrl.headers.get("X-Chapter-Name") ?: "Chapter ${index + 1}"
+            val releaseTime = fileUrl.headers.get("X-Release-Time")
+            val chapterNumber = fileUrl.headers.get("X-Chapter-Number")
             ShowResponse(
                 name = chapterName,
                 link = fileUrl.url,

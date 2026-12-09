@@ -228,7 +228,7 @@ class DantotsuPlayerManager(
             val jsonPayload = """{"type":"temporary","kids":[]}""".toRequestBody("application/json".toMediaType())
             reqBuilder.post(jsonPayload)
             client.newCall(reqBuilder.build()).execute().use { resp ->
-                val body = resp.body?.string().orEmpty()
+                val body = resp.body.string().orEmpty()
                 if (!resp.isSuccessful) {
                     // Some ClearKey servers respond to GET instead of POST
                     val getReq = Request.Builder().url(raw).apply {
@@ -237,7 +237,7 @@ class DantotsuPlayerManager(
                     }.build()
                     client.newCall(getReq).execute().use { getResp ->
                         if (!getResp.isSuccessful) return null
-                        return parseClearKeyJsonToHex(getResp.body?.string().orEmpty())
+                        return parseClearKeyJsonToHex(getResp.body.string().orEmpty())
                     }
                 }
                 parseClearKeyJsonToHex(body)

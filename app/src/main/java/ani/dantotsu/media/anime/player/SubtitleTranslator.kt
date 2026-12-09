@@ -140,7 +140,7 @@ object SubtitleTranslator {
                     .build()
                 client.newCall(Request.Builder().url(url).build()).execute().use { res ->
                     if (!res.isSuccessful) error("HTTP ${res.code}")
-                    val data = JSONArray(res.body?.string().orEmpty()).getJSONArray(0)
+                    val data = JSONArray(res.body.string().orEmpty()).getJSONArray(0)
                     return buildString {
                         for (i in 0 until data.length()) append(data.getJSONArray(i).optString(0, ""))
                     }

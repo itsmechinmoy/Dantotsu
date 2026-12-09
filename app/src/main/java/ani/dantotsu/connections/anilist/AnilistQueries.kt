@@ -232,7 +232,7 @@ class AnilistQueries {
         if (response != null) {
             val fetchedMedia = response.data?.media
             if (fetchedMedia != null) {
-                parseMediaDetails(media, fetchedMedia, response.data?.page)
+                parseMediaDetails(media, fetchedMedia, response.data.page)
             } else {
                 snackString(currContext()?.getString(R.string.adult_stuff))
                 response = executeQuery(
@@ -243,7 +243,7 @@ class AnilistQueries {
                 )
                 val retryMedia = response?.data?.media
                 if (retryMedia != null) {
-                    parseMediaDetails(media, retryMedia, response?.data?.page)
+                    parseMediaDetails(media, retryMedia, response.data?.page)
                 } else {
                     snackString(currContext()?.getString(R.string.what_did_you_open))
                 }

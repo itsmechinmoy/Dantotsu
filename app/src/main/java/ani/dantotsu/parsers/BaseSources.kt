@@ -78,7 +78,7 @@ abstract class WatchSources : BaseSources() {
         }
         tryWithSuspend(true) {
             parser.loadEpisodes(showLink, extra, actualAnime).forEach {
-                val key = if (it.sEpisode?.scanlator.isNullOrBlank()) it.number else "${it.number}-${it.sEpisode?.scanlator}"
+                val key = if (it.sEpisode?.scanlator.isNullOrBlank()) it.number else "${it.number}-${it.sEpisode.scanlator}"
                 map[key] = Episode(
                     it.number,
                     it.link,

@@ -167,7 +167,7 @@ object CarouselLogoResolver {
                 resolveAniZipAnilistFirst(media, onError)
             }
             if (!aniZip?.logoUrl.isNullOrBlank()) {
-                return aniZip!!.logoUrl
+                return aniZip.logoUrl
             }
         }
 
@@ -236,7 +236,7 @@ object CarouselLogoResolver {
             val aniZip = fetchAniZip("anilist_id", hint.anilistId.toString(), onError)
                 ?: hint.malId?.takeIf { it > 0 }?.let { fetchAniZip("mal_id", it.toString(), onError) }
             if (!aniZip?.logoUrl.isNullOrBlank()) {
-                return aniZip!!.logoUrl
+                return aniZip.logoUrl
             }
             val mappedTmdbId = aniZip?.tmdbId
                 ?: runCatching { IdMappers.getIds(hint.anilistId)?.tmdbId }.getOrNull()

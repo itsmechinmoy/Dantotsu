@@ -447,7 +447,7 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
 
         return when {
             isOnlineActive -> {
-                val displayName = subManager!!.activeSubtitleDisplayName ?: "Online Subtitle"
+                val displayName = subManager.activeSubtitleDisplayName ?: "Online Subtitle"
                 val title = displayName.substringBefore(" (")
                 val provider = displayName.substringAfter(" (", "Online").removeSuffix(")")
                 val id = subManager.activeSubtitleId ?: ""
@@ -915,7 +915,7 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
             val isOnlineActive = subManager?.activeSubtitleId != null &&
                 subManager.activeSubtitleDisplayName?.contains("[Server]") != true &&
                 subManager.activeSubtitleDisplayName?.startsWith("[Local]") != true
-            val activeOnlineId = if (isOnlineActive) subManager?.activeSubtitleId else null
+            val activeOnlineId = if (isOnlineActive) subManager.activeSubtitleId else null
 
             val media = model.getMedia().value
             val mediaId = media?.id ?: 0

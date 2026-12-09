@@ -33,7 +33,7 @@ class UrlAdapter(
     override fun onBindViewHolder(holder: UrlViewHolder, position: Int) {
         val binding = holder.binding
         val url = urls[position]
-        binding.urlQuality.text = url.headers?.get("X-Chapter-Name") ?: url.url
+        binding.urlQuality.text = url.headers.get("X-Chapter-Name") ?: url.url
         binding.urlQuality.maxLines = 4
         binding.urlDownload.visibility = View.VISIBLE
     }
