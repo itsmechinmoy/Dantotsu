@@ -114,10 +114,32 @@ class MpvVideoView @JvmOverloads constructor(
         }
     }
 
+    // mpv_get_property blocks while the core is busy (e.g. opening a network stream), which froze
+    // the UI thread right after picking a server. Values pushed by the observer are cached here.
+    private val propCache = java.util.concurrent.ConcurrentHashMap<String, Any>()
+
+    private fun cachedFlag(name: String, default: Boolean): Boolean =
+        propCache[name] as? Boolean ?: default
+
+    private fun cachedDouble(name: String): Double? = propCache[name] as? Double
+
+    private fun hasVideoFrame(): Boolean {
+        if (_videoTracks.value.isEmpty()) return true
+        val width = _currentVideoTrack.value?.width ?: cachedDouble("video-params/w")?.toInt() ?: 0
+        return cachedFlag("vo-configured", false) && width > 0
+    }
+
     private val eventObserver = object : MPV.EventObserver {
-        override fun eventProperty(property: String) = mainHandler.post { handlePropertyChange(property) }.let {}
+        override fun eventProperty(property: String) {
+            // Property became unavailable (e.g. time-pos between files).
+            propCache.remove(property)
+            mainHandler.post { handlePropertyChange(property) }
+        }
         override fun eventProperty(property: String, value: Long) = mainHandler.post { handlePropertyChange(property) }.let {}
-        override fun eventProperty(property: String, value: Boolean) = mainHandler.post { handlePropertyChange(property) }.let {}
+        override fun eventProperty(property: String, value: Boolean) {
+            propCache[property] = value
+            mainHandler.post { handlePropertyChange(property) }
+        }
         override fun eventProperty(property: String, value: String) {
             mainHandler.post {
                 if (property.startsWith("user-data/aniyomi/") || property.startsWith("user-data/dantotsu/")) {
@@ -127,7 +149,10 @@ class MpvVideoView @JvmOverloads constructor(
                 }
             }
         }
-        override fun eventProperty(property: String, value: Double) = mainHandler.post { handlePropertyChange(property) }.let {}
+        override fun eventProperty(property: String, value: Double) {
+            propCache[property] = value
+            mainHandler.post { handlePropertyChange(property) }
+        }
         override fun eventProperty(property: String, value: MPVNode) = mainHandler.post { handlePropertyChange(property) }.let {}
         override fun event(eventId: Int, data: MPVNode) {
             mainHandler.post { handleEvent(eventId, data) }
@@ -319,8 +344,6 @@ class MpvVideoView @JvmOverloads constructor(
         setSafe("demuxer-readahead-secs", bufferSecs.toString())
         setSafe("cache", "yes")
         setSafe("cache-pause", "yes")
-        setSafe("cache-pause-initial", "yes")
-        setSafe("cache-pause-wait", "3")
         val defaultMb = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) 64 else 32
         val cacheMb = PrefManager.getVal<Int>(PrefName.MpvDemuxerCacheMb).coerceIn(16, 256).takeIf { it > 0 } ?: defaultMb
         val cacheBytes = cacheMb.toLong() * 1024L * 1024L
@@ -570,13 +593,14 @@ class MpvVideoView @JvmOverloads constructor(
         if (isShutdown.get()) return
         when (property) {
             "time-pos" -> {
-                val pos = ((m.getPropertyDouble("time-pos") ?: 0.0) * 1000.0).toLong()
+                val pos = ((cachedDouble("time-pos") ?: 0.0) * 1000.0).toLong()
                 _currentPosition.value = pos.coerceAtLeast(0L)
-                _bufferedPosition.value = (_currentPosition.value + ((m.getPropertyDouble("demuxer-cache-duration") ?: 0.0) * 1000.0).toLong()).coerceAtLeast(_currentPosition.value)
+                val cacheMs = ((cachedDouble("demuxer-cache-duration") ?: 0.0) * 1000.0).toLong()
+                _bufferedPosition.value = (_currentPosition.value + cacheMs).coerceAtLeast(_currentPosition.value)
                 if (waitingForPlaybackStart) maybeCompletePlaybackStart()
             }
             "duration" -> {
-                _duration.value = ((m.getPropertyDouble("duration") ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
+                _duration.value = ((cachedDouble("duration") ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L)
                 if (waitingForPlaybackStart) maybeCompletePlaybackStart()
             }
             "speed" -> _playbackSpeed.value = (m.getPropertyDouble("speed") ?: 1.0).toFloat()
@@ -603,7 +627,7 @@ class MpvVideoView @JvmOverloads constructor(
                 if (waitingForPlaybackStart) maybeCompletePlaybackStart()
             }
             "demuxer-cache-duration" -> {
-                val cacheMs = ((m.getPropertyDouble("demuxer-cache-duration") ?: 0.0) * 1000.0).toLong()
+                val cacheMs = ((cachedDouble("demuxer-cache-duration") ?: 0.0) * 1000.0).toLong()
                 _bufferedPosition.value = (_currentPosition.value + cacheMs).coerceAtLeast(_currentPosition.value)
                 refreshPlayerState()
                 if (waitingForPlaybackStart) maybeCompletePlaybackStart()
@@ -626,11 +650,9 @@ class MpvVideoView @JvmOverloads constructor(
     private fun maybeCompletePlaybackStart() {
         if (!waitingForPlaybackStart || !isFileLoaded || !surfaceReady || wasBackgrounded || isShutdown.get()) return
         val hasDuration = _duration.value > 0L
-        val hasVideoTracks = _videoTracks.value.isNotEmpty()
-        val hasVideoFrame = !hasVideoTracks || (mpv?.getPropertyBoolean("vo-configured") == true && getVideoWidth() > 0 && getVideoHeight() > 0)
-        val isCoreIdle = mpv?.getPropertyBoolean("core-idle") ?: true
-        val pausedForCache = mpv?.getPropertyBoolean("paused-for-cache") ?: false
-        if (hasDuration && hasVideoFrame && (!isCoreIdle || !pausedForCache)) {
+        val isCoreIdle = cachedFlag("core-idle", true)
+        val pausedForCache = cachedFlag("paused-for-cache", false)
+        if (hasDuration && hasVideoFrame() && (!isCoreIdle || !pausedForCache)) {
             mainHandler.post { completePlaybackStart(force = false) }
         }
     }
@@ -638,10 +660,7 @@ class MpvVideoView @JvmOverloads constructor(
     private fun completePlaybackStart(force: Boolean) {
         if (!waitingForPlaybackStart || !isFileLoaded || !surfaceReady || wasBackgrounded || isShutdown.get()) return
         if (!force) {
-            val hasDuration = _duration.value > 0L
-            val hasVideoTracks = _videoTracks.value.isNotEmpty()
-            val hasVideoFrame = !hasVideoTracks || (mpv?.getPropertyBoolean("vo-configured") == true && getVideoWidth() > 0 && getVideoHeight() > 0)
-            if (!hasDuration || !hasVideoFrame) return
+            if (_duration.value <= 0L || !hasVideoFrame()) return
         }
         mainHandler.removeCallbacks(startPlaybackFallbackRunnable)
         waitingForPlaybackStart = false
@@ -655,12 +674,12 @@ class MpvVideoView @JvmOverloads constructor(
     private fun refreshPlayerState() {
         val m = mpv ?: return
         if (isShutdown.get()) return
-        val isPaused = m.getPropertyBoolean("pause") ?: true
-        val isCoreIdle = m.getPropertyBoolean("core-idle") ?: true
-        val eof = m.getPropertyBoolean("eof-reached") ?: false
-        val seeking = m.getPropertyBoolean("seeking") ?: false
-        val pausedForCache = m.getPropertyBoolean("paused-for-cache") ?: false
-        val cacheDur = m.getPropertyDouble("demuxer-cache-duration") ?: 0.0
+        val isPaused = cachedFlag("pause", true)
+        val isCoreIdle = cachedFlag("core-idle", true)
+        val eof = cachedFlag("eof-reached", false)
+        val seeking = cachedFlag("seeking", false)
+        val pausedForCache = cachedFlag("paused-for-cache", false)
+        val cacheDur = cachedDouble("demuxer-cache-duration") ?: 0.0
 
         val seekCompletedNow = wasSeeking && !seeking && isFileLoaded
         wasSeeking = seeking
@@ -755,6 +774,7 @@ class MpvVideoView @JvmOverloads constructor(
         val m = mpv ?: return
         isFileLoaded = false
         initialBufferingDone = false
+        propCache.keys.removeAll(setOf("eof-reached", "vo-configured", "video-params/w", "duration", "demuxer-cache-duration", "paused-for-cache"))
         waitingForPlaybackStart = playWhenReady
         wasSeeking = false
         eofNotified = false
