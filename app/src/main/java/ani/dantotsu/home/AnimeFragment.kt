@@ -118,6 +118,7 @@ class AnimeFragment : Fragment() {
         binding.animePageRecyclerView.adapter = adapter
         val layout = LinearLayoutManager(requireContext())
         binding.animePageRecyclerView.layoutManager = layout
+        ani.dantotsu.util.BounceEffect.apply(binding.animePageRecyclerView)
 
         var visible = false
         fun animate() {

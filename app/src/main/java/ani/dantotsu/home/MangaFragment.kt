@@ -183,6 +183,7 @@ class MangaFragment : Fragment() {
             ConcatAdapter(mangaPageAdapter, popularAdaptor, progressAdaptor)
         val layout = LinearLayoutManager(requireContext())
         binding.mangaPageRecyclerView.layoutManager = layout
+        ani.dantotsu.util.BounceEffect.apply(binding.mangaPageRecyclerView)
 
         setupScrollBehavior(scope, layout, { loading }, { loading = it })
         setupAdapterReadyObserver()

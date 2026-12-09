@@ -17,6 +17,7 @@ import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.databinding.BottomSheetSourceSearchBinding
 import ani.dantotsu.databinding.ItemMediaCompactBinding
 import ani.dantotsu.loadImage
+import ani.dantotsu.loadMediaCover
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.px
 import ani.dantotsu.settings.saving.PrefManager
@@ -159,7 +160,7 @@ private class LocalMappingResultAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val media = results[position]
-        holder.binding.itemCompactImage.loadImage(media.cover)
+        holder.binding.itemCompactImage.loadMediaCover(media)
         holder.binding.itemCompactTitle.text = media.userPreferredName
         holder.binding.itemCompactScore.text = media.meanScore?.let { "$it%" } ?: ""
         holder.binding.root.setOnClickListener {

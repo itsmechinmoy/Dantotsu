@@ -46,6 +46,7 @@ import ani.dantotsu.databinding.ActivityMediaBinding
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.initActivity
 import ani.dantotsu.loadImage
+import ani.dantotsu.loadMediaCover
 import ani.dantotsu.media.anime.AnimeWatchFragment
 import ani.dantotsu.media.anime.Episode
 import ani.dantotsu.media.anime.MpvPlayerActivity
@@ -294,7 +295,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         }
         val banner = if (bannerAnimations) binding.mediaBanner else binding.mediaBannerNoKen
 
-        binding.mediaCoverImage.loadImage(media.cover)
+        binding.mediaCoverImage.loadMediaCover(media)
         binding.mediaCoverImage.setOnLongClickListener {
             val coverTitle = getString(R.string.cover, media.userPreferredName)
             ImageViewDialog.newInstance(this, coverTitle, media.cover)
@@ -523,7 +524,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
 
                 if (oldId == 0 && media.id != 0) {
                     if (media.format?.startsWith("LOCAL") == true) {
-                        binding.mediaCoverImage.loadImage(media.cover)
+                        binding.mediaCoverImage.loadMediaCover(media)
                         val bannerView = if (bannerAnimations) binding.mediaBanner else binding.mediaBannerNoKen
                         blurImage(bannerView, media.banner ?: media.cover)
                     }

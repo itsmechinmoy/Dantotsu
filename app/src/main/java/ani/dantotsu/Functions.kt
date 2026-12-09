@@ -845,6 +845,23 @@ fun ImageView.loadImage(file: FileUrl?, size: Int = 0) {
     }
 }
 
+/** Loads a media cover, blurring it when "Blur 18+ covers" is on and the media is adult. */
+fun ImageView.loadMediaCover(media: ani.dantotsu.media.Media, size: Int = 0) {
+    val file = media.cover
+    if (!media.isAdult || !PrefManager.getVal<Boolean>(PrefName.BlurAdultCovers)) {
+        loadImage(file, size)
+        return
+    }
+    val url = PrefManager.getVal<String>(PrefName.ImageUrl).ifEmpty { file.orEmpty() }
+    if (url.isEmpty()) return
+    tryWith {
+        val source: Any = if (url.startsWith("content://")) url.toUri() else GlideUrl(url)
+        Glide.with(context).load(source).override(size)
+            .apply(RequestOptions.bitmapTransform(BlurTransformation(25, 6)))
+            .into(this)
+    }
+}
+
 fun ImageView.loadImage(file: FileUrl?, width: Int = 0, height: Int = 0) {
     file?.url = PrefManager.getVal<String>(PrefName.ImageUrl).ifEmpty { file.url }
     if (file?.url?.isNotEmpty() == true) {

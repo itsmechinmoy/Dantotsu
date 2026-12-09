@@ -31,6 +31,7 @@ import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.databinding.ItemMediaPageBinding
 import ani.dantotsu.databinding.ItemMediaPageSmallBinding
 import ani.dantotsu.loadImage
+import ani.dantotsu.loadMediaCover
 import ani.dantotsu.setAnimation
 import ani.dantotsu.setSafeOnClickListener
 import ani.dantotsu.settings.saving.PrefManager
@@ -154,7 +155,7 @@ class MediaAdaptor(
         }
         b.itemCompactProgressContainer.background = null
         b.itemCompactScoreBG.isVisible = true
-        b.itemCompactImage.loadImage(media.cover)
+        b.itemCompactImage.loadMediaCover(media)
         b.itemCompactOngoing.isVisible =
             media.status == b.root.context.getString(R.string.status_releasing)
         b.itemCompactTitle.text = media.userPreferredName
@@ -225,7 +226,7 @@ class MediaAdaptor(
         val b = holder.binding
         setAnimation(activity, b.root)
         val media = mediaList?.getOrNull(position) ?: return
-        b.itemCompactImage.loadImage(media.cover)
+        b.itemCompactImage.loadMediaCover(media)
         blurImage(b.itemCompactBanner, media.banner ?: media.cover)
         b.itemCompactOngoing.isVisible =
             media.status == b.root.context.getString(R.string.status_releasing)
@@ -242,7 +243,7 @@ class MediaAdaptor(
     private fun bindPageViewHolder(holder: MediaPageViewHolder, position: Int) {
         val b = holder.binding
         val media = mediaList?.getOrNull(position) ?: return
-        b.itemCompactImage.loadImage(media.cover)
+        b.itemCompactImage.loadMediaCover(media)
         setupBannerTransition(b.itemCompactBanner, b.itemCompactBannerNoKen, media.cover, media.banner)
         b.itemCompactOngoing.isVisible =
             media.status == b.root.context.getString(R.string.status_releasing)
@@ -260,7 +261,7 @@ class MediaAdaptor(
     private fun bindPageSmallViewHolder(holder: MediaPageSmallViewHolder, position: Int) {
         val b = holder.binding
         val media = mediaList?.getOrNull(position) ?: return
-        b.itemCompactImage.loadImage(media.cover)
+        b.itemCompactImage.loadMediaCover(media)
         setupBannerTransition(b.itemCompactBanner, b.itemCompactBannerNoKen, media.cover, media.banner)
         b.itemCompactOngoing.isVisible =
             media.status == b.root.context.getString(R.string.status_releasing)

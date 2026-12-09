@@ -282,6 +282,7 @@ class HomeFragment : Fragment() {
         binding.homeTopContainer.updatePadding(top = statusBarHeight)
 
         var reached = false
+        ani.dantotsu.util.BounceEffect.apply(binding.homeScroll)
         val duration = (PrefManager.getVal<Float>(PrefName.AnimationSpeed) * 200).toLong()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
