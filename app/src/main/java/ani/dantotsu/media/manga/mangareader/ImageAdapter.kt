@@ -122,7 +122,7 @@ open class ImageAdapter(
         parent.setTag(R.id.imgProgImageNoGestures, bitmap)
 
         val (sWidth, sHeight) = calculateDimensions(parent, bitmap)
-        val quality = settings.imageQuality ?: CurrentReaderSettings.ImageQuality.FAST
+        val quality = settings.imageQuality
         if (quality != CurrentReaderSettings.ImageQuality.FAST && (bitmap.width > sWidth || bitmap.height > sHeight)) {
             bitmap = maybeScaleBitmap(bitmap, sWidth, sHeight, quality)
             if (!currentCoroutineContext().isActive) return false

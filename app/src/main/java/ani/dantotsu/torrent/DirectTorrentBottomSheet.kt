@@ -383,7 +383,7 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
                     bm.torrentProgressBar.isVisible = false
                     bm.torrentStatusText.isVisible = false
                     bm.torrentInfoContainer.isVisible = true
-                    bm.torrentNameText.text = torrent.name ?: torrent.title ?: "Torrent Stream"
+                    bm.torrentNameText.text = torrent.name ?: torrent.title
                     bm.torrentSizeText.text =
                         "Total Size: ${formatFileSize(torrent.torrent_size ?: 0L)} • ${torrent.file_stats?.size ?: 0} Files"
 
@@ -773,7 +773,7 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
                 )
             ).also { it.selected = Selected(server = "Torrent") }
         } else {
-            val seasonTitle = if (clickedFolder.isNotBlank()) "${torrent.name ?: torrent.title ?: cleanTitle} - $clickedFolder" else torrent.name ?: torrent.title ?: cleanTitle
+            val seasonTitle = if (clickedFolder.isNotBlank()) "${torrent.name ?: torrent.title} - $clickedFolder" else torrent.name ?: torrent.title
             Media(
                 id = kotlin.math.abs((torrent.hash ?: cleanTitle).hashCode() + clickedFolder.hashCode()),
                 name = seasonTitle,

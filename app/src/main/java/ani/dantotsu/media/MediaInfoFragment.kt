@@ -406,7 +406,7 @@ class MediaInfoFragment : Fragment() {
                 bind.itemChipGroup,
                 false
             ).root
-            chip.text = producer.name ?: ""
+            chip.text = producer.name
             chip.setSafeOnClickListener {
                 ContextCompat.startActivity(
                     requireActivity(),

@@ -157,7 +157,7 @@ object IdMapper {
                     .build()
                 val response = getHttpClient().newCall(req).execute()
                 if (response.isSuccessful) {
-                    val body = response.body ?: return@withContext false
+                    val body = response.body
                     val tmp = File(file.parentFile, "${file.name}.tmp")
                     tmp.outputStream().use { out ->
                         body.byteStream().use { inp ->

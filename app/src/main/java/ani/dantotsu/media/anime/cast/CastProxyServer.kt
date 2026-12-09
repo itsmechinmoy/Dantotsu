@@ -173,16 +173,16 @@ class CastProxyServer(
             val status = Response.Status.lookup(resp.code) ?: Response.Status.OK
 
             val response = if (resp.isM3U8()) {
-                val body = resp.body.string() ?: ""
+                val body = resp.body.string()
                 val proxied = proxyM3U8(body, url, headers)
                 newFixedLengthResponse(status, "application/vnd.apple.mpegurl", proxied)
             } else if (resp.isDash()) {
-                val body = resp.body.string() ?: ""
+                val body = resp.body.string()
                 val proxied = proxyDash(body, url, headers)
                 newFixedLengthResponse(status, "application/dash+xml", proxied)
             } else {
                 val body = resp.body
-                val length = body.contentLength() ?: -1L
+                val length = body.contentLength()
                 val stream = body.byteStream()
                 val mime = contentType.ifEmpty { "application/octet-stream" }
                 val returnResp = if (length >= 0) {

@@ -1282,7 +1282,7 @@ class MediaDetailsViewModel : ViewModel() {
                     book.postValue(cached)
                 }
             }
-            val loaded = source.loadBook(novel.link, novel.extra) ?: return@tryWithSuspend
+            val loaded = source.loadBook(novel.link, novel.extra)
             if (loaded.links.isNotEmpty() && !isOffline) {
                 NovelStorage.saveBook(sourceKey, novel.link, loaded)
             }
