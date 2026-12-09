@@ -73,6 +73,7 @@ enum class PrefName(val data: Pref) {
     ProxyAuthEnabled(Pref(Location.General, Boolean::class, false)),
     AniMangaSearchDirect(Pref(Location.General, Boolean::class, true)),
     DownloadWifiOnly(Pref(Location.General, Boolean::class, false)),
+    DownloadMangaAsCbz(Pref(Location.General, Boolean::class, true)),
     AutoSelectResolutionPriority(Pref(Location.General, Boolean::class, true)),
     PreferredDownloadResolutions(
         Pref(

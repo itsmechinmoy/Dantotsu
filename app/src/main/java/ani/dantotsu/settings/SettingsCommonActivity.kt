@@ -370,6 +370,8 @@ object CommonScreen : SettingsScreen("common", R.string.common, R.drawable.ic_li
                 labels = { c -> listOf(c.getString(R.string.max_parallel_downloads_off)) + (1..10).map { it.toString() } }),
             switchRow(PrefName.DownloadWifiOnly, R.string.download_wifi_only, R.string.download_wifi_only_desc,
                 R.drawable.lan_24),
+            switchRow(PrefName.DownloadMangaAsCbz, R.string.download_manga_cbz, R.string.download_manga_cbz_desc,
+                R.drawable.ic_download_24),
             actionRow("change_download_location", R.string.change_download_location,
                 R.string.change_download_location_desc, R.drawable.ic_round_source_24,
                 onClick = { host, _ -> common(host).showChangeDownloadLocationDialog() }),
