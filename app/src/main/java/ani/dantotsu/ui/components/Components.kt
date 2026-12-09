@@ -6,7 +6,30 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.alpha
+import ani.dantotsu.R
+import ani.dantotsu.ui.theme.PoppinsFamily
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -67,4 +90,62 @@ fun NetworkImage(url: String?, modifier: Modifier = Modifier, scaleType: ImageVi
         update = { it.loadImage(url) },
         modifier = modifier,
     )
+}
+
+/**
+ * The app's outlined input: 16dp corners, a leading icon, the label as hint, Poppins bold text; the
+ * outline is the primary container colour and turns primary when focused. [password] adds the reveal toggle.
+ */
+@Composable
+fun LabeledField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    icon: Int? = null,
+    enabled: Boolean = true,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    password: Boolean = false,
+) {
+    var revealed by remember { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        enabled = enabled,
+        singleLine = true,
+        label = { Text(label, style = TextStyle(fontFamily = PoppinsFamily)) },
+        leadingIcon = icon?.let { { Icon(painterResource(it), contentDescription = null) } },
+        trailingIcon = if (password) {
+            {
+                Icon(
+                    painterResource(R.drawable.ic_round_remove_red_eye_24),
+                    contentDescription = null,
+                    modifier = Modifier.clickable(enabled = enabled) { revealed = !revealed },
+                )
+            }
+        } else null,
+        visualTransformation = if (password && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
+        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType),
+        textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
+            disabledBorderColor = MaterialTheme.colorScheme.primaryContainer,
+        ),
+        modifier = modifier.heightIn(min = 56.dp).alpha(if (enabled) 1f else 0.5f),
+    )
+}
+
+/** The outlined 56dp action button with 16dp corners used at the bottom of the app's input sheets. */
+@Composable
+fun OutlinedActionButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+    ) {
+        Text(text, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp))
+    }
 }
