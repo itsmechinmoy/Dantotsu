@@ -130,10 +130,20 @@ jobs:
           ./gradlew assembleGoogleAlpha
         fi
 
+    - name: Locate APK
+      if: ${{ env.SKIP_BUILD != 'true' }}
+      run: |
+        APK_PATH=$(find app/build/outputs/apk/google/alpha -name '*-universal.apk' | head -n 1)
+        if [ -z "$APK_PATH" ]; then
+          APK_PATH=$(find app/build/outputs/apk/google/alpha -name '*.apk' | head -n 1)
+        fi
+        echo "APK found: $APK_PATH"
+        echo "APK_PATH=$APK_PATH" >> "$GITHUB_ENV"
+
     - name: Generate APK checksum
       if: ${{ env.SKIP_BUILD != 'true' }}
       run: |
-        APK_PATH="app/build/outputs/apk/google/alpha/app-google-alpha.apk"
+        APK_PATH="${{ env.APK_PATH }}"
         if [ -f "$APK_PATH" ]; then
           CHECKSUM=$(sha256sum "$APK_PATH" | awk '{print $1}')
           echo "CHECKSUM=$CHECKSUM" >> $GITHUB_ENV
@@ -147,7 +157,8 @@ jobs:
           name: Dantotsu
           retention-days: 5
           compression-level: 9
-          path: "app/build/outputs/apk/google/alpha/app-google-alpha.apk"
+          if-no-files-found: error
+          path: "app/build/outputs/apk/google/alpha/*.apk"
 
     - name: Upload APK to Discord and Telegram
       if: ${{ github.repository == 'rebelonion/Dantotsu' }}
@@ -160,7 +171,7 @@ jobs:
         VERSION: ${{ env.VERSION }}
         CHECKSUM: ${{ env.CHECKSUM }}
         SKIP_BUILD: ${{ env.SKIP_BUILD }}
-        APK_PATH: "app/build/outputs/apk/google/alpha/app-google-alpha.apk"
+        APK_PATH: ${{ env.APK_PATH }}
         DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
         TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
 
