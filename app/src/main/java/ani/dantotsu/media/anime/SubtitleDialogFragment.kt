@@ -168,6 +168,7 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         setupOnlineSearchControls()
         setupLocalControls()
         setupSyncControls()
+        setupTranslateButton()
 
         binding.closeSubtitlesSheet.setOnClickListener {
             dismiss()
@@ -681,6 +682,38 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
     // ==========================================
     private var audioCapturedTime: Long? = null
     private var subCapturedTime: Long? = null
+
+    private fun setupTranslateButton() {
+        val manager = (activity as? MpvPlayerActivity)?.subtitleManager
+        binding.translateSubtitleBtn.setOnClickListener {
+            val langs = ani.dantotsu.media.anime.player.SubtitleTranslator.languages
+            val saved = PrefManager.getVal<String>(PrefName.SubtitleTranslateLang)
+            com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.translate_subtitle_choose)
+                .setSingleChoiceItems(langs.map { it.second }.toTypedArray(), langs.indexOfFirst { it.first == saved }.coerceAtLeast(0)) { dialog, which ->
+                    val (code, name) = langs[which]
+                    PrefManager.setVal(PrefName.SubtitleTranslateLang, code)
+                    dialog.dismiss()
+                    binding.translateSubtitleBtn.isEnabled = false
+                    manager?.translateActiveSubtitle(
+                        code, name,
+                        onProgress = { p ->
+                            binding.translateSubtitleBtn.post {
+                                _binding?.translateSubtitleBtn?.text = getString(R.string.translating_subtitle, (p * 100).toInt())
+                            }
+                        },
+                        onFinished = {
+                            _binding?.translateSubtitleBtn?.apply {
+                                isEnabled = true
+                                setText(R.string.translate_subtitle)
+                            }
+                        }
+                    )
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
 
     private fun setupSyncControls() {
         val subtitleManager = (activity as? MpvPlayerActivity)?.subtitleManager

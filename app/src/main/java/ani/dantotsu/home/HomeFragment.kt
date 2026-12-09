@@ -282,6 +282,7 @@ class HomeFragment : Fragment() {
         binding.homeTopContainer.updatePadding(top = statusBarHeight)
 
         var reached = false
+        ani.dantotsu.util.BounceEffect.apply(binding.homeScroll)
         val duration = (PrefManager.getVal<Float>(PrefName.AnimationSpeed) * 200).toLong()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -638,9 +639,9 @@ class HomeFragment : Fragment() {
 
     private fun applyDynamicHomeLayout(containers: Array<View>): Boolean {
         var empty = true
-        val homeLayoutShow: List<Boolean> = PrefManager.getVal(PrefName.HomeLayout)
-        val homeLayoutOrderPref: List<Int> = PrefManager.getVal(PrefName.HomeLayoutOrder)
-        val homeLayoutOrder = if (homeLayoutOrderPref.isEmpty()) (0..7).toList() else homeLayoutOrderPref
+        val service = MediaServiceType.current()
+        val homeLayoutShow: List<Boolean> = ani.dantotsu.settings.HomeLayoutPrefs.show(service)
+        val homeLayoutOrder: List<Int> = ani.dantotsu.settings.HomeLayoutPrefs.order(service)
 
         containers.indices.forEach { i ->
             if (homeLayoutShow.getOrElse(i) { true }) {

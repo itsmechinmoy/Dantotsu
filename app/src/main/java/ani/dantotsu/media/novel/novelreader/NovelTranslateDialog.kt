@@ -85,6 +85,7 @@ class NovelTranslateDialog : BottomSheetDialogFragment() {
 
         binding.translateProgress.visibility = View.VISIBLE
         binding.translateResultContainer.visibility = View.INVISIBLE
+        binding.translateCopyButton.isEnabled = false
 
         lifecycleScope.launch {
             try {
@@ -93,6 +94,7 @@ class NovelTranslateDialog : BottomSheetDialogFragment() {
                 binding.translateProgress.visibility = View.GONE
                 binding.translateResultContainer.visibility = View.VISIBLE
                 binding.translateResultText.text = result
+                binding.translateCopyButton.isEnabled = result.isNotBlank()
             } catch (e: Exception) {
                 if (!isAdded || _binding == null) return@launch
                 binding.translateProgress.visibility = View.GONE

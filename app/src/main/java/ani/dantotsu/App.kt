@@ -35,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import ani.dantotsu.core.metro.GraphProvider
 import ani.dantotsu.di.AppGraph
@@ -185,11 +186,15 @@ class App : Application(), GraphProvider<AppGraph> {
         }
         applicationScope.launch(Dispatchers.IO) {
             novelExtensionManager = Injekt.get()
+            launch { novelExtensionManager.tsundokuManager.loadInstalled() }
             launch {
                 delay(1500)
                 novelExtensionManager.findAvailableExtensions()
             }
-            NovelSources.init(novelExtensionManager.allInstalledExtensionsFlow)
+            NovelSources.init(
+                novelExtensionManager.allInstalledExtensionsFlow,
+                novelExtensionManager.tsundokuManager.sourcesFlow
+            )
         }
         applicationScope.launch(Dispatchers.IO) {
             torrentServerManager = Injekt.get()

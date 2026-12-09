@@ -819,6 +819,15 @@
     <string name="extensions_settings">Extensions</string>
     <string name="NSFWExtention">NSFW Extensions</string>
     <string name="skip_loading_extension_icons">Skip loading extension icons</string>
+    <string name="blur_adult_covers">Blur 18+ covers</string>
+    <string name="blur_adult_covers_desc">Blur the cover of adult media in lists and on its page</string>
+    <string name="download_manga_cbz">Download chapters as CBZ</string>
+    <string name="download_manga_cbz_desc">Save each downloaded manga chapter as a single .cbz file instead of loose images</string>
+    <string name="translate_subtitle">Translate active subtitle</string>
+    <string name="translate_subtitle_choose">Translate to…</string>
+    <string name="translating_subtitle">Translating… %1$d%%</string>
+    <string name="bounce_effect">Bounce effect</string>
+    <string name="bounce_effect_desc">Stretch/bounce lists when you scroll past the top or bottom. Turn off if it flickers.</string>
     <string name="use_material_you">Material You</string>
     <string name="use_app_theme">Use App Theme</string>
     <string name="extension_specific_dns">Extension-specific DNS</string>

@@ -110,9 +110,6 @@ class SubscriptionsBottomDialog : BottomSheetDialogFragment() {
             mangaExtensions.installedExtensionsFlow.value.any { it.name == parserName } ->
                 mangaExtensions.installedExtensionsFlow.value.find { it.name == parserName }?.icon
 
-            novelExtensions.installedExtensionsFlow.value.any { it.name == parserName } ->
-                novelExtensions.installedExtensionsFlow.value.find { it.name == parserName }?.icon
-
             else -> null
         }
     }

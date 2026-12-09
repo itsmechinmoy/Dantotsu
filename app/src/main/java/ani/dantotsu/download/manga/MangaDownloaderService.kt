@@ -368,6 +368,10 @@ class MangaDownloaderService : Service() {
 
                 deferredMap.values.awaitAll()
 
+                if (PrefManager.getVal<Boolean>(PrefName.DownloadMangaAsCbz)) {
+                    packChapterAsCbz(outputDir, task.chapter)
+                }
+
                 withContext(Dispatchers.Main) {
                     builder.setContentText("${task.title} - ${task.chapter} Download complete")
                         .setProgress(0, 0, false)
@@ -398,6 +402,35 @@ class MangaDownloaderService : Service() {
         }
     }
 
+
+    /** Packs the saved page images of a chapter into one `<chapter>.cbz` and removes the loose images. */
+    private fun packChapterAsCbz(chapterDir: DocumentFile, chapterName: String) {
+        val pages = chapterDir.listFiles()
+            .filter { it.isFile && it.name?.endsWith(".jpg", ignoreCase = true) == true }
+            .sortedBy { it.name }
+        if (pages.isEmpty()) return
+        val cbzName = "${chapterName.replace(Regex("""[\/:*?"<>|]"""), "_")}.cbz"
+        chapterDir.findFile(cbzName)?.forceDelete(this)
+        val cbz = chapterDir.createFile("application/vnd.comicbook+zip", cbzName) ?: return
+        val written = runCatching {
+            cbz.openOutputStream(this, false).use { out ->
+                if (out == null) error("CBZ output stream is null")
+                java.util.zip.ZipOutputStream(out.buffered()).use { zip ->
+                    zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
+                    for (page in pages) {
+                        zip.putNextEntry(java.util.zip.ZipEntry(page.name))
+                        contentResolver.openInputStream(page.uri)?.use { it.copyTo(zip) }
+                        zip.closeEntry()
+                    }
+                }
+            }
+        }.onFailure { Logger.log(it) }.isSuccess
+        if (written) {
+            pages.forEach { it.forceDelete(this) }
+        } else {
+            cbz.forceDelete(this)
+        }
+    }
 
     private fun saveToDisk(
         fileName: String,

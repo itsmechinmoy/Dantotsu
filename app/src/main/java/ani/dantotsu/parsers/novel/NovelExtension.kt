@@ -1,28 +1,10 @@
 package ani.dantotsu.parsers.novel
 
-import android.graphics.drawable.Drawable
-import ani.dantotsu.parsers.NovelInterface
-
 sealed class NovelExtension {
     abstract val name: String
     abstract val pkgName: String
     abstract val versionName: String
     abstract val versionCode: Long
-    data class Installed(
-        override val name: String,
-        override val pkgName: String,
-        override val versionName: String,
-        override val versionCode: Long,
-        val sources: List<NovelInterface>,
-        val icon: Drawable?,
-        val hasUpdate: Boolean = false,
-        val isObsolete: Boolean = false,
-        val isUnofficial: Boolean = false,
-        val lang: String = "all",
-        val repository: String? = null,
-        val repoName: String? = null,
-    ) : NovelExtension()
-
     data class Available(
         override val name: String,
         override val pkgName: String,
@@ -44,6 +26,16 @@ sealed class NovelExtension {
         override val versionCode: Long   get() = 0L
         val hasUpdate: Boolean           get() = plugin.hasUpdate
         val iconUrl: String              get() = plugin.iconUrl
+    }
+    data class Tsundoku(
+        val ext: TsundokuInstalledExt,
+    ) : NovelExtension() {
+        override val name: String        get() = ext.name
+        override val pkgName: String     get() = ext.pkgName
+        override val versionName: String get() = ext.versionName
+        override val versionCode: Long   get() = ext.versionCode
+        val hasUpdate: Boolean           get() = ext.hasUpdate
+        val iconUrl: String              get() = ext.iconUrl
     }
 }
 

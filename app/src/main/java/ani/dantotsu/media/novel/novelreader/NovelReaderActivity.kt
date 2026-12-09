@@ -140,6 +140,9 @@ class NovelReaderActivity : AppCompatActivity() {
     private var snippetTts: TextToSpeech? = null
     private var locatorJob: Job? = null
     private var isSliderDragging = false
+    private var lastFontAppliedKey: String? = null
+    private var autoScrollWebView: WebView? = null
+    private var lastUiProgression = -1.0
     private var isNavigatingFromSlider = false
     private var wasAutoScrolling = false
     private var totalPositionsCount: Int = 0
@@ -496,18 +499,17 @@ class NovelReaderActivity : AppCompatActivity() {
                 val ranges = mutableListOf<Pair<Double, Double>>()
                 val readingOrder = pub.readingOrder
                 if (readingOrder.isNotEmpty()) {
-                    for (i in readingOrder.indices) {
+                    val starts = readingOrder.indices.map { i ->
                         val href = readingOrder[i].href.toString()
-                        val matching = positions.filter { it.href.toString() == href }
-                        if (matching.isNotEmpty()) {
-                            val start = matching.first().locations.totalProgression ?: (i.toDouble() / readingOrder.size)
-                            val end = matching.last().locations.totalProgression ?: ((i + 1).toDouble() / readingOrder.size)
-                            ranges.add(start to end)
-                        } else {
-                            val start = i.toDouble() / readingOrder.size
-                            val end = (i + 1).toDouble() / readingOrder.size
-                            ranges.add(start to end)
-                        }
+                        positions.firstOrNull { it.href.toString() == href }?.locations?.totalProgression
+                            ?: (i.toDouble() / readingOrder.size)
+                    }
+                    for (i in readingOrder.indices) {
+                        // a chapter ends where the next one starts (the last position's own start
+                        // would leave a gap and make the bar jump when a chapter finishes)
+                        val start = starts[i]
+                        val end = if (i + 1 < starts.size) starts[i + 1].coerceAtLeast(start) else 1.0
+                        ranges.add(start to end)
                     }
                 }
                 withContext(Dispatchers.Main) {
@@ -738,7 +740,11 @@ class NovelReaderActivity : AppCompatActivity() {
             resetSliderNavigationState()
 
             val currentFont = PrefManager.getCustomVal(ExtraNovelReaderPrefs.PREF_FONT_FAMILY, "Default")
-            applyFontDirectlyToWebView(fontName = currentFont)
+            val fontKey = locator.href.toString() + "|" + currentFont
+            if (fontKey != lastFontAppliedKey) {
+                lastFontAppliedKey = fontKey
+                applyFontDirectlyToWebView(fontName = currentFont)
+            }
 
             val progression = calculateLocatorProgression(locator) ?: return@onEach
             updateReaderProgressUi(progression)
@@ -831,6 +837,8 @@ class NovelReaderActivity : AppCompatActivity() {
 
     private fun updateReaderProgressUi(progression: Double) {
         if (!isSliderDragging && !isNavigatingFromSlider) {
+            if (kotlin.math.abs(progression - lastUiProgression) < 0.0005) return
+            lastUiProgression = progression
             binding.novelReaderSlider.value = progression.toFloat().coerceIn(0f, 1f)
             binding.novelReaderPageNumber.text = formatProgressionText(progression)
         }
@@ -1247,6 +1255,7 @@ class NovelReaderActivity : AppCompatActivity() {
     }
 
     private fun attachAutoScroll(wv: WebView) {
+        autoScrollWebView = wv
         endOfChapterFrames = 0
         chapterTransitionCooldown = 45
         autoScroll.attach(wv) { delta ->
@@ -1256,7 +1265,11 @@ class NovelReaderActivity : AppCompatActivity() {
                 endOfChapterFrames = 0
                 return@attach
             }
-            val activeWv = findActiveWebView(binding.novelReaderFragmentContainer)
+            var activeWv = autoScrollWebView
+            if (activeWv == null || !activeWv.isAttachedToWindow || scrollFrameCount % 90 == 0) {
+                activeWv = findActiveWebView(binding.novelReaderFragmentContainer)
+                autoScrollWebView = activeWv
+            }
             if (activeWv != null) {
                 activeWv.scrollBy(0, delta)
                 scrollFrameCount++

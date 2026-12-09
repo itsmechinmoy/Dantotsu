@@ -1,12 +1,12 @@
 package ani.dantotsu.media.novel
 
 import ani.dantotsu.FileUrl
-import ani.dantotsu.parsers.novel.LnReaderNovelParser
+import ani.dantotsu.parsers.HtmlNovelParser
 
 object NovelReaderSession {
     var chapters: List<FileUrl> = emptyList()
     var currentIndex: Int = 0
-    var parser: LnReaderNovelParser? = null
+    var parser: HtmlNovelParser? = null
 
     fun isActive(): Boolean = chapters.isNotEmpty() && parser != null
 

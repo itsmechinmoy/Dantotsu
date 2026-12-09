@@ -1,7 +1,7 @@
 package ani.dantotsu.parsers.novel
 import ani.dantotsu.FileUrl
 import ani.dantotsu.parsers.Book
-import ani.dantotsu.parsers.NovelParser
+import ani.dantotsu.parsers.HtmlNovelParser
 import ani.dantotsu.parsers.ShowResponse
 import ani.dantotsu.util.Logger
 import kotlinx.serialization.json.Json
@@ -16,7 +16,7 @@ import java.io.File
 
 class LnReaderNovelParser(
     private val plugin: LnReaderInstalledPlugin
-) : NovelParser() {
+) : HtmlNovelParser() {
 
     override val name: String    get() = plugin.name
     override val hostUrl: String get() = plugin.site
@@ -138,7 +138,7 @@ class LnReaderNovelParser(
         }
     }
 
-    suspend fun loadChapterHtml(chapterPath: String): String {
+    override suspend fun loadChapterHtml(chapterPath: String): String {
         return try {
             val raw = engineCall("parseChapter", """["${chapterPath.jsEscape()}"]""")
             val decoded = runCatching { json.decodeFromString<String>(raw) }.getOrDefault(raw)

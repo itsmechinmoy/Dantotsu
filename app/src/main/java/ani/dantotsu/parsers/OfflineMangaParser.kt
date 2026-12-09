@@ -58,6 +58,10 @@ class OfflineMangaParser : MangaParser() {
         val images = mutableListOf<MangaImage>()
         val imageNumberRegex = Regex("""(\d+)\.jpg$""")
         if (directory?.exists() == true) {
+            directory.listFiles().firstOrNull { it.isFile && it.name?.endsWith(".cbz", ignoreCase = true) == true }
+                ?.let { cbz -> extractCbzPages(cbz, title, chapter) }
+                ?.takeIf { it.isNotEmpty() }
+                ?.let { return it }
             directory.listFiles().forEach {
                 if (it.isFile) {
                     val image = MangaImage(it.uri.toString(), false, null)
@@ -77,6 +81,35 @@ class OfflineMangaParser : MangaParser() {
         } else {
             loadImagesCompat(chapterLink, sChapter)
         }
+    }
+
+    /** Extracts a CBZ to the cache (once) and returns its pages in order as file:// images. */
+    private fun extractCbzPages(
+        cbz: androidx.documentfile.provider.DocumentFile,
+        title: String,
+        chapter: String
+    ): List<MangaImage> {
+        val cacheDir = java.io.File(context.cacheDir, "cbz/${(title + "/" + chapter).hashCode()}")
+        val marker = java.io.File(cacheDir, ".done")
+        if (!marker.exists()) {
+            cacheDir.deleteRecursively()
+            cacheDir.mkdirs()
+            runCatching {
+                context.contentResolver.openInputStream(cbz.uri)?.use { input ->
+                    java.util.zip.ZipInputStream(input.buffered()).use { zip ->
+                        generateSequence { zip.nextEntry }.filter { !it.isDirectory }.forEach { entry ->
+                            val name = entry.name.substringAfterLast('/')
+                            java.io.File(cacheDir, name).outputStream().use { zip.copyTo(it) }
+                        }
+                    }
+                }
+                marker.createNewFile()
+            }.onFailure { Logger.log(it) }
+        }
+        return cacheDir.listFiles { f -> f.isFile && f.name != ".done" }
+            ?.sortedWith(compareBy({ Regex("""\d+""").find(it.name)?.value?.toIntOrNull() ?: Int.MAX_VALUE }, { it.name }))
+            ?.map { MangaImage(android.net.Uri.fromFile(it).toString(), false, null) }
+            .orEmpty()
     }
 
     override suspend fun autoSearch(mediaObj: ani.dantotsu.media.Media): ShowResponse? {

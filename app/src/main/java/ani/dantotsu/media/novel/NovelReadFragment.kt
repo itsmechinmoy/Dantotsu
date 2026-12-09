@@ -19,9 +19,6 @@ import androidx.cardview.widget.CardView
 import android.widget.FrameLayout
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.appbar.AppBarLayout
-import ani.dantotsu.parsers.novel.ConfigurableNovelSource
-import ani.dantotsu.parsers.novel.NovelExtension
-import ani.dantotsu.settings.extensionprefs.NovelSourcePreferencesFragment
 import ani.dantotsu.util.customAlertDialog
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
@@ -105,7 +102,7 @@ class NovelReadFragment : Fragment(),
                     snackString(getString(R.string.download_wifi_only_warning))
                     return
                 }
-                val parser = model.novelSources[source] as? ani.dantotsu.parsers.novel.LnReaderNovelParser
+                val parser = model.novelSources[source] as? ani.dantotsu.parsers.HtmlNovelParser
                 val downloadTask = NovelDownloaderService.DownloadTask(
                     title = media.mainName(),
                     chapter = novelDownloadPackage.novelName,
@@ -256,7 +253,7 @@ class NovelReadFragment : Fragment(),
 
     fun onNovelClick(novel: ShowResponse) {
         val isLnReader = source in 0 until model.novelSources.names.size
-                && model.novelSources[source] is ani.dantotsu.parsers.novel.LnReaderNovelParser
+                && model.novelSources[source] is ani.dantotsu.parsers.HtmlNovelParser
 
         if (isLnReader) {
             val position = currentChapterResponses?.indexOf(novel) ?: 0
@@ -523,7 +520,7 @@ class NovelReadFragment : Fragment(),
         loaded = true
 
         val isLnReader = source in 0 until model.novelSources.names.size &&
-                model.novelSources[source] is ani.dantotsu.parsers.novel.LnReaderNovelParser
+                model.novelSources[source] is ani.dantotsu.parsers.HtmlNovelParser
         if (isLnReader) {
             sourceRequested = true
             binding.mediaSourceRecycler.post { headerAdapter.startLoading() }
@@ -598,7 +595,7 @@ class NovelReadFragment : Fragment(),
             headerAdapter.startLoading()
 
             val isLnReader = source in 0 until model.novelSources.names.size
-                    && model.novelSources[source] is ani.dantotsu.parsers.novel.LnReaderNovelParser
+                    && model.novelSources[source] is ani.dantotsu.parsers.HtmlNovelParser
 
             if (isLnReader) {
                 lifecycleScope.launch(Dispatchers.IO) {
@@ -732,52 +729,6 @@ class NovelReadFragment : Fragment(),
     override fun onPause() {
         super.onPause()
         state = binding.mediaSourceRecycler.layoutManager?.onSaveInstanceState()
-    }
-
-    fun openSettings(pkg: NovelExtension.Installed) {
-        val changeUIVisibility: (Boolean) -> Unit = { show ->
-            val activity = activity
-            if (activity is MediaDetailsActivity && isAdded) {
-                activity.findViewById<AppBarLayout>(R.id.mediaAppBar).isVisible = show
-                activity.findViewById<ViewPager2>(R.id.mediaViewPager).isVisible = show
-                activity.findViewById<CardView>(R.id.mediaCover).isVisible = show
-                activity.findViewById<CardView>(R.id.mediaClose).isVisible = show
-                activity.navBar.isVisible = show
-                activity.findViewById<FrameLayout>(R.id.fragmentExtensionsContainer).isGone = show
-            }
-        }
-        val configurable = pkg.sources.filterIsInstance<ConfigurableNovelSource>()
-        val hasPrefMethod = pkg.sources.any { src ->
-            src.javaClass.methods.any { it.name == "setupPreferenceScreen" }
-        }
-        if (configurable.isNotEmpty() || hasPrefMethod) {
-            changeUIVisibility(false)
-            val fragment = NovelSourcePreferencesFragment().getInstance(pkg.pkgName) {
-                changeUIVisibility(true)
-                val sel = media.selected?.sourceIndex ?: 0
-                lifecycleScope.launch {
-                    model.loadNovelChapters(media, sel, invalidate = true)
-                }
-            }
-            parentFragmentManager.beginTransaction()
-                .setCustomAnimations(R.anim.slide_up, R.anim.slide_down)
-                .replace(R.id.fragmentExtensionsContainer, fragment)
-                .addToBackStack(null)
-                .commit()
-        } else {
-            requireContext().customAlertDialog().apply {
-                setTitle(pkg.name)
-                val msg = buildString {
-                    append("Package: ${pkg.pkgName}\n")
-                    append("Version: ${pkg.versionName}\n")
-                    pkg.repository?.let { append("Repository: $it\n") }
-                    append("Sources: ${pkg.sources.size}")
-                }
-                setMessage(msg)
-                setPosButton(R.string.ok)
-                show()
-            }
-        }
     }
 
     companion object {
