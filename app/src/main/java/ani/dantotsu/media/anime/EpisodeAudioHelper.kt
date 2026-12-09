@@ -78,7 +78,7 @@ object EpisodeAudioHelper {
 
     fun formatUploadDate(dateUploadMs: Long): String? {
         if (dateUploadMs <= 0L) return null
-        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(dateUploadMs))
+        return ani.dantotsu.util.formatEpochMillis(dateUploadMs, "yyyy-MM-dd", Locale.US)
     }
 
     /**

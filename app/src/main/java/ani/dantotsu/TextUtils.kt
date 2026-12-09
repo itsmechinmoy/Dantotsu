@@ -236,15 +236,8 @@ fun getLanguageCode(language: String): CharSequence {
     return out
 }
 
-fun getLanguageName(language: String): String? {
-    val locales = Locale.getAvailableLocales()
-    for (locale in locales) {
-        if (locale.language.equals(language, ignoreCase = true)) {
-            return locale.displayLanguage
-        }
-    }
-    return null
-}
+fun getLanguageName(language: String): String? =
+    Locale.forLanguageTag(language).takeIf { it.language.isNotEmpty() }?.displayLanguage
 
 @OptIn(ExperimentalEncodingApi::class)
 fun String.decodeBase64ToString(): String {

@@ -302,7 +302,7 @@ object DataScreen : SettingsScreen(
                 current = { c ->
                     val timestamp = PrefManager.getVal<Long>(PrefName.LastAutoBackupTimestamp)
                     if (timestamp > 0) {
-                        val formattedDate = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(timestamp))
+                        val formattedDate = ani.dantotsu.util.formatEpochMillis(timestamp, "yyyy-MM-dd HH:mm")
                         c.getString(R.string.last_auto_backup, formattedDate)
                     } else {
                         c.getString(R.string.last_auto_backup_never)
@@ -314,7 +314,7 @@ object DataScreen : SettingsScreen(
                     val context = host.activity
                     StoragePermissions.downloadsPermission(context)
                     val exportableLocations = Location.entries.filter { it.exportable }
-                    val timestampStr = SimpleDateFormat("yyyy-MM-dd_HH-mm", Locale.getDefault()).format(Date())
+                    val timestampStr = ani.dantotsu.util.formatNow("yyyy-MM-dd_HH-mm")
                     savePrefsToDownloads(
                         "Dantotsu_${timestampStr}",
                         PrefManager.exportAllPrefs(exportableLocations),
