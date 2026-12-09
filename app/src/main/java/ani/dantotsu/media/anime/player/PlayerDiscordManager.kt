@@ -10,6 +10,7 @@ import ani.dantotsu.connections.discord.RPCManager
 import ani.dantotsu.isOnline
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.anime.Episode
+import ani.dantotsu.media.anime.EpisodeAudioHelper
 import ani.dantotsu.media.anime.mpv.MpvVideoView
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -74,7 +75,8 @@ class PlayerDiscordManager(
             applicationId = Discord.application_Id,
             type = RPC.Type.WATCHING,
             activityName = media.userPreferredName,
-            details = episode.title?.takeIf { it.isNotEmpty() }
+            details = (EpisodeAudioHelper.stripEpisodePrefix(episode.title) ?: episode.title)
+                ?.takeIf { it.isNotEmpty() }
                 ?: context.getString(R.string.episode_num, episode.number),
             startTimestamp = startTimestamp,
             stopTimestamp = endTimestamp,

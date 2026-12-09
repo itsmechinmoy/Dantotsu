@@ -116,6 +116,11 @@ class AniMarkdown { //istg anilist has the worst api
                 .replace("(?s)\\s+_([^_]+)_\\s+".toRegex(), "<em>$1</em>")
         }
 
+        // Adjacent inline images render as tiny thumbnails side by side; stack them instead.
+        private fun String.stackConsecutiveImages(): String {
+            return replace(Regex("""(<img[^>]*>)\s*(?=<img)"""), "$1<br>")
+        }
+
         private fun String.convertCenterToHtml(): String {
             val regex = """~~~(.*?)~~~""".toRegex()
             return regex.replace(this) { matchResult ->
@@ -135,6 +140,7 @@ class AniMarkdown { //istg anilist has the worst api
                 .convertRawSpoilersToHtml()
                 .replaceLeftovers()
                 .underlineToHtml()
+                .stackConsecutiveImages()
         }
 
         fun getFullAniHTML(
