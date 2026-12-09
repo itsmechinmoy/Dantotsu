@@ -450,7 +450,7 @@ class WebGpuReaderView(
             image.url.headers.forEach { (k, v) -> requestBuilder.addHeader(k, v) }
             val response = okHttpClient.newCall(requestBuilder.build()).execute()
             if (response.isSuccessful) {
-                val bytes = response.body.byteStream()?.use { it.readBytes() } ?: return null
+                val bytes = response.body.byteStream().use { it.readBytes() }
                 ByteArrayInputStream(bytes)
             } else {
                 Logger.log("WebGpuReaderView: network fallback response code: ${response.code}")

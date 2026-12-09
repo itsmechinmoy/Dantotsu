@@ -711,7 +711,7 @@ abstract class BaseImageAdapter(
                                 link.headers.forEach { (k, v) -> requestBuilder.addHeader(k, v) }
                                 okHttpClient.newCall(requestBuilder.build()).execute().use { response ->
                                     if (response.isSuccessful) {
-                                        response.body.byteStream()?.use { decodeWithLibvips(it) }
+                                        response.body.byteStream().use { decodeWithLibvips(it) }
                                     } else null
                                 }
                             } catch (_: Exception) {

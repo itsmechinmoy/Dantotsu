@@ -243,7 +243,7 @@ class AnilistQueries {
                 )
                 val retryMedia = response?.data?.media
                 if (retryMedia != null) {
-                    parseMediaDetails(media, retryMedia, response.data?.page)
+                    parseMediaDetails(media, retryMedia, response.data.page)
                 } else {
                     snackString(currContext()?.getString(R.string.what_did_you_open))
                 }

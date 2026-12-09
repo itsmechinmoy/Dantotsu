@@ -1192,7 +1192,7 @@ class MediaDetailsViewModel : ViewModel() {
         novelCover = novelResponse.coverUrl
 
         book = resolveAndSaveNovelBook(source, sourceKey, novelResponse, book, invalidate, isOffline, i, novelCover)
-        if (book == null || book.links?.isEmpty() == true) {
+        if (book == null || book.links.isEmpty()) {
             if (novelLoaded[i] == null) novelLoaded[i] = emptyList()
             return
         }

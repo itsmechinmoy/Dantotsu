@@ -272,7 +272,7 @@ class ComickQueries {
 
                 val links = detail?.comic?.links
                 if (links?.al == media.id.toString() || (media.idMAL != null && links?.mal == media.idMAL.toString())) {
-                    matchedHid = detail.comic?.hid ?: item.hid
+                    matchedHid = detail.comic.hid ?: item.hid
                     break
                 }
             }
