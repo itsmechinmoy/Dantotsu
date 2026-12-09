@@ -95,13 +95,21 @@ class InputFilterMinMax(
 class ZoomOutPageTransformer :
     ViewPager2.PageTransformer {
     override fun transformPage(view: View, position: Float) {
-        if (position == 0.0f) playPageEntrance(view)
+        if (position == 0.0f) playPageEntrance(view) else enteredPages.remove(view)
     }
 }
 
-/** The zoom-out + fade "bounce" played when a pager page becomes the current one. */
+/** Pages whose entrance already played and that have not left the screen since. */
+private val enteredPages = java.util.WeakHashMap<View, Boolean>()
+
+/**
+ * The zoom-out + fade "bounce" played when a pager page becomes the current one. Plays once per
+ * entry: the pager reports position 0 on every layout of the current page, and [playEntranceForPage]
+ * calls it too, so without this the bounce stacked up.
+ */
 fun playPageEntrance(view: View) {
     if (!PrefManager.getVal<Boolean>(PrefName.LayoutAnimations)) return
+    if (enteredPages.put(view, true) == true) return
     setAnimation(
         view.context,
         view,
