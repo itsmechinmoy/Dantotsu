@@ -25,6 +25,9 @@ object EpisodeAudioHelper {
     private val DUB_REGEX = Regex("""(?i)\bdub(?:bed|s)?\b""")
     private val DUAL_AUDIO_REGEX = Regex("""(?i)\bdual[\s\-_]*audio\b|\bmulti[\s\-_]*audio\b""")
     private val TITLE_AUDIO_TAG_REGEX = Regex("""(?i)[\[(]\s*(sub(?:bed)?|dub(?:bed)?|sub\s*[&/,+]\s*dub|dual[\s\-]*audio)\s*[\])]""")
+    private val EPISODE_PREFIX_REGEX = Regex(
+        """(?i)^(?:episode|episodio|ep|e)\s*#?\d+(?:\.\d+)?\s*[:.\-–—]+\s*"""
+    )
     private val GENERIC_TITLE_REGEX = Regex(
         """(?i)^(?:episode|episodio|ep|e|ova|ona|special|sp)?[\s:.\-#]*\d+(?:\.\d+)?(?:\s*[\[(].*?[\])])?[\s:.\-]*$"""
     )
@@ -76,6 +79,16 @@ object EpisodeAudioHelper {
     fun formatUploadDate(dateUploadMs: Long): String? {
         if (dateUploadMs <= 0L) return null
         return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date(dateUploadMs))
+    }
+
+    /**
+     * Drops a leading "Episode 10 - " style prefix so only the real title remains.
+     * Returns null when nothing meaningful is left (the title was just the number).
+     */
+    fun stripEpisodePrefix(title: String?): String? {
+        val trimmed = title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val stripped = EPISODE_PREFIX_REGEX.replaceFirst(trimmed, "").trim()
+        return stripped.takeIf { it.isNotEmpty() && it.any(Char::isLetter) }
     }
 
     fun isGenericEpisodeTitle(title: String?, episodeNumber: String): Boolean {

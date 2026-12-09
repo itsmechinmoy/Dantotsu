@@ -410,7 +410,7 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
 
         episode.rating = anifyEp?.extra?.get("rating")?.takeIf { it.isNotBlank() } ?: episode.rating
 
-        val extTitle = cleanTitle(sEp?.name)
+        val extTitle = cleanTitle(EpisodeAudioHelper.stripEpisodePrefix(sEp?.name) ?: sEp?.name)
         episode.title = if (extTitle != null && !EpisodeAudioHelper.isGenericEpisodeTitle(extTitle, epNum)) {
             extTitle
         } else {
