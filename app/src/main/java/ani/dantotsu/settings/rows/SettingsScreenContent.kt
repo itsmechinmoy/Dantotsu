@@ -639,7 +639,11 @@ private fun CustomRow(
                 @Suppress("UNUSED_EXPRESSION") tick
                 kind.bind(host, v)
                 (v as? MaterialCardView)?.let { card ->
-                    card.setCardBackgroundColor(SettingsCards.fill(card))
+                    card.setCardBackgroundColor(
+                        com.google.android.material.color.MaterialColors.getColor(
+                            card, com.google.android.material.R.attr.colorSurfaceVariant,
+                        ),
+                    )
                     card.radius = OuterCorner.value * card.resources.displayMetrics.density
                     card.strokeWidth = 0
                 }

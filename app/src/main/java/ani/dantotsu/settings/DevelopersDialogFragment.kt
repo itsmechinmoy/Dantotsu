@@ -1,53 +1,117 @@
 package ani.dantotsu.settings
 
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import ani.dantotsu.BottomSheetDialogFragment
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ani.dantotsu.R
 import ani.dantotsu.connections.github.Contributors
-import ani.dantotsu.databinding.BottomSheetDevelopersBinding
-import kotlinx.coroutines.launch
+import ani.dantotsu.openLinkInBrowser
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.components.SheetSurface
+import ani.dantotsu.ui.theme.PoppinsFamily
 
-class DevelopersDialogFragment : BottomSheetDialogFragment() {
-    private var _binding: BottomSheetDevelopersBinding? = null
-    private val binding get() = _binding!!
+/** Lists the project's contributors from GitHub. */
+class DevelopersDialogFragment : ComposeBottomSheetFragment() {
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetDevelopersBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-
-        binding.devsProgressBar.visibility = View.VISIBLE
-        binding.devsRecyclerView.visibility = View.GONE
-
-        viewLifecycleOwner.lifecycleScope.launch {
+    @Composable
+    override fun Content() {
+        var developers by remember { mutableStateOf<List<Developer>?>(null) }
+        var failed by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
             try {
-                val contributors = Contributors().getContributors()
-                val currentBinding = _binding ?: return@launch
-                currentBinding.devsRecyclerView.adapter = DevelopersAdapter(contributors)
-                currentBinding.devsRecyclerView.layoutManager = LinearLayoutManager(requireContext())
-                currentBinding.devsRecyclerView.visibility = View.VISIBLE
-                currentBinding.devsProgressBar.visibility = View.GONE
+                developers = Contributors().getContributors().toList()
             } catch (e: Exception) {
                 e.printStackTrace()
-                _binding?.devsProgressBar?.visibility = View.GONE
+                failed = true
+            }
+        }
+        PeopleSheet(R.string.devs, developers, loading = developers == null && !failed)
+    }
+}
+
+/** Title, then a list of [Developer] cards that open their link; shared by the developers and forks sheets. */
+@Composable
+internal fun PeopleSheet(title: Int, people: List<Developer>?, loading: Boolean) {
+    SheetSurface {
+        Text(
+            stringResource(title),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .padding(top = 14.dp),
+        )
+        Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), contentAlignment = Alignment.Center) {
+            if (loading) {
+                CircularProgressIndicator()
+            } else if (people != null) {
+                LazyColumn(contentPadding = PaddingValues(16.dp)) {
+                    items(people) { DeveloperCard(it) }
+                }
             }
         }
     }
+}
 
-    override fun onDestroyView() {
-        _binding?.devsRecyclerView?.adapter = null
-        _binding = null
-        super.onDestroyView()
+@Composable
+private fun DeveloperCard(dev: Developer) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(8.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable { openLinkInBrowser(dev.url) }
+            .padding(16.dp),
+    ) {
+        NetworkImage(dev.pfp, Modifier.size(64.dp).clip(CircleShape))
+        Column(Modifier.weight(1f).padding(start = 16.dp).align(Alignment.CenterVertically)) {
+            Text(
+                dev.name,
+                color = MaterialTheme.colorScheme.secondary,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            )
+            Text(
+                dev.role,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
