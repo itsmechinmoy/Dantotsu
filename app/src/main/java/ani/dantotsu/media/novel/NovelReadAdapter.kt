@@ -147,7 +147,7 @@ class NovelReadAdapter(
 
     private fun isLnReaderSource(idx: Int): Boolean {
         return idx in novelReadSources.names.indices &&
-                novelReadSources[idx] is ani.dantotsu.parsers.novel.LnReaderNovelParser
+                novelReadSources[idx] is ani.dantotsu.parsers.HtmlNovelParser
     }
 
     private fun updateLayoutVisibility(binding: ItemNovelHeaderBinding, isLocal: Boolean, isLnReader: Boolean) {
@@ -178,7 +178,7 @@ class NovelReadAdapter(
                 isNovel = true
                 media = fragment.media
                 onSourceSelected = { selected ->
-                    val isLnReader = fragment.model.novelSources[fragment.source] is ani.dantotsu.parsers.novel.LnReaderNovelParser
+                    val isLnReader = fragment.model.novelSources[fragment.source] is ani.dantotsu.parsers.HtmlNovelParser
                     if (isLnReader) {
                         fragment.overrideNovelSource(selected, fragment.source)
                     } else {

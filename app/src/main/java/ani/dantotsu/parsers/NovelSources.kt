@@ -2,6 +2,7 @@ package ani.dantotsu.parsers
 
 import ani.dantotsu.Lazier
 import ani.dantotsu.parsers.novel.LnReaderNovelParser
+import ani.dantotsu.parsers.novel.TsundokuNovelParser
 import ani.dantotsu.parsers.novel.NovelExtension
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -12,13 +13,16 @@ import kotlinx.coroutines.flow.first
 object NovelSources : NovelReadSources() {
     override var list: List<Lazier<BaseParser>> = emptyList()
     var pinnedNovelSources: List<String> = emptyList()
-    suspend fun init(fromExtensions: Flow<List<NovelExtension>>) {
+    suspend fun init(
+        fromExtensions: Flow<List<NovelExtension>>,
+        tsundokuSources: Flow<List<eu.kanade.tachiyomi.source.Source>> = kotlinx.coroutines.flow.flowOf(emptyList())
+    ) {
         pinnedNovelSources =
             PrefManager.getNullableVal<List<String>>(PrefName.NovelSourcesOrder, null)
                 ?: emptyList()
 
         val initialExtensions = fromExtensions.first()
-        list = createParsersFromExtensions(initialExtensions) + Lazier<BaseParser>(
+        list = createParsersFromExtensions(initialExtensions) + createTsundokuParsers(tsundokuSources.first()) + Lazier<BaseParser>(
             { LocalNovelParser() },
             "Local"
         ) + Lazier<BaseParser>(
@@ -26,9 +30,9 @@ object NovelSources : NovelReadSources() {
             "Downloaded"
         )
 
-        fromExtensions.collect { extensions ->
+        kotlinx.coroutines.flow.combine(fromExtensions, tsundokuSources) { a, b -> a to b }.collect { (extensions, tsundoku) ->
             list = sortPinnedNovelSources(
-                createParsersFromExtensions(extensions),
+                createParsersFromExtensions(extensions) + createTsundokuParsers(tsundoku),
                 pinnedNovelSources
             ) + Lazier<BaseParser>(
                 { LocalNovelParser() },
@@ -52,6 +56,9 @@ object NovelSources : NovelReadSources() {
         )
     }
 
+    private fun createTsundokuParsers(sources: List<eu.kanade.tachiyomi.source.Source>): List<Lazier<BaseParser>> =
+        sources.map { src -> Lazier<BaseParser>({ TsundokuNovelParser(src) }, src.name) }
+
     private fun createParsersFromExtensions(
         extensions: List<NovelExtension>
     ): List<Lazier<BaseParser>> {
@@ -62,7 +69,7 @@ object NovelSources : NovelReadSources() {
                     val plugin = ext.plugin
                     Lazier({ LnReaderNovelParser(plugin) }, plugin.name)
                 }
-                is NovelExtension.Available -> null
+                is NovelExtension.Available, is NovelExtension.Tsundoku -> null
             }
         }
     }

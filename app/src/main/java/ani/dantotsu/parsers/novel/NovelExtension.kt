@@ -27,6 +27,16 @@ sealed class NovelExtension {
         val hasUpdate: Boolean           get() = plugin.hasUpdate
         val iconUrl: String              get() = plugin.iconUrl
     }
+    data class Tsundoku(
+        val ext: TsundokuInstalledExt,
+    ) : NovelExtension() {
+        override val name: String        get() = ext.name
+        override val pkgName: String     get() = ext.pkgName
+        override val versionName: String get() = ext.versionName
+        override val versionCode: Long   get() = ext.versionCode
+        val hasUpdate: Boolean           get() = ext.hasUpdate
+        val iconUrl: String              get() = ext.iconUrl
+    }
 }
 
 data class AvailableNovelSources(

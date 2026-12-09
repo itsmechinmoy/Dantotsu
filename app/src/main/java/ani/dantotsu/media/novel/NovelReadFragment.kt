@@ -102,7 +102,7 @@ class NovelReadFragment : Fragment(),
                     snackString(getString(R.string.download_wifi_only_warning))
                     return
                 }
-                val parser = model.novelSources[source] as? ani.dantotsu.parsers.novel.LnReaderNovelParser
+                val parser = model.novelSources[source] as? ani.dantotsu.parsers.HtmlNovelParser
                 val downloadTask = NovelDownloaderService.DownloadTask(
                     title = media.mainName(),
                     chapter = novelDownloadPackage.novelName,
@@ -253,7 +253,7 @@ class NovelReadFragment : Fragment(),
 
     fun onNovelClick(novel: ShowResponse) {
         val isLnReader = source in 0 until model.novelSources.names.size
-                && model.novelSources[source] is ani.dantotsu.parsers.novel.LnReaderNovelParser
+                && model.novelSources[source] is ani.dantotsu.parsers.HtmlNovelParser
 
         if (isLnReader) {
             val position = currentChapterResponses?.indexOf(novel) ?: 0
@@ -520,7 +520,7 @@ class NovelReadFragment : Fragment(),
         loaded = true
 
         val isLnReader = source in 0 until model.novelSources.names.size &&
-                model.novelSources[source] is ani.dantotsu.parsers.novel.LnReaderNovelParser
+                model.novelSources[source] is ani.dantotsu.parsers.HtmlNovelParser
         if (isLnReader) {
             sourceRequested = true
             binding.mediaSourceRecycler.post { headerAdapter.startLoading() }
@@ -595,7 +595,7 @@ class NovelReadFragment : Fragment(),
             headerAdapter.startLoading()
 
             val isLnReader = source in 0 until model.novelSources.names.size
-                    && model.novelSources[source] is ani.dantotsu.parsers.novel.LnReaderNovelParser
+                    && model.novelSources[source] is ani.dantotsu.parsers.HtmlNovelParser
 
             if (isLnReader) {
                 lifecycleScope.launch(Dispatchers.IO) {

@@ -85,6 +85,23 @@ class NovelExtensionsFragment : Fragment(),
             val notificationManager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
+            if (pkg.pkgName.startsWith("tsundoku-")) {
+                val ext = novelExtensionManager.tsundokuManager.availableFlow.value
+                    .find { it.pkgName == pkg.pkgName.removePrefix("tsundoku-") }
+                if (ext != null) {
+                    lifecycleScope.launch {
+                        val success = novelExtensionManager.tsundokuManager.install(ext)
+                        if (success) {
+                            viewModel.invalidatePager()
+                            snackString("Extension installed")
+                        } else {
+                            snackString("Installation failed")
+                        }
+                    }
+                }
+                return
+            }
+
             if (pkg.pkgName.startsWith("lnreader-")) {
                 val pluginId = pkg.pkgName.removePrefix("lnreader-")
                 val plugin = novelExtensionManager.lnReaderManager.availablePluginsFlow.value

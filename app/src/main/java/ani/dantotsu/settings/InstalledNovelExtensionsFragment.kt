@@ -62,6 +62,10 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
                         novelExtensionManager.uninstallLnReaderPlugin(ext.pkgName)
                         snackString("Extension uninstalled")
                     }
+                    is NovelExtension.Tsundoku -> {
+                        novelExtensionManager.tsundokuManager.uninstall(ext.pkgName)
+                        snackString("Extension uninstalled")
+                    }
                     else -> {}
                 }
             }
@@ -81,6 +85,16 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
                                 } else {
                                     snackString("Update failed")
                                 }
+                            }
+                        } else {
+                            snackString("No update available")
+                        }
+                    }
+                    is NovelExtension.Tsundoku -> {
+                        if (ext.hasUpdate) {
+                            lifecycleScope.launch {
+                                val success = novelExtensionManager.tsundokuManager.update(ext.pkgName)
+                                snackString(if (success) "Extension updated" else "Update failed")
                             }
                         } else {
                             snackString("No update available")
@@ -190,6 +204,16 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
                     val repo = ani.dantotsu.parsers.ExtensionRepoMetaHelper.getInstalledRepo(extension.pkgName)?.let { ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(it) }
                     val repoBadge = if (!repo.isNullOrBlank()) "@$repo" else ""
                     holder.extensionVersionTextView.text = listOf(lang, extension.versionName, repoBadge).filter { it.isNotBlank() }.joinToString(" ")
+                    if (!skipIcons) {
+                        Glide.with(holder.itemView.context)
+                            .load(extension.iconUrl)
+                            .into(holder.extensionIconImageView)
+                    }
+                    holder.updateView.isVisible = extension.hasUpdate
+                }
+                is NovelExtension.Tsundoku -> {
+                    val lang = LanguageMapper.getLanguageName(extension.ext.lang)
+                    holder.extensionVersionTextView.text = listOf(lang, extension.versionName).filter { it.isNotBlank() }.joinToString(" ")
                     if (!skipIcons) {
                         Glide.with(holder.itemView.context)
                             .load(extension.iconUrl)

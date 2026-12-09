@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 
 /**
  * Novel sources are LNReader-style JS plugins (LNReader, NovelSourcery and compatible repos),
@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.map
 class NovelExtensionManager(private val context: Context) {
 
     val lnReaderManager = LnReaderExtensionManager(context)
+    val tsundokuManager = TsundokuExtensionManager(context)
 
     val isInitialized: Boolean
         get() = true
@@ -31,14 +32,16 @@ class NovelExtensionManager(private val context: Context) {
     val failedExtensionsFlow: StateFlow<List<ExtensionLoadError>> = _failedExtensionsFlow.asStateFlow()
 
     val allInstalledExtensionsFlow: Flow<List<NovelExtension>> =
-        lnReaderManager.installedPluginsFlow.map { plugins ->
-            plugins.map { NovelExtension.JsPlugin(it) }
+        combine(lnReaderManager.installedPluginsFlow, tsundokuManager.installedFlow) { plugins, apks ->
+            plugins.map<LnReaderInstalledPlugin, NovelExtension> { NovelExtension.JsPlugin(it) } +
+                apks.map { NovelExtension.Tsundoku(it) }
         }
 
     suspend fun findAvailableExtensions() {
         try {
             val novelRepos = PrefManager.getVal<Set<String>>(PrefName.NovelExtensionRepos).toList()
             lnReaderManager.findAvailablePlugins(novelRepos)
+            tsundokuManager.findAvailable(novelRepos)
         } catch (e: Exception) {
             Logger.log("NovelExtensionManager: Error finding LnReader plugins: ${e.message}")
         }

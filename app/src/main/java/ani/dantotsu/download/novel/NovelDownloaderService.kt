@@ -24,7 +24,7 @@ import ani.dantotsu.download.DownloadsManager.Companion.getSubDirectory
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.MediaType
 import ani.dantotsu.media.novel.NovelReadFragment
-import ani.dantotsu.parsers.novel.LnReaderNovelParser
+import ani.dantotsu.parsers.HtmlNovelParser
 import ani.dantotsu.snackString
 import ani.dantotsu.util.Logger
 import com.anggrayudi.storage.file.forceDelete
@@ -542,7 +542,7 @@ class NovelDownloaderService : Service() {
         val sourceMedia: Media? = null,
         val coverUrl: String? = null,
         val retries: Int = 2,
-        val lnReaderParser: ani.dantotsu.parsers.novel.LnReaderNovelParser? = null,
+        val lnReaderParser: ani.dantotsu.parsers.HtmlNovelParser? = null,
     )
 
     companion object {
