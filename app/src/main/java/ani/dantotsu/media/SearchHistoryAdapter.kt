@@ -3,12 +3,25 @@ package ani.dantotsu.media
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ani.dantotsu.ui.components.ComposeItemHolder
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.AnilistSearch.SearchType
-import ani.dantotsu.databinding.ItemSearchHistoryBinding
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefManager.asLiveClass
 import ani.dantotsu.settings.saving.PrefName
@@ -22,7 +35,7 @@ data class SearchHistory(val search: String, val time: Long) : Serializable {
 }
 
 class SearchHistoryAdapter(type: SearchType, private val searchClicked: (String) -> Unit) :
-    ListAdapter<String, SearchHistoryAdapter.SearchHistoryViewHolder>(
+    ListAdapter<String, ComposeItemHolder>(
         DIFF_CALLBACK_INSTALLED
     ) {
     private var searchHistoryLiveData: SharedPreferenceClassLiveData<List<SearchHistory>>? = null
@@ -76,35 +89,28 @@ class SearchHistoryAdapter(type: SearchType, private val searchClicked: (String)
         submitList(searchHistory?.sorted())
     }
 
-    override fun onCreateViewHolder(
-        parent: ViewGroup,
-        viewType: Int
-    ): SearchHistoryAdapter.SearchHistoryViewHolder {
-        val view = LayoutInflater.from(parent.context)
-            .inflate(R.layout.item_search_history, parent, false)
-        return SearchHistoryViewHolder(view)
-    }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ComposeItemHolder =
+        ComposeItemHolder.create(parent)
 
-    override fun onBindViewHolder(
-        holder: SearchHistoryAdapter.SearchHistoryViewHolder,
-        position: Int
-    ) {
+    override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
         val item = getItem(position)
-        holder.binding.searchHistoryTextView.text = item
-        holder.binding.closeTextView.setOnClickListener {
-            val currentPosition = holder.bindingAdapterPosition
-            if (currentPosition >= itemCount || currentPosition < 0) return@setOnClickListener
-            remove(getItem(currentPosition))
+        holder.show {
+            Row(
+                Modifier.fillMaxWidth().padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    item, color = MaterialTheme.colorScheme.onBackground, fontSize = 15.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).clickable { searchClicked(item) },
+                )
+                Icon(
+                    painterResource(R.drawable.ic_round_close_24), null,
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.clickable { remove(item) },
+                )
+            }
         }
-        holder.binding.searchHistoryTextView.setOnClickListener {
-            val currentPosition = holder.bindingAdapterPosition
-            if (currentPosition >= itemCount || currentPosition < 0) return@setOnClickListener
-            searchClicked(getItem(currentPosition))
-        }
-    }
-
-    inner class SearchHistoryViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-        val binding = ItemSearchHistoryBinding.bind(view)
     }
 
     companion object {
