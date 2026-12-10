@@ -5,13 +5,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
-import ani.dantotsu.databinding.DialogOcrTranslationBinding
 import com.google.android.gms.common.moduleinstall.InstallStatusListener
 import com.google.android.gms.common.moduleinstall.ModuleInstall
 import com.google.android.gms.common.moduleinstall.ModuleInstallRequest
@@ -33,19 +30,102 @@ import java.net.URL
 import java.net.URLEncoder
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.components.SheetSurface
+import ani.dantotsu.ui.theme.PoppinsFamily
 
-class OcrTranslationBottomSheet : BottomSheetDialogFragment() {
+class OcrTranslationBottomSheet : ComposeBottomSheetFragment() {
 
-    private var _binding: DialogOcrTranslationBinding? = null
-    private val binding get() = _binding!!
+    private var statusText by mutableStateOf("Processing...")
+    private var loading by mutableStateOf(true)
+    private var detected by mutableStateOf("")
+    private var translated by mutableStateOf("")
+    private var copyText by mutableStateOf("")
+    private var copyLabel = "Manga Translation"
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = DialogOcrTranslationBinding.inflate(inflater, container, false)
-        return binding.root
+    @Composable
+    override fun Content() {
+        SheetSurface {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text(
+                    "Manga Translator (OCR)",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp),
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
+                if (loading) {
+                    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(Modifier.padding(top = 24.dp, bottom = 8.dp))
+                        Text(
+                            statusText, color = MaterialTheme.colorScheme.secondary,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
+                            modifier = Modifier.padding(bottom = 24.dp),
+                        )
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState())) {
+                        ResultBlock("Detected Text:", detected)
+                        ResultBlock("Translated Text:", translated)
+                    }
+                    Row(Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = {
+                                val ctx = context ?: return@Button
+                                if (copyText.isBlank()) return@Button
+                                val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                clipboard?.setPrimaryClip(ClipData.newPlainText(copyLabel, copyText))
+                                if (isAdded) Toast.makeText(ctx, getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        ) { Text("Copy Translation") }
+                        OutlinedButton(onClick = { dismiss() }, modifier = Modifier.weight(1f)) { Text("Close") }
+                    }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ResultBlock(label: String, text: String) {
+        Text(
+            label, color = MaterialTheme.colorScheme.secondary,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            modifier = Modifier.padding(bottom = 4.dp),
+        )
+        SelectionContainer {
+            Text(
+                text, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp),
+            )
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -84,41 +164,25 @@ class OcrTranslationBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun showEmptyOcrResult() {
-        binding.ocrProgressBar.visibility = View.GONE
-        binding.ocrStatusText.visibility = View.GONE
-        binding.ocrResultsContainer.visibility = View.VISIBLE
-        binding.ocrDetectedText.text = getString(R.string.no_text_detected)
-        binding.ocrTranslatedText.text = getString(R.string.no_text_detected)
-    }
-
-    private fun setupCopyAction(text: String, label: String) {
-        binding.ocrCopyButton.setOnClickListener {
-            val ctx = context ?: return@setOnClickListener
-            if (text.isBlank()) return@setOnClickListener
-            val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
-            if (isAdded) Toast.makeText(ctx, getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
-        }
+        loading = false
+        detected = getString(R.string.no_text_detected)
+        translated = getString(R.string.no_text_detected)
     }
 
     private fun showOcrSuccess(detectedText: String, translatedText: String) {
-        binding.ocrProgressBar.visibility = View.GONE
-        binding.ocrStatusText.visibility = View.GONE
-        binding.ocrResultsContainer.visibility = View.VISIBLE
-        binding.ocrDetectedText.text = detectedText
-        binding.ocrTranslatedText.text = translatedText
-        setupCopyAction(translatedText, "Manga Translation")
-        binding.ocrCloseButton.setOnClickListener { dismiss() }
+        loading = false
+        detected = detectedText
+        translated = translatedText
+        copyText = translatedText
+        copyLabel = "Manga Translation"
     }
 
     private fun showOcrError(detectedText: String, error: Throwable) {
-        binding.ocrProgressBar.visibility = View.GONE
-        binding.ocrStatusText.visibility = View.GONE
-        binding.ocrResultsContainer.visibility = View.VISIBLE
-        binding.ocrDetectedText.text = detectedText.ifBlank { getString(R.string.no_text_detected) }
-        binding.ocrTranslatedText.text = "Translation failed: ${error.localizedMessage ?: "Network error"}"
-        setupCopyAction(detectedText, "Manga OCR")
-        binding.ocrCloseButton.setOnClickListener { dismiss() }
+        loading = false
+        detected = detectedText.ifBlank { getString(R.string.no_text_detected) }
+        translated = "Translation failed: ${error.localizedMessage ?: "Network error"}"
+        copyText = detectedText
+        copyLabel = "Manga OCR"
     }
 
     private suspend fun resolveTranslation(detectedText: String): String {
@@ -126,7 +190,7 @@ class OcrTranslationBottomSheet : BottomSheetDialogFragment() {
         return if (isLikelyLatin) {
             detectedText
         } else {
-            binding.ocrStatusText.text = "Translating text..."
+            statusText = "Translating text..."
             translateText(detectedText)
         }
     }
@@ -158,7 +222,7 @@ class OcrTranslationBottomSheet : BottomSheetDialogFragment() {
             var text = attemptJapaneseRecognition(ctx, image)
             if (text.isBlank()) {
                 withContext(Dispatchers.Main) {
-                    if (isAdded) binding.ocrStatusText.text = "Recognizing text (Latin fallback)..."
+                    if (isAdded) statusText = "Recognizing text (Latin fallback)..."
                 }
                 text = attemptLatinRecognition(image)
             }
@@ -177,7 +241,7 @@ class OcrTranslationBottomSheet : BottomSheetDialogFragment() {
                 ensureJpModelInstalled(ctx, jpRecognizer)
             }
             withContext(Dispatchers.Main) {
-                if (isAdded) binding.ocrStatusText.text = "Recognizing text..."
+                if (isAdded) statusText = "Recognizing text..."
             }
             processWithRecognizer(jpRecognizer, image)
         } catch (e: Exception) {
@@ -197,7 +261,7 @@ class OcrTranslationBottomSheet : BottomSheetDialogFragment() {
 
             if (!isAvailable) {
                 withContext(Dispatchers.Main) {
-                    if (isAdded) binding.ocrStatusText.text = "Downloading Japanese OCR model..."
+                    if (isAdded) statusText = "Downloading Japanese OCR model..."
                 }
                 suspendCancellableCoroutine<Boolean> { cont ->
                     val listener = InstallStatusListener { statusUpdate ->
@@ -207,13 +271,13 @@ class OcrTranslationBottomSheet : BottomSheetDialogFragment() {
                                 if (info != null && info.totalBytesToDownload > 0) {
                                     val percent = (info.bytesDownloaded * 100 / info.totalBytesToDownload).toInt()
                                     lifecycleScope.launch(Dispatchers.Main) {
-                                        if (isAdded) binding.ocrStatusText.text = "Downloading Japanese OCR model ($percent%)..."
+                                        if (isAdded) statusText = "Downloading Japanese OCR model ($percent%)..."
                                     }
                                 }
                             }
                             ModuleInstallStatusUpdate.InstallState.STATE_COMPLETED -> {
                                 lifecycleScope.launch(Dispatchers.Main) {
-                                    if (isAdded) binding.ocrStatusText.text = "Initializing recognizer..."
+                                    if (isAdded) statusText = "Initializing recognizer..."
                                 }
                             }
                         }
@@ -300,11 +364,6 @@ class OcrTranslationBottomSheet : BottomSheetDialogFragment() {
         return connection.inputStream.bufferedReader().use { it.readText() }
     }
 
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
-    }
 
     override fun onDestroy() {
         super.onDestroy()
