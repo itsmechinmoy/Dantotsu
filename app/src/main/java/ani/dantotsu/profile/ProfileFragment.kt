@@ -76,7 +76,7 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        binding.root.setBaseline(activity.binding.profileNavBarContainer)
+        binding.root.setBaseline(activity.navBarContainer)
 
         user = arguments?.getSerializableCompat<Query.UserProfile>("user") as Query.UserProfile
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
@@ -177,7 +177,7 @@ class ProfileFragment : Fragment() {
         super.onResume()
         if (_binding != null) {
             binding.root.requestLayout()
-            binding.root.setBaseline(activity.binding.profileNavBarContainer)
+            binding.root.setBaseline(activity.navBarContainer)
         }
     }
 

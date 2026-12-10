@@ -59,7 +59,7 @@ class StatsFragment :
 
         user = arguments?.getSerializableCompat<Query.UserProfile>("user") as Query.UserProfile
 
-        binding.statisticList.setBaseline(activity.binding.profileNavBarContainer)
+        binding.statisticList.setBaseline(activity.navBarContainer)
 
         binding.statisticList.adapter = adapter
         binding.statisticList.recycledViewPool.setMaxRecycledViews(0, 0)
@@ -129,7 +129,7 @@ class StatsFragment :
         super.onResume()
         if (_binding != null) {
             binding.statisticList.visibility = View.VISIBLE
-            binding.statisticList.setBaseline(activity.binding.profileNavBarContainer)
+            binding.statisticList.setBaseline(activity.navBarContainer)
             binding.root.requestLayout()
             if (!loadedFirstTime) {
                 viewLifecycleOwner.lifecycleScope.launch {
