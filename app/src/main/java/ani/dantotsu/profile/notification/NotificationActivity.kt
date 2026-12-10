@@ -1,20 +1,38 @@
 package ani.dantotsu.profile.notification
 
 import android.os.Bundle
-import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.FragmentManager
-import androidx.lifecycle.Lifecycle
-import androidx.viewpager2.adapter.FragmentStateAdapter
-import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.databinding.ActivityNotificationBinding
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import ani.dantotsu.ui.components.FragmentTabsHost
+import ani.dantotsu.ui.components.createAppBottomBar
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.COMMENT
 import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.MEDIA
 import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.ONE
@@ -23,12 +41,10 @@ import ani.dantotsu.profile.notification.NotificationFragment.Companion.Notifica
 import ani.dantotsu.profile.notification.NotificationFragment.Companion.newInstance
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
 import nl.joery.animatedbottombar.AnimatedBottomBar
 
 class NotificationActivity : AppCompatActivity() {
-    lateinit var binding: ActivityNotificationBinding
     private var selected: Int = 0
     lateinit var navBar: AnimatedBottomBar
     private val CommentsEnabled = PrefManager.getVal<Int>(PrefName.CommentsEnabled) == 1
@@ -45,16 +61,7 @@ class NotificationActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityNotificationBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        binding.notificationTitle.text = getString(R.string.notifications)
-        binding.notificationToolbar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-        }
-        navBar = binding.notificationNavBar
-        binding.root.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
+        navBar = createAppBottomBar()
 
         updateCounts()
 
@@ -90,44 +97,32 @@ class NotificationActivity : AppCompatActivity() {
             navBar.addTab(tab)
         }
 
-        binding.notificationBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
         val getOne = intent.getIntExtra("activityId", -1)
         if (getOne != -1) navBar.isVisible = false
-        binding.notificationViewPager.isUserInputEnabled = false
-        binding.notificationViewPager.adapter =
-            ViewPagerAdapter(supportFragmentManager, lifecycle, getOne, CommentsEnabled) { type, reset ->
-                if (reset) {
-                    when (type) {
-                        USER -> {
-                            userCount = 0
-                            userTab?.badge = null
-                        }
-                        MEDIA -> {
-                            mediaCount = 0
-                            mediaTab?.badge = null
-                        }
-                        SUBSCRIPTION -> {
-                            subsCount = 0
-                            subsTab?.badge = null
-                        }
-                        COMMENT -> {
-                            commentCount = 0
-                            if (CommentsEnabled) commentTab?.badge = null
-                        }
-                        ONE -> {}
+        val countResetCallback: (NotificationFragment.Companion.NotificationType, Boolean) -> Unit = { type, reset ->
+            if (reset) {
+                when (type) {
+                    USER -> {
+                        userCount = 0
+                        userTab?.badge = null
                     }
-                    saveCounts()
+                    MEDIA -> {
+                        mediaCount = 0
+                        mediaTab?.badge = null
+                    }
+                    SUBSCRIPTION -> {
+                        subsCount = 0
+                        subsTab?.badge = null
+                    }
+                    COMMENT -> {
+                        commentCount = 0
+                        if (CommentsEnabled) commentTab?.badge = null
+                    }
+                    ONE -> {}
                 }
+                saveCounts()
             }
-        binding.notificationViewPager.registerOnPageChangeCallback(
-            object : ViewPager2 .OnPageChangeCallback() {
-                override fun onPageSelected(position: Int) {
-                    super.onPageSelected(position)
-                    fragments[position]?.onVisible()
-                }
-            }
-        )
-        binding.notificationViewPager.setCurrentItem(selected, false)
+        }
         navBar.selectTabAt(selected)
         navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
             override fun onTabSelected(
@@ -137,10 +132,52 @@ class NotificationActivity : AppCompatActivity() {
                 newTab: AnimatedBottomBar.Tab
             ) {
                 selected = newIndex
-                binding.notificationViewPager.setCurrentItem(selected, false)
+                tabState.intValue = newIndex
             }
         })
+        setContent {
+            DantotsuTheme {
+                val current = tabState.intValue
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
+                    Box(Modifier.fillMaxWidth().statusBarsPadding().height(48.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_round_arrow_back_ios_new_24), null,
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp).clickable { onBackPressedDispatcher.onBackPressed() },
+                        )
+                        Text(
+                            getString(R.string.notifications),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp),
+                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 44.dp),
+                        )
+                    }
+                    FragmentTabsHost(
+                        supportFragmentManager,
+                        tabCount = if (getOne != -1) 1 else if (CommentsEnabled) 4 else 3,
+                        selected = current,
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        onShown = { position, _ -> fragments[position]?.onVisible() },
+                    ) { position ->
+                        val fragment = when (position) {
+                            0 -> newInstance(if (getOne != -1) ONE else USER, getOne, countResetCallback)
+                            1 -> newInstance(MEDIA, countResetCallback = countResetCallback)
+                            2 -> newInstance(SUBSCRIPTION, countResetCallback = countResetCallback)
+                            3 -> newInstance(COMMENT, countResetCallback = countResetCallback)
+                            else -> newInstance(MEDIA, countResetCallback = countResetCallback)
+                        }
+                        fragments[position] = fragment
+                        fragment
+                    }
+                    AndroidView(factory = { navBar }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+        }
     }
+
+    private val tabState = androidx.compose.runtime.mutableIntStateOf(0)
 
     private fun updateCounts() {
         userCount = PrefManager.getVal(PrefName.UnreadUserNotifications, 0)
@@ -171,27 +208,4 @@ class NotificationActivity : AppCompatActivity() {
         }
     }
     val fragments = mutableMapOf<Int, NotificationFragment>()
-    private inner class ViewPagerAdapter(
-        fragmentManager: FragmentManager,
-        lifecycle: Lifecycle,
-        val id: Int = -1,
-        val commentsEnabled: Boolean,
-        private val countResetCallback: (NotificationFragment.Companion.NotificationType, Boolean) -> Unit
-    ) : FragmentStateAdapter(fragmentManager, lifecycle) {
-        override fun getItemCount(): Int = if (id != -1) 1 else if (commentsEnabled) 4 else 3
-
-        override fun createFragment(position: Int): Fragment {
-
-
-            val fragment = when (position) {
-                0 -> newInstance(if (id != -1) ONE else USER, id, countResetCallback)
-                1 -> newInstance(MEDIA, countResetCallback = countResetCallback)
-                2 -> newInstance(SUBSCRIPTION, countResetCallback = countResetCallback)
-                3 -> newInstance(COMMENT, countResetCallback = countResetCallback)
-                else -> newInstance(MEDIA, countResetCallback = countResetCallback)
-            }
-            fragments[position] = fragment
-            return fragment
-        }
-    }
 }
