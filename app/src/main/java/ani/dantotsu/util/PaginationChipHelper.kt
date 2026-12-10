@@ -13,6 +13,14 @@ import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 
 object PaginationChipHelper {
+    /** The "Ch.a - Ch.b" label of every page chip, same as [buildChips] writes on the chips. */
+    fun labels(limit: Int, names: Array<String>, arr: Array<Int>): List<String> = arr.indices.map { position ->
+        val last = if (position + 1 == arr.size) names.size else limit * (position + 1)
+        val start = MediaNameAdapter.findChapterNumber(names[limit * position])?.let { "Ch.%.1f".format(it) } ?: names[limit * position]
+        val end = MediaNameAdapter.findChapterNumber(names[last - 1])?.let { "Ch.%.1f".format(it) } ?: names[last - 1]
+        "$start - $end"
+    }
+
     fun buildChips(
         context: Context,
         chipGroup: ChipGroup,

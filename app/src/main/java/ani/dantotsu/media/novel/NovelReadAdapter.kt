@@ -21,7 +21,6 @@ import ani.dantotsu.media.StyleOption
 import ani.dantotsu.media.sourceOptionsView
 import ani.dantotsu.util.TextBoxState
 import ani.dantotsu.util.textBoxView
-import ani.dantotsu.databinding.ItemNovelHeaderBinding
 import ani.dantotsu.media.Media
 import ani.dantotsu.parsers.ShowResponse
 import ani.dantotsu.loadImage
@@ -39,36 +38,28 @@ class NovelReadAdapter(
     private val novelReadSources: NovelReadSources
 ) : RecyclerView.Adapter<NovelReadAdapter.ViewHolder>() {
 
-    var progress: View? = null
-    var _binding: ItemNovelHeaderBinding? = null
+    private val ui = NovelHeaderUi()
 
-    fun clearBinding() {
-        _binding = null
-        progress = null
-    }
-
-    override fun onViewRecycled(holder: ViewHolder) {
-        super.onViewRecycled(holder)
-        _binding = null
-        progress = null
+    fun hideProgress() {
+        ui.progressVisible = false
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): NovelReadAdapter.ViewHolder {
-        val binding =
-            ItemNovelHeaderBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        progress = binding.progress.root
-        return ViewHolder(binding)
+        val view = androidx.compose.ui.platform.ComposeView(parent.context).apply {
+            layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { ani.dantotsu.ui.theme.DantotsuTheme { NovelHeader(ui) } }
+        }
+        return ViewHolder(view)
     }
 
     private val imm = fragment.requireContext()
         .getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val binding = holder.binding
-        _binding = binding
-        progress = binding.progress.root
-
-        binding.faqbutton.setOnClickListener {
+        ui.onFaq = {
             startActivity(
                 fragment.requireContext(),
                 Intent(fragment.requireContext(), FAQActivity::class.java),
@@ -78,66 +69,53 @@ class NovelReadAdapter(
 
         val isLocal = media.format == "LOCAL" || media.format == "LOCAL_NOVEL"
         if (isLocal) {
-            bindLocalHeader(binding)
+            bindLocalHeader()
         } else {
-            bindRemoteHeader(binding)
+            bindRemoteHeader()
         }
     }
 
-    private fun bindLocalHeader(binding: ItemNovelHeaderBinding) {
-        binding.novelSourceContainer.visibility = View.GONE
-        binding.divider.visibility = View.GONE
-        binding.searchBar.visibility = View.GONE
-        binding.novelLocalHeader.visibility = View.VISIBLE
-        binding.novelLocalFilter.setOnClickListener {
-            showFilterDialog()
-        }
+    private fun bindLocalHeader() {
+        ui.showSourceContainer = false
+        ui.showDivider = false
+        ui.showSearch = false
+        ui.showLocalHeader = true
+        ui.onOptions = { showFilterDialog() }
     }
 
-    private fun bindRemoteHeader(binding: ItemNovelHeaderBinding) {
-        val search = setupNovelSearch(binding)
-        setupNovelSourceSelection(binding, search)
-        setupNovelActionButtons(binding)
+    private fun bindRemoteHeader() {
+        val search = setupNovelSearch()
+        setupNovelSourceSelection(search)
+        setupNovelActionButtons()
     }
 
-    private fun setupNovelSearch(binding: ItemNovelHeaderBinding): () -> Boolean {
+    private fun setupNovelSearch(): () -> Boolean {
         fun search(): Boolean {
-            val query = binding.searchBarText.text.toString()
             val source = media.selected!!.sourceIndex.let { if (it >= novelReadSources.names.size) 0 else it }
             fragment.source = source
-            binding.searchBarText.clearFocus()
-            imm.hideSoftInputFromWindow(binding.searchBarText.windowToken, 0)
-            fragment.search(query, source, true)
+            fragment.search(ui.query, source, true)
             return true
         }
 
-        binding.searchBarText.setText(fragment.searchQuery)
-        binding.searchBarText.setOnEditorActionListener { _, actionId, _ ->
-            when (actionId) {
-                IME_ACTION_SEARCH -> search()
-                else -> false
-            }
-        }
-        binding.searchBar.setEndIconOnClickListener { search() }
+        ui.query = fragment.searchQuery ?: ""
+        ui.onSearch = { search() }
         return ::search
     }
 
-    private fun setupNovelSourceSelection(binding: ItemNovelHeaderBinding, search: () -> Boolean) {
+    private fun setupNovelSourceSelection(search: () -> Boolean) {
         val source = media.selected!!.sourceIndex.let { if (it >= novelReadSources.names.size) 0 else it }
         if (novelReadSources.names.isNotEmpty() && source in 0 until novelReadSources.names.size) {
-            binding.mediaSource.setText(novelReadSources.names[source], false)
+            ui.sourceText = novelReadSources.names[source]
         }
         val displayNames = novelReadSources.names.filter { it != "Local" }
-        binding.mediaSource.setAdapter(
-            DropdownAdapter(fragment.requireContext(), displayNames
-            )
-        )
-        updateLayoutForSource(binding, source)
+        ui.sourceNames = displayNames
+        updateLayoutForSource(source)
 
-        binding.mediaSource.setOnItemClickListener { _, _, i, _ ->
+        ui.onSource = { i ->
             val actualIndex = novelReadSources.names.indexOf(displayNames[i])
+            ui.sourceText = displayNames[i]
             fragment.onSourceChange(actualIndex)
-            updateLayoutForSource(binding, actualIndex)
+            updateLayoutForSource(actualIndex)
             search()
         }
     }
@@ -153,30 +131,22 @@ class NovelReadAdapter(
                 novelReadSources[idx] is ani.dantotsu.parsers.HtmlNovelParser
     }
 
-    private fun updateLayoutVisibility(binding: ItemNovelHeaderBinding, isLocal: Boolean, isLnReader: Boolean) {
-        val searchVisible = !isLocal && !isLnReader
-        binding.searchBar.isVisible = searchVisible
-        binding.divider.isGone = isLocal
-        binding.wrongTitleButton.isGone = isLocal
-        binding.mediaSourceTitle.isGone = isLocal
-        binding.mediaSourceTitle.text = "Found : ${media.name ?: media.nameRomaji}"
-        binding.mediaSourceTitle.isSelected = true
-        binding.chaptersHeaderRow.isVisible = true
+    private fun updateLayoutVisibility(isLocal: Boolean, isLnReader: Boolean) {
+        ui.showSearch = !isLocal && !isLnReader
+        ui.showDivider = !isLocal
+        ui.showWrong = !isLocal
+        ui.showTitle = !isLocal
+        ui.titleText = "Found : ${media.name ?: media.nameRomaji}"
+        ui.showChaptersRow = true
     }
 
-    private fun updateLayoutForSource(binding: ItemNovelHeaderBinding, idx: Int) {
-        val isLocal = isLocalSource(idx)
-        val isLnReader = isLnReaderSource(idx)
-        updateLayoutVisibility(binding, isLocal, isLnReader)
-        binding.mediaSourceSettings.isVisible = false
+    private fun updateLayoutForSource(idx: Int) {
+        updateLayoutVisibility(isLocalSource(idx), isLnReaderSource(idx))
     }
 
-    private fun setupNovelActionButtons(binding: ItemNovelHeaderBinding) {
-        binding.mediaNestedButton.setOnClickListener {
-            showFilterDialog()
-        }
-
-        binding.wrongTitleButton.setOnClickListener {
+    private fun setupNovelActionButtons() {
+        ui.onOptions = { showFilterDialog() }
+        ui.onWrong = {
             val dialog = ani.dantotsu.media.SourceSearchDialogFragment().apply {
                 isNovel = true
                 media = fragment.media
@@ -278,7 +248,6 @@ class NovelReadAdapter(
     }
 
     fun updateContinue(responses: List<ShowResponse>) {
-        if (progress == null) return
         val lastReadName = PrefManager.getCustomVal("${media.id}_last_read_volume", "")
 
         var continueNovel: ShowResponse? = null
@@ -288,56 +257,41 @@ class NovelReadAdapter(
             continueNovel = responses.first()
         }
 
-        val binding = ItemNovelHeaderBinding.bind(progress!!.parent as View)
         if (continueNovel != null) {
-            binding.sourceContinue.visibility = View.VISIBLE
-            binding.itemMediaImage.loadImage(media.banner ?: media.cover)
-            binding.mediaSourceContinueText.text = fragment.getString(R.string.continue_reading) + "\n" + continueNovel.name
-            binding.sourceContinue.setOnClickListener {
-                fragment.onNovelClick(continueNovel)
-            }
+            ui.continueImage = media.banner ?: media.cover
+            ui.continueText = fragment.getString(R.string.continue_reading) + "\n" + continueNovel.name
+            ui.onContinue = { fragment.onNovelClick(continueNovel) }
         } else {
-            binding.sourceContinue.visibility = View.GONE
+            ui.continueText = null
         }
     }
 
     fun updateChips(limit: Int, names: Array<String>, arr: Array<Int>, selected: Int = 0) {
-        val binding = _binding
-        if (binding != null) {
-            ani.dantotsu.util.PaginationChipHelper.buildChips(
-                context = fragment.requireContext(),
-                chipGroup = binding.mediaSourceChipGroup,
-                scrollView = binding.mediaWatchChipScroll,
-                limit = limit,
-                names = names,
-                arr = arr,
-                selected = selected,
-                onChipClicked = { position, start, end ->
-                    fragment.onChipClicked(position, start, end)
-                }
-            )
+        ui.chipLabels.clear()
+        ui.chipLabels.addAll(ani.dantotsu.util.PaginationChipHelper.labels(limit, names, arr))
+        ui.chipSelected = selected
+        ui.onChip = { position ->
+            val last = if (position + 1 == arr.size) names.size else limit * (position + 1)
+            fragment.onChipClicked(position, limit * position, last - 1)
         }
     }
 
     fun clearChips() {
-        _binding?.mediaSourceChipGroup?.removeAllViews()
+        ui.chipLabels.clear()
     }
 
     fun startLoading() {
-        _binding?.sourceContinue?.visibility = View.GONE
-        _binding?.sourceNotFound?.visibility = View.GONE
-        _binding?.faqbutton?.visibility = View.GONE
+        ui.continueText = null
+        ui.sourceNotFound = false
         clearChips()
-        progress?.visibility = View.VISIBLE
+        ui.progressVisible = true
     }
 
     fun handleSourceNotFound(isEmpty: Boolean) {
-        _binding?.sourceNotFound?.isGone = !isEmpty
-        _binding?.faqbutton?.isGone = !isEmpty
+        ui.sourceNotFound = isEmpty
     }
 
     override fun getItemCount(): Int = 1
 
-    inner class ViewHolder(val binding: ItemNovelHeaderBinding) :
-        RecyclerView.ViewHolder(binding.root)
+    inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view)
 }

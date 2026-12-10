@@ -543,7 +543,7 @@ class NovelReadFragment : Fragment(),
                 val sortedList = if (reverse) it.reversed() else it
                 novelResponseAdapter.submitList(sortedList)
                 headerAdapter.updateContinue(it)
-                headerAdapter.progress?.visibility = View.GONE
+                headerAdapter.hideProgress()
                 headerAdapter.handleSourceNotFound(it.isEmpty())
             }
         }
@@ -575,10 +575,10 @@ class NovelReadFragment : Fragment(),
             novelResponseAdapter.submitList(sorted)
             novelResponseAdapter.updateType(style)
             headerAdapter.updateContinue(chapters)
-            headerAdapter.progress?.visibility = View.GONE
+            headerAdapter.hideProgress()
             headerAdapter.handleSourceNotFound(false)
         } else {
-            headerAdapter.progress?.visibility = View.GONE
+            headerAdapter.hideProgress()
             headerAdapter.handleSourceNotFound(true)
         }
     }
@@ -666,7 +666,6 @@ class NovelReadFragment : Fragment(),
             isReceiverRegistered = false
         }
         if (::headerAdapter.isInitialized) {
-            headerAdapter.clearBinding()
         }
         super.onDestroyView()
         _binding?.mediaSourceRecycler?.adapter = null
