@@ -6,7 +6,8 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import ani.dantotsu.R
 import ani.dantotsu.copyToClipboard
-import ani.dantotsu.databinding.DialogUserAgentBinding
+import ani.dantotsu.util.TextBoxState
+import ani.dantotsu.util.textBoxView
 import ani.dantotsu.databinding.ItemRepositoryBinding
 import ani.dantotsu.media.MediaType
 import ani.dantotsu.parsers.ExtensionRepoMetaHelper
@@ -142,18 +143,17 @@ object ExtensionsScreen : SettingsScreen("extensions", R.string.extensions, R.dr
     }
 
     private fun editUserAgent(host: SettingsHost) = with(host.activity) {
-        val dialogView = DialogUserAgentBinding.inflate(layoutInflater)
-        val editText = dialogView.userAgentTextBox
-        editText.setText(PrefManager.getVal<String>(PrefName.DefaultUserAgent))
+        val box = TextBoxState(PrefManager.getVal<String>(PrefName.DefaultUserAgent))
+        val dialogView = textBoxView(box, getString(R.string.user_agent))
         customAlertDialog().apply {
             setTitle(R.string.user_agent)
-            setCustomView(dialogView.root)
+            setCustomView(dialogView)
             setPosButton(R.string.ok) {
-                PrefManager.setVal(PrefName.DefaultUserAgent, editText.text.toString())
+                PrefManager.setVal(PrefName.DefaultUserAgent, box.text)
             }
             setNeutralButton(R.string.reset) {
                 PrefManager.removeVal(PrefName.DefaultUserAgent)
-                editText.setText("")
+                box.text = ""
             }
             setNegButton(R.string.cancel)
         }.show()

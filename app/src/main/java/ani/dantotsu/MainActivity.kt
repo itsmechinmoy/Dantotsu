@@ -36,7 +36,8 @@ import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.mapping.IdMapper
 import ani.dantotsu.connections.anilist.AnilistHomeViewModel
 import ani.dantotsu.databinding.ActivityMainBinding
-import ani.dantotsu.databinding.DialogUserAgentBinding
+import ani.dantotsu.util.TextBoxState
+import ani.dantotsu.util.textBoxView
 import ani.dantotsu.databinding.SplashScreenBinding
 import ani.dantotsu.home.AnimeFragment
 import ani.dantotsu.home.HomeFragment
@@ -696,18 +697,14 @@ class MainActivity : AppCompatActivity() {
         val password = CharArray(16).apply { fill('0') }
 
         // Inflate the dialog layout
-        val dialogView = DialogUserAgentBinding.inflate(layoutInflater).apply {
-            userAgentTextBox.hint = "Password"
-            subtitle.visibility = View.VISIBLE
-            subtitle.text = getString(R.string.enter_password_to_decrypt_file)
-        }
+        val box = TextBoxState()
+        val dialogView = textBoxView(box, "Password", getString(R.string.enter_password_to_decrypt_file))
         customAlertDialog().apply {
             setTitle("Enter Password")
-            setCustomView(dialogView.root)
+            setCustomView(dialogView)
             setPosButton(R.string.yes) {
-                val editText = dialogView.userAgentTextBox
-                if (editText.text?.isNotBlank() == true) {
-                    editText.text?.toString()?.trim()?.toCharArray(password)
+                if (box.text.isNotBlank()) {
+                    box.text.trim().toCharArray(password)
                     callback(password)
                 } else {
                     toast("Password cannot be empty")

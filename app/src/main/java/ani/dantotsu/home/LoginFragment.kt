@@ -10,7 +10,8 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.fragment.app.Fragment
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.databinding.DialogUserAgentBinding
+import ani.dantotsu.util.TextBoxState
+import ani.dantotsu.util.textBoxView
 import ani.dantotsu.databinding.FragmentLoginBinding
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.settings.saving.internal.PreferenceKeystore
@@ -123,19 +124,15 @@ class LoginFragment : Fragment() {
         val password = CharArray(16).apply { fill('0') }
 
         // Inflate the dialog layout
-        val dialogView = DialogUserAgentBinding.inflate(layoutInflater).apply {
-            userAgentTextBox.hint = "Password"
-            subtitle.visibility = View.VISIBLE
-            subtitle.text = getString(R.string.enter_password_to_decrypt_file)
-        }
+        val box = TextBoxState()
+        val dialogView = requireContext().textBoxView(box, "Password", getString(R.string.enter_password_to_decrypt_file))
 
         requireActivity().customAlertDialog().apply {
             setTitle("Enter Password")
-            setCustomView(dialogView.root)
+            setCustomView(dialogView)
             setPosButton(R.string.ok) {
-                val editText = dialogView.userAgentTextBox
-                if (editText.text?.isNotBlank() == true) {
-                    editText.text?.toString()?.trim()?.toCharArray(password)
+                if (box.text.isNotBlank()) {
+                    box.text.trim().toCharArray(password)
                     callback(password)
                 } else {
                     toast("Password cannot be empty")
