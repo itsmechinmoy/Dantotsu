@@ -186,9 +186,9 @@ class SettingsAccountActivity : SettingsScreenActivity() {
                             } else Anilist.loginIntent(context)
                         },
                         avatar = if (anilistIn) Anilist.avatar else null,
-                        onAvatarClick = if (anilistIn) ({
+                        onAvatarClick = if (anilistIn) { {
                             openLinkInBrowser(getString(R.string.anilist_link, PrefManager.getVal<String>(PrefName.AnilistUserName)))
-                        }) else null,
+                        } } else null,
                         note = null,
                     )
                     if (daysLeft != null) {
@@ -218,7 +218,7 @@ class SettingsAccountActivity : SettingsScreenActivity() {
                     } else MAL.loginIntent(context)
                 },
                 avatar = if (anilistIn && malIn) MAL.avatar else null,
-                onAvatarClick = if (anilistIn && malIn) ({ openLinkInBrowser(getString(R.string.myanilist_link, MAL.username)) }) else null,
+                onAvatarClick = if (anilistIn && malIn) { { openLinkInBrowser(getString(R.string.myanilist_link, MAL.username)) } } else null,
                 note = if (!anilistIn) stringResource(R.string.login_with_anilist) else null,
                 trailing = {
                     Icon(
@@ -256,7 +256,7 @@ class SettingsAccountActivity : SettingsScreenActivity() {
                     } else Comick.loginIntent(context)
                 },
                 avatar = if (comickIn) Comick.avatar else null,
-                onAvatarClick = if (comickIn) ({ openLinkInBrowser(getString(R.string.comick_link, Comick.username)) }) else null,
+                onAvatarClick = if (comickIn) { { openLinkInBrowser(getString(R.string.comick_link, Comick.username)) } } else null,
             )
         }
     }

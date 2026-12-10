@@ -139,11 +139,11 @@ class MediaAdaptor(
     private fun totals(context: Context, media: Media): Pair<String, String> {
         if (media.anime != null) {
             val isPlural = (media.anime.totalEpisodes ?: 0) != 1
-            return (" " + context.getString(if (isPlural) R.string.episode_plural else R.string.episode_singular)) to formatAnimeEpisodes(media)
+            return " " + context.getString(if (isPlural) R.string.episode_plural else R.string.episode_singular) to formatAnimeEpisodes(media)
         } else if (media.manga != null) {
             val resolved = resolveTotalMangaChapters(media)
             val isPlural = (resolved ?: 0) != 1
-            return (" " + context.getString(if (isPlural) R.string.chapter_plural else R.string.chapter_singular)) to (resolved ?: "??").toString()
+            return " " + context.getString(if (isPlural) R.string.chapter_plural else R.string.chapter_singular) to (resolved ?: "??").toString()
         }
         return "" to ""
     }

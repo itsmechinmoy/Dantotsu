@@ -516,9 +516,9 @@ class MediaInfoFragment : Fragment() {
             }
             val author = m.anime?.author ?: m.manga?.author
             if (author != null) {
-                InfoRow(stringResource(R.string.author), author.name ?: "", onClick = if (m.anime != null || !offline) ({
+                InfoRow(stringResource(R.string.author), author.name ?: "", onClick = if (m.anime != null || !offline) { {
                     ContextCompat.startActivity(requireActivity(), Intent(requireContext(), AuthorActivity::class.java).putExtra("author", author as Serializable), null)
-                }) else null)
+                } } else null)
             }
             m.anime?.let { InfoRow(stringResource(R.string.season), "${it.season ?: "??"} ${it.seasonYear ?: "??"}") }
             InfoRow(stringResource(R.string.start_date), m.startDate?.toString() ?: "??")
@@ -705,11 +705,11 @@ class MediaInfoFragment : Fragment() {
         ChipSection(
             stringResource(R.string.tags), chips,
             titleIcon = if (hasSpoilers && hide) R.drawable.format_spoiler_24 else null,
-            onTitleClick = if (hasSpoilers && hide) ({
+            onTitleClick = if (hasSpoilers && hide) { {
                 all = !all
                 revealed.clear()
                 Toast.makeText(context, if (all) R.string.show_spoilers else R.string.hide_spoilers, Toast.LENGTH_SHORT).show()
-            }) else null,
+            } } else null,
         )
     }
 }

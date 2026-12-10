@@ -98,7 +98,6 @@ class MangaFragment : Fragment() {
         setLoading: (Boolean) -> Unit
     ) {
         var visible = false
-        fun animate() {}
 
         binding.onScrollTop = {
             binding.recycler.scrollToPosition(4)
@@ -120,11 +119,9 @@ class MangaFragment : Fragment() {
                 if (layout.findFirstVisibleItemPosition() > 1 && !visible) {
                     binding.scrollTopShown = true
                     visible = true
-                    animate()
                 }
                 if (!v.canScrollVertically(-1)) {
                     visible = false
-                    animate()
                     scope.launch {
                         delay(300)
                         binding.scrollTopShown = false
@@ -270,7 +267,6 @@ class MangaFragment : Fragment() {
                     }
                 }
                 if (mangaPageAdapter.trendingViewPager != null) {
-                    mangaPageAdapter.updateHeight()
                     model.getTrending().observe(viewLifecycleOwner) {
                         if (it != null) {
                             if (PrefManager.getVal(PrefName.CarouselClearLogo)) {

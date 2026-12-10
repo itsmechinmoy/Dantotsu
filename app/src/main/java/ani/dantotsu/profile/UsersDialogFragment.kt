@@ -106,7 +106,7 @@ internal fun UserCard(user: User) {
                 }
             },
     ) {
-        NetworkImage(if (rescueMode) user.pfp else (user.banner ?: user.pfp), Modifier.fillMaxSize())
+        NetworkImage(if (rescueMode) user.pfp else user.banner ?: user.pfp, Modifier.fillMaxSize())
         Box(
             Modifier.fillMaxSize().background(
                 Brush.verticalGradient(listOf(colorResource(R.color.nav_bg_inv), colorResource(R.color.nav_bg)))

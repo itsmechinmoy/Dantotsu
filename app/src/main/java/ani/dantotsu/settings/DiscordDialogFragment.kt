@@ -85,7 +85,7 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 24.dp, top = 24.dp, end = 24.dp)) {
                     listOf("ANIME", "MANGA").forEachIndexed { index, label ->
                         SegmentedButton(
-                            selected = (index == 1) == manga,
+                            selected = index == 1 == manga,
                             onClick = { selectTab(index == 1) },
                             shape = SegmentedButtonDefaults.itemShape(index, 2),
                         ) { Text(label, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)) }
@@ -107,7 +107,7 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                     "nothing" to stringResource(R.string.discord_nothing_button),
                     "dantotsu" to stringResource(R.string.discord_dantotsu_mode),
                     "anilist" to stringResource(R.string.discord_anilist_mode),
-                    "mal" to (stringResource(R.string.discord_mal_mode) + if (malEnabled) "" else " (Login Required)"),
+                    "mal" to stringResource(R.string.discord_mal_mode) + if (malEnabled) "" else " (Login Required)",
                 )
                 modes.forEach { (key, label) ->
                     val enabled = key != "mal" || malEnabled

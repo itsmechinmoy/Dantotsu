@@ -76,7 +76,7 @@ class WatchRoomActivity : AppCompatActivity() {
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
-                            if (st.isConnected) "${st.server} · ${st.username}" else (st.errorMessage ?: mediaTitle ?: st.server),
+                            if (st.isConnected) "${st.server} · ${st.username}" else st.errorMessage ?: mediaTitle ?: st.server,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
                         )

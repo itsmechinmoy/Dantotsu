@@ -81,10 +81,10 @@ class SettingsActivity : AppCompatActivity(), SettingsHost {
         val actions = SettingsHomeActions(
             onBack = ::backFromSearch,
             onLogoClick = ::onLogoClick,
-            onLogoLongClick = if (BuildConfig.FLAVOR.contains("fdroid")) null else ({
+            onLogoLongClick = if (BuildConfig.FLAVOR.contains("fdroid")) null else { {
                 lifecycleScope.launch(Dispatchers.IO) { AppUpdater.check(this@SettingsActivity, true) }
                 Unit
-            }),
+            } },
             onCoffee = ::openCoffee,
             onDiscord = { openLinkInBrowser(getString(R.string.discord)) },
             onForgejo = { openLinkInBrowser(getString(R.string.github)) },

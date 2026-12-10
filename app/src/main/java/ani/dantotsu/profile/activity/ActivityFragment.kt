@@ -86,7 +86,7 @@ class ActivityFragment : Fragment() {
                                 }
                             }
                         },
-                        header = if (type != ActivityType.ONE) ({ HeaderBar() }) else null,
+                        header = if (type != ActivityType.ONE) { { HeaderBar() } } else null,
                     )
                 }
             }

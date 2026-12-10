@@ -120,7 +120,6 @@ class AnimeFragment : Fragment() {
         ani.dantotsu.util.BounceEffect.apply(binding.recycler)
 
         var visible = false
-        fun animate() {}
 
         binding.onScrollTop = {
             binding.recycler.scrollToPosition(4)
@@ -165,12 +164,10 @@ class AnimeFragment : Fragment() {
                 if (layout.findFirstVisibleItemPosition() > 1 && !visible) {
                     binding.scrollTopShown = true
                     visible = true
-                    animate()
                 }
 
                 if (!v.canScrollVertically(-1)) {
                     visible = false
-                    animate()
                     scope.launch {
                         delay(300)
                         binding.scrollTopShown = false
@@ -245,7 +242,6 @@ class AnimeFragment : Fragment() {
                     }
                 }
                 if (animePageAdapter.trendingViewPager != null) {
-                    animePageAdapter.updateHeight()
                     model.getTrending().observe(viewLifecycleOwner) {
                         if (it != null) {
                             if (PrefManager.getVal(PrefName.CarouselClearLogo)) {

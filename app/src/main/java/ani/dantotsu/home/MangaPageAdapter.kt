@@ -106,8 +106,6 @@ class MangaPageAdapter(
 
     override fun getItemCount(): Int = 1
 
-    fun updateHeight() {}
-
     fun updateTrending(adaptor: MediaAdaptor) {
         header.trendingAdapter = adaptor
     }

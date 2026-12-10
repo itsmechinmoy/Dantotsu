@@ -130,7 +130,7 @@ fun OfflineLargeCard(d: OfflineCardData) {
 
 /** A GridView cell hosting an offline card; reused across [BaseAdapter.getView] calls. */
 fun Context.offlineCell(convertView: View?, parent: ViewGroup?, large: Boolean, data: OfflineCardData): View {
-    val view = (convertView as? ComposeView) ?: ComposeView(this).apply {
+    val view = convertView as? ComposeView ?: ComposeView(this).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindowOrReleasedFromPool)
         layoutParams = AbsListView.LayoutParams(
             if (large) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,

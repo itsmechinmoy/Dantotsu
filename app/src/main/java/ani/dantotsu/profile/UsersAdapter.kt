@@ -57,7 +57,7 @@ class UsersAdapter(private val user: MutableList<User>, private val grid: Boolea
                 val showChip = !(rescueMode || u.id == Anilist.userid || u.isFollowing == null)
                 UserBannerCard(
                     name = u.name, avatar = u.pfp,
-                    banner = if (rescueMode) u.pfp else (u.banner ?: u.pfp),
+                    banner = if (rescueMode) u.pfp else u.banner ?: u.pfp,
                     chip = if (showChip) chip else null,
                     onChipClick = {
                         scope.launch(Dispatchers.IO) {
