@@ -166,57 +166,30 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
         SheetSurface {
             Column(Modifier.fillMaxWidth()) {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
-                    Row(Modifier.fillMaxWidth().padding(start = 17.dp, top = 17.dp, end = 17.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        ClickIcon(
-                            R.drawable.ic_round_reset_star_24,
-                            Modifier.graphicsLayer { rotationZ = spin.value },
-                            onLongClick = {
-                                scope.launch {
-                                    spin.snapTo(180f); spin.animateTo(540f, tween(500))
-                                }
-                                scope.launch {
-                                    reset()
-                                    delay(500)
-                                    result.onList = null
-                                    commit(true)
-                                }
-                            },
-                        ) {
+                    FilterHeader(
+                        anilist, country, sort,
+                        onReset = {
                             scope.launch { spin.snapTo(180f); spin.animateTo(540f, tween(500)) }
                             reset()
-                        }
-                        Text(
-                            stringResource(R.string.filter),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 23.sp),
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (anilist) {
-                            SelectorIcon(countryIcon(country), listOf("Global" to null, "China" to "CN", "South Korea" to "KR", "Japan" to "JP", "Taiwan" to "TW")) {
-                                country = it; result.countryOfOrigin = it
+                        },
+                        onFullReset = {
+                            scope.launch { spin.snapTo(180f); spin.animateTo(540f, tween(500)) }
+                            scope.launch {
+                                reset()
+                                delay(500)
+                                result.onList = null
+                                commit(true)
                             }
-                        }
-                        SelectorIcon(
-                            sortIcon(sort),
-                            listOf("Score", "Popular", "Trending", "New Releases", "A-Z", "Z-A", "Pure pain", "Favourites", "Recently Updated")
-                                .mapIndexed { i, name -> name to Anilist.sortBy.getOrNull(i) },
-                        ) { sort = it; result.sort = it }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(8.dp)) {
-                        if (anilist) FilterDrop(stringResource(R.string.source), Anilist.source.toList(), source, Modifier.weight(1f)) { source = it }
-                        FilterDrop(stringResource(R.string.format), if (isAnime) Anilist.animeFormats else Anilist.mangaFormats, format, Modifier.weight(1f)) { format = it }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(8.dp)) {
-                        FilterDrop(stringResource(R.string.status_title), if (isAnime) Anilist.animeStatus.toList() else Anilist.mangaStatus.toList(), status, Modifier.weight(1f)) { status = it }
-                        if (anilist && isAnime) FilterDrop(stringResource(R.string.season), Anilist.seasons, season, Modifier.weight(1f)) { season = it }
-                        FilterDrop(stringResource(R.string.year), (1970 until Calendar.getInstance().get(Calendar.YEAR) + 2).map { it.toString() }.reversed(), year, Modifier.weight(1f)) { year = it }
-                    }
-                    if (anilist) {
-                        Row(Modifier.fillMaxWidth().padding(8.dp)) {
-                            FilterDrop(stringResource(R.string.filter_on_list), listOf(onAll, onIn, onNot), onListText, Modifier.weight(1f), clearable = false) { onListText = it }
-                        }
-                    }
+                        },
+                        spin = spin,
+                        onCountry = { country = it; result.countryOfOrigin = it },
+                        onSort = { sort = it; result.sort = it },
+                    )
+                    FilterFields(
+                        anilist, isAnime,
+                        FilterValues(source, format, status, season, year, onListText, onAll, onIn, onNot),
+                        FilterSetters({ source = it }, { format = it }, { status = it }, { season = it }, { year = it }, { onListText = it }),
+                    )
                     ChipSection(stringResource(R.string.genres), Anilist.genres ?: listOf(), selectedGenres, exGenres, genreGrid, { genreGrid = it }, tick) { tick++ }
                     if (anilist) {
                         ChipSection(stringResource(R.string.tags), Anilist.tags?.get(result.isAdult) ?: listOf(), selectedTags, exTags, tagGrid, { tagGrid = it }, tick) { tick++ }
@@ -226,6 +199,101 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
                     OutlinedButton(onClick = { dismiss() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.cancel)) }
                     Button(onClick = { commit(true) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.apply)) }
                 }
+            }
+        }
+    }
+
+    private class FilterValues(
+        val source: String, val format: String, val status: String, val season: String, val year: String,
+        val onList: String, val onAll: String, val onIn: String, val onNot: String,
+    )
+
+    private class FilterSetters(
+        val source: (String) -> Unit, val format: (String) -> Unit, val status: (String) -> Unit,
+        val season: (String) -> Unit, val year: (String) -> Unit, val onList: (String) -> Unit,
+    )
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun FilterHeader(
+        anilist: Boolean, country: String?, sort: String?,
+        onReset: () -> Unit, onFullReset: () -> Unit, spin: Animatable<Float, *>,
+        onCountry: (String?) -> Unit, onSort: (String?) -> Unit,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(start = 17.dp, top = 17.dp, end = 17.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            ClickIcon(R.drawable.ic_round_reset_star_24, Modifier.graphicsLayer { rotationZ = spin.value }, onLongClick = onFullReset, onClick = onReset)
+            Text(
+                stringResource(R.string.filter),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 23.sp),
+                modifier = Modifier.weight(1f),
+            )
+            if (anilist) {
+                SelectorIcon(countryIcon(country), listOf("Global" to null, "China" to "CN", "South Korea" to "KR", "Japan" to "JP", "Taiwan" to "TW"), onCountry)
+            }
+            SelectorIcon(
+                sortIcon(sort),
+                listOf("Score", "Popular", "Trending", "New Releases", "A-Z", "Z-A", "Pure pain", "Favourites", "Recently Updated")
+                    .mapIndexed { i, name -> name to Anilist.sortBy.getOrNull(i) },
+                onSort,
+            )
+        }
+    }
+
+    @Composable
+    private fun FilterFields(anilist: Boolean, isAnime: Boolean, v: FilterValues, set: FilterSetters) {
+        Row(Modifier.fillMaxWidth().padding(8.dp)) {
+            if (anilist) FilterDrop(stringResource(R.string.source), Anilist.source.toList(), v.source, Modifier.weight(1f), onPick = set.source)
+            FilterDrop(stringResource(R.string.format), if (isAnime) Anilist.animeFormats else Anilist.mangaFormats, v.format, Modifier.weight(1f), onPick = set.format)
+        }
+        Row(Modifier.fillMaxWidth().padding(8.dp)) {
+            FilterDrop(stringResource(R.string.status_title), if (isAnime) Anilist.animeStatus.toList() else Anilist.mangaStatus.toList(), v.status, Modifier.weight(1f), onPick = set.status)
+            if (anilist && isAnime) FilterDrop(stringResource(R.string.season), Anilist.seasons, v.season, Modifier.weight(1f), onPick = set.season)
+            FilterDrop(stringResource(R.string.year), (1970 until Calendar.getInstance().get(Calendar.YEAR) + 2).map { it.toString() }.reversed(), v.year, Modifier.weight(1f), onPick = set.year)
+        }
+        if (anilist) {
+            Row(Modifier.fillMaxWidth().padding(8.dp)) {
+                FilterDrop(stringResource(R.string.filter_on_list), listOf(v.onAll, v.onIn, v.onNot), v.onList, Modifier.weight(1f), clearable = false, onPick = set.onList)
+            }
+        }
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun FilterChip(name: String, selected: MutableList<String>, excluded: MutableList<String>, tick: Int, changed: () -> Unit) {
+        tick.let {}
+        val isSel = name in selected
+        val isEx = name in excluded
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = if (isSel) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .border(1.dp, if (isEx) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                .combinedClickable(
+                    onClick = {
+                        if (isSel) {
+                            selected.remove(name)
+                        } else {
+                            excluded.remove(name)
+                            selected.add(name)
+                        }
+                        changed()
+                    },
+                    onLongClick = {
+                        selected.remove(name)
+                        if (name !in excluded) excluded.add(name)
+                        changed()
+                    },
+                ),
+        ) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (isEx) "$name  ✕" else name,
+                    color = if (isEx) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
+                )
             }
         }
     }
@@ -280,41 +348,13 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
             Text(stringResource(R.string.grid), color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp), modifier = Modifier.padding(end = 10.dp))
             Switch(checked = grid, onCheckedChange = onGrid)
         }
-        @Composable
-        fun chip(name: String) {
-            tick.let {}
-            val isSel = name in selected
-            val isEx = name in excluded
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = if (isSel) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-                modifier = Modifier
-                    .padding(horizontal = 4.dp)
-                    .border(1.dp, if (isEx) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                    .combinedClickable(
-                        onClick = {
-                            if (isSel) selected.remove(name) else { excluded.remove(name); selected.add(name) }
-                            changed()
-                        },
-                        onLongClick = { selected.remove(name); if (name !in excluded) excluded.add(name); changed() },
-                    ),
-            ) {
-                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (isEx) "$name  ✕" else name,
-                        color = if (isEx) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
-                    )
-                }
-            }
-        }
         if (grid) {
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                all.forEach { chip(it) }
+                all.forEach { FilterChip(it, selected, excluded, tick, changed) }
             }
         } else {
             LazyRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 28.dp)) {
-                items(all) { chip(it) }
+                items(all) { FilterChip(it, selected, excluded, tick, changed) }
             }
         }
     }
