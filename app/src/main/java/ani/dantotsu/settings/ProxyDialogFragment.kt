@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,7 +46,7 @@ class ProxyDialogFragment : ComposeBottomSheetFragment() {
         var auth by remember { mutableStateOf(PrefManager.getVal<Boolean>(PrefName.ProxyAuthEnabled)) }
 
         SheetSurface {
-            Column(Modifier.fillMaxWidth().padding(32.dp)) {
+            Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge)) {
                 Text(
                     stringResource(R.string.socks5),
                     color = MaterialTheme.colorScheme.onSurface,

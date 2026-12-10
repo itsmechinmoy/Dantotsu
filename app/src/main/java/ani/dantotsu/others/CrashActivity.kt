@@ -1,5 +1,7 @@
 package ani.dantotsu.others
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
@@ -104,7 +106,7 @@ private fun CrashScreen(
     onShare: (showingLogcat: Boolean, content: String) -> Unit,
 ) {
     // false = stack trace, true = logcat
-    var showingLogcat by remember { mutableStateOf(false) }
+    var showingLogcat by rememberSaveable { mutableStateOf(false) }
     val content = if (showingLogcat) logcat else stackTrace
     val scroll = rememberScrollState()
     // Logcat has the most recent lines last, so it opens at the bottom; a stack trace at the top.
@@ -140,7 +142,7 @@ private fun CrashScreen(
                 style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
             )
-            SelectionContainer(Modifier.weight(1f).padding(16.dp)) {
+            SelectionContainer(Modifier.weight(1f).padding(MaterialTheme.padding.medium)) {
                 Text(
                     content,
                     color = colors.onBackground,
@@ -148,7 +150,7 @@ private fun CrashScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(scroll)
-                        .padding(16.dp),
+                        .padding(MaterialTheme.padding.medium),
                 )
             }
         }

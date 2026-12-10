@@ -1,5 +1,7 @@
 package ani.dantotsu.media.comments
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -62,8 +64,8 @@ class GifPickerBottomDialog : ComposeBottomSheetFragment() {
 
     @Composable
     override fun Content() {
-        var query by remember { mutableStateOf("") }
-        var loading by remember { mutableStateOf(true) }
+        var query by rememberSaveable { mutableStateOf("") }
+        var loading by rememberSaveable { mutableStateOf(true) }
         var gifs by remember { mutableStateOf(emptyList<String>()) }
 
         LaunchedEffect(query) {
@@ -113,7 +115,7 @@ class GifPickerBottomDialog : ComposeBottomSheetFragment() {
                         NetworkImage(
                             url,
                             Modifier
-                                .padding(4.dp)
+                                .padding(MaterialTheme.padding.extraSmall)
                                 .fillMaxWidth()
                                 .height(120.dp)
                                 .background(colorResource(R.color.bg_black_50))

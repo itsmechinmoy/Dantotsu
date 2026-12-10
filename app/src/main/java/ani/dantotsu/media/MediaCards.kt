@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.theme.padding
 import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
@@ -348,7 +349,7 @@ fun MediaLargeCard(
     Surface(
         modifier
             .fillMaxWidth()
-            .padding(8.dp)
+            .padding(MaterialTheme.padding.small)
             .combinedClickable(
                 onClick = { openMediaDetails(activity, media, cover) },
                 onLongClick = { if (!isOtherUser) openMediaListEditor(activity, media) },
@@ -367,8 +368,8 @@ fun MediaLargeCard(
                     androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, navBg))
                 )
             )
-            Row(Modifier.padding(8.dp)) {
-                Box(Modifier.padding(8.dp)) {
+            Row(Modifier.padding(MaterialTheme.padding.small)) {
+                Box(Modifier.padding(MaterialTheme.padding.small)) {
                     Surface(shape = RoundedCornerShape(16.dp), shadowElevation = 4.dp) {
                         Box {
                             CoverImage(media, Modifier.size(width = 108.dp, height = 160.dp)) { cover = it }
@@ -377,7 +378,7 @@ fun MediaLargeCard(
                     }
                     if (ongoing) OngoingDot(Modifier.align(Alignment.BottomStart).alpha(0.8f))
                 }
-                Column(Modifier.align(Alignment.Bottom).padding(8.dp)) {
+                Column(Modifier.align(Alignment.Bottom).padding(MaterialTheme.padding.small)) {
                     Text(
                         media.userPreferredName,
                         color = MaterialTheme.colorScheme.onSurface,

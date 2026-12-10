@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -112,7 +113,7 @@ fun LabeledField(
     imeAction: androidx.compose.ui.text.input.ImeAction = androidx.compose.ui.text.input.ImeAction.Default,
     onImeAction: (() -> Unit)? = null,
 ) {
-    var revealed by remember { mutableStateOf(false) }
+    var revealed by rememberSaveable { mutableStateOf(false) }
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,

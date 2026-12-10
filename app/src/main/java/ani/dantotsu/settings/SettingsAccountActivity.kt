@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.view.HapticFeedbackConstants
 import android.widget.TextView
@@ -178,7 +179,7 @@ class SettingsAccountActivity : SettingsScreenActivity() {
     private fun AnilistAccount(anilistIn: Boolean) {
         Box(Modifier.padding(top = 16.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)) {
             if (anilistIn) AnilistBanner()
-            Column(Modifier.padding(8.dp)) {
+            Column(Modifier.padding(MaterialTheme.padding.small)) {
                 AccountLine(
                     icon = R.drawable.ic_anilist,
                     username = if (anilistIn) Anilist.username else null,
@@ -238,7 +239,7 @@ class SettingsAccountActivity : SettingsScreenActivity() {
             trailing = {
                 Icon(
                     painterResource(R.drawable.ic_round_help_24), null, tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.clickable { showHelp() }.padding(16.dp),
+                    modifier = Modifier.clickable { showHelp() }.padding(MaterialTheme.padding.medium),
                 )
             },
         )
@@ -320,7 +321,7 @@ class SettingsAccountActivity : SettingsScreenActivity() {
                 trailing = {
                     Image(
                         painterResource(statusIcon), getString(R.string.discord_rich_presence),
-                        modifier = Modifier.padding(16.dp).size(24.dp).combinedClickableStatus(
+                        modifier = Modifier.padding(MaterialTheme.padding.medium).size(24.dp).combinedClickableStatus(
                             onClick = {
                                 val next = when (status) {
                                     "online" -> "idle"
@@ -352,7 +353,7 @@ class SettingsAccountActivity : SettingsScreenActivity() {
                     Icon(
                         painterResource(R.drawable.ic_round_settings_24), getString(R.string.discord_rich_presence),
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable(onClick = showDialog).padding(16.dp),
+                        modifier = Modifier.clickable(onClick = showDialog).padding(MaterialTheme.padding.medium),
                     )
                 },
             )

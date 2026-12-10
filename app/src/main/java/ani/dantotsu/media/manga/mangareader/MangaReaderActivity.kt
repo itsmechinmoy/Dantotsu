@@ -1,5 +1,6 @@
 package ani.dantotsu.media.manga.mangareader
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Checkbox
@@ -1520,7 +1521,7 @@ class MangaReaderActivity : AppCompatActivity() {
 
     private fun showProgressUpdateDialog(runnable: Runnable) {
         val dialogView = composeDialogView {
-            var checked by remember { mutableStateOf(false) }
+            var checked by rememberSaveable { mutableStateOf(false) }
             Row(Modifier.padding(horizontal = androidx.compose.ui.unit.Dp(16f)), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked, {
                     checked = it

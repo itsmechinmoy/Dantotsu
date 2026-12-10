@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.theme.padding
 import android.net.Uri
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -144,7 +145,7 @@ class FontPickerBottomSheet(
                                 saved.remove(file)
                                 if (wasActive) onFontApplied?.invoke()
                             }
-                            .padding(8.dp),
+                            .padding(MaterialTheme.padding.small),
                     )
                 }
             }

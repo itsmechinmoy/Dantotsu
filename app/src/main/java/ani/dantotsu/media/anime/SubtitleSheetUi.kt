@@ -1,5 +1,7 @@
 package ani.dantotsu.media.anime
 
+import androidx.compose.runtime.Stable
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -69,6 +71,7 @@ class SubtitleCard(
 /** How far a sync delay is from zero, which picks the badge label and colour. */
 enum class DelayKind { IN_SYNC, DELAYED, EARLIER }
 
+@Stable
 class SubtitleSheetUi {
     var tab by mutableIntStateOf(0)
     var activeBadge by mutableStateOf("")
@@ -154,7 +157,7 @@ private fun Header(ui: SubtitleSheetUi) {
         }
         Icon(
             painterResource(R.drawable.ic_round_close_24), null, tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(32.dp).clip(CircleShape).clickable { ui.onClose() }.padding(4.dp),
+            modifier = Modifier.size(32.dp).clip(CircleShape).clickable { ui.onClose() }.padding(MaterialTheme.padding.extraSmall),
         )
     }
 }
@@ -165,7 +168,7 @@ private fun TabRow(ui: SubtitleSheetUi) {
     val primary = MaterialTheme.colorScheme.primary
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).clip(RoundedCornerShape(12.dp))
-            .background(primary.copy(alpha = 0.08f)).padding(4.dp),
+            .background(primary.copy(alpha = 0.08f)).padding(MaterialTheme.padding.extraSmall),
     ) {
         labels.forEachIndexed { index, label ->
             val selected = ui.tab == index
@@ -227,7 +230,7 @@ private fun Modifier.border1(color: Color): Modifier =
 
 @Composable
 private fun Banner(icon: Int, title: Int, desc: Int, action: (@Composable () -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.large), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
         Text(
             stringResource(title), color = MaterialTheme.colorScheme.onSurface, style = poppins(14, FontWeight.SemiBold),
@@ -312,7 +315,7 @@ private fun OnlineTab(ui: SubtitleSheetUi) {
         if (ui.onlineLoading) {
             item {
                 Row(
-                    Modifier.fillMaxWidth().padding(24.dp), horizontalArrangement = Arrangement.Center,
+                    Modifier.fillMaxWidth().padding(MaterialTheme.padding.large), horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)

@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -82,7 +83,7 @@ fun ListSheetFrame(
             }
             when {
                 loading -> Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                emptyText != null -> Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                emptyText != null -> Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         painterResource(R.drawable.ic_round_help_outline), null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp),
@@ -129,7 +130,7 @@ fun InfoRow(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
                 Modifier.size(40.dp).clip10().background10(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(8.dp))
+                Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(MaterialTheme.padding.small))
             }
             Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
@@ -184,10 +185,10 @@ fun SearchSheet(
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                 textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                 shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
             )
             if (loading) {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.large), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else {
                 content()
             }

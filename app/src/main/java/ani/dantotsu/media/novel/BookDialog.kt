@@ -1,5 +1,6 @@
 package ani.dantotsu.media.novel
 
+import ani.dantotsu.ui.theme.padding
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.widget.ImageView
@@ -145,7 +146,7 @@ class BookDialog : ComposeBottomSheetFragment() {
                             b.name,
                             color = MaterialTheme.colorScheme.onSurface,
                             style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-                            modifier = Modifier.padding(8.dp).heightIn(min = 144.dp),
+                            modifier = Modifier.padding(MaterialTheme.padding.small).heightIn(min = 144.dp),
                         )
                     }
                 }
@@ -164,7 +165,7 @@ class BookDialog : ComposeBottomSheetFragment() {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
                 ) {
                     Column {
                         b.links.forEachIndexed { i, url ->

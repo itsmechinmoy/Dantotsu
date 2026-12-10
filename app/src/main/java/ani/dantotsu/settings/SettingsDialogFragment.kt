@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.view.View
 import android.os.Bundle
@@ -167,9 +168,9 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
 
     @Composable
     private fun AccountHeader(service: MediaServiceType, loggedIn: Boolean, unread: Int, card: Color) {
-        Row(Modifier.fillMaxWidth().padding(16.dp)) {
+        Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium)) {
             Box(
-                Modifier.padding(4.dp).size(52.dp).clip(CircleShape).background(card)
+                Modifier.padding(MaterialTheme.padding.extraSmall).size(52.dp).clip(CircleShape).background(card)
                     .clickable { openActiveServiceProfile(service) },
                 contentAlignment = Alignment.Center,
             ) {

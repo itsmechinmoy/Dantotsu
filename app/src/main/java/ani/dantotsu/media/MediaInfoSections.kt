@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
@@ -146,7 +148,7 @@ fun TitledRecycler(title: String?, key: Any?, onMore: (() -> Unit)? = null, adap
                 if (onMore != null) {
                     Icon(
                         painterResource(R.drawable.ic_round_arrow_forward_ios_24), null, tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(end = 16.dp).clickable(onClick = onMore).padding(8.dp),
+                        modifier = Modifier.padding(end = 16.dp).clickable(onClick = onMore).padding(MaterialTheme.padding.small),
                     )
                 }
             }
@@ -176,7 +178,7 @@ fun VerticalCards(title: String, onMore: () -> Unit, content: @Composable () -> 
                 title, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).padding(start = 24.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
             )
-            Icon(painterResource(R.drawable.ic_round_arrow_forward_ios_24), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 16.dp).clickable(onClick = onMore).padding(8.dp))
+            Icon(painterResource(R.drawable.ic_round_arrow_forward_ios_24), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 16.dp).clickable(onClick = onMore).padding(MaterialTheme.padding.small))
         }
         content()
     }
@@ -294,7 +296,7 @@ fun ThemesSection(media: Media, nowPlaying: NowPlaying?, actions: ThemeActions) 
             Text(
                 if (expanded) stringResource(R.string.show_less) else stringResource(R.string.show_all_count, tracks.size),
                 color = MaterialTheme.colorScheme.primary, fontSize = 14.sp,
-                modifier = Modifier.align(Alignment.CenterHorizontally).clickable { expanded = !expanded }.padding(8.dp),
+                modifier = Modifier.align(Alignment.CenterHorizontally).clickable { expanded = !expanded }.padding(MaterialTheme.padding.small),
             )
         }
     }
@@ -375,7 +377,7 @@ private fun ThemeSongRow(
     onSelect: (AnimeThemeVideo, Boolean) -> Unit,
     onYoutube: () -> Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
+    var menu by rememberSaveable { mutableStateOf(false) }
     val isEd = track.type == "ED"
     val subtitle = buildList {
         track.artist?.takeIf { it.isNotBlank() }?.let { add(it) }

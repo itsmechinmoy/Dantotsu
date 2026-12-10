@@ -1,5 +1,6 @@
 package ani.dantotsu.util
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.os.Bundle
 import android.widget.EditText
 import android.widget.TextView
@@ -432,7 +433,7 @@ class ActivityMarkdownCreator : AppCompatActivity() {
                                 label = { Text(getString(R.string.thread_title)) },
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                             )
-                            var open by remember { mutableStateOf(false) }
+                            var open by rememberSaveable { mutableStateOf(false) }
                             Box(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
                                 OutlinedTextField(
                                     FORUM_CATEGORIES.find { it.first == threadCategoryId }?.second ?: "", {}, readOnly = true,

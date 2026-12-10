@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -57,7 +58,7 @@ fun ReviewCard(review: Query.Review, backdropUrl: String? = null) {
     val scope = rememberCoroutineScope()
     var userRating by remember(review.id) { mutableStateOf(review.userRating) }
     var totalVotes by remember(review.id) { mutableStateOf(review.rating) }
-    var voting by remember { mutableStateOf(false) }
+    var voting by rememberSaveable { mutableStateOf(false) }
     val backdrop = review.user?.bannerImage ?: backdropUrl ?: review.user?.avatar?.large ?: review.user?.avatar?.medium
     val summary = review.summary.trim()
     val openProfile = {

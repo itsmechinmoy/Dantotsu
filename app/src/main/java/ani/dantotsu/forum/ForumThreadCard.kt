@@ -1,5 +1,6 @@
 package ani.dantotsu.forum
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.background
@@ -64,7 +65,7 @@ fun ForumThreadCard(thread: ForumThread, context: Context) {
             )
         },
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(MaterialTheme.padding.medium)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 NetworkImage(thread.user?.avatar?.medium, Modifier.size(32.dp).clip(RoundedCornerShape(50)))
                 Text(

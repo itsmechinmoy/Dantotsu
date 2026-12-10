@@ -1,5 +1,6 @@
 package ani.dantotsu.profile
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Intent
 import android.os.Bundle
 import android.widget.FrameLayout
@@ -200,8 +201,8 @@ class ProfileActivity : AppCompatActivity() {
     @Composable
     private fun ProfileBody(user: Query.UserProfile, modifier: Modifier) {
         // The header collapses as the tab's list scrolls (its views dispatch nested scrolls to us).
-        var headerPx by remember { mutableIntStateOf(0) }
-        var offsetPx by remember { mutableFloatStateOf(0f) }
+        var headerPx by rememberSaveable { mutableIntStateOf(0) }
+        var offsetPx by rememberSaveable { mutableFloatStateOf(0f) }
         val connection = remember {
             object : NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -246,7 +247,7 @@ class ProfileActivity : AppCompatActivity() {
     @Composable
     private fun ProfileHeader(user: Query.UserProfile) {
         val context = this
-        var menuOpen by remember { mutableStateOf(false) }
+        var menuOpen by rememberSaveable { mutableStateOf(false) }
         Column(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().height(200.dp + 28.dp)) {
                 NetworkImage(user.bannerImage ?: user.avatar?.medium, Modifier.fillMaxSize())

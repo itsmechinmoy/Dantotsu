@@ -1,5 +1,6 @@
 package ani.dantotsu.media.novel.novelreader
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -59,7 +60,7 @@ class NovelTranslateDialog : ComposeBottomSheetFragment() {
         val saved = remember { PrefManager.getCustomVal(ExtraNovelReaderPrefs.PREF_TRANSLATE_LANG, "en") }
         var lang by remember { mutableStateOf(if (saved in langCodes) saved else langCodes.first()) }
         var loading by remember { mutableStateOf(originalText.isNotBlank()) }
-        var result by remember { mutableStateOf("") }
+        var result by rememberSaveable { mutableStateOf("") }
 
         LaunchedEffect(lang) {
             if (originalText.isBlank()) { loading = false; result = ""; return@LaunchedEffect }

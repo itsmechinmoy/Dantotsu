@@ -1,5 +1,6 @@
 package ani.dantotsu.profile.notification
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -132,7 +133,7 @@ class NotificationItem(
         val look = remember { look(notificationType) }
         var text by remember { mutableStateOf(ActivityItemBuilder.getContent(notification)) }
         var pending by remember { mutableStateOf(notificationType == NotificationType.FOLLOW_REQUEST && notification.pending != false && (notification.user?.id ?: notification.userId ?: 0) > 0) }
-        var busy by remember { mutableStateOf(false) }
+        var busy by rememberSaveable { mutableStateOf(false) }
         val height = if (look.user) Dp(90f) else Dp(153f)
         Column(Modifier.fillMaxWidth().padding(horizontal = Dp(8f), vertical = Dp(6f))) {
             Box(

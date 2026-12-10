@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.theme.padding
 import android.os.Bundle
 import android.view.Window
 import androidx.activity.compose.setContent
@@ -160,12 +161,12 @@ class MediaListViewActivity : AppCompatActivity() {
             Icon(
                 painterResource(R.drawable.ic_round_view_list_24), null,
                 tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.alpha(if (mode == 1) 1f else 0.33f).clickable { onMode(1) }.padding(8.dp),
+                modifier = Modifier.alpha(if (mode == 1) 1f else 0.33f).clickable { onMode(1) }.padding(MaterialTheme.padding.small),
             )
             Icon(
                 painterResource(R.drawable.ic_round_grid_view_24), null,
                 tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.alpha(if (mode != 1) 1f else 0.33f).clickable { onMode(0) }.padding(8.dp).padding(end = 16.dp),
+                modifier = Modifier.alpha(if (mode != 1) 1f else 0.33f).clickable { onMode(0) }.padding(MaterialTheme.padding.small).padding(end = 16.dp),
             )
         }
     }

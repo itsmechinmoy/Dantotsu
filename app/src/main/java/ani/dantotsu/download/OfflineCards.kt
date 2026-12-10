@@ -1,5 +1,6 @@
 package ani.dantotsu.download
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
@@ -95,7 +96,7 @@ fun OfflineCompactCard(d: OfflineCardData) {
 
 @Composable
 fun OfflineLargeCard(d: OfflineCardData) {
-    Surface(Modifier.fillMaxWidth().padding(8.dp), shape = RoundedCornerShape(28.dp)) {
+    Surface(Modifier.fillMaxWidth().padding(MaterialTheme.padding.small), shape = RoundedCornerShape(28.dp)) {
         Box(Modifier.height(160.dp)) {
             NetworkImage(d.banner ?: d.image, Modifier.fillMaxSize().alpha(0.5f))
             Row(Modifier.fillMaxSize().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

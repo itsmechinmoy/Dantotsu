@@ -1,5 +1,7 @@
 package ani.dantotsu.settings
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import android.widget.ImageView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -60,7 +62,7 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
 
     @Composable
     override fun Content() {
-        var manga by remember { mutableStateOf(false) }
+        var manga by rememberSaveable { mutableStateOf(false) }
         var mode by remember { mutableStateOf(PrefManager.getVal(PrefName.DiscordRPCModeAnime, "dantotsu")) }
         var showIcon by remember { mutableStateOf(PrefManager.getVal(PrefName.DiscordRPCShowIconAnime, true)) }
         var adult by remember { mutableStateOf(PrefManager.getVal(PrefName.DiscordRPCDisableAdultMedia, false)) }
@@ -166,7 +168,7 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
         val details = if (manga) "Chapter 1100" else "Episode 1: Strategy Meeting"
         val state = if (manga) "Chapter : 1100/??" else "Episode : 1/??"
         Column(
-            Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(bg).padding(16.dp),
+            Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(bg).padding(MaterialTheme.padding.medium),
         ) {
             Text(name, color = Color.White, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp))
             Row(Modifier.fillMaxWidth().padding(top = 16.dp)) {

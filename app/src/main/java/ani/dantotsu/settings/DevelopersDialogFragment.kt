@@ -1,5 +1,7 @@
 package ani.dantotsu.settings
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -48,7 +50,7 @@ class DevelopersDialogFragment : ComposeBottomSheetFragment() {
     @Composable
     override fun Content() {
         var developers by remember { mutableStateOf<List<Developer>?>(null) }
-        var failed by remember { mutableStateOf(false) }
+        var failed by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             try {
                 developers = Contributors().getContributors().toList()
@@ -92,11 +94,11 @@ private fun DeveloperCard(dev: Developer) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(8.dp)
+            .padding(MaterialTheme.padding.small)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .clickable { openLinkInBrowser(dev.url) }
-            .padding(16.dp),
+            .padding(MaterialTheme.padding.medium),
     ) {
         NetworkImage(dev.pfp, Modifier.size(64.dp).clip(CircleShape))
         Column(Modifier.weight(1f).padding(start = 16.dp).align(Alignment.CenterVertically)) {

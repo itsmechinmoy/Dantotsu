@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -40,8 +41,8 @@ class GoogleFontsBottomSheet(
     override fun Content() {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
-        var query by remember { mutableStateOf("") }
-        var busy by remember { mutableStateOf(false) }
+        var query by rememberSaveable { mutableStateOf("") }
+        var busy by rememberSaveable { mutableStateOf(false) }
 
         fun downloadAndApply(family: String) {
             if (busy) return

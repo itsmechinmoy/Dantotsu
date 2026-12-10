@@ -1,5 +1,6 @@
 package ani.dantotsu.profile
 
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -51,7 +52,7 @@ fun UserGridCard(
     onClick: () -> Unit,
     onAvatarLongClick: (() -> Unit)? = null,
 ) {
-    Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.padding(MaterialTheme.padding.small), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.size(92.dp).clip(CircleShape).combinedClickable(onClick = onClick, onLongClick = onAvatarLongClick),
             contentAlignment = Alignment.BottomCenter,

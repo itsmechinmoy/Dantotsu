@@ -1,5 +1,6 @@
 package ani.dantotsu.home
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
@@ -104,7 +105,7 @@ fun HomeRowSection(row: HomeRow) {
                     modifier = Modifier.padding(end = 12.dp).clickable {
                         MediaListViewActivity.passedMedia = ArrayList(row.media)
                         ContextCompat.startActivity(context, Intent(context, MediaListViewActivity::class.java).putExtra("title", row.title), null)
-                    }.padding(8.dp),
+                    }.padding(MaterialTheme.padding.small),
                 )
             }
         }
@@ -131,7 +132,7 @@ fun HomeRowSection(row: HomeRow) {
 @Composable
 fun WideBannerCard(title: String, image: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier.fillMaxWidth().padding(8.dp).height(72.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        modifier.fillMaxWidth().padding(MaterialTheme.padding.small).height(72.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         NetworkImage(image, Modifier.fillMaxSize())
@@ -151,7 +152,7 @@ fun PopularHeader(title: String, includeList: Boolean, visible: Boolean, onChang
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            title, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f).padding(8.dp),
+            title, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f).padding(MaterialTheme.padding.small),
             style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
         )
         if (HomePageAdapterHelper.isCurrentServiceLoggedIn()) {
@@ -184,7 +185,7 @@ fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean) {
             },
             modifier = Modifier.fillMaxWidth().height(464.dp + statusBar),
         )
-        Row(Modifier.padding(32.dp).padding(top = statusBar), verticalAlignment = Alignment.Top) {
+        Row(Modifier.padding(MaterialTheme.padding.extraLarge).padding(top = statusBar), verticalAlignment = Alignment.Top) {
             Box(
                 Modifier.weight(1f).height(56.dp).padding(end = 8.dp).clip(RoundedCornerShape(28.dp)).background(glass)
                     .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(28.dp))

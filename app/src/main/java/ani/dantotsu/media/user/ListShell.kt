@@ -1,5 +1,6 @@
 package ani.dantotsu.media.user
 
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -65,7 +66,7 @@ fun ListShell(
                     actions.forEach { a ->
                         Icon(
                             painterResource(a.icon), a.description, tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(40.dp).alpha(a.alpha).clickable(onClick = a.onClick).padding(8.dp),
+                            modifier = Modifier.size(40.dp).alpha(a.alpha).clickable(onClick = a.onClick).padding(MaterialTheme.padding.small),
                         )
                     }
                     extraActions()

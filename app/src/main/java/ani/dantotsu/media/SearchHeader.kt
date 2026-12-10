@@ -1,5 +1,8 @@
 package ani.dantotsu.media
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.Stable
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -66,6 +69,7 @@ import ani.dantotsu.R
 import ani.dantotsu.ui.theme.PoppinsFamily
 
 /** State behind the search header; [SearchAdapter] and [SupportingSearchAdapter] fill it in. */
+@Stable
 class SearchHeaderUi(val historyList: RecyclerView) {
     var query by mutableStateOf(TextFieldValue(""))
         private set
@@ -121,7 +125,7 @@ private val sortLabels = listOf("Score", "Popular", "Trending", "New Releases", 
 
 @Composable
 fun SearchHeader(ui: SearchHeaderUi) {
-    Column(Modifier.fillMaxWidth().padding(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.small)) {
         SearchField(ui)
         if (ui.showListOnly || ui.showAdult) CheckRow(ui)
         ActionRow(ui)
@@ -145,7 +149,7 @@ private fun SearchField(ui: SearchHeaderUi) {
     OutlinedTextField(
         value = ui.query,
         onValueChange = ui::userEdited,
-        modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp).focusRequester(focus),
+        modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium).height(56.dp).focusRequester(focus),
         singleLine = true,
         shape = RoundedCornerShape(28.dp),
         label = { Text(ui.hint) },
@@ -224,7 +228,7 @@ private fun ActionRow(ui: SearchHeaderUi) {
                     )
                 }
             }
-            var menu by remember { mutableStateOf(false) }
+            var menu by rememberSaveable { mutableStateOf(false) }
             Box {
                 PillButton(ui.filterIcon, stringResource(R.string.filter), ui.onFilter, onLongClick = { menu = true })
                 DropdownMenu(menu, { menu = false }) {
@@ -267,11 +271,11 @@ private fun ResultsRow(ui: SearchHeaderUi) {
         if (ui.showStyleButtons) {
             Icon(
                 painterResource(R.drawable.ic_round_view_list_24), null, tint = onBackground,
-                modifier = Modifier.clickable { ui.onStyle(1) }.padding(8.dp).alpha(if (ui.style == 1) 1f else 0.33f),
+                modifier = Modifier.clickable { ui.onStyle(1) }.padding(MaterialTheme.padding.small).alpha(if (ui.style == 1) 1f else 0.33f),
             )
             Icon(
                 painterResource(R.drawable.ic_round_grid_view_24), null, tint = onBackground,
-                modifier = Modifier.clickable { ui.onStyle(0) }.padding(8.dp).alpha(if (ui.style == 0) 1f else 0.33f),
+                modifier = Modifier.clickable { ui.onStyle(0) }.padding(MaterialTheme.padding.small).alpha(if (ui.style == 0) 1f else 0.33f),
             )
         }
     }

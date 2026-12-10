@@ -1,5 +1,7 @@
 package ani.dantotsu.settings.rows
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -191,7 +193,7 @@ private fun ScreenTitle(title: Int, icon: Int, onBack: () -> Unit) {
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 28.sp),
                 modifier = Modifier
                     .weight(1f)
-                    .padding(32.dp)
+                    .padding(MaterialTheme.padding.extraLarge)
                     .semantics { heading() },
             )
             Icon(
@@ -201,7 +203,7 @@ private fun ScreenTitle(title: Int, icon: Int, onBack: () -> Unit) {
                 modifier = Modifier
                     .padding(end = 20.dp)
                     .size(96.dp)
-                    .padding(24.dp),
+                    .padding(MaterialTheme.padding.large),
             )
         }
     }
@@ -310,7 +312,7 @@ private fun SettingRow(
     }
     val context = host.activity
     // Local changes (a choice was picked, an action set its summary) redraw just this row.
-    var version by remember { mutableIntStateOf(0) }
+    var version by rememberSaveable { mutableIntStateOf(0) }
     @Suppress("UNUSED_VARIABLE") val reread = version + tick
     var override by remember(tick, version) { mutableStateOf<SummaryOverride?>(null) }
     val enabled = row.enabled()

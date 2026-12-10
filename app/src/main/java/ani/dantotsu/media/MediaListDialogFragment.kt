@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import android.os.Bundle
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
@@ -83,7 +85,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         SheetSurface {
             val m = media
             if (m == null) {
-                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else {
                 Editor(m)
             }
@@ -111,8 +113,8 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         var notes by remember { mutableStateOf(media.notes ?: "") }
         var private by remember { mutableStateOf(media.isListPrivate) }
         var hide by remember { mutableStateOf(media.id.toString() in removeList) }
-        var hideChanged by remember { mutableStateOf(false) }
-        var otherOpen by remember { mutableStateOf(false) }
+        var hideChanged by rememberSaveable { mutableStateOf(false) }
+        var otherOpen by rememberSaveable { mutableStateOf(false) }
         val custom = remember { mutableStateMapOf<String, Boolean>().apply { media.inCustomListsOf?.let { putAll(it) } } }
         val scope = rememberCoroutineScope()
         val maxLimit = total ?: 5000
@@ -139,7 +141,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         }
 
         Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(32.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.extraLarge),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             EditorTitle()

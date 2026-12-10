@@ -1,5 +1,6 @@
 package ani.dantotsu.home.status
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Context
 import android.content.Intent
 import android.util.AttributeSet
@@ -286,8 +287,8 @@ class Stories @JvmOverloads constructor(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             NetworkImage(story.user?.avatar?.large ?: story.user?.avatar?.medium, Modifier.size(32.dp).clip(CircleShape))
-            Text(story.user?.name.orEmpty(), color = colorResource(R.color.bg_opp), fontSize = 16.sp, modifier = Modifier.padding(4.dp))
-            Text("•", color = colorResource(R.color.bg_opp), fontSize = 18.sp, modifier = Modifier.padding(4.dp).alpha(0.6f))
+            Text(story.user?.name.orEmpty(), color = colorResource(R.color.bg_opp), fontSize = 16.sp, modifier = Modifier.padding(MaterialTheme.padding.extraSmall))
+            Text("•", color = colorResource(R.color.bg_opp), fontSize = 18.sp, modifier = Modifier.padding(MaterialTheme.padding.extraSmall).alpha(0.6f))
             Text(
                 ActivityItemBuilder.getDateTime(story.createdAt), color = colorResource(R.color.bg_opp),
                 fontSize = 14.sp, modifier = Modifier.weight(1f).padding(6.dp).alpha(0.6f),
@@ -312,7 +313,7 @@ class Stories @JvmOverloads constructor(
     private fun ListStoryBody(story: Activity) {
         val cover = story.media?.coverImage?.extraLarge ?: story.media?.coverImage?.large
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Surface(shape = RoundedCornerShape(16.dp), shadowElevation = 4.dp, modifier = Modifier.padding(32.dp)) {
+            Surface(shape = RoundedCornerShape(16.dp), shadowElevation = 4.dp, modifier = Modifier.padding(MaterialTheme.padding.extraLarge)) {
                 NetworkImage(
                     cover,
                     Modifier.size(width = 172.dp, height = 256.dp).clickable {
@@ -354,7 +355,7 @@ class Stories @JvmOverloads constructor(
         val markwon = remember { buildMarkwon(context, false) }
         Column(
             Modifier.fillMaxSize().padding(top = 88.dp, bottom = 108.dp).storyGestures(true)
-                .verticalScroll(rememberScrollState()).padding(16.dp),
+                .verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.medium),
         ) {
             AndroidView(
                 factory = { ctx ->
@@ -388,14 +389,14 @@ class Stories @JvmOverloads constructor(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(painterResource(R.drawable.ic_round_comment_24), null, tint = opp)
-            Text(story.replyCount.toString(), color = opp, fontSize = 15.sp, modifier = Modifier.padding(4.dp))
+            Text(story.replyCount.toString(), color = opp, fontSize = 15.sp, modifier = Modifier.padding(MaterialTheme.padding.extraSmall))
         }
         Row(
             Modifier.combinedClickable(onClick = { like() }, onLongClick = { showLikes(story, userList) }).padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(painterResource(R.drawable.ic_round_favorite_24), null, tint = if (story.isLiked == true) colorResource(R.color.yt_red) else opp)
-            Text((story.likeCount ?: 0).toString(), color = opp, fontSize = 15.sp, modifier = Modifier.padding(4.dp))
+            Text((story.likeCount ?: 0).toString(), color = opp, fontSize = 15.sp, modifier = Modifier.padding(MaterialTheme.padding.extraSmall))
         }
     }
 

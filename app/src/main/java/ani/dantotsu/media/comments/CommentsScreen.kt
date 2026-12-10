@@ -1,5 +1,7 @@
 package ani.dantotsu.media.comments
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.Stable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -47,6 +49,7 @@ import ani.dantotsu.ui.theme.PoppinsFamily
 enum class BadgeStyle { FILTERED, AUTO, IDLE }
 
 /** What the comments screen shows; the fragment mutates it as it loads. */
+@Stable
 class CommentsUi(val list: RecyclerView) {
     var offline by mutableStateOf(false)
     var loading by mutableStateOf(false)
@@ -129,7 +132,7 @@ private fun ToolbarIcon(icon: Int, tint: Color, onClick: () -> Unit) {
 
 @Composable
 private fun SortMenu(tint: Color, onSort: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     Box {
         ToolbarIcon(R.drawable.ic_round_sort_24, tint) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

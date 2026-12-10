@@ -1,5 +1,6 @@
 package ani.dantotsu.together
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Intent
 import android.os.Bundle
 import androidx.compose.foundation.layout.Arrangement
@@ -56,8 +57,8 @@ class WatchRoomBottomSheet : ComposeBottomSheetFragment() {
     @Composable
     override fun Content() {
         val st by WatchRoomManager.state.collectAsState()
-        var joinInput by remember { mutableStateOf("") }
-        var chatInput by remember { mutableStateOf("") }
+        var joinInput by rememberSaveable { mutableStateOf("") }
+        var chatInput by rememberSaveable { mutableStateOf("") }
         val connectedOrBusy = st.isConnected || st.status == WatchRoomStatus.CONNECTING
 
         fun submitChat() {

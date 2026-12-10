@@ -1,5 +1,6 @@
 package ani.dantotsu.media.manga.mangareader
 
+import androidx.compose.runtime.Stable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import ani.dantotsu.ui.theme.PoppinsFamily
 
 /** What a chapter-transition page shows; the adapter's view holder fills it in on every bind. */
+@Stable
 class TransitionUi {
     var finishedHeader by mutableStateOf("")
     var finishedTitle by mutableStateOf("")

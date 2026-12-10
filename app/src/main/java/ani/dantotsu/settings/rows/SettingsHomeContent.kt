@@ -1,5 +1,6 @@
 package ani.dantotsu.settings.rows
 
+import ani.dantotsu.ui.theme.padding
 import android.widget.ImageView
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -153,7 +154,7 @@ private fun HomeHeader(actions: SettingsHomeActions) {
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 28.sp),
                 modifier = Modifier
                     .weight(1f)
-                    .padding(32.dp)
+                    .padding(MaterialTheme.padding.extraLarge)
                     .semantics { heading() },
             )
             AndroidView(
@@ -408,7 +409,7 @@ private fun SocialIcon(icon: Int, onClick: () -> Unit) {
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onBackground,
         modifier = Modifier
-            .padding(8.dp)
+            .padding(MaterialTheme.padding.small)
             .size(width = 48.dp, height = 64.dp)
             .clickable(onClick = onClick)
             .padding(6.dp),

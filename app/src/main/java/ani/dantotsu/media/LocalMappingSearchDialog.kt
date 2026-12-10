@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,7 +50,7 @@ class LocalMappingSearchDialog : ComposeBottomSheetFragment() {
     @Composable
     override fun Content() {
         var query by remember { mutableStateOf(folderName ?: "") }
-        var loading by remember { mutableStateOf(true) }
+        var loading by rememberSaveable { mutableStateOf(true) }
         var results by remember { mutableStateOf<List<Media>>(emptyList()) }
         val scope = rememberCoroutineScope()
 

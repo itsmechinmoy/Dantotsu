@@ -1,5 +1,7 @@
 package ani.dantotsu.settings
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
@@ -78,7 +80,7 @@ class SubscriptionsBottomDialog : ComposeBottomSheetFragment() {
         }
         val expanded = remember { mutableStateMapOf<String, Boolean>() }
         var filter by remember { mutableStateOf<String?>(null) }
-        var menuOpen by remember { mutableStateOf(false) }
+        var menuOpen by rememberSaveable { mutableStateOf(false) }
         val context = LocalContext.current
         val allLabel = stringResource(R.string.all)
 
@@ -208,7 +210,7 @@ class SubscriptionsBottomDialog : ComposeBottomSheetFragment() {
         ) {
             NetworkImage(
                 media.image,
-                Modifier.padding(16.dp).size(width = 108.dp, height = 160.dp).clip(RoundedCornerShape(16.dp)),
+                Modifier.padding(MaterialTheme.padding.medium).size(width = 108.dp, height = 160.dp).clip(RoundedCornerShape(16.dp)),
             )
             Text(
                 media.name,

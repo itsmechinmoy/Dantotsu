@@ -1,5 +1,6 @@
 package ani.dantotsu.profile
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.os.Bundle
 import android.widget.ImageView
@@ -218,7 +219,7 @@ private fun FollowerRow(user: User, onClick: (Int) -> Unit) {
 @Composable
 private fun FollowerGridItem(user: User, onClick: (Int) -> Unit) {
     Column(
-        Modifier.padding(8.dp).clickable { onClick(user.id) },
+        Modifier.padding(MaterialTheme.padding.small).clickable { onClick(user.id) },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         NetworkImage(user.avatar?.medium, Modifier.size(92.dp).clip(CircleShape))

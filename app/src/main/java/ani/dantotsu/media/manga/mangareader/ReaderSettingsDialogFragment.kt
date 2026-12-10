@@ -1,5 +1,6 @@
 package ani.dantotsu.media.manga.mangareader
 
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -71,7 +72,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
 
         val layouts = stringArrayResource(R.array.manga_layouts)
         val directions = stringArrayResource(R.array.manga_directions)
-        var tab by remember { mutableIntStateOf(0) }
+        var tab by rememberSaveable { mutableIntStateOf(0) }
         var layout by remember { mutableIntStateOf(settings.layout.ordinal) }
 
         Column(Modifier.fillMaxWidth()) {

@@ -1,5 +1,6 @@
 package ani.dantotsu.others.webview
 
+import ani.dantotsu.ui.theme.padding
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.View
@@ -59,7 +60,7 @@ abstract class WebViewBottomDialog : ComposeBottomSheetFragment() {
                     color = MaterialTheme.colorScheme.onBackground,
                     textAlign = TextAlign.Center,
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
                 )
                 AndroidView(
                     factory = { ctx ->

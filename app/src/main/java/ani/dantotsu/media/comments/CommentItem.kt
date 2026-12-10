@@ -1,5 +1,7 @@
 package ani.dantotsu.media.comments
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color
@@ -188,7 +190,7 @@ class CommentItem(
         Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp)) {
             Row(Modifier.fillMaxWidth()) {
                 CommentAvatar()
-                Column(Modifier.weight(1f).padding(8.dp)) {
+                Column(Modifier.weight(1f).padding(MaterialTheme.padding.small)) {
                     comment.tag?.let { CommentTag(it.toString()) }
                     CommentHeader(levelColor)
                     CommentBody()
@@ -237,13 +239,13 @@ class CommentItem(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 comment.username, color = MaterialTheme.colorScheme.primary, fontSize = 15.sp,
-                modifier = Modifier.clickable { openProfile() }.padding(4.dp),
+                modifier = Modifier.clickable { openProfile() }.padding(MaterialTheme.padding.extraSmall),
             )
             Text(
                 "[${levelColor.second}]", color = androidx.compose.ui.graphics.Color(levelColor.first), fontSize = 12.sp,
                 modifier = Modifier.padding(6.dp).alpha(0.8f),
             )
-            Text("•", color = onBackground, fontSize = 16.sp, modifier = Modifier.padding(4.dp).alpha(0.6f))
+            Text("•", color = onBackground, fontSize = 16.sp, modifier = Modifier.padding(MaterialTheme.padding.extraSmall).alpha(0.6f))
             Text(formatTimestamp(comment.timestamp), color = onBackground, fontSize = 12.sp, modifier = Modifier.padding(6.dp).alpha(0.6f))
             if (comment.isAdmin == true) Icon(painterResource(R.drawable.ic_crown), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.padding(6.dp))
             if (comment.isMod == true) Icon(painterResource(R.drawable.ic_shield), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.padding(6.dp))
@@ -278,10 +280,10 @@ class CommentItem(
         val hasReplies = (comment.replyCount ?: 0) > 0 || repliesVisible
         Row(Modifier.fillMaxWidth().padding(start = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             if (hasReplies) {
-                Box(Modifier.padding(4.dp).size(width = 24.dp, height = 3.dp).background(colorResource(R.color.nav_tab)))
+                Box(Modifier.padding(MaterialTheme.padding.extraSmall).size(width = 24.dp, height = 3.dp).background(colorResource(R.color.nav_tab)))
                 Text(
                     repliesLabel(), color = onBackground, fontSize = 12.sp,
-                    modifier = Modifier.clickable { toggleReplies() }.padding(4.dp).alpha(0.6f),
+                    modifier = Modifier.clickable { toggleReplies() }.padding(MaterialTheme.padding.extraSmall).alpha(0.6f),
                 )
             }
             Box(Modifier.weight(1f))
@@ -292,7 +294,7 @@ class CommentItem(
                     replying(!isReplying)
                     commentsFragment.replyTo(this@CommentItem, comment.username)
                     commentsFragment.replyCallback(this@CommentItem)
-                }.padding(4.dp).alpha(0.6f),
+                }.padding(MaterialTheme.padding.extraSmall).alpha(0.6f),
             )
             if (isUserComment) {
                 Text(
@@ -324,22 +326,22 @@ class CommentItem(
             tint = onBackground,
             modifier = Modifier.padding(12.dp).size(24.dp).clickable { vote(1) }.padding(2.dp).alpha(if (up) 1f else 0.6f),
         )
-        Text((comment.upvotes - comment.downvotes).toString(), color = onBackground, fontSize = 12.sp, modifier = Modifier.padding(4.dp).alpha(0.6f))
+        Text((comment.upvotes - comment.downvotes).toString(), color = onBackground, fontSize = 12.sp, modifier = Modifier.padding(MaterialTheme.padding.extraSmall).alpha(0.6f))
         Icon(
             painterResource(if (down) R.drawable.ic_round_upvote_active_24 else R.drawable.ic_round_upvote_inactive_24), null,
             tint = onBackground,
-            modifier = Modifier.padding(4.dp).size(24.dp).clickable { vote(-1) }.padding(2.dp).rotate(180f).alpha(if (down) 1f else 0.6f),
+            modifier = Modifier.padding(MaterialTheme.padding.extraSmall).size(24.dp).clickable { vote(-1) }.padding(2.dp).rotate(180f).alpha(if (down) 1f else 0.6f),
         )
     }
 
     @Composable
     private fun CommentMenu(isUserComment: Boolean) {
-        var open by remember { mutableStateOf(false) }
+        var open by rememberSaveable { mutableStateOf(false) }
         val privileged = CommentsAPI.isAdmin || CommentsAPI.isMod
         Box {
             Icon(
                 painterResource(R.drawable.ic_round_dots_vertical_24), null, tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(16.dp).size(24.dp).clickable { open = true }.alpha(0.6f),
+                modifier = Modifier.padding(MaterialTheme.padding.medium).size(24.dp).clickable { open = true }.alpha(0.6f),
             )
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 if (isUserComment || privileged) {

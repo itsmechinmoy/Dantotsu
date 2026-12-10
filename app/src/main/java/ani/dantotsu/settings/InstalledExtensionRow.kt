@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.theme.padding
 import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import androidx.compose.foundation.clickable
@@ -59,9 +60,9 @@ fun InstalledExtensionRow(
             Text(version, color = tint, fontSize = 10.sp, modifier = Modifier.alpha(0.58f))
         }
         if (hasUpdate) {
-            Icon(painterResource(R.drawable.ic_round_sync_24), null, tint = tint, modifier = Modifier.clickable { onUpdate() }.padding(4.dp))
+            Icon(painterResource(R.drawable.ic_round_sync_24), null, tint = tint, modifier = Modifier.clickable { onUpdate() }.padding(MaterialTheme.padding.extraSmall))
         }
-        Icon(painterResource(R.drawable.ic_round_delete_24), null, tint = tint, modifier = Modifier.clickable { onDelete() }.padding(4.dp))
-        Icon(painterResource(R.drawable.ic_round_dots_vertical_24), null, tint = tint, modifier = Modifier.clickable { onSettings() }.padding(4.dp))
+        Icon(painterResource(R.drawable.ic_round_delete_24), null, tint = tint, modifier = Modifier.clickable { onDelete() }.padding(MaterialTheme.padding.extraSmall))
+        Icon(painterResource(R.drawable.ic_round_dots_vertical_24), null, tint = tint, modifier = Modifier.clickable { onSettings() }.padding(MaterialTheme.padding.extraSmall))
     }
 }

@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.widget.ImageView
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -178,7 +179,7 @@ object ExtensionsScreen : SettingsScreen("extensions", R.string.extensions, R.dr
             fun Link(icon: Int, url: String) {
                 Icon(
                     painterResource(icon), null, tint = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(start = 2.dp).size(26.dp).clickable { context.openInBrowser(url) }.padding(4.dp),
+                    modifier = Modifier.padding(start = 2.dp).size(26.dp).clickable { context.openInBrowser(url) }.padding(MaterialTheme.padding.extraSmall),
                 )
             }
             if (discord != null) Link(R.drawable.ic_discord, discord)

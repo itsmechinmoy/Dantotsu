@@ -1,5 +1,8 @@
 package ani.dantotsu.media
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.MaterialTheme
+import ani.dantotsu.ui.theme.padding
 import android.os.Bundle
 import ani.dantotsu.R
 import ani.dantotsu.Refresh
@@ -80,13 +83,13 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
         var score by remember { mutableStateOf(initialScore(media)) }
         var private by remember { mutableStateOf(media.isListPrivate) }
         var hide by remember { mutableStateOf(media.id.toString() in removeList) }
-        var hideChanged by remember { mutableStateOf(false) }
+        var hideChanged by rememberSaveable { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         val maxLimit = total ?: 5000
 
         SheetSurface {
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(32.dp),
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.extraLarge),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 EditorTitle()

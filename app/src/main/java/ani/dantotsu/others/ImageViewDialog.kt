@@ -1,5 +1,7 @@
 package ani.dantotsu.others
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Bundle
@@ -105,7 +107,7 @@ class ImageViewDialog : ComposeBottomSheetFragment() {
             return
         }
         var bitmap by remember { mutableStateOf<Bitmap?>(null) }
-        var failed by remember { mutableStateOf(false) }
+        var failed by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(Unit) {
             val loaded = loadBitmaps(context, image, image2)
             if (loaded != null) bitmap = loaded
@@ -126,7 +128,7 @@ class ImageViewDialog : ComposeBottomSheetFragment() {
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp),
                 )
                 Box(
-                    Modifier.fillMaxWidth().padding(16.dp).padding(bottom = 72.dp).verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium).padding(bottom = 72.dp).verticalScroll(rememberScrollState()),
                     contentAlignment = Alignment.Center,
                 ) {
                     val viewRef = remember { arrayOfNulls<SubsamplingScaleImageView>(1) }
@@ -152,7 +154,7 @@ class ImageViewDialog : ComposeBottomSheetFragment() {
                                 listOf(colorResource(R.color.nav_bg_inv), MaterialTheme.colorScheme.background)
                             )
                         )
-                        .padding(8.dp),
+                        .padding(MaterialTheme.padding.small),
                 ) {
                     if (reload) {
                         DialogButton(
@@ -182,7 +184,7 @@ class ImageViewDialog : ComposeBottomSheetFragment() {
             color = androidx.compose.ui.graphics.Color.Transparent,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
             modifier = modifier
-                .padding(8.dp)
+                .padding(MaterialTheme.padding.small)
                 .height(56.dp)
                 .alpha(if (enabled) 1f else 0.38f)
                 .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),

@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -103,7 +104,7 @@ class DownloadQueueActivity : AppCompatActivity() {
                                     setNegButton(R.string.no)
                                     show()
                                 }
-                            }.padding(8.dp),
+                            }.padding(MaterialTheme.padding.small),
                         )
                     }
                     Text(
@@ -114,9 +115,9 @@ class DownloadQueueActivity : AppCompatActivity() {
                     Card(
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
                     ) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.padding(MaterialTheme.padding.medium), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     stringResource(R.string.auto_delete_downloads), color = MaterialTheme.colorScheme.onSurface,
@@ -253,7 +254,7 @@ class DownloadQueueActivity : AppCompatActivity() {
                 }
                 Icon(
                     painterResource(actionIcon), null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(40.dp).clickable(onClick = onAction).padding(8.dp),
+                    modifier = Modifier.size(40.dp).clickable(onClick = onAction).padding(MaterialTheme.padding.small),
                 )
             }
         }

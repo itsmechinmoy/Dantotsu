@@ -1,5 +1,8 @@
 package ani.dantotsu.media
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.Stable
+import ani.dantotsu.ui.theme.padding
 import android.widget.ImageView
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -70,6 +73,7 @@ import ani.dantotsu.ui.theme.PoppinsFamily
  * State behind the anime and manga source header. The adapters write to it as sources, episodes and
  * the user's progress change; [SourceHeader] only draws it.
  */
+@Stable
 class SourceHeaderUi(val subscribeView: ImageView) {
     var showYt by mutableStateOf(false)
     var airing by mutableStateOf<Pair<Int, Long>?>(null)
@@ -156,12 +160,12 @@ fun SourceHeader(ui: SourceHeaderUi) {
         }
         if (ui.progressVisible) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.padding(16.dp).size(32.dp))
+                CircularProgressIndicator(Modifier.padding(MaterialTheme.padding.medium).size(32.dp))
             }
         }
         ui.notFoundText?.let { text ->
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(text, color = onBackground, style = bold(16), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp))
+                Text(text, color = onBackground, style = bold(16), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge))
                 Button(
                     onClick = ui.onFaq,
                     colors = ButtonDefaults.buttonColors(
@@ -194,7 +198,7 @@ private fun SourceRows(ui: SourceHeaderUi) {
             HeaderDropdown(stringResource(R.string.source), R.drawable.ic_round_source_24, ui.sourceText, ui.sourceNames, ui.onSource, Modifier.weight(1f), ui.onSourceOpen)
             Icon(
                 painterResource(R.drawable.ic_round_settings_24), null, tint = onBackground,
-                modifier = Modifier.width(48.dp).clickable { ui.onSettings() }.padding(8.dp),
+                modifier = Modifier.width(48.dp).clickable { ui.onSettings() }.padding(MaterialTheme.padding.small),
             )
         }
     }
@@ -238,18 +242,18 @@ private fun ListTitleRow(ui: SourceHeaderUi, onBackground: Color) {
             Icon(
                 painterResource(R.drawable.ic_round_groups_24), null,
                 tint = if (ui.partyActive) MaterialTheme.colorScheme.primary else onBackground,
-                modifier = Modifier.alpha(if (ui.partyActive) 1f else 0.8f).clickable { ui.onParty() }.padding(8.dp),
+                modifier = Modifier.alpha(if (ui.partyActive) 1f else 0.8f).clickable { ui.onParty() }.padding(MaterialTheme.padding.small),
             )
         }
         if (ui.showTorrent) {
             Icon(
                 painterResource(R.drawable.ic_round_magnet_24), null, tint = onBackground,
-                modifier = Modifier.alpha(0.8f).combinedClickable(onClick = ui.onTorrent, onLongClick = ui.onTorrentLong).padding(8.dp),
+                modifier = Modifier.alpha(0.8f).combinedClickable(onClick = ui.onTorrent, onLongClick = ui.onTorrentLong).padding(MaterialTheme.padding.small),
             )
         }
         Icon(
             painterResource(R.drawable.ic_round_filter_24), null, tint = onBackground,
-            modifier = Modifier.clickable { ui.onNested() }.padding(8.dp),
+            modifier = Modifier.clickable { ui.onNested() }.padding(MaterialTheme.padding.small),
         )
     }
 }
@@ -272,7 +276,7 @@ private fun ContinueCard(ui: SourceHeaderUi) {
         }
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.6f)))
         if (ui.continueFiller) Box(Modifier.fillMaxHeight().width(8.dp).background(colorResource(R.color.filler)))
-        Row(Modifier.align(Alignment.Center).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.Center).padding(MaterialTheme.padding.medium), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text, color = colorResource(R.color.bg_white), style = bold(14), textAlign = TextAlign.Center,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
@@ -299,7 +303,7 @@ private fun HeaderDropdown(
     modifier: Modifier = Modifier,
     onOpen: () -> Unit = {},
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(expanded) { if (expanded) onOpen() }
     ExposedDropdownMenuBox(expanded, { expanded = it }, modifier) {
         OutlinedTextField(

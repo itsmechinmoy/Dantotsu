@@ -1,5 +1,7 @@
 package ani.dantotsu.settings
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import android.content.Context
 import android.view.HapticFeedbackConstants
 import android.widget.ImageView
@@ -149,7 +151,7 @@ class AddRepositoryBottomSheet : ComposeBottomSheetFragment() {
     @Composable
     override fun Content() {
         val repos = remember { mutableStateListOf<String>().apply { addAll(repositories) } }
-        var input by remember { mutableStateOf("") }
+        var input by rememberSaveable { mutableStateOf("") }
         var error by remember { mutableStateOf<String?>(null) }
         fun submit() {
             if (input.isBlank()) return
@@ -158,7 +160,7 @@ class AddRepositoryBottomSheet : ComposeBottomSheetFragment() {
         }
 
         SheetSurface {
-            Column(Modifier.fillMaxWidth().padding(16.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium).verticalScroll(rememberScrollState())) {
                 Text(
                     stringResource(R.string.add_repository),
                     color = MaterialTheme.colorScheme.onSurface,

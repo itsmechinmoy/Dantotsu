@@ -1,5 +1,6 @@
 package ani.dantotsu.profile
 
+import ani.dantotsu.ui.theme.padding
 import android.annotation.SuppressLint
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -129,7 +130,7 @@ class ProfileFragment : Fragment() {
         ) {
             if (locked) {
                 item {
-                    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             painterResource(R.drawable.ic_round_lock_24), null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp),
@@ -194,7 +195,7 @@ class ProfileFragment : Fragment() {
     private fun LazyListScope.favSection(title: Int, list: List<Media>?, isOther: Boolean) {
         item {
             if (list == null) {
-                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else if (list.isNotEmpty()) {
                 SectionTitle(stringResource(title))
                 LazyRow {

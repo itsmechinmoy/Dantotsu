@@ -1,5 +1,7 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -83,7 +85,7 @@ fun SheetTitleBar(title: String, subtitle: String, onClose: () -> Unit) {
         Icon(
             painterResource(R.drawable.ic_round_close_24), null,
             tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClose).padding(8.dp),
+            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClose).padding(MaterialTheme.padding.small),
         )
     }
 }
@@ -230,7 +232,7 @@ fun StepperLine(
 /** A label with the current choice; tapping opens a menu of [options]. */
 @Composable
 fun DropdownLine(label: String, options: List<String>, selected: String, onSelect: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp), modifier = Modifier.weight(1f))
         Box {

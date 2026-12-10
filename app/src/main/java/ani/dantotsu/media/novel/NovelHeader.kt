@@ -1,5 +1,8 @@
 package ani.dantotsu.media.novel
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.Stable
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -61,6 +64,7 @@ import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.theme.PoppinsFamily
 
 /** State behind the novel source header; [NovelReadAdapter] keeps it in sync with the fragment. */
+@Stable
 class NovelHeaderUi {
     var showSourceContainer by mutableStateOf(true)
     var showDivider by mutableStateOf(true)
@@ -97,14 +101,14 @@ fun NovelHeader(ui: NovelHeaderUi) {
     val onBackground = MaterialTheme.colorScheme.onBackground
     Column(Modifier.fillMaxWidth()) {
         if (ui.showSourceContainer) {
-            Column(Modifier.fillMaxWidth().padding(24.dp)) {
+            Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.large)) {
                 if (ui.showTitle) {
                     Text(
                         ui.titleText, color = onBackground, style = bold(14), maxLines = 1,
                         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).basicMarquee(),
                     )
                 }
-                var expanded by remember { mutableStateOf(false) }
+                var expanded by rememberSaveable { mutableStateOf(false) }
                 ExposedDropdownMenuBox(expanded, { expanded = it }) {
                     OutlinedTextField(
                         value = ui.sourceText.uppercase(), onValueChange = {}, readOnly = true, singleLine = true,
@@ -132,7 +136,7 @@ fun NovelHeader(ui: NovelHeaderUi) {
                         Text(stringResource(R.string.chaps), color = onBackground, style = bold(16), modifier = Modifier.weight(1f))
                         Icon(
                             painterResource(R.drawable.ic_round_filter_24), null, tint = onBackground,
-                            modifier = Modifier.clickable { ui.onOptions() }.padding(8.dp),
+                            modifier = Modifier.clickable { ui.onOptions() }.padding(MaterialTheme.padding.small),
                         )
                     }
                 }
@@ -142,7 +146,7 @@ fun NovelHeader(ui: NovelHeaderUi) {
         if (ui.showSearch) SearchBox(ui)
         if (ui.progressVisible) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.padding(8.dp).size(32.dp))
+                CircularProgressIndicator(Modifier.padding(MaterialTheme.padding.small).size(32.dp))
             }
         }
         ui.continueText?.let { ContinueCard(ui, it) }
@@ -169,7 +173,7 @@ fun NovelHeader(ui: NovelHeaderUi) {
         if (ui.sourceNotFound) {
             Text(
                 stringResource(R.string.source_not_found), color = onBackground, style = bold(16),
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(32.dp),
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge),
             )
             Button(
                 onClick = ui.onFaq,
@@ -205,7 +209,7 @@ private fun SearchBox(ui: NovelHeaderUi) {
         colors = TextFieldDefaults.colors(
             focusedContainerColor = colorResource(R.color.bg), unfocusedContainerColor = colorResource(R.color.bg),
         ),
-        modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp),
+        modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium).height(56.dp),
     )
 }
 
@@ -217,7 +221,7 @@ private fun ContinueCard(ui: NovelHeaderUi, text: String) {
     ) {
         NetworkImage(ui.continueImage, Modifier.matchParentSize())
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.6f)))
-        Row(Modifier.align(Alignment.Center).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.Center).padding(MaterialTheme.padding.medium), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text, color = colorResource(R.color.bg_white), style = bold(14), textAlign = TextAlign.Center,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),

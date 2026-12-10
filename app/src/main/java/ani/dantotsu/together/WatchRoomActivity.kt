@@ -1,5 +1,6 @@
 package ani.dantotsu.together
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -72,7 +73,7 @@ class WatchRoomActivity : AppCompatActivity() {
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
                     ScreenTopBar(stringResource(R.string.watch_rooms), onBack = { finish() }) { StatusBadge(st) }
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.medium),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text(
@@ -140,7 +141,7 @@ class WatchRoomActivity : AppCompatActivity() {
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
             modifier = Modifier.fillMaxWidth(),
-        ) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() } }
+        ) { Column(Modifier.padding(MaterialTheme.padding.medium), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() } }
     }
 
     @Composable

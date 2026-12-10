@@ -1,5 +1,6 @@
 package ani.dantotsu.media.anime.player
 
+import ani.dantotsu.ui.theme.padding
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.view.View
@@ -140,7 +141,7 @@ class CastScreenView(
             }
             Spacer(Modifier.weight(1f))
             Column(
-                Modifier.fillMaxWidth().padding(16.dp).clip(RoundedCornerShape(24.dp)).background(Color(0x14FFFFFF)).padding(16.dp),
+                Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium).clip(RoundedCornerShape(24.dp)).background(Color(0x14FFFFFF)).padding(MaterialTheme.padding.medium),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (skipIntroVisible) {

@@ -1,5 +1,6 @@
 package ani.dantotsu.home
 
+import ani.dantotsu.ui.theme.padding
 import android.app.Activity
 import android.graphics.drawable.Animatable
 import android.view.View
@@ -165,11 +166,11 @@ private fun SectionTitle(title: String, onMore: () -> Unit, onLongClick: (() -> 
             title, color = MaterialTheme.colorScheme.onBackground,
             style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
             modifier = Modifier.weight(1f).padding(start = 24.dp)
-                .combinedClickable(onClick = {}, onLongClick = onLongClick).padding(8.dp),
+                .combinedClickable(onClick = {}, onLongClick = onLongClick).padding(MaterialTheme.padding.small),
         )
         Icon(
             painterResource(R.drawable.ic_round_arrow_forward_ios_24), null, tint = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(end = 8.dp).clickable { onMore() }.padding(8.dp),
+            modifier = Modifier.padding(end = 8.dp).clickable { onMore() }.padding(MaterialTheme.padding.small),
         )
     }
 }
@@ -250,7 +251,7 @@ private fun StatusSection(state: HomeScreenState, visible: Boolean) {
 
 @Composable
 private fun ListCard(label: String, image: String, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.padding(8.dp).height(72.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.padding(MaterialTheme.padding.small).height(72.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         NetworkImage(image, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -292,7 +293,7 @@ private fun HomeHeader(state: HomeScreenState) {
             )
         )
         Column(Modifier.padding(top = statusBar)) {
-            Row(Modifier.fillMaxWidth().padding(32.dp)) {
+            Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge)) {
                 Box(Modifier.weight(1f).heightIn(min = 64.dp)) {
                     if (state.userLoaded) {
                         Column {

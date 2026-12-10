@@ -1,5 +1,6 @@
 package ani.dantotsu.home
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -144,17 +145,17 @@ class LoginFragment : Fragment() {
             Row(Modifier.alpha(0.5f), verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     painterResource(R.drawable.ic_discord), null, tint = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(8.dp).size(48.dp).clickable { openLinkInBrowser(getString(R.string.discord)) }.padding(6.dp),
+                    modifier = Modifier.padding(MaterialTheme.padding.small).size(48.dp).clickable { openLinkInBrowser(getString(R.string.discord)) }.padding(6.dp),
                 )
                 Icon(
                     painterResource(R.drawable.ic_github), null, tint = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.padding(8.dp).size(48.dp).clickable { openLinkInBrowser(getString(R.string.github)) }.padding(6.dp),
+                    modifier = Modifier.padding(MaterialTheme.padding.small).size(48.dp).clickable { openLinkInBrowser(getString(R.string.github)) }.padding(6.dp),
                 )
             }
             Text(
                 stringResource(R.string.restore_settings_underline), color = MaterialTheme.colorScheme.outline,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp),
-                modifier = Modifier.padding(16.dp).clickable { openDocumentLauncher.launch(arrayOf("*/*")) },
+                modifier = Modifier.padding(MaterialTheme.padding.medium).clickable { openDocumentLauncher.launch(arrayOf("*/*")) },
             )
         }
     }

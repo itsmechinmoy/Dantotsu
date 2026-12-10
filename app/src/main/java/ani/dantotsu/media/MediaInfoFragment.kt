@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -471,7 +472,7 @@ class MediaInfoFragment : Fragment() {
                 .background(MaterialTheme.colorScheme.surface),
         ) {
             if (m == null) {
-                CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(32.dp))
+                CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(MaterialTheme.padding.extraLarge))
                 return@Box
             }
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = with(density) { bottomPad.intValue.toDp() })) {
@@ -645,7 +646,7 @@ class MediaInfoFragment : Fragment() {
                         repeat(cols - row.size) { Box(Modifier.weight(1f)) }
                     }
                 }
-                if (!genresDone.value) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(8.dp).size(24.dp))
+                if (!genresDone.value) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(MaterialTheme.padding.small).size(24.dp))
             }
         }
     }

@@ -1,5 +1,6 @@
 package ani.dantotsu.home
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.Column
@@ -43,7 +44,7 @@ class SearchBottomSheet : ComposeBottomSheetFragment() {
             R.string.studios to SearchType.STUDIO,
         )
         SheetSurface(handle = false) {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium)) {
                 Text(
                     stringResource(R.string.search),
                     color = MaterialTheme.colorScheme.onSurface,

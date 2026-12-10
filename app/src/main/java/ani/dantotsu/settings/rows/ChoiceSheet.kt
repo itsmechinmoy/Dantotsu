@@ -1,5 +1,6 @@
 package ani.dantotsu.settings.rows
 
+import ani.dantotsu.ui.theme.padding
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -286,7 +287,7 @@ object ChoiceSheet {
                 .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RadioButton(selected = chosen, onClick = null, enabled = option.enabled, modifier = Modifier.padding(8.dp))
+            RadioButton(selected = chosen, onClick = null, enabled = option.enabled, modifier = Modifier.padding(MaterialTheme.padding.small))
             OptionText(option, chosen, Modifier.weight(1f))
         }
     }

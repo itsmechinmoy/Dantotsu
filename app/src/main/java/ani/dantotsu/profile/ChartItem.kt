@@ -1,5 +1,6 @@
 package ani.dantotsu.profile
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.view.View
 import android.view.ViewGroup
@@ -79,7 +80,7 @@ private fun ChartCard(item: ChartItem) {
                 modifier = Modifier.align(Alignment.CenterEnd).size(32.dp).clickable {
                     SingleStatActivity.chartOptions = item.aaOptions
                     item.activity.startActivity(Intent(item.activity, SingleStatActivity::class.java))
-                }.padding(4.dp),
+                }.padding(MaterialTheme.padding.extraSmall),
             )
         }
         Card(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {

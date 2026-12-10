@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import android.os.Bundle
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -118,9 +120,9 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
         var season by remember { mutableStateOf(result.season ?: "") }
         var year by remember { mutableStateOf((if (isAnime) result.seasonYear else result.startYear)?.toString() ?: "") }
         var onListText by remember { mutableStateOf(when (result.onList) { true -> onIn; false -> onNot; null -> onAll }) }
-        var genreGrid by remember { mutableStateOf(false) }
-        var tagGrid by remember { mutableStateOf(false) }
-        var tick by remember { mutableIntStateOf(0) }
+        var genreGrid by rememberSaveable { mutableStateOf(false) }
+        var tagGrid by rememberSaveable { mutableStateOf(false) }
+        var tick by rememberSaveable { mutableIntStateOf(0) }
         val spin = remember { Animatable(0f) }
         val scope = rememberCoroutineScope()
 
@@ -195,7 +197,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
                         ChipSection(stringResource(R.string.tags), Anilist.tags?.get(result.isAdult) ?: listOf(), selectedTags, exTags, tagGrid, { tagGrid = it }, tick) { tick++ }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     OutlinedButton(onClick = { dismiss() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.cancel)) }
                     Button(onClick = { commit(true) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.apply)) }
                 }
@@ -243,17 +245,17 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
 
     @Composable
     private fun FilterFields(anilist: Boolean, isAnime: Boolean, v: FilterValues, set: FilterSetters) {
-        Row(Modifier.fillMaxWidth().padding(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.small)) {
             if (anilist) FilterDrop(stringResource(R.string.source), Anilist.source.toList(), v.source, Modifier.weight(1f), onPick = set.source)
             FilterDrop(stringResource(R.string.format), if (isAnime) Anilist.animeFormats else Anilist.mangaFormats, v.format, Modifier.weight(1f), onPick = set.format)
         }
-        Row(Modifier.fillMaxWidth().padding(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.small)) {
             FilterDrop(stringResource(R.string.status_title), if (isAnime) Anilist.animeStatus.toList() else Anilist.mangaStatus.toList(), v.status, Modifier.weight(1f), onPick = set.status)
             if (anilist && isAnime) FilterDrop(stringResource(R.string.season), Anilist.seasons, v.season, Modifier.weight(1f), onPick = set.season)
             FilterDrop(stringResource(R.string.year), (1970 until Calendar.getInstance().get(Calendar.YEAR) + 2).map { it.toString() }.reversed(), v.year, Modifier.weight(1f), onPick = set.year)
         }
         if (anilist) {
-            Row(Modifier.fillMaxWidth().padding(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.small)) {
                 FilterDrop(stringResource(R.string.filter_on_list), listOf(v.onAll, v.onIn, v.onNot), v.onList, Modifier.weight(1f), clearable = false, onPick = set.onList)
             }
         }
@@ -309,7 +311,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
 
     @Composable
     private fun SelectorIcon(icon: Int, options: List<Pair<String, String?>>, onPick: (String?) -> Unit) {
-        var open by remember { mutableStateOf(false) }
+        var open by rememberSaveable { mutableStateOf(false) }
         Box {
             IconButton(onClick = { open = true }) { Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary) }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -322,7 +324,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
 
     @Composable
     private fun FilterDrop(label: String, options: List<String>, value: String, modifier: Modifier, clearable: Boolean = true, onPick: (String) -> Unit) {
-        var open by remember { mutableStateOf(false) }
+        var open by rememberSaveable { mutableStateOf(false) }
         Box(modifier.padding(horizontal = 8.dp)) {
             OutlinedTextField(
                 value = value, onValueChange = {}, readOnly = true, singleLine = true,

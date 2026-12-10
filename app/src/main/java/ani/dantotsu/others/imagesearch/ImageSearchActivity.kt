@@ -1,5 +1,6 @@
 package ani.dantotsu.others.imagesearch
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -134,7 +135,7 @@ class ImageSearchActivity : AppCompatActivity() {
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(16.dp)
+                            .padding(MaterialTheme.padding.medium)
                             .padding(bottom = (navBarHeight / density).dp)
                             .height(64.dp),
                     ) {
@@ -177,7 +178,7 @@ private fun ResultCard(result: ImageSearchViewModel.ImageResult, onClick: () -> 
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth().padding(8.dp).clickable(onClick = onClick),
+        modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.small).clickable(onClick = onClick),
     ) {
         Column {
             NetworkImage(
@@ -185,7 +186,7 @@ private fun ResultCard(result: ImageSearchViewModel.ImageResult, onClick: () -> 
                 Modifier.fillMaxWidth().height(200.dp).background(colorResource(R.color.bg_black)),
                 scaleType = android.widget.ImageView.ScaleType.FIT_CENTER,
             )
-            Column(Modifier.padding(16.dp)) {
+            Column(Modifier.padding(MaterialTheme.padding.medium)) {
                 Text(
                     result.anilist?.title?.romaji.orEmpty(),
                     color = MaterialTheme.colorScheme.onSurface,

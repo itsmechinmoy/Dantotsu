@@ -1,5 +1,7 @@
 package ani.dantotsu.offline
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
@@ -142,8 +144,8 @@ class OfflinePageHost(
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(32.dp), verticalAlignment = Alignment.Top) {
-                    var query by remember { mutableStateOf("") }
+                Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), verticalAlignment = Alignment.Top) {
+                    var query by rememberSaveable { mutableStateOf("") }
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it; onSearch(it) },
@@ -177,7 +179,7 @@ class OfflinePageHost(
                         Icon(
                             painterResource(icon), null, tint = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.alpha(if (style == i) 1f else 0.33f)
-                                .clickable { style = i; onStyle(i) }.padding(8.dp),
+                                .clickable { style = i; onStyle(i) }.padding(MaterialTheme.padding.small),
                         )
                     }
                 }
@@ -185,7 +187,7 @@ class OfflinePageHost(
                     Text(
                         empty.text, color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
                     )
                 }
                 AndroidView({ refresh }, Modifier.fillMaxWidth().weight(1f))

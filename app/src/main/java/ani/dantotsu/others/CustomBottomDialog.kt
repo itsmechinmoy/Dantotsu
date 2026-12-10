@@ -1,5 +1,6 @@
 package ani.dantotsu.others
 
+import ani.dantotsu.ui.theme.padding
 import android.graphics.Color
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -94,7 +95,7 @@ open class CustomBottomDialog : ComposeBottomSheetFragment() {
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
                 )
                 HorizontalDivider()
                 Column(Modifier.fillMaxWidth().padding(horizontal = (horizontalMarginDp ?: 32).dp)) {
@@ -126,7 +127,7 @@ open class CustomBottomDialog : ComposeBottomSheetFragment() {
                         )
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(8.dp)) {
+                Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.small)) {
                     negativeText?.let { DialogButton(it, Modifier.weight(1f)) { negativeCallback?.invoke() } }
                     positiveText?.let { DialogButton(it, Modifier.weight(1f)) { positiveCallback?.invoke() } }
                 }
@@ -141,7 +142,7 @@ open class CustomBottomDialog : ComposeBottomSheetFragment() {
             shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
-            modifier = modifier.padding(8.dp).height(56.dp),
+            modifier = modifier.padding(MaterialTheme.padding.small).height(56.dp),
         ) {
             Text(text, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp))
         }

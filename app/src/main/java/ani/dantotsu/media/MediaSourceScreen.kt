@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.runtime.Stable
+import ani.dantotsu.ui.theme.padding
 import android.content.Context
 import android.view.View
 import androidx.compose.foundation.background
@@ -41,6 +43,7 @@ import ani.dantotsu.ui.theme.PoppinsFamily
  * State behind the shared anime/manga/novel source list screen. Its member names mirror the old
  * view-binding fields so the three fragments keep their existing wiring.
  */
+@Stable
 class MediaSourceUi(context: Context) {
     val mediaSourceRecycler = RecyclerView(context).apply {
         clipToPadding = false
@@ -87,11 +90,11 @@ fun MediaSourceScreen(ui: MediaSourceUi) {
             Text(
                 it, color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(32.dp),
+                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(MaterialTheme.padding.extraLarge),
             )
         }
         if (ui.progressVisibility == View.VISIBLE) {
-            CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(32.dp))
+            CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(MaterialTheme.padding.extraLarge))
         }
         if (ui.scrollTopVisible) {
             Box(

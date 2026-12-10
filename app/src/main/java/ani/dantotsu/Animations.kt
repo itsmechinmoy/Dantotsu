@@ -1,5 +1,6 @@
 package ani.dantotsu
 
+import ani.dantotsu.ui.theme.padding
 import android.animation.ObjectAnimator
 import android.content.Context
 import android.os.CountDownTimer
@@ -111,7 +112,7 @@ fun CountdownBadge(episode: Int, airingAt: Long) {
     }
     if (remaining <= 0) return
     val a = remaining
-    Column(Modifier.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.padding(MaterialTheme.padding.small), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             context.getString(R.string.episode_release_countdown, episode).uppercase(),
             color = colorResource(R.color.fg), textAlign = TextAlign.Center,

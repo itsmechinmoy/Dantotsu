@@ -1,5 +1,6 @@
 package ani.dantotsu.media.manga.mangareader
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -101,7 +102,7 @@ class ChapterLoaderDialog : ComposeBottomSheetFragment() {
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                     modifier = Modifier.fillMaxWidth().padding(10.dp),
                 )
-                TextButton(onClick = { dismiss() }, modifier = Modifier.align(Alignment.End).padding(16.dp)) {
+                TextButton(onClick = { dismiss() }, modifier = Modifier.align(Alignment.End).padding(MaterialTheme.padding.medium)) {
                     Text(getString(android.R.string.cancel), style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp))
                 }
             }

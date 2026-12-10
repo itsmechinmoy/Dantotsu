@@ -1,5 +1,6 @@
 package ani.dantotsu.parsers
 
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -62,7 +63,7 @@ class ExtensionTestItem(
     @Composable
     override fun Content() {
         val context = LocalContext.current
-        Column(Modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.small).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AndroidView(
                     factory = { ctx -> ImageView(ctx) },

@@ -1,5 +1,8 @@
 package ani.dantotsu.torrent
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.Stable
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +53,7 @@ import ani.dantotsu.ui.components.SheetSurface
 import ani.dantotsu.ui.theme.PoppinsFamily
 
 /** What the torrent sheet currently shows; the fragment mutates it as loading progresses. */
+@Stable
 class TorrentSheetUi {
     var input by mutableStateOf("")
     var coverUrl by mutableStateOf<String?>(null)
@@ -77,7 +81,7 @@ internal fun TorrentSheetContent(
     onPickFile: () -> Unit,
 ) {
     SheetSurface {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.medium)) {
             Text(
                 stringResource(R.string.play_magnet_or_torrent),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -143,7 +147,7 @@ private fun LinkRow(ui: TorrentSheetUi, onLink: () -> Unit) {
                     Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
-            Button(onClick = onLink, modifier = Modifier.padding(8.dp)) { Text(ui.linkButton, fontSize = 12.sp) }
+            Button(onClick = onLink, modifier = Modifier.padding(MaterialTheme.padding.small)) { Text(ui.linkButton, fontSize = 12.sp) }
         }
     }
 }
@@ -151,10 +155,10 @@ private fun LinkRow(ui: TorrentSheetUi, onLink: () -> Unit) {
 @Composable
 private fun LoadStatus(ui: TorrentSheetUi) {
     if (ui.progress) {
-        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     }
     ui.status?.let {
-        Text(it, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(8.dp))
+        Text(it, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(MaterialTheme.padding.small))
     }
     if (ui.info) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
@@ -169,7 +173,7 @@ private fun LoadStatus(ui: TorrentSheetUi) {
 
 @Composable
 private fun FolderDropdown(ui: TorrentSheetUi) {
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().padding(10.dp)) {
         OutlinedTextField(
             value = ui.folderSelected, onValueChange = {}, readOnly = true, singleLine = true,

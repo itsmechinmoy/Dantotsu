@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.theme.padding
 import android.widget.ImageView
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -167,9 +168,9 @@ fun MediaPageSmallCard(
     Box(Modifier.fillMaxSize()) {
         PageBanner(media)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))))
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 110.dp).padding(24.dp)) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 110.dp).padding(MaterialTheme.padding.large)) {
             Row(Modifier.fillMaxWidth()) {
-                Box(Modifier.padding(8.dp)) {
+                Box(Modifier.padding(MaterialTheme.padding.small)) {
                     Box(
                         Modifier.clip(RoundedCornerShape(16.dp))
                             .combinedClickable(onClick = { onClick(cover) }, onLongClick = onLongClick),
@@ -207,7 +208,7 @@ fun MediaPageSmallCard(
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.small)) {
                 Row(Modifier.width(108.dp)) {
                     Text(totalCount, color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp)
                     Text(totalLabel, color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alpha(0.66f))

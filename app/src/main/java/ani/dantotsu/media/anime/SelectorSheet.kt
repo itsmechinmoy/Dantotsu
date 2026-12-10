@@ -1,5 +1,7 @@
 package ani.dantotsu.media.anime
 
+import androidx.compose.runtime.Stable
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -43,6 +45,7 @@ import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.ui.theme.PoppinsFamily
 
 /** Mutable state the stream selector sheet draws; the fragment flips these from its loading code. */
+@Stable
 class SelectorUi {
     var recycler: RecyclerView? = null
     var listVisible by mutableStateOf(true)
@@ -60,11 +63,11 @@ private val Heading = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWei
 
 @Composable
 fun SelectorSheet(ui: SelectorUi, newRecycler: () -> RecyclerView) {
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(MaterialTheme.padding.medium)) {
         if (ui.autoVisible) {
             Column(Modifier.align(Alignment.Center).padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(ui.title ?: stringResource(R.string.auto_select_server), color = MaterialTheme.colorScheme.onSurface, style = Heading)
-                CircularProgressIndicator(Modifier.padding(16.dp))
+                CircularProgressIndicator(Modifier.padding(MaterialTheme.padding.medium))
                 Text(ui.autoText, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
                 if (ui.cancelVisible) {
                     Button(onClick = ui.onCancel, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(android.R.string.cancel)) }
@@ -73,7 +76,7 @@ fun SelectorSheet(ui: SelectorUi, newRecycler: () -> RecyclerView) {
         }
         if (ui.listVisible) {
             Column(Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.server_selector), color = MaterialTheme.colorScheme.onSurface, style = Heading, modifier = Modifier.padding(8.dp))
+                Text(stringResource(R.string.server_selector), color = MaterialTheme.colorScheme.onSurface, style = Heading, modifier = Modifier.padding(MaterialTheme.padding.small))
                 if (ui.makeDefaultVisible) {
                     Row(
                         Modifier.clickable {
@@ -94,7 +97,7 @@ fun SelectorSheet(ui: SelectorUi, newRecycler: () -> RecyclerView) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (ui.progress) {
-                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
             }
         }
@@ -133,7 +136,7 @@ fun UrlCard(
                 }
             }
         }
-        if (showSub) Icon(painterResource(R.drawable.ic_round_subtitles_24), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(40.dp).clickable(onClick = onSub).padding(8.dp))
-        if (showDownload) Icon(painterResource(R.drawable.ic_download_24), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(40.dp).clickable(onClick = onDownload).padding(8.dp))
+        if (showSub) Icon(painterResource(R.drawable.ic_round_subtitles_24), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(40.dp).clickable(onClick = onSub).padding(MaterialTheme.padding.small))
+        if (showDownload) Icon(painterResource(R.drawable.ic_download_24), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(40.dp).clickable(onClick = onDownload).padding(MaterialTheme.padding.small))
     }
 }

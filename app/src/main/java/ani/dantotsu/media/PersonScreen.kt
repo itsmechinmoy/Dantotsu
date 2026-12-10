@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.widget.TextView
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -112,28 +113,28 @@ fun PersonScreen(
                             Icon(
                                 painterResource(if (isFav) R.drawable.ic_round_favorite_24 else R.drawable.ic_round_favorite_border_24),
                                 null, tint = colorResource(R.color.bg_opp),
-                                modifier = Modifier.size(48.dp).clickable { onFav() }.padding(8.dp),
+                                modifier = Modifier.size(48.dp).clickable { onFav() }.padding(MaterialTheme.padding.small),
                             )
                         }
                         Icon(
                             painterResource(R.drawable.ic_round_share_24), null, tint = colorResource(R.color.bg_opp),
-                            modifier = Modifier.size(48.dp).combinedClickableShare(onShare, onShareLong).padding(8.dp),
+                            modifier = Modifier.size(48.dp).combinedClickableShare(onShare, onShareLong).padding(MaterialTheme.padding.small),
                         )
                     }
                 }
             }
             if (loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.large), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 }
             }
             content()
         }
         Surface(
             shape = CircleShape, color = MaterialTheme.colorScheme.background, shadowElevation = 2.dp,
-            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).size(32.dp).clickable { onClose() },
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(MaterialTheme.padding.medium).size(32.dp).clickable { onClose() },
         ) {
-            Icon(painterResource(R.drawable.ic_round_close_24), null, tint = onBackground, modifier = Modifier.padding(4.dp))
+            Icon(painterResource(R.drawable.ic_round_close_24), null, tint = onBackground, modifier = Modifier.padding(MaterialTheme.padding.extraSmall))
         }
     }
 }
@@ -166,7 +167,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text, color = MaterialTheme.colorScheme.onBackground,
         style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp),
-        modifier = modifier.padding(8.dp),
+        modifier = modifier.padding(MaterialTheme.padding.small),
     )
 }
 

@@ -1,5 +1,6 @@
 package ani.dantotsu.media.manga.mangareader.ocr
 
+import ani.dantotsu.ui.theme.padding
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -72,7 +73,7 @@ class OcrTranslationBottomSheet : ComposeBottomSheetFragment() {
     @Composable
     override fun Content() {
         SheetSurface {
-            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium)) {
                 Text(
                     "Manga Translator (OCR)",
                     color = MaterialTheme.colorScheme.onSurface,

@@ -1,5 +1,6 @@
 package ani.dantotsu.settings.paging
 
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -68,7 +69,7 @@ fun AvailableExtensionRow(
             modifier = Modifier.rotate(angle).clickable(enabled = !installing) {
                 installing = true
                 onInstall()
-            }.padding(4.dp),
+            }.padding(MaterialTheme.padding.extraSmall),
         )
     }
 }

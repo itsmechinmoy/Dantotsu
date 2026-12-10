@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
@@ -100,7 +101,7 @@ class GenreActivity : AppCompatActivity() {
                         }
                     }
                     if (loading.value) {
-                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                     }
                 }
             }
@@ -143,7 +144,7 @@ class GenreActivity : AppCompatActivity() {
 @Composable
 fun GenreCard(name: String, image: String?, height: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     Box(
-        Modifier.padding(8.dp).fillMaxWidth().height(height).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        Modifier.padding(MaterialTheme.padding.small).fillMaxWidth().height(height).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         NetworkImage(image ?: "", Modifier.fillMaxSize())
