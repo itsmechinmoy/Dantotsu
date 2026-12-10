@@ -144,21 +144,7 @@ class NotificationItem(
                 NetworkImage(look.bannerUrl, Modifier.fillMaxSize().alpha(0.5f))
                 Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))))
                 Row(Modifier.fillMaxSize().padding(horizontal = Dp(16f)), verticalAlignment = Alignment.CenterVertically) {
-                    if (!look.hideCover) {
-                        if (look.user) {
-                            Box(Modifier.size(Dp(64f)).clip(CircleShape).combinedClickable(onClick = { look.onCover?.invoke() }, onLongClick = { dialog(context, scope) })) {
-                                if (look.comment) {
-                                    Icon(painterResource(R.drawable.ic_dantotsu_round), null, tint = Color.Unspecified, modifier = Modifier.fillMaxSize())
-                                } else {
-                                    NetworkImage(look.coverUrl, Modifier.fillMaxSize())
-                                }
-                            }
-                        } else {
-                            Box(Modifier.size(width = Dp(88f), height = Dp(128f)).clip(RoundedCornerShape(Dp(16f))).combinedClickable(onClick = { look.onCover?.invoke() ?: look.onBanner?.invoke() }, onLongClick = { dialog(context, scope) })) {
-                                NetworkImage(look.coverUrl, Modifier.fillMaxSize())
-                            }
-                        }
-                    }
+                    if (!look.hideCover) NotificationCover(look) { dialog(context, scope) }
                     Column(Modifier.weight(1f).padding(start = Dp(12f), end = Dp(32f))) {
                         Text(text, color = Color.White, fontSize = 13.sp, maxLines = if (look.user) 3 else 5, overflow = TextOverflow.Ellipsis)
                         Text(ActivityItemBuilder.getDateTime(notification.createdAt), color = Color.White, fontSize = 11.sp, modifier = Modifier.alpha(0.7f))
@@ -170,10 +156,10 @@ class NotificationItem(
                 )
             }
             if (pending) {
-                val targetUserId = notification.user?.id ?: notification.userId ?: 0
-                fun decide(approve: Boolean) {
+                FollowRequestButtons(busy) { approve ->
                     busy = true
                     scope.launch(Dispatchers.IO) {
+                        val targetUserId = notification.user?.id ?: notification.userId ?: 0
                         val res = if (approve) Anilist.mutation.approveFollowRequest(targetUserId) else Anilist.mutation.declineFollowRequest(targetUserId)
                         withContext(Dispatchers.Main) {
                             if (res != null) {
@@ -188,11 +174,34 @@ class NotificationItem(
                         }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = Dp(4f)), horizontalArrangement = Arrangement.spacedBy(Dp(8f))) {
-                    Button({ decide(true) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(context.getString(R.string.accept)) }
-                    OutlinedButton({ decide(false) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(context.getString(R.string.decline)) }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun NotificationCover(look: Look, onLongPress: () -> Unit) {
+        if (look.user) {
+            Box(Modifier.size(Dp(64f)).clip(CircleShape).combinedClickable(onClick = { look.onCover?.invoke() }, onLongClick = onLongPress)) {
+                if (look.comment) {
+                    Icon(painterResource(R.drawable.ic_dantotsu_round), null, tint = Color.Unspecified, modifier = Modifier.fillMaxSize())
+                } else {
+                    NetworkImage(look.coverUrl, Modifier.fillMaxSize())
                 }
             }
+        } else {
+            Box(Modifier.size(width = Dp(88f), height = Dp(128f)).clip(RoundedCornerShape(Dp(16f))).combinedClickable(onClick = { look.onCover?.invoke() ?: look.onBanner?.invoke() }, onLongClick = onLongPress)) {
+                NetworkImage(look.coverUrl, Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    @Composable
+    private fun FollowRequestButtons(busy: Boolean, onDecide: (approve: Boolean) -> Unit) {
+        val context = LocalContext.current
+        Row(Modifier.fillMaxWidth().padding(top = Dp(4f)), horizontalArrangement = Arrangement.spacedBy(Dp(8f))) {
+            Button({ onDecide(true) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(context.getString(R.string.accept)) }
+            OutlinedButton({ onDecide(false) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(context.getString(R.string.decline)) }
         }
     }
 
