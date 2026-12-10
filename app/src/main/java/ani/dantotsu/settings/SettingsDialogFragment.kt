@@ -116,68 +116,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
         val card = colorResource(R.color.nav_bg_inv)
 
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            Row(Modifier.fillMaxWidth().padding(16.dp)) {
-                Box(
-                    Modifier.padding(4.dp).size(52.dp).clip(CircleShape).background(card)
-                        .clickable { openActiveServiceProfile(service) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (loggedIn) NetworkImage(serviceAvatarUrl(service), Modifier.size(52.dp))
-                    else Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
-                }
-                Column(Modifier.weight(1f).padding(start = 16.dp).height(64.dp), verticalArrangement = Arrangement.Center) {
-                    if (loggedIn) {
-                        Text(
-                            serviceDisplayName(service).orEmpty(),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                        )
-                    }
-                    Text(
-                        stringResource(if (loggedIn) R.string.logout else R.string.login),
-                        color = MaterialTheme.colorScheme.secondary,
-                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                        modifier = Modifier.clickable {
-                            if (loggedIn) promptLogout(service) else { dismiss(); startServiceLogin(service) }
-                        }.padding(vertical = 4.dp),
-                    )
-                }
-                if (isAnilist) {
-                    Box(Modifier.padding(top = 4.dp, end = 16.dp)) {
-                        Box(
-                            Modifier.size(52.dp).clip(CircleShape).background(card).clickable {
-                                if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
-                                    snackString(getString(R.string.rescue_mode_active))
-                                } else {
-                                    startActivity(Intent(activity, NotificationActivity::class.java))
-                                    dismiss()
-                                }
-                            },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painterResource(
-                                    if (unread > 0) R.drawable.ic_round_notifications_active_24
-                                    else R.drawable.ic_round_notifications_none_24
-                                ),
-                                null,
-                                tint = colorResource(R.color.bg_opp),
-                            )
-                        }
-                        if (unread > 0) {
-                            Box(
-                                Modifier.align(Alignment.BottomEnd).size(18.dp).clip(CircleShape).background(Color(0xFFC6140A)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    unread.toString(), color = Color(0xFFF3F3F3),
-                                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            AccountHeader(service, loggedIn, unread, card)
             MenuRow(R.drawable.ic_incognito_24, stringResource(R.string.incognito_mode), toggle = incognito) {
                 incognito = !incognito
                 PrefManager.setVal(PrefName.Incognito, incognito)
@@ -222,6 +161,75 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
             }
             MenuRow(R.drawable.ic_round_settings_24, stringResource(R.string.settings), tint = false, bottomGap = true) {
                 startActivity(Intent(activity, SettingsActivity::class.java)); dismiss()
+            }
+        }
+    }
+
+    @Composable
+    private fun AccountHeader(service: MediaServiceType, loggedIn: Boolean, unread: Int, card: Color) {
+        Row(Modifier.fillMaxWidth().padding(16.dp)) {
+            Box(
+                Modifier.padding(4.dp).size(52.dp).clip(CircleShape).background(card)
+                    .clickable { openActiveServiceProfile(service) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (loggedIn) NetworkImage(serviceAvatarUrl(service), Modifier.size(52.dp))
+                else Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
+            }
+            Column(Modifier.weight(1f).padding(start = 16.dp).height(64.dp), verticalArrangement = Arrangement.Center) {
+                if (loggedIn) {
+                    Text(
+                        serviceDisplayName(service).orEmpty(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                    )
+                }
+                Text(
+                    stringResource(if (loggedIn) R.string.logout else R.string.login),
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                    modifier = Modifier.clickable {
+                        if (loggedIn) promptLogout(service) else { dismiss(); startServiceLogin(service) }
+                    }.padding(vertical = 4.dp),
+                )
+            }
+            if (service == MediaServiceType.ANILIST) NotificationBell(unread, card)
+        }
+    }
+
+    @Composable
+    private fun NotificationBell(unread: Int, card: Color) {
+        Box(Modifier.padding(top = 4.dp, end = 16.dp)) {
+            Box(
+                Modifier.size(52.dp).clip(CircleShape).background(card).clickable {
+                    if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+                        snackString(getString(R.string.rescue_mode_active))
+                    } else {
+                        startActivity(Intent(activity, NotificationActivity::class.java))
+                        dismiss()
+                    }
+                },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(
+                        if (unread > 0) R.drawable.ic_round_notifications_active_24
+                        else R.drawable.ic_round_notifications_none_24
+                    ),
+                    null,
+                    tint = colorResource(R.color.bg_opp),
+                )
+            }
+            if (unread > 0) {
+                Box(
+                    Modifier.align(Alignment.BottomEnd).size(18.dp).clip(CircleShape).background(Color(0xFFC6140A)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        unread.toString(), color = Color(0xFFF3F3F3),
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+                    )
+                }
             }
         }
     }
