@@ -2,229 +2,224 @@ package ani.dantotsu.settings
 
 import android.content.Intent
 import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.View
-import android.view.ViewGroup
-import android.widget.AutoCompleteTextView
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.PrimaryScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.core.view.isGone
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
-import androidx.viewpager2.adapter.FragmentStateAdapter
-import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ActivityExtensionsBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.media.MediaType
-import ani.dantotsu.navBarHeight
-import ani.dantotsu.others.AndroidBug5497Workaround
 import ani.dantotsu.others.LanguageMapper
 import ani.dantotsu.parsers.ParserTestActivity
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.components.FragmentTabsHost
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.util.customAlertDialog
-import com.google.android.material.tabs.TabLayout
-import com.google.android.material.tabs.TabLayoutMediator
 import java.util.Locale
 
 class ExtensionsActivity : AppCompatActivity() {
-    lateinit var binding: ActivityExtensionsBinding
+    private val tabs = listOf(
+        "Installed Anime", "Available Anime", "Installed Manga", "Available Manga", "Installed Novels", "Available Novels"
+    )
+    private var selectedTab by mutableIntStateOf(0)
+    private var query by mutableStateOf("")
+    private var prefShown by mutableStateOf(false)
+    private var title by mutableStateOf("")
+
+    /** Called by installed-extension fragments when they open a settings page over the lists. */
+    fun setPrefFragmentShown(shown: Boolean, titleName: String? = null) {
+        prefShown = shown
+        title = if (shown) titleName ?: "" else getString(R.string.extensions)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         ThemeManager(this).applyTheme()
-        binding = ActivityExtensionsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
         initActivity(this)
-        AndroidBug5497Workaround.assistActivity(this) {
-            if (it) {
-                binding.searchView.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                    bottomMargin = statusBarHeight
-                }
-            } else {
-                binding.searchView.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                    bottomMargin = statusBarHeight + navBarHeight
-                }
-            }
-        }
-
-        binding.searchView.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = statusBarHeight + navBarHeight
-        }
+        title = getString(R.string.extensions)
 
         supportFragmentManager.addOnBackStackChangedListener {
-            val hasPrefFragment = supportFragmentManager.findFragmentById(R.id.fragmentExtensionsContainer) != null
-            findViewById<ViewPager2>(R.id.viewPager).isVisible = !hasPrefFragment
-            findViewById<TabLayout>(R.id.tabLayout).isVisible = !hasPrefFragment
-            findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.searchView).isVisible = !hasPrefFragment
-            binding.languageselect.isVisible = !hasPrefFragment
-            findViewById<android.widget.FrameLayout>(R.id.fragmentExtensionsContainer).isGone = !hasPrefFragment
-            if (!hasPrefFragment) {
-                findViewById<android.widget.TextView>(R.id.extensions).text = getString(R.string.extensions)
-            }
+            val has = supportFragmentManager.findFragmentById(R.id.fragmentExtensionsContainer) != null
+            setPrefFragmentShown(has, title)
         }
 
-        binding.testButton.setOnClickListener {
-            ContextCompat.startActivity(
-                this,
-                Intent(this, ParserTestActivity::class.java),
-                null
-            )
-        }
-
-        val tabLayout = findViewById<TabLayout>(R.id.tabLayout)
-        val viewPager = findViewById<ViewPager2>(R.id.viewPager)
-        viewPager.offscreenPageLimit = 1
-
-        viewPager.adapter = object : FragmentStateAdapter(this) {
-            override fun getItemCount(): Int = 6
-
-            override fun createFragment(position: Int): Fragment {
-                return when (position) {
-                    0 -> InstalledAnimeExtensionsFragment()
-                    1 -> AnimeExtensionsFragment()
-                    2 -> InstalledMangaExtensionsFragment()
-                    3 -> MangaExtensionsFragment()
-                    4 -> InstalledNovelExtensionsFragment()
-                    5 -> NovelExtensionsFragment()
-                    else -> AnimeExtensionsFragment()
-                }
-            }
-
-        }
-
-        val searchView: AutoCompleteTextView = findViewById(R.id.searchViewText)
-
-        tabLayout.addOnTabSelectedListener(
-            object : TabLayout.OnTabSelectedListener {
-                override fun onTabSelected(tab: TabLayout.Tab) {
-                    searchView.setText("")
-                    searchView.clearFocus()
-                    tabLayout.clearFocus()
-                    if (tab.text?.contains("Installed") == true) binding.languageselect.visibility =
-                        View.GONE
-                    else binding.languageselect.visibility = View.VISIBLE
-                    viewPager.updateLayoutParams<ViewGroup.LayoutParams> {
-                        height = ViewGroup.LayoutParams.MATCH_PARENT
+        setContent {
+            DantotsuTheme {
+                val focus = LocalFocusManager.current
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding().imePadding()) {
+                    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            title, color = MaterialTheme.colorScheme.primary,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                            modifier = Modifier.weight(1f).padding(horizontal = 32.dp),
+                        )
+                        if (!prefShown) {
+                            HeaderIcon(R.drawable.ic_round_search_sources_24) {
+                                startActivity(Intent(this@ExtensionsActivity, ParserTestActivity::class.java))
+                            }
+                            HeaderIcon(R.drawable.ic_github) { openRepositories() }
+                            if (!tabs[selectedTab].contains("Installed")) {
+                                HeaderIcon(R.drawable.ic_round_translate_24) { pickLanguage() }
+                            }
+                            Box(Modifier.padding(end = 16.dp))
+                        }
                     }
-
-                    if (tab.text?.contains("Anime") == true) {
-                        generateRepositoryButton(MediaType.ANIME)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        Column(Modifier.fillMaxSize()) {
+                            if (!prefShown) {
+                                PrimaryScrollableTabRow(
+                                    selectedTabIndex = selectedTab,
+                                    containerColor = MaterialTheme.colorScheme.background,
+                                    edgePadding = 16.dp,
+                                ) {
+                                    tabs.forEachIndexed { i, name ->
+                                        Tab(
+                                            selected = selectedTab == i,
+                                            onClick = {
+                                                selectedTab = i
+                                                query = ""
+                                                focus.clearFocus()
+                                            },
+                                            text = {
+                                                Text(name, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp))
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                if (!prefShown) {
+                                    FragmentTabsHost(
+                                        supportFragmentManager,
+                                        tabCount = tabs.size,
+                                        selected = selectedTab,
+                                        modifier = Modifier.fillMaxSize(),
+                                    ) { createTab(it) }
+                                }
+                                AndroidView(
+                                    factory = { ctx ->
+                                        android.widget.FrameLayout(ctx).apply { id = R.id.fragmentExtensionsContainer }
+                                    },
+                                    update = { it.visibility = if (prefShown) android.view.View.VISIBLE else android.view.View.GONE },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
                     }
-                    if (tab.text?.contains("Manga") == true) {
-                        generateRepositoryButton(MediaType.MANGA)
-                    }
-                    if (tab.text?.contains("Novels") == true) {
-                        generateRepositoryButton(MediaType.NOVEL)
-                    }
-                }
-
-                override fun onTabUnselected(tab: TabLayout.Tab) {
-                    viewPager.updateLayoutParams<ViewGroup.LayoutParams> {
-                        height = ViewGroup.LayoutParams.MATCH_PARENT
-                    }
-                    tabLayout.clearFocus()
-                }
-
-                override fun onTabReselected(tab: TabLayout.Tab) {
-                    viewPager.updateLayoutParams<ViewGroup.LayoutParams> {
-                        height = ViewGroup.LayoutParams.MATCH_PARENT
-                    }
-                    // Do nothing
-                }
-            }
-        )
-
-        TabLayoutMediator(tabLayout, viewPager) { tab, position ->
-            tab.text = when (position) {
-                0 -> "Installed Anime"
-                1 -> "Available Anime"
-                2 -> "Installed Manga"
-                3 -> "Available Manga"
-                4 -> "Installed Novels"
-                5 -> "Available Novels"
-                else -> null
-            }
-        }.attach()
-
-
-        searchView.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) {
-            }
-
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
-            }
-
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                val currentFragment =
-                    supportFragmentManager.findFragmentByTag("f${viewPager.currentItem}")
-                if (currentFragment is SearchQueryHandler) {
-                    currentFragment.updateContentBasedOnQuery(s?.toString()?.trim())
-                }
-            }
-        })
-
-        initActivity(this)
-        binding.languageselect.setOnClickListener {
-            val languageOptions =
-                LanguageMapper.Companion.Language.entries.map { entry ->
-                    entry.name.lowercase().replace("_", " ")
-                        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
-                }.toTypedArray()
-            val listOrder: String = PrefManager.getVal(PrefName.LangSort)
-            val index = LanguageMapper.Companion.Language.entries.toTypedArray()
-                .indexOfFirst { it.code == listOrder }
-            customAlertDialog().apply {
-                setTitle("Language")
-                singleChoiceItems(languageOptions, index) { selected ->
-                    PrefManager.setVal(
-                        PrefName.LangSort,
-                        LanguageMapper.Companion.Language.entries[selected].code
-                    )
-                    val currentFragment =
-                        supportFragmentManager.findFragmentByTag("f${viewPager.currentItem}")
-                    if (currentFragment is SearchQueryHandler) {
-                        currentFragment.notifyDataChanged()
+                    if (!prefShown) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = {
+                                query = it
+                                (supportFragmentManager.findFragmentByTag("tab$selectedTab") as? SearchQueryHandler)
+                                    ?.updateContentBasedOnQuery(it.trim())
+                            },
+                            singleLine = true,
+                            placeholder = { Text(getString(R.string.search), style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)) },
+                            trailingIcon = { Icon(painterResource(R.drawable.ic_round_search_24), null) },
+                            textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
+                            shape = RoundedCornerShape(28.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.background,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                            ),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
                     }
                 }
-                show()
             }
-        }
-        binding.settingsContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
         }
     }
 
-    private fun generateRepositoryButton(type: MediaType) {
-        binding.openSettingsButton.setOnClickListener {
-            val repos: Set<String> = when (type) {
-                MediaType.ANIME -> {
-                    PrefManager.getVal(PrefName.AnimeExtensionRepos)
-                }
+    @androidx.compose.runtime.Composable
+    private fun HeaderIcon(icon: Int, onClick: () -> Unit) {
+        Icon(
+            painterResource(icon), null, tint = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.size(48.dp).clickable(onClick = onClick).padding(12.dp),
+        )
+    }
 
-                MediaType.MANGA -> {
-                    PrefManager.getVal(PrefName.MangaExtensionRepos)
-                }
+    private fun createTab(position: Int): Fragment = when (position) {
+        0 -> InstalledAnimeExtensionsFragment()
+        1 -> AnimeExtensionsFragment()
+        2 -> InstalledMangaExtensionsFragment()
+        3 -> MangaExtensionsFragment()
+        4 -> InstalledNovelExtensionsFragment()
+        5 -> NovelExtensionsFragment()
+        else -> AnimeExtensionsFragment()
+    }
 
-                MediaType.NOVEL -> {
-                    PrefManager.getVal(PrefName.NovelExtensionRepos)
-                }
+    private fun pickLanguage() {
+        val languageOptions = LanguageMapper.Companion.Language.entries.map { entry ->
+            entry.name.lowercase().replace("_", " ")
+                .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+        }.toTypedArray()
+        val listOrder: String = PrefManager.getVal(PrefName.LangSort)
+        val index = LanguageMapper.Companion.Language.entries.toTypedArray().indexOfFirst { it.code == listOrder }
+        customAlertDialog().apply {
+            setTitle("Language")
+            singleChoiceItems(languageOptions, index) { selected ->
+                PrefManager.setVal(PrefName.LangSort, LanguageMapper.Companion.Language.entries[selected].code)
+                (supportFragmentManager.findFragmentByTag("tab$selectedTab") as? SearchQueryHandler)?.notifyDataChanged()
             }
-            AddRepositoryBottomSheet.newInstance(
-                type,
-                repos.toList(),
-                AddRepositoryBottomSheet::addRepo,
-                AddRepositoryBottomSheet::removeRepo
-
-            ).show(supportFragmentManager, "add_repo")
+            show()
         }
+    }
+
+    private fun openRepositories() {
+        val name = tabs[selectedTab]
+        val type = when {
+            name.contains("Manga") -> MediaType.MANGA
+            name.contains("Novels") -> MediaType.NOVEL
+            else -> MediaType.ANIME
+        }
+        val repos: Set<String> = when (type) {
+            MediaType.ANIME -> PrefManager.getVal(PrefName.AnimeExtensionRepos)
+            MediaType.MANGA -> PrefManager.getVal(PrefName.MangaExtensionRepos)
+            MediaType.NOVEL -> PrefManager.getVal(PrefName.NovelExtensionRepos)
+        }
+        AddRepositoryBottomSheet.newInstance(
+            type, repos.toList(), AddRepositoryBottomSheet::addRepo, AddRepositoryBottomSheet::removeRepo
+        ).show(supportFragmentManager, "add_repo")
     }
 }
 
