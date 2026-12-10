@@ -40,7 +40,6 @@ import ani.dantotsu.connections.anilist.AnilistHomeViewModel
 import ani.dantotsu.connections.anilist.getUserId
 import ani.dantotsu.connections.mapping.IdMapper
 import ani.dantotsu.currContext
-import ani.dantotsu.databinding.FragmentHomeBinding
 import ani.dantotsu.home.status.UserStatusAdapter
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.Media
@@ -73,35 +72,52 @@ import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.min
 
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import ani.dantotsu.ui.theme.DantotsuTheme
 class HomeFragment : Fragment() {
-    private var _binding: FragmentHomeBinding? = null
-    private val binding get() = _binding!!
+    private lateinit var ui: HomeScreenState
+    private var viewCreated = false
+    val model: AnilistHomeViewModel by activityViewModels()
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = FragmentHomeBinding.inflate(inflater, container, false)
-        return binding.root
+        val ctx = requireContext()
+        ui = HomeScreenState(getString(R.string.hidden))
+        val mangaTab = { if (MediaServiceType.current() == MediaServiceType.MANGABAKA) 0 else 2 }
+        ui.rows = listOf(
+            HomeMediaRow(getString(R.string.continue_watching), R.drawable.ic_round_movie_filter_24, R.string.empty, R.string.browse_anime) { bottomBarOrNull?.selectTabAt(0) },
+            HomeMediaRow(getString(R.string.fav_anime), R.drawable.ic_round_heart_broken_24, R.string.empty_fav),
+            HomeMediaRow(getString(R.string.planned_anime), R.drawable.ic_round_movie_filter_24, R.string.empty, R.string.browse_anime) { bottomBarOrNull?.selectTabAt(0) },
+            HomeMediaRow(getString(R.string.continue_reading), R.drawable.ic_round_import_contacts_24, R.string.empty, R.string.browse_manga) { bottomBarOrNull?.selectTabAt(mangaTab()) },
+            HomeMediaRow(getString(R.string.fav_manga), R.drawable.ic_round_heart_broken_24, R.string.empty_fav),
+            HomeMediaRow(getString(R.string.planned_manga), R.drawable.ic_round_import_contacts_24, R.string.empty, R.string.browse_manga) { bottomBarOrNull?.selectTabAt(mangaTab()) },
+            HomeMediaRow(getString(R.string.recommended), R.drawable.ic_round_auto_awesome_24, R.string.get_recommendations),
+            null,
+            HomeMediaRow(getString(R.string.missing_sequels), R.drawable.ic_round_movie_filter_24, R.string.no_missing_sequels),
+        )
+        viewCreated = true
+        return ComposeView(ctx).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { DantotsuTheme { HomeScreen(ui, navBarHeight) } }
+        }
     }
 
     override fun onDestroyView() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            _binding?.homeScroll?.setOnScrollChangeListener(null as View.OnScrollChangeListener?)
-        }
         super.onDestroyView()
         Refresh.activity.remove(this.hashCode())
-        _binding = null
+        viewCreated = false
     }
-
-    val model: AnilistHomeViewModel by activityViewModels()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         val scope = viewLifecycleOwner.lifecycleScope
         Logger.log("HomeFragment")
 
         setupHeaderListeners()
-        setupScrollAndInsets()
+        setupScrollAndRefresh()
 
         // UserData
         loadUserData()
@@ -109,78 +125,65 @@ class HomeFragment : Fragment() {
         // List Images
         model.getListImages().observe(viewLifecycleOwner) {
             if (it.isNotEmpty()) {
-                binding.homeAnimeListImage.loadImage(it[0] ?: "https://bit.ly/31bsIHq")
-                binding.homeMangaListImage.loadImage(it[1] ?: "https://bit.ly/2ZGfcuG")
+                ui.animeListImage = it[0] ?: "https://bit.ly/31bsIHq"
+                ui.mangaListImage = it[1] ?: "https://bit.ly/2ZGfcuG"
             }
         }
 
         setupMediaSections(scope)
         setupUserStatusStories()
         setupHiddenItems()
-
-        binding.homeUserAvatarContainer.startAnimation(setSlideUp())
-
         setupDynamicLayoutAndRefresh(scope)
         setupRateLimitBanner()
     }
 
-    private fun bindUserHeader(currentBinding: FragmentHomeBinding, rescueMode: Boolean) {
-        currentBinding.homeUserName.text = when (MediaServiceType.current()) {
+    private fun bindUserHeader() {
+        ui.userName = when (MediaServiceType.current()) {
             MediaServiceType.MAL -> MAL.username ?: getString(R.string.login)
             MediaServiceType.MANGABAKA -> MangaBaka.username ?: "MangaBaka"
             MediaServiceType.COMICK -> Comick.username ?: "ComicK"
-            MediaServiceType.ANILIST -> Anilist.username
+            MediaServiceType.ANILIST -> Anilist.username ?: ""
         }
-        HomePageAdapterHelper.bindServiceAvatar(currentBinding.homeUserAvatar)
+        ui.avatarTick++
     }
 
-    private fun bindUserStats(currentBinding: FragmentHomeBinding, rescueMode: Boolean) {
+    private fun bindUserStats() {
         val service = MediaServiceType.current()
-        currentBinding.homeUserEpisodesContainer.isVisible =
-            service == MediaServiceType.ANILIST || service == MediaServiceType.MAL
+        ui.showEpisodes = service == MediaServiceType.ANILIST || service == MediaServiceType.MAL
         when (service) {
             MediaServiceType.ANILIST -> {
-                currentBinding.homeUserEpisodesWatched.text = Anilist.episodesWatched.toString()
-                currentBinding.homeUserChaptersRead.text = Anilist.chapterRead.toString()
-                currentBinding.homeNotificationCount.isVisible = Anilist.unreadNotificationCount > 0
-                        && PrefManager.getVal<Boolean>(PrefName.ShowNotificationRedDot) == true
-                currentBinding.homeNotificationCount.text = Anilist.unreadNotificationCount.toString()
+                ui.episodes = Anilist.episodesWatched.toString()
+                ui.chapters = Anilist.chapterRead.toString()
             }
             MediaServiceType.MAL -> {
-                currentBinding.homeUserEpisodesWatched.text = MAL.episodesWatched?.toString() ?: "—"
-                currentBinding.homeUserChaptersRead.text = MAL.chaptersRead?.toString() ?: "—"
-                currentBinding.homeNotificationCount.isVisible = false
+                ui.episodes = MAL.episodesWatched?.toString() ?: "—"
+                ui.chapters = MAL.chaptersRead?.toString() ?: "—"
             }
-            MediaServiceType.MANGABAKA -> {
-                currentBinding.homeUserChaptersRead.text = MangaBaka.chaptersRead?.toString() ?: "—"
-                currentBinding.homeNotificationCount.isVisible = false
-            }
-            MediaServiceType.COMICK -> {
-                currentBinding.homeUserChaptersRead.text = Comick.chaptersRead?.toString() ?: "—"
-                currentBinding.homeNotificationCount.isVisible = false
-            }
+            MediaServiceType.MANGABAKA -> ui.chapters = MangaBaka.chaptersRead?.toString() ?: "—"
+            MediaServiceType.COMICK -> ui.chapters = Comick.chaptersRead?.toString() ?: "—"
         }
+        updateNotificationDot()
     }
 
-    private fun bindUserBanner(currentBinding: FragmentHomeBinding, rescueMode: Boolean) {
-        val bannerAnimations: Boolean = PrefManager.getVal(PrefName.BannerAnimations)
-        val bannerUrl = when (MediaServiceType.current()) {
+    private fun updateNotificationDot() {
+        ui.notificationVisible = MediaServiceType.current() == MediaServiceType.ANILIST &&
+            Anilist.unreadNotificationCount > 0 &&
+            PrefManager.getVal<Boolean>(PrefName.ShowNotificationRedDot) == true
+        ui.notificationCount = Anilist.unreadNotificationCount
+    }
+
+    private fun bindUserBanner() {
+        ui.bannerUrl = when (MediaServiceType.current()) {
             MediaServiceType.MAL -> MAL.avatar
             MediaServiceType.MANGABAKA -> MangaBaka.avatar
             MediaServiceType.COMICK -> Comick.avatar
             MediaServiceType.ANILIST -> Anilist.bg
         }
-        val targetView = if (bannerAnimations) currentBinding.homeUserBg else currentBinding.homeUserBgNoKen
-        if (bannerUrl != null) {
-            blurImage(targetView, bannerUrl)
-        } else {
-            context?.let { com.bumptech.glide.Glide.with(it).clear(targetView) }
-            targetView.setImageDrawable(null)
-        }
-        currentBinding.homeUserDataProgressBar.visibility = View.GONE
+        ui.bannerTick++
+        ui.userDataLoading = false
     }
 
-    private fun bindUserLists(currentBinding: FragmentHomeBinding, rescueMode: Boolean) {
+    private fun bindUserLists() {
         val service = MediaServiceType.current()
         val listUserId = Anilist.userid ?: 0
         val listUsername = when (service) {
@@ -190,10 +193,9 @@ class HomeFragment : Fragment() {
             MediaServiceType.ANILIST -> Anilist.username
         }
         val isMangaBaka = service == MediaServiceType.MANGABAKA
-        currentBinding.homeAnimeListLabel.setText(
-            if (isMangaBaka) R.string.novel_list else R.string.anime_list
-        )
-        currentBinding.homeAnimeList.setOnClickListener {
+        ui.animeListLabel = if (isMangaBaka) R.string.novel_list else R.string.anime_list
+        ui.animeListVisible = service != MediaServiceType.COMICK
+        ui.onAnimeList = {
             ContextCompat.startActivity(
                 requireActivity(), Intent(requireActivity(), ListActivity::class.java)
                     .putExtra("anime", !isMangaBaka)
@@ -202,7 +204,7 @@ class HomeFragment : Fragment() {
                     .putExtra("username", listUsername), null
             )
         }
-        currentBinding.homeMangaList.setOnClickListener {
+        ui.onMangaList = {
             ContextCompat.startActivity(
                 requireActivity(), Intent(requireActivity(), ListActivity::class.java)
                     .putExtra("anime", false)
@@ -211,28 +213,18 @@ class HomeFragment : Fragment() {
                     .putExtra("username", listUsername), null
             )
         }
-
-        binding.homeUserAvatarContainer.startAnimation(setSlideUp())
-        binding.homeUserDataContainer.visibility = View.VISIBLE
-        binding.homeUserDataContainer.layoutAnimation =
-            LayoutAnimationController(setSlideUp(), 0.25f)
-        binding.homeAnimeList.visibility =
-            if (service == MediaServiceType.COMICK) View.GONE else View.VISIBLE
-        binding.homeMangaList.visibility = View.VISIBLE
-        binding.homeListContainer.layoutAnimation =
-            LayoutAnimationController(setSlideIn(), 0.25f)
+        ui.userLoaded = true
     }
 
     private fun loadUserData() {
         Logger.log("Loading HomeFragment")
-        if (activity != null && _binding != null) {
+        if (activity != null && viewCreated) {
             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
-                val currentBinding = _binding ?: return@launch
-                val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-                bindUserHeader(currentBinding, rescueMode)
-                bindUserStats(currentBinding, rescueMode)
-                bindUserBanner(currentBinding, rescueMode)
-                bindUserLists(currentBinding, rescueMode)
+                if (!viewCreated) return@launch
+                bindUserHeader()
+                bindUserStats()
+                bindUserBanner()
+                bindUserLists()
             }
         } else {
             snackString(currContext()?.getString(R.string.please_reload))
@@ -240,55 +232,26 @@ class HomeFragment : Fragment() {
     }
 
     private fun setupHeaderListeners() {
-        binding.homeUserAvatarContainer.setSafeOnClickListener {
-            val dialogFragment =
-                SettingsDialogFragment.newInstance(SettingsDialogFragment.Companion.PageType.HOME)
-            dialogFragment.show(
-                (it.context as androidx.appcompat.app.AppCompatActivity).supportFragmentManager,
-                "dialog"
-            )
+        ui.onSettings = {
+            SettingsDialogFragment.newInstance(SettingsDialogFragment.Companion.PageType.HOME)
+                .show(requireActivity().supportFragmentManager, "dialog")
         }
-        binding.searchImageContainer.setSafeOnClickListener {
-            SearchBottomSheet.newInstance().show(
-                (it.context as androidx.appcompat.app.AppCompatActivity).supportFragmentManager,
-                "search"
-            )
+        ui.onSearch = {
+            SearchBottomSheet.newInstance().show(requireActivity().supportFragmentManager, "search")
         }
-        binding.homeUserAvatarContainer.setOnLongClickListener {
-            it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        ui.onProfile = {
             HomePageAdapterHelper.openCurrentServiceProfile(requireContext())
-            false
         }
+        ui.onDantotsuClick = {}
     }
 
-    private fun calculateCutoutHeight(): Int {
-        var height = statusBarHeight
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val displayCutout = activity?.window?.decorView?.rootWindowInsets?.displayCutout
-            if (displayCutout != null && displayCutout.boundingRects.isNotEmpty()) {
-                val rect = displayCutout.boundingRects[0]
-                height = max(statusBarHeight, min(rect.width(), rect.height()))
-            }
-        }
-        return height
-    }
-
-    private fun setupScrollAndInsets() {
-        binding.homeContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        binding.homeUserBg.updateLayoutParams { height += statusBarHeight }
-        binding.homeUserBgNoKen.updateLayoutParams { height += statusBarHeight }
-        binding.homeTopContainer.updatePadding(top = statusBarHeight)
-
+    private fun setupScrollAndRefresh() {
         var reached = false
-        ani.dantotsu.util.BounceEffect.apply(binding.homeScroll)
         val duration = (PrefManager.getVal<Float>(PrefName.AnimationSpeed) * 200).toLong()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            binding.homeScroll.setOnScrollChangeListener { _, _, _, _, _ ->
-                val bar = bottomBarOrNull ?: return@setOnScrollChangeListener
-                if (!binding.homeScroll.canScrollVertically(1)) {
+        ui.onBottomEdge = { atBottom ->
+            val bar = bottomBarOrNull
+            if (bar != null) {
+                if (atBottom) {
                     reached = true
                     bar.animate().translationZ(0f).setDuration(duration).start()
                     ObjectAnimator.ofFloat(bar, "elevation", 4f, 0f).setDuration(duration).start()
@@ -298,80 +261,42 @@ class HomeFragment : Fragment() {
                 }
             }
         }
-        val height = calculateCutoutHeight()
-        binding.homeRefresh.setSlingshotDistance(height + 128)
-        binding.homeRefresh.setProgressViewEndTarget(false, height + 128)
-        binding.homeRefresh.setOnRefreshListener {
+        ui.onRefresh = {
+            ui.refreshing = true
             Refresh.activity[1]!!.postValue(true)
         }
     }
 
-    private fun updateRecyclerAdapter(recyclerView: RecyclerView, it: ArrayList<Media>) {
-        val currentAdapter = recyclerView.adapter as? MediaAdaptor
-        if (currentAdapter != null && currentAdapter.type == 0 && currentAdapter.mediaList === it && recyclerView.tag == "loaded") {
-            currentAdapter.notifyDataSetChanged()
-        } else {
-            recyclerView.tag = "loaded"
-            recyclerView.adapter = MediaAdaptor(0, it, requireActivity())
-            recyclerView.layoutManager = LinearLayoutManager(
-                requireContext(),
-                LinearLayoutManager.HORIZONTAL,
-                false
-            )
-            recyclerView.visibility = View.VISIBLE
-            recyclerView.layoutAnimation = LayoutAnimationController(setSlideIn(), 0.25f)
-        }
-    }
-
-    private fun initRecyclerView(
+    private fun initRow(
         mode: LiveData<ArrayList<Media>>,
-        container: View,
-        recyclerView: RecyclerView,
-        progress: View,
-        empty: View,
-        title: View,
-        more: View,
+        row: HomeMediaRow,
         string: String,
         hideWhenEmpty: Boolean = false
     ) {
-        container.visibility = View.VISIBLE
-        progress.visibility = View.VISIBLE
-        empty.visibility = View.GONE
-        title.visibility = View.VISIBLE
-        more.visibility = View.VISIBLE
-        recyclerView.visibility = View.GONE
-
-        recyclerView.layoutManager = LinearLayoutManager(
-            requireContext(),
-            LinearLayoutManager.HORIZONTAL,
-            false
-        )
-
-        mode.observe(viewLifecycleOwner) { it ->
-            if (it != null) {
-                progress.visibility = View.GONE
-                if (it.isNotEmpty()) {
-                    container.visibility = View.VISIBLE
-                    empty.visibility = View.GONE
-                    recyclerView.visibility = View.VISIBLE
-                    updateRecyclerAdapter(recyclerView, it)
-                    more.setOnClickListener { i ->
-                        MediaListViewActivity.passedMedia = it
-                        val intent = Intent(i.context, MediaListViewActivity::class.java)
+        row.visible = true
+        row.loading = true
+        row.empty = false
+        mode.observe(viewLifecycleOwner) { list ->
+            if (list != null) {
+                row.loading = false
+                if (list.isNotEmpty()) {
+                    row.visible = true
+                    row.empty = false
+                    row.submit(list, requireActivity())
+                    row.onMore = {
+                        MediaListViewActivity.passedMedia = list
+                        val intent = Intent(requireContext(), MediaListViewActivity::class.java)
                             .putExtra("title", string)
                         if (string == getString(R.string.recommended)) {
                             intent.putExtra("type", "RECOMMENDED")
                             intent.putExtra("page", model.recommendationPage)
                         }
-                        ContextCompat.startActivity(i.context, intent, null)
+                        ContextCompat.startActivity(requireContext(), intent, null)
                     }
+                } else if (hideWhenEmpty) {
+                    row.visible = false
                 } else {
-                    recyclerView.visibility = View.GONE
-                    if (hideWhenEmpty) {
-                        container.visibility = View.GONE
-                    } else {
-                        empty.visibility = View.VISIBLE
-                    }
+                    row.empty = true
                 }
             }
         }
@@ -380,221 +305,87 @@ class HomeFragment : Fragment() {
     private fun setupMediaSections(scope: kotlinx.coroutines.CoroutineScope) {
         val isMangaOnlyHome = MediaServiceType.current() == MediaServiceType.MANGABAKA ||
             MediaServiceType.current() == MediaServiceType.COMICK
-        initRecyclerView(
-            model.getAnimeContinue(),
-            binding.homeContinueWatchingContainer,
-            binding.homeWatchingRecyclerView,
-            binding.homeWatchingProgressBar,
-            binding.homeWatchingEmpty,
-            binding.homeContinueWatch,
-            binding.homeContinueWatchMore,
-            getString(R.string.continue_watching),
-            hideWhenEmpty = isMangaOnlyHome
-        )
-        binding.homeWatchingBrowseButton.setOnClickListener {
-            bottomBarOrNull?.selectTabAt(0)
-        }
-
-        initRecyclerView(
-            model.getAnimeFav(),
-            binding.homeFavAnimeContainer,
-            binding.homeFavAnimeRecyclerView,
-            binding.homeFavAnimeProgressBar,
-            binding.homeFavAnimeEmpty,
-            binding.homeFavAnime,
-            binding.homeFavAnimeMore,
-            getString(R.string.fav_anime),
-            hideWhenEmpty = isMangaOnlyHome
-        )
-
-        initRecyclerView(
-            model.getAnimePlanned(),
-            binding.homePlannedAnimeContainer,
-            binding.homePlannedAnimeRecyclerView,
-            binding.homePlannedAnimeProgressBar,
-            binding.homePlannedAnimeEmpty,
-            binding.homePlannedAnime,
-            binding.homePlannedAnimeMore,
-            getString(R.string.planned_anime),
-            hideWhenEmpty = isMangaOnlyHome
-        )
-        binding.homePlannedAnimeBrowseButton.setOnClickListener {
-            bottomBarOrNull?.selectTabAt(0)
-        }
-
-        initRecyclerView(
-            model.getMissingSequels(),
-            binding.homeMissingSequelsContainer,
-            binding.homeMissingSequelsRecyclerView,
-            binding.homeMissingSequelsProgressBar,
-            binding.homeMissingSequelsEmpty,
-            binding.homeMissingSequels,
-            binding.homeMissingSequelsMore,
-            getString(R.string.missing_sequels),
-            hideWhenEmpty = true
-        )
-
-        initRecyclerView(
-            model.getMangaContinue(),
-            binding.homeContinueReadingContainer,
-            binding.homeReadingRecyclerView,
-            binding.homeReadingProgressBar,
-            binding.homeReadingEmpty,
-            binding.homeContinueRead,
-            binding.homeContinueReadMore,
-            getString(R.string.continue_reading)
-        )
-        binding.homeReadingBrowseButton.setOnClickListener {
-            val mangaTab = if (MediaServiceType.current() == MediaServiceType.MANGABAKA) 0 else 2
-            bottomBarOrNull?.selectTabAt(mangaTab)
-        }
-
-        initRecyclerView(
-            model.getMangaFav(),
-            binding.homeFavMangaContainer,
-            binding.homeFavMangaRecyclerView,
-            binding.homeFavMangaProgressBar,
-            binding.homeFavMangaEmpty,
-            binding.homeFavManga,
-            binding.homeFavMangaMore,
-            getString(R.string.fav_manga),
-            hideWhenEmpty = isMangaOnlyHome
-        )
-
-        initRecyclerView(
-            model.getMangaPlanned(),
-            binding.homePlannedMangaContainer,
-            binding.homePlannedMangaRecyclerView,
-            binding.homePlannedMangaProgressBar,
-            binding.homePlannedMangaEmpty,
-            binding.homePlannedManga,
-            binding.homePlannedMangaMore,
-            getString(R.string.planned_manga)
-        )
-        binding.homePlannedMangaBrowseButton.setOnClickListener {
-            val mangaTab = if (MediaServiceType.current() == MediaServiceType.MANGABAKA) 0 else 2
-            bottomBarOrNull?.selectTabAt(mangaTab)
-        }
+        val rows = ui.rows
+        initRow(model.getAnimeContinue(), rows[0]!!, getString(R.string.continue_watching), isMangaOnlyHome)
+        initRow(model.getAnimeFav(), rows[1]!!, getString(R.string.fav_anime), isMangaOnlyHome)
+        initRow(model.getAnimePlanned(), rows[2]!!, getString(R.string.planned_anime), isMangaOnlyHome)
+        initRow(model.getMissingSequels(), rows[8]!!, getString(R.string.missing_sequels), true)
+        initRow(model.getMangaContinue(), rows[3]!!, getString(R.string.continue_reading))
+        initRow(model.getMangaFav(), rows[4]!!, getString(R.string.fav_manga), isMangaOnlyHome)
+        initRow(model.getMangaPlanned(), rows[5]!!, getString(R.string.planned_manga))
 
         model.getMangaContinue().observe(viewLifecycleOwner) {
-            if (_binding != null && it != null) {
-                bindUserStats(binding, PrefManager.getVal(PrefName.RescueMode))
-            }
+            if (viewCreated && it != null) bindUserStats()
         }
 
         // Refresh manga cards once IdMapper finishes warming in background so "??" resolves to chapter counts.
         IdMapper.mangaLoadedLiveData.observe(viewLifecycleOwner) { loaded ->
             if (loaded == true) {
-                binding.homeReadingRecyclerView.adapter?.notifyDataSetChanged()
-                binding.homeFavMangaRecyclerView.adapter?.notifyDataSetChanged()
-                binding.homePlannedMangaRecyclerView.adapter?.notifyDataSetChanged()
-                binding.homeRecommendedRecyclerView.adapter?.notifyDataSetChanged()
+                listOf(3, 4, 5, 6).forEach { rows[it]?.adapter?.notifyDataSetChanged() }
             }
         }
 
-        initRecyclerView(
-            model.getRecommendation(),
-            binding.homeRecommendedContainer,
-            binding.homeRecommendedRecyclerView,
-            binding.homeRecommendedProgressBar,
-            binding.homeRecommendedEmpty,
-            binding.homeRecommended,
-            binding.homeRecommendedMore,
-            getString(R.string.recommended)
-        )
-        binding.homeRecommendedRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                if (!recyclerView.canScrollHorizontally(1)) {
-                    if (model.recommendationHasNextPage && !model.recommendationLoading) {
-                        scope.launch(Dispatchers.IO) {
-                            model.loadMoreRecommendations()
-                        }
-                    }
-                }
-                super.onScrolled(recyclerView, dx, dy)
+        initRow(model.getRecommendation(), rows[6]!!, getString(R.string.recommended))
+        rows[6]!!.onEndReached = {
+            if (model.recommendationHasNextPage && !model.recommendationLoading) {
+                scope.launch(Dispatchers.IO) { model.loadMoreRecommendations() }
             }
-        })
+        }
     }
 
     private fun setupUserStatusStories() {
-        val storiesEnabled = PrefManager.getVal<List<Boolean>>(PrefName.HomeLayout)
-            .getOrElse(7) { true } &&
-            ani.dantotsu.connections.MediaServiceType.current() == ani.dantotsu.connections.MediaServiceType.ANILIST
-        binding.homeUserStatusContainer.visibility =
-            if (storiesEnabled) View.VISIBLE else View.GONE
-        binding.homeUserStatusProgressBar.visibility =
-            if (storiesEnabled) View.VISIBLE else View.GONE
-        binding.homeUserStatusRecyclerView.visibility = View.GONE
-        binding.homeUserStatusRecyclerView.layoutManager = LinearLayoutManager(
-            requireContext(),
-            LinearLayoutManager.HORIZONTAL,
-            false
-        )
+        fun storiesEnabled() = PrefManager.getVal<List<Boolean>>(PrefName.HomeLayout)
+            .getOrElse(7) { true } && MediaServiceType.current() == MediaServiceType.ANILIST
+        ui.statusVisible = storiesEnabled()
+        ui.statusLoading = storiesEnabled()
         var latestStatusUsers: ArrayList<User> = arrayListOf()
         model.getUserStatus().observe(viewLifecycleOwner) { users ->
             if (MediaServiceType.current() != MediaServiceType.ANILIST) {
                 latestStatusUsers = arrayListOf()
-                binding.homeUserStatusProgressBar.visibility = View.GONE
-                binding.homeUserStatusRecyclerView.visibility = View.GONE
-                binding.homeUserStatusContainer.visibility = View.GONE
+                ui.statusLoading = false
+                ui.statusVisible = false
                 return@observe
             }
             when {
                 users == null -> {
-                    val show = PrefManager.getVal<List<Boolean>>(PrefName.HomeLayout)
-                        .getOrElse(7) { true } &&
-                        ani.dantotsu.connections.MediaServiceType.current() == ani.dantotsu.connections.MediaServiceType.ANILIST
-                    if (show) {
-                        binding.homeUserStatusContainer.visibility = View.VISIBLE
-                        binding.homeUserStatusProgressBar.visibility = View.VISIBLE
-                        binding.homeUserStatusRecyclerView.visibility = View.GONE
+                    if (storiesEnabled()) {
+                        ui.statusVisible = true
+                        ui.statusLoading = true
                     }
                 }
                 users.isNotEmpty() -> {
                     latestStatusUsers = users
-                    binding.homeUserStatusProgressBar.visibility = View.GONE
-                    binding.homeUserStatusContainer.visibility = View.VISIBLE
-                    binding.homeUserStatusRecyclerView.adapter = UserStatusAdapter(users)
-                    binding.homeUserStatusRecyclerView.visibility = View.VISIBLE
-                    binding.homeUserStatusRecyclerView.layoutAnimation =
-                        LayoutAnimationController(setSlideIn(), 0.25f)
+                    ui.statusLoading = false
+                    ui.statusVisible = true
+                    ui.statusAdapter = UserStatusAdapter(users)
                 }
                 else -> {
                     latestStatusUsers = arrayListOf()
-                    binding.homeUserStatusProgressBar.visibility = View.GONE
-                    binding.homeUserStatusRecyclerView.visibility = View.GONE
-                    binding.homeUserStatusContainer.visibility = View.GONE
+                    ui.statusLoading = false
+                    ui.statusVisible = false
                 }
             }
         }
         PrefManager.getLiveVal(PrefName.RefreshStatus, false).asLiveBool()
             .observe(viewLifecycleOwner) {
                 if (latestStatusUsers.isNotEmpty()) {
-                    binding.homeUserStatusRecyclerView.adapter =
-                        UserStatusAdapter(latestStatusUsers)
+                    ui.statusAdapter = UserStatusAdapter(latestStatusUsers)
                 }
             }
     }
 
     private fun setupHiddenItems() {
-        binding.homeHiddenItemsContainer.visibility = View.GONE
-        model.getHidden().observe(viewLifecycleOwner) {
-            if (!it.isNullOrEmpty()) {
-                binding.homeHiddenItemsRecyclerView.adapter =
-                    MediaAdaptor(0, it, requireActivity())
-                binding.homeHiddenItemsRecyclerView.layoutManager = LinearLayoutManager(
-                    requireContext(),
-                    LinearLayoutManager.HORIZONTAL,
-                    false
-                )
-                binding.homeContinueWatch.setOnLongClickListener {
-                    binding.homeHiddenItemsContainer.visibility = View.VISIBLE
-                    binding.homeHiddenItemsRecyclerView.layoutAnimation =
-                        LayoutAnimationController(setSlideIn(), 0.25f)
-                    true
-                }
-                binding.homeHiddenItemsMore.setSafeOnClickListener { _ ->
-                    MediaListViewActivity.passedMedia = it
+        val hidden = ui.hidden
+        hidden.visible = false
+        hidden.loading = false
+        hidden.onTitleLongClick = { hidden.visible = false }
+        model.getHidden().observe(viewLifecycleOwner) { list ->
+            val watching = ui.rows[0]!!
+            if (!list.isNullOrEmpty()) {
+                hidden.submit(list, requireActivity())
+                watching.onTitleLongClick = { hidden.visible = true }
+                hidden.onMore = {
+                    MediaListViewActivity.passedMedia = list
                     ContextCompat.startActivity(
                         requireActivity(),
                         Intent(requireActivity(), MediaListViewActivity::class.java)
@@ -602,21 +393,14 @@ class HomeFragment : Fragment() {
                         null
                     )
                 }
-                binding.homeHiddenItemsTitle.setOnLongClickListener {
-                    binding.homeHiddenItemsContainer.visibility = View.GONE
-                    true
-                }
             } else {
-                binding.homeContinueWatch.setOnLongClickListener {
-                    snackString(getString(R.string.no_hidden_items))
-                    true
-                }
+                watching.onTitleLongClick = { snackString(getString(R.string.no_hidden_items)) }
             }
         }
     }
 
     private fun showRescueModeOfflineDialog(ctx: Context) {
-        if (!isAdded || _binding == null) return
+        if (!isAdded || !viewCreated) return
         ctx.customAlertDialog().apply {
             setTitle(R.string.rescue_mode_prompt_title)
             setMessage(R.string.rescue_mode_offline_prompt_message)
@@ -637,53 +421,20 @@ class HomeFragment : Fragment() {
         }
     }
 
-    private fun applyDynamicHomeLayout(containers: Array<View>): Boolean {
-        var empty = true
+    private fun applyDynamicHomeLayout(): Boolean {
         val service = MediaServiceType.current()
-        val homeLayoutShow: List<Boolean> = ani.dantotsu.settings.HomeLayoutPrefs.show(service)
-        val homeLayoutOrder: List<Int> = ani.dantotsu.settings.HomeLayoutPrefs.order(service)
-
-        containers.indices.forEach { i ->
-            if (homeLayoutShow.getOrElse(i) { true }) {
-                empty = false
-            } else {
-                containers[i].visibility = View.GONE
-            }
-        }
-
-        var insertIndex = binding.homeContainer.indexOfChild(binding.homeHiddenItemsContainer) + 1
-        homeLayoutOrder.forEach { i ->
-            val container = containers.getOrNull(i)
-            if (container != null) {
-                binding.homeContainer.removeView(container)
-                binding.homeContainer.addView(container, insertIndex)
-                insertIndex++
-            }
-        }
-        return empty
+        val show: List<Boolean> = ani.dantotsu.settings.HomeLayoutPrefs.show(service)
+        val order: List<Int> = ani.dantotsu.settings.HomeLayoutPrefs.order(service)
+        ui.shown = List(9) { show.getOrElse(it) { true } }
+        ui.order = order.filter { it in 0 until 9 }.distinct().let { o -> o + (0 until 9).filter { it !in o } }
+        return ui.shown.none { it }
     }
 
     private fun setupDynamicLayoutAndRefresh(scope: kotlinx.coroutines.CoroutineScope) {
-        val containers: Array<View> = arrayOf(
-            binding.homeContinueWatchingContainer,
-            binding.homeFavAnimeContainer,
-            binding.homePlannedAnimeContainer,
-            binding.homeContinueReadingContainer,
-            binding.homeFavMangaContainer,
-            binding.homePlannedMangaContainer,
-            binding.homeRecommendedContainer,
-            binding.homeUserStatusContainer,
-            binding.homeMissingSequelsContainer,
-        )
-
         model.empty.observe(viewLifecycleOwner) { isEmpty ->
-            if (_binding != null) {
-                binding.homeDantotsuContainer.visibility = if (isEmpty == true) View.VISIBLE else View.GONE
-                (binding.homeDantotsuIcon.drawable as? Animatable)?.start()
-                binding.homeDantotsuContainer.startAnimation(setSlideUp())
-                binding.homeDantotsuIcon.setSafeOnClickListener {
-                    (binding.homeDantotsuIcon.drawable as? Animatable)?.start()
-                }
+            if (viewCreated) {
+                ui.empty = isEmpty == true
+                ui.emptyTick++
             }
         }
 
@@ -693,7 +444,7 @@ class HomeFragment : Fragment() {
             if (shouldRefresh && !running) {
                 running = true
                 scope.launch {
-                    performHomeRefresh(containers, live)
+                    performHomeRefresh(live)
                     running = false
                 }
             }
@@ -704,14 +455,14 @@ class HomeFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 Anilist.rateLimitState.collect { state ->
-                    val b = _binding ?: return@collect
+                    if (!viewCreated) return@collect
                     val inRescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
                     val showBanner = !inRescueMode && (state.waiting || state.exhausted)
-                    b.homeRateLimitBanner.isVisible = showBanner
+                    ui.rateLimitVisible = showBanner
                     if (showBanner) {
                         val remainingSec = ((state.retryAtEpochMs - System.currentTimeMillis() + 999L) / 1000L).coerceAtLeast(0L)
-                        b.homeRateLimitProgress.isVisible = state.waiting
-                        b.homeRateLimitText.text = when {
+                        ui.rateLimitProgress = state.waiting
+                        ui.rateLimitText = when {
                             state.waiting && remainingSec > 0L ->
                                 getString(R.string.anilist_rate_limit_waiting, remainingSec)
                             state.waiting ->
@@ -754,17 +505,16 @@ class HomeFragment : Fragment() {
             }
         }
         withContext(Dispatchers.Main) {
-            if (activity != null && _binding != null) {
+            if (activity != null && viewCreated) {
                 loadUserData()
             }
         }
     }
 
     private suspend fun performHomeRefresh(
-        containers: Array<View>,
         live: MutableLiveData<Boolean>
     ) = coroutineScope {
-        if (_binding != null) {
+        if (viewCreated) {
             val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
             val isAnilist = MediaServiceType.current() == MediaServiceType.ANILIST
             ensureUserDataLoaded(rescueMode)
@@ -776,10 +526,10 @@ class HomeFragment : Fragment() {
             }
 
             val empty = withContext(Dispatchers.Main) {
-                applyDynamicHomeLayout(containers)
+                applyDynamicHomeLayout()
             }
 
-            val isPullToRefresh = _binding?.homeRefresh?.isRefreshing == true
+            val isPullToRefresh = ui.refreshing
             val homeLoaded = withContext(Dispatchers.IO) {
                 model.initHomePage(forceRefresh = isPullToRefresh)
             }
@@ -795,23 +545,17 @@ class HomeFragment : Fragment() {
 
             withContext(Dispatchers.Main) {
                 model.empty.postValue(empty)
-                binding.homeHiddenItemsContainer.visibility = View.GONE
+                ui.hidden.visible = false
             }
 
             live.postValue(false)
-            _binding?.homeRefresh?.isRefreshing = false
+            ui.refreshing = false
         }
     }
 
     override fun onResume() {
         if (!model.loaded) Refresh.activity[1]!!.postValue(true)
-        if (_binding != null) {
-            val isAnilist = MediaServiceType.current() == MediaServiceType.ANILIST
-            binding.homeNotificationCount.isVisible = isAnilist
-                    && Anilist.unreadNotificationCount > 0
-                    && PrefManager.getVal<Boolean>(PrefName.ShowNotificationRedDot) == true
-            binding.homeNotificationCount.text = Anilist.unreadNotificationCount.toString()
-        }
+        if (viewCreated) updateNotificationDot()
         super.onResume()
     }
 }
