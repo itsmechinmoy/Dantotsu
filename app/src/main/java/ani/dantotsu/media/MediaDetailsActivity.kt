@@ -42,7 +42,6 @@ import ani.dantotsu.blurImage
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.copyToClipboard
-import ani.dantotsu.databinding.ActivityMediaBinding
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.initActivity
 import ani.dantotsu.loadImage
@@ -102,7 +101,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListener {
     private var isFavSyncRunning = false
     lateinit var launcher: LauncherWrapper
-    lateinit var binding: ActivityMediaBinding
+    lateinit var binding: MediaDetailsViews
 
     /** False while the activity is bailing out of [onCreate] without any media. */
     val bindingReady get() = ::binding.isInitialized
@@ -239,7 +238,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     }
 
     private fun setupWindowAndViews() {
-        binding = ActivityMediaBinding.inflate(layoutInflater)
+        binding = MediaDetailsViews(this)
         setContentView(binding.root)
         screenWidth = resources.displayMetrics.widthPixels.toFloat()
         navBar = binding.mediaBottomBar

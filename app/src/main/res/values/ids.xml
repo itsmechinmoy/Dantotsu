@@ -77,4 +77,52 @@
     <item name="exo_volume_cont" type="id" />
     <item name="middle" type="id" />
     <item name="view" type="id" />
+    <item name="commentAttachMedia" type="id" />
+    <item name="commentGif" type="id" />
+    <item name="commentInput" type="id" />
+    <item name="commentInputLayout" type="id" />
+    <item name="commentLabel" type="id" />
+    <item name="commentMessageContainer" type="id" />
+    <item name="commentReplyTo" type="id" />
+    <item name="commentReplyToCancel" type="id" />
+    <item name="commentReplyToContainer" type="id" />
+    <item name="commentSend" type="id" />
+    <item name="commentSpoiler" type="id" />
+    <item name="commentUserAvatar" type="id" />
+    <item name="compactPlayerClose" type="id" />
+    <item name="compactPlayerContainer" type="id" />
+    <item name="compactPlayerView" type="id" />
+    <item name="fragmentExtensionsContainer" type="id" />
+    <item name="incognito" type="id" />
+    <item name="incognitoImage" type="id" />
+    <item name="mediaAccessContainer" type="id" />
+    <item name="mediaAddToList" type="id" />
+    <item name="mediaAppBar" type="id" />
+    <item name="mediaBanner" type="id" />
+    <item name="mediaBannerNoKen" type="id" />
+    <item name="mediaBottomBar" type="id" />
+    <item name="mediaBottomBarContainer" type="id" />
+    <item name="mediaClose" type="id" />
+    <item name="mediaCloseImage" type="id" />
+    <item name="mediaCollapseContainer" type="id" />
+    <item name="mediaCollapsing" type="id" />
+    <item name="mediaCover" type="id" />
+    <item name="mediaCoverImage" type="id" />
+    <item name="mediaFav" type="id" />
+    <item name="mediaHome" type="id" />
+    <item name="mediaHomeImage" type="id" />
+    <item name="mediaMapping" type="id" />
+    <item name="mediaNotify" type="id" />
+    <item name="mediaStatus" type="id" />
+    <item name="mediaTitle" type="id" />
+    <item name="mediaTitleCollapse" type="id" />
+    <item name="mediaTitleCollapseContainer" type="id" />
+    <item name="mediaTitleContainer" type="id" />
+    <item name="mediaTotal" type="id" />
+    <item name="mediaTrailerControls" type="id" />
+    <item name="mediaTrailerMute" type="id" />
+    <item name="mediaTrailerPlayPause" type="id" />
+    <item name="mediaTrailerWebView" type="id" />
+    <item name="mediaViewPager" type="id" />
+    <item name="mediaViewPagerContainer" type="id" />
 </resources>
