@@ -1,40 +1,77 @@
 package ani.dantotsu.others
 
-import android.animation.ObjectAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.FragmentActivity
-import androidx.lifecycle.lifecycleScope
-import ani.dantotsu.BottomSheetDialogFragment
 import ani.dantotsu.FileUrl
 import ani.dantotsu.R
-import ani.dantotsu.databinding.BottomSheetImageBinding
 import ani.dantotsu.media.manga.MangaCache
 import ani.dantotsu.media.manga.mangareader.BaseImageAdapter.Companion.loadBitmap
 import ani.dantotsu.media.manga.mangareader.BaseImageAdapter.Companion.loadBitmapOld
 import ani.dantotsu.media.manga.mangareader.BaseImageAdapter.Companion.mergeBitmap
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.saveImageToDownloads
-import ani.dantotsu.setSafeOnClickListener
 import ani.dantotsu.shareImage
 import ani.dantotsu.snackString
-import ani.dantotsu.toast
 import ani.dantotsu.util.StoragePermissions.Companion.downloadsPermission
 import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
 import com.davemorrissey.labs.subscaleview.ImageSource
 import kotlinx.coroutines.launch
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
+import android.view.ViewGroup
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.components.SheetSurface
+import ani.dantotsu.ui.theme.PoppinsFamily
+import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
+import ani.dantotsu.toast
 
-class ImageViewDialog : BottomSheetDialogFragment() {
-
-    private var _binding: BottomSheetImageBinding? = null
-    private val binding get() = _binding!!
+/** A full image in a sheet (zoomable) with reload, save and share. */
+class ImageViewDialog : ComposeBottomSheetFragment() {
 
     private var reload = false
     private var _title: String? = null
@@ -55,68 +92,109 @@ class ImageViewDialog : BottomSheetDialogFragment() {
         }
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetImageBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    override fun Content() {
         val (title, image, image2) = Triple(_title, _image, _image2)
+        val context = LocalContext.current
         if (image == null || title == null) {
-            dismiss()
-            snackString(getString(R.string.error_getting_image_data))
+            LaunchedEffect(Unit) {
+                dismiss()
+                snackString(getString(R.string.error_getting_image_data))
+            }
             return
         }
-        if (reload) {
-            binding.bottomImageReload.visibility = View.VISIBLE
-            binding.bottomImageReload.setSafeOnClickListener {
-                onReloadPressed?.invoke(this)
+        var bitmap by remember { mutableStateOf<Bitmap?>(null) }
+        var failed by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            val loaded = loadBitmaps(context, image, image2)
+            if (loaded != null) bitmap = loaded
+            else {
+                toast(context.getString(R.string.loading_image_failed))
+                failed = true
             }
         }
+        val fade by animateFloatAsState(if (bitmap != null) 1f else 0f, tween(400), label = "imageFade")
 
-        binding.bottomImageTitle.text = title
-        binding.bottomImageReload.setOnLongClickListener {
-            openLinkInBrowser(image.url)
-            if (image2 != null) openLinkInBrowser(image2.url)
-            true
-        }
-        val context = requireContext()
-
-        viewLifecycleOwner.lifecycleScope.launch {
-            val binding = _binding ?: return@launch
-
-            val bitmap = loadBitmaps(context, image, image2)
-            if (bitmap != null) {
-                binding.bottomImageShare.isEnabled = true
-                binding.bottomImageSave.isEnabled = true
-                binding.bottomImageSave.setOnClickListener {
-                    if (downloadsPermission(context as AppCompatActivity))
-                        saveImageToDownloads(title, bitmap, requireActivity())
+        SheetSurface {
+            Column(Modifier.fillMaxWidth()) {
+                Text(
+                    title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp),
+                )
+                Box(
+                    Modifier.fillMaxWidth().padding(16.dp).padding(bottom = 72.dp).verticalScroll(rememberScrollState()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val viewRef = remember { arrayOfNulls<SubsamplingScaleImageView>(1) }
+                    AndroidView(
+                        factory = { ctx ->
+                            SubsamplingScaleImageView(ctx).apply {
+                                isFocusable = false
+                                viewRef[0] = this
+                            }
+                        },
+                        update = { view -> bitmap?.let { view.setImage(ImageSource.cachedBitmap(it)) } },
+                        onRelease = { it.recycle() },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).alpha(fade),
+                    )
+                    if (failed) Icon(painterResource(R.drawable.ic_round_heart_broken_24), stringResource(R.string.no_internet), tint = MaterialTheme.colorScheme.onSurface)
+                    else if (bitmap == null) CircularProgressIndicator()
                 }
-                binding.bottomImageShare.setOnClickListener {
-                    shareImage(title, bitmap, requireContext())
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(colorResource(R.color.nav_bg_inv), MaterialTheme.colorScheme.background)
+                            )
+                        )
+                        .padding(8.dp),
+                ) {
+                    if (reload) {
+                        DialogButton(
+                            stringResource(R.string.reload), true, Modifier.weight(1f),
+                            onLongClick = {
+                                openLinkInBrowser(image.url)
+                                if (image2 != null) openLinkInBrowser(image2.url)
+                            },
+                        ) { onReloadPressed?.invoke(this@ImageViewDialog) }
+                    }
+                    DialogButton(stringResource(R.string.save), bitmap != null, Modifier.weight(1f)) {
+                        bitmap?.let { if (downloadsPermission(context as AppCompatActivity)) saveImageToDownloads(title, it, requireActivity()) }
+                    }
+                    DialogButton(stringResource(R.string.share), bitmap != null, Modifier.weight(1f)) {
+                        bitmap?.let { shareImage(title, it, requireContext()) }
+                    }
                 }
-
-                binding.bottomImageView.setImage(ImageSource.cachedBitmap(bitmap))
-                ObjectAnimator.ofFloat(binding.bottomImageView, "alpha", 0f, 1f).setDuration(400L)
-                    .start()
-                binding.bottomImageProgress.visibility = View.GONE
-            } else {
-                toast(context.getString(R.string.loading_image_failed))
-                binding.bottomImageNo.visibility = View.VISIBLE
-                binding.bottomImageProgress.visibility = View.GONE
             }
         }
     }
 
-    override fun onDestroyView() {
-        _binding?.bottomImageView?.recycle()
-        _binding = null
-        super.onDestroyView()
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun DialogButton(text: String, enabled: Boolean, modifier: Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+        androidx.compose.material3.Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = androidx.compose.ui.graphics.Color.Transparent,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+            modifier = modifier
+                .padding(8.dp)
+                .height(56.dp)
+                .alpha(if (enabled) 1f else 0.38f)
+                .combinedClickable(enabled = enabled, onClick = onClick, onLongClick = onLongClick),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text,
+                    color = MaterialTheme.colorScheme.primary,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                )
+            }
+        }
     }
 
     companion object {
@@ -184,5 +262,4 @@ class ImageViewDialog : BottomSheetDialogFragment() {
 
         return bitmap
     }
-
 }
