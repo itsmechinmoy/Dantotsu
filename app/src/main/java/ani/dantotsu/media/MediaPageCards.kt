@@ -54,15 +54,15 @@ import android.view.animation.AccelerateDecelerateInterpolator
 @Composable
 private fun PageBanner(media: Media) {
     val animated = remember { PrefManager.getVal<Boolean>(PrefName.BannerAnimations) }
-    AndroidView(
+    AndroidView<ImageView>(
         factory = { ctx ->
-            if (animated) KenBurnsView(ctx).apply {
+            (if (animated) KenBurnsView(ctx).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 val speed = PrefManager.getVal<Float>(PrefName.AnimationSpeed)
                 setTransitionGenerator(RandomTransitionGenerator((10000 + 15000 * speed).toLong(), AccelerateDecelerateInterpolator()))
-            } else ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+            } else ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }).also { it.id = ani.dantotsu.R.id.itemCompactBanner }
         },
-        update = { blurImage(it as ImageView, media.banner ?: media.cover) },
+        update = { blurImage(it, media.banner ?: media.cover) },
         modifier = Modifier.fillMaxSize(),
     )
 }

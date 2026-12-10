@@ -16,4 +16,5 @@
     <item name="exo_progress" type="id" />
     <item name="tabsFragmentContainer" type="id" />
     <item name="navbar" type="id" />
+    <item name="itemCompactBanner" type="id" />
 </resources>
