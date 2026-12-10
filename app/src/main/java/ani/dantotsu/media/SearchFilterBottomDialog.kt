@@ -1,505 +1,325 @@
 package ani.dantotsu.media
 
-import android.animation.ObjectAnimator
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.View.GONE
-import android.view.ViewGroup
-import android.view.animation.AccelerateDecelerateInterpolator
-import android.view.animation.AnimationUtils
-import android.widget.ArrayAdapter
-import android.widget.PopupMenu
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import androidx.recyclerview.widget.RecyclerView.HORIZONTAL
-import androidx.recyclerview.widget.RecyclerView.VERTICAL
-import ani.dantotsu.BottomSheetDialogFragment
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.databinding.BottomSheetSearchFilterBinding
-import ani.dantotsu.databinding.ItemChipBinding
-import com.google.android.material.chip.Chip
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.components.SheetSurface
+import ani.dantotsu.ui.theme.PoppinsFamily
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-class SearchFilterBottomDialog : BottomSheetDialogFragment() {
-    private var _binding: BottomSheetSearchFilterBinding? = null
-    private val binding get() = _binding!!
+/** Search filters: sort, origin country, dropdown filters and genre/tag chips (long-press excludes). */
+class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
 
     private lateinit var activity: SearchActivity
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetSearchFilterBinding.inflate(inflater, container, false)
-        return binding.root
-    }
 
     private var selectedGenres = mutableListOf<String>()
     private var exGenres = mutableListOf<String>()
     private var selectedTags = mutableListOf<String>()
     private var exTags = mutableListOf<String>()
-    private fun updateChips() {
-        binding.searchFilterGenres.adapter?.notifyDataSetChanged()
-        binding.searchFilterTags.adapter?.notifyDataSetChanged()
-    }
 
-    private fun startBounceZoomAnimation(view: View? = null) {
-        val targetView = view ?: binding.sortByFilter
-        val bounceZoomAnimation = AnimationUtils.loadAnimation(requireContext(), R.anim.bounce_zoom)
-        targetView.startAnimation(bounceZoomAnimation)
-    }
-
-    private fun setSortByFilterImage() {
-        val filterDrawable = when (activity.aniMangaResult.sort) {
-            Anilist.sortBy[0] -> R.drawable.ic_round_area_chart_24
-            Anilist.sortBy[1] -> R.drawable.ic_round_filter_peak_24
-            Anilist.sortBy[2] -> R.drawable.ic_round_star_graph_24
-            Anilist.sortBy[3] -> R.drawable.ic_round_new_releases_24
-            Anilist.sortBy[4] -> R.drawable.ic_round_filter_list_24
-            Anilist.sortBy[5] -> R.drawable.ic_round_filter_list_24_reverse
-            Anilist.sortBy[6] -> R.drawable.ic_round_assist_walker_24
-            Anilist.sortBy.getOrNull(7) -> R.drawable.ic_round_favorite_24
-            Anilist.sortBy.getOrNull(8) -> R.drawable.ic_round_history_24
-            else -> R.drawable.ic_round_filter_alt_24
-        }
-        binding.sortByFilter.setImageResource(filterDrawable)
-    }
-
-    private fun resetSearchFilter() {
-        activity.aniMangaResult.sort = null
-        binding.sortByFilter.setImageResource(R.drawable.ic_round_filter_alt_24)
-        startBounceZoomAnimation(binding.sortByFilter)
-        activity.aniMangaResult.countryOfOrigin = null
-        binding.countryFilter.setImageResource(R.drawable.ic_round_globe_search_googlefonts)
-        startBounceZoomAnimation(binding.countryFilter)
-
-        activity.aniMangaResult.onList = null
-        binding.searchOnList.setText(getString(R.string.filter_on_list_all))
-        selectedGenres.clear()
-        exGenres.clear()
-        selectedTags.clear()
-        exTags.clear()
-        binding.searchStatus.setText("")
-        binding.searchSource.setText("")
-        binding.searchFormat.setText("")
-        binding.searchSeason.setText("")
-        binding.searchYear.setText("")
-        binding.searchStatus.clearFocus()
-        binding.searchFormat.clearFocus()
-        binding.searchSeason.clearFocus()
-        binding.searchYear.clearFocus()
-        updateChips()
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
         activity = requireActivity() as SearchActivity
-
-        applyRescueModeVisibility()
-
         selectedGenres = activity.aniMangaResult.genres ?: mutableListOf()
         exGenres = activity.aniMangaResult.excludedGenres ?: mutableListOf()
         selectedTags = activity.aniMangaResult.tags ?: mutableListOf()
         exTags = activity.aniMangaResult.excludedTags ?: mutableListOf()
-        setSortByFilterImage()
-
-        setupResetFilterListeners()
-        setupSortByMenu()
-        setupCountryFilterMenu()
-        setupApplyAndCancelListeners()
-        setupDropdownFilters()
-        setupChipsFilters()
     }
 
-    private fun applyRescueModeVisibility() {
-        if (ani.dantotsu.connections.MediaServiceType.current() != ani.dantotsu.connections.MediaServiceType.ANILIST) {
-            binding.countryFilter.visibility = View.GONE
-            (binding.searchSource.parent as? View)?.visibility = View.GONE
-            (binding.searchTagsGrid.parent as? View)?.visibility = View.GONE
-            binding.searchFilterTags.visibility = View.GONE
-            binding.searchSeasonCont.visibility = View.GONE
-            (binding.searchOnList.parent as? View)?.visibility = View.GONE
-        }
+    private fun sortIcon(sort: String?): Int = when (sort) {
+        Anilist.sortBy[0] -> R.drawable.ic_round_area_chart_24
+        Anilist.sortBy[1] -> R.drawable.ic_round_filter_peak_24
+        Anilist.sortBy[2] -> R.drawable.ic_round_star_graph_24
+        Anilist.sortBy[3] -> R.drawable.ic_round_new_releases_24
+        Anilist.sortBy[4] -> R.drawable.ic_round_filter_list_24
+        Anilist.sortBy[5] -> R.drawable.ic_round_filter_list_24_reverse
+        Anilist.sortBy[6] -> R.drawable.ic_round_assist_walker_24
+        Anilist.sortBy.getOrNull(7) -> R.drawable.ic_round_favorite_24
+        Anilist.sortBy.getOrNull(8) -> R.drawable.ic_round_history_24
+        else -> R.drawable.ic_round_filter_alt_24
     }
 
-    private fun setupResetFilterListeners() {
-        binding.resetSearchFilter.setOnClickListener {
-            val rotateAnimation =
-                ObjectAnimator.ofFloat(binding.resetSearchFilter, "rotation", 180f, 540f)
-            rotateAnimation.duration = 500
-            rotateAnimation.interpolator = AccelerateDecelerateInterpolator()
-            rotateAnimation.start()
-            resetSearchFilter()
-        }
-
-        binding.resetSearchFilter.setOnLongClickListener {
-            val rotateAnimation =
-                ObjectAnimator.ofFloat(binding.resetSearchFilter, "rotation", 180f, 540f)
-            rotateAnimation.duration = 500
-            rotateAnimation.interpolator = AccelerateDecelerateInterpolator()
-            rotateAnimation.start()
-            val bounceAnimation = AnimationUtils.loadAnimation(requireContext(), R.anim.bounce_zoom)
-
-            binding.resetSearchFilter.startAnimation(bounceAnimation)
-            binding.resetSearchFilter.postDelayed({
-                resetSearchFilter()
-
-                CoroutineScope(Dispatchers.Main).launch {
-                    activity.aniMangaResult.apply {
-                        onList = null
-                        status =
-                            binding.searchStatus.text.toString().replace(" ", "_").ifBlank { null }
-                        source =
-                            binding.searchSource.text.toString().replace(" ", "_").ifBlank { null }
-                        format = binding.searchFormat.text.toString().ifBlank { null }
-                        season = binding.searchSeason.text.toString().ifBlank { null }
-                        startYear = binding.searchYear.text.toString().toIntOrNull()
-                        seasonYear = binding.searchYear.text.toString().toIntOrNull()
-                        sort = activity.aniMangaResult.sort
-                        genres = selectedGenres
-                        tags = selectedTags
-                        excludedGenres = exGenres
-                        excludedTags = exTags
-                    }
-                    activity.updateChips.invoke()
-                    activity.search()
-                    dismiss()
-                }
-            }, 500)
-            true
-        }
+    private fun countryIcon(code: String?): Int = when (code) {
+        "CN" -> R.drawable.ic_round_globe_china_googlefonts
+        "KR" -> R.drawable.ic_round_globe_south_korea_googlefonts
+        "JP" -> R.drawable.ic_round_globe_japan_googlefonts
+        "TW" -> R.drawable.ic_round_globe_taiwan_googlefonts
+        else -> R.drawable.ic_round_globe_search_googlefonts
     }
 
-    private fun setupApplyAndCancelListeners() {
-        binding.searchFilterApply.setOnClickListener {
-            val isRescueModeApply: Boolean = ani.dantotsu.settings.saving.PrefManager.getVal(
-                ani.dantotsu.settings.saving.PrefName.RescueMode
-            )
-            activity.aniMangaResult.apply {
-                status = binding.searchStatus.text.toString().replace(" ", "_").ifBlank { null }
-                format = binding.searchFormat.text.toString().ifBlank { null }
-                if (activity.aniMangaResult.type == "ANIME") {
-                    seasonYear = binding.searchYear.text.toString().toIntOrNull()
-                } else {
-                    startYear = binding.searchYear.text.toString().toIntOrNull()
-                }
-                sort = activity.aniMangaResult.sort
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    override fun Content() {
+        val result = activity.aniMangaResult
+        val isAnime = result.type == "ANIME"
+        val anilist = remember { MediaServiceType.current() == MediaServiceType.ANILIST }
+        val onAll = stringResource(R.string.filter_on_list_all)
+        val onIn = stringResource(R.string.filter_on_list_in)
+        val onNot = stringResource(R.string.filter_on_list_not_in)
+        var sort by remember { mutableStateOf(result.sort) }
+        var country by remember { mutableStateOf(result.countryOfOrigin) }
+        var source by remember { mutableStateOf(result.source?.replace("_", " ") ?: "") }
+        var format by remember { mutableStateOf(result.format ?: "") }
+        var status by remember { mutableStateOf(result.status?.replace("_", " ") ?: "") }
+        var season by remember { mutableStateOf(result.season ?: "") }
+        var year by remember { mutableStateOf((if (isAnime) result.seasonYear else result.startYear)?.toString() ?: "") }
+        var onListText by remember { mutableStateOf(when (result.onList) { true -> onIn; false -> onNot; null -> onAll }) }
+        var genreGrid by remember { mutableStateOf(false) }
+        var tagGrid by remember { mutableStateOf(false) }
+        var tick by remember { mutableIntStateOf(0) }
+        val spin = remember { Animatable(0f) }
+        val scope = rememberCoroutineScope()
+
+        fun reset() {
+            result.sort = null; sort = null
+            result.countryOfOrigin = null; country = null
+            result.onList = null; onListText = onAll
+            selectedGenres.clear(); exGenres.clear(); selectedTags.clear(); exTags.clear()
+            source = ""; format = ""; status = ""; season = ""; year = ""
+            tick++
+        }
+
+        fun commit(full: Boolean) {
+            val rescue = PrefManager.getVal<Boolean>(PrefName.RescueMode)
+            result.apply {
+                this.status = status.replace(" ", "_").ifBlank { null }
+                this.format = format.ifBlank { null }
+                if (isAnime) seasonYear = year.toIntOrNull() else startYear = year.toIntOrNull()
+                this.sort = sort
                 genres = selectedGenres
                 excludedGenres = exGenres
-                if (!isRescueModeApply) {
-                    source = binding.searchSource.text.toString().replace(" ", "_").ifBlank { null }
-                    season = binding.searchSeason.text.toString().ifBlank { null }
-                    countryOfOrigin = activity.aniMangaResult.countryOfOrigin
+                if (full && !rescue) {
+                    this.source = source.replace(" ", "_").ifBlank { null }
+                    this.season = season.ifBlank { null }
+                    countryOfOrigin = country
                     tags = selectedTags
                     excludedTags = exTags
-                    onList = when (binding.searchOnList.text.toString()) {
-                        getString(R.string.filter_on_list_in) -> true
-                        getString(R.string.filter_on_list_not_in) -> false
-                        else -> null
-                    }
+                    this.onList = when (onListText) { onIn -> true; onNot -> false; else -> null }
                 } else {
-                    source = null
-                    season = null
+                    this.source = null
+                    this.season = null
                     countryOfOrigin = null
                     tags = mutableListOf()
                     excludedTags = mutableListOf()
-                    onList = null
+                    this.onList = null
                 }
             }
             activity.updateChips.invoke()
             activity.search()
             dismiss()
         }
-        binding.searchFilterCancel.setOnClickListener {
-            dismiss()
-        }
-    }
 
-    private fun setupDropdownFilters() {
-        val format =
-            if (activity.aniMangaResult.type == "ANIME") Anilist.animeStatus else Anilist.mangaStatus
-        binding.searchStatus.setText(activity.aniMangaResult.status?.replace("_", " "))
-        binding.searchStatus.setAdapter(
-            ArrayAdapter(
-                binding.root.context,
-                R.layout.item_dropdown,
-                format
-            )
-        )
-
-        binding.searchSource.setText(activity.aniMangaResult.source?.replace("_", " "))
-        binding.searchSource.setAdapter(
-            ArrayAdapter(
-                binding.root.context,
-                R.layout.item_dropdown,
-                Anilist.source.toTypedArray()
-            )
-        )
-
-        binding.searchFormat.setText(activity.aniMangaResult.format)
-        binding.searchFormat.setAdapter(
-            ArrayAdapter(
-                binding.root.context,
-                R.layout.item_dropdown,
-                (if (activity.aniMangaResult.type == "ANIME") Anilist.animeFormats else Anilist.mangaFormats).toTypedArray()
-            )
-        )
-
-        if (activity.aniMangaResult.type == "ANIME") {
-            binding.searchYear.setText(activity.aniMangaResult.seasonYear?.toString())
-        } else {
-            binding.searchYear.setText(activity.aniMangaResult.startYear?.toString())
-        }
-        binding.searchYear.setAdapter(
-            ArrayAdapter(
-                binding.root.context,
-                R.layout.item_dropdown,
-                (1970 until Calendar.getInstance().get(Calendar.YEAR) + 2).map { it.toString() }
-                    .reversed().toTypedArray()
-            )
-        )
-
-        if (activity.aniMangaResult.type == "MANGA") {
-            binding.searchSeasonCont.visibility = GONE
-        } else {
-            binding.searchSeason.setText(activity.aniMangaResult.season)
-            binding.searchSeason.setAdapter(
-                ArrayAdapter(
-                    binding.root.context,
-                    R.layout.item_dropdown,
-                    Anilist.seasons.toTypedArray()
-                )
-            )
-        }
-
-        val onListOptions = listOf(
-            getString(R.string.filter_on_list_all),
-            getString(R.string.filter_on_list_in),
-            getString(R.string.filter_on_list_not_in)
-        )
-        val currentOnList = when (activity.aniMangaResult.onList) {
-            true -> getString(R.string.filter_on_list_in)
-            false -> getString(R.string.filter_on_list_not_in)
-            null -> getString(R.string.filter_on_list_all)
-        }
-        binding.searchOnList.setText(currentOnList)
-        binding.searchOnList.setAdapter(
-            ArrayAdapter(
-                binding.root.context,
-                R.layout.item_dropdown,
-                onListOptions
-            )
-        )
-    }
-
-    private fun setupChipsFilters() {
-        binding.searchFilterGenres.adapter = FilterChipAdapter(Anilist.genres ?: listOf()) { chip ->
-            val genre = chip.text.toString()
-            chip.isChecked = selectedGenres.contains(genre)
-            chip.isCloseIconVisible = exGenres.contains(genre)
-            chip.setOnCheckedChangeListener { _, isChecked ->
-                if (isChecked) {
-                    chip.isCloseIconVisible = false
-                    exGenres.remove(genre)
-                    selectedGenres.add(genre)
-                } else {
-                    selectedGenres.remove(genre)
-                }
-            }
-            chip.setOnLongClickListener {
-                chip.isChecked = false
-                chip.isCloseIconVisible = true
-                exGenres.add(genre)
-            }
-        }
-        binding.searchGenresGrid.setOnCheckedChangeListener { _, isChecked ->
-            binding.searchFilterGenres.layoutManager =
-                if (!isChecked) LinearLayoutManager(binding.root.context, HORIZONTAL, false)
-                else GridLayoutManager(binding.root.context, 2, VERTICAL, false)
-        }
-        binding.searchGenresGrid.isChecked = false
-
-        binding.searchFilterTags.adapter =
-            FilterChipAdapter(
-                Anilist.tags?.get(activity.aniMangaResult.isAdult) ?: listOf()
-            ) { chip ->
-                val tag = chip.text.toString()
-                chip.isChecked = selectedTags.contains(tag)
-                chip.isCloseIconVisible = exTags.contains(tag)
-                chip.setOnCheckedChangeListener { _, isChecked ->
-                    if (isChecked) {
-                        chip.isCloseIconVisible = false
-                        exTags.remove(tag)
-                        selectedTags.add(tag)
-                    } else {
-                        selectedTags.remove(tag)
+        SheetSurface {
+            Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(start = 17.dp, top = 17.dp, end = 17.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ClickIcon(
+                            R.drawable.ic_round_reset_star_24,
+                            Modifier.graphicsLayer { rotationZ = spin.value },
+                            onLongClick = {
+                                scope.launch {
+                                    spin.snapTo(180f); spin.animateTo(540f, tween(500))
+                                }
+                                scope.launch {
+                                    reset()
+                                    delay(500)
+                                    result.onList = null
+                                    commit(true)
+                                }
+                            },
+                        ) {
+                            scope.launch { spin.snapTo(180f); spin.animateTo(540f, tween(500)) }
+                            reset()
+                        }
+                        Text(
+                            stringResource(R.string.filter),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 23.sp),
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (anilist) {
+                            SelectorIcon(countryIcon(country), listOf("Global" to null, "China" to "CN", "South Korea" to "KR", "Japan" to "JP", "Taiwan" to "TW")) {
+                                country = it; result.countryOfOrigin = it
+                            }
+                        }
+                        SelectorIcon(
+                            sortIcon(sort),
+                            listOf("Score", "Popular", "Trending", "New Releases", "A-Z", "Z-A", "Pure pain", "Favourites", "Recently Updated")
+                                .mapIndexed { i, name -> name to Anilist.sortBy.getOrNull(i) },
+                        ) { sort = it; result.sort = it }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(8.dp)) {
+                        if (anilist) FilterDrop(stringResource(R.string.source), Anilist.source.toList(), source, Modifier.weight(1f)) { source = it }
+                        FilterDrop(stringResource(R.string.format), if (isAnime) Anilist.animeFormats else Anilist.mangaFormats, format, Modifier.weight(1f)) { format = it }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(8.dp)) {
+                        FilterDrop(stringResource(R.string.status_title), if (isAnime) Anilist.animeStatus.toList() else Anilist.mangaStatus.toList(), status, Modifier.weight(1f)) { status = it }
+                        if (anilist && isAnime) FilterDrop(stringResource(R.string.season), Anilist.seasons, season, Modifier.weight(1f)) { season = it }
+                        FilterDrop(stringResource(R.string.year), (1970 until Calendar.getInstance().get(Calendar.YEAR) + 2).map { it.toString() }.reversed(), year, Modifier.weight(1f)) { year = it }
+                    }
+                    if (anilist) {
+                        Row(Modifier.fillMaxWidth().padding(8.dp)) {
+                            FilterDrop(stringResource(R.string.filter_on_list), listOf(onAll, onIn, onNot), onListText, Modifier.weight(1f), clearable = false) { onListText = it }
+                        }
+                    }
+                    ChipSection(stringResource(R.string.genres), Anilist.genres ?: listOf(), selectedGenres, exGenres, genreGrid, { genreGrid = it }, tick) { tick++ }
+                    if (anilist) {
+                        ChipSection(stringResource(R.string.tags), Anilist.tags?.get(result.isAdult) ?: listOf(), selectedTags, exTags, tagGrid, { tagGrid = it }, tick) { tick++ }
                     }
                 }
-                chip.setOnLongClickListener {
-                    chip.isChecked = false
-                    chip.isCloseIconVisible = true
-                    exTags.add(tag)
+                Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    OutlinedButton(onClick = { dismiss() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.cancel)) }
+                    Button(onClick = { commit(true) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.apply)) }
                 }
             }
-        binding.searchTagsGrid.setOnCheckedChangeListener { _, isChecked ->
-            binding.searchFilterTags.layoutManager =
-                if (!isChecked) LinearLayoutManager(binding.root.context, HORIZONTAL, false)
-                else GridLayoutManager(binding.root.context, 2, VERTICAL, false)
         }
-        binding.searchTagsGrid.isChecked = false
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun ClickIcon(icon: Int, modifier: Modifier = Modifier, onLongClick: () -> Unit, onClick: () -> Unit) {
+        Box(
+            modifier.size(40.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            contentAlignment = Alignment.Center,
+        ) { Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary) }
+    }
 
-    class FilterChipAdapter(val list: List<String>, private val perform: ((Chip) -> Unit)) :
-        RecyclerView.Adapter<FilterChipAdapter.SearchChipViewHolder>() {
-        inner class SearchChipViewHolder(val binding: ItemChipBinding) :
-            RecyclerView.ViewHolder(binding.root)
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SearchChipViewHolder {
-            val binding =
-                ItemChipBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            return SearchChipViewHolder(binding)
-        }
-
-
-        override fun onBindViewHolder(holder: SearchChipViewHolder, position: Int) {
-            val title = list[position]
-            holder.setIsRecyclable(false)
-            holder.binding.root.apply {
-                text = title
-                isCheckable = true
-                perform.invoke(this)
+    @Composable
+    private fun SelectorIcon(icon: Int, options: List<Pair<String, String?>>, onPick: (String?) -> Unit) {
+        var open by remember { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { open = true }) { Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary) }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { (name, value) ->
+                    DropdownMenuItem(text = { Text(name) }, onClick = { open = false; onPick(value) })
+                }
             }
         }
-
-        override fun getItemCount(): Int = list.size
     }
 
-    override fun onDestroyView() {
-        _binding?.searchFilterGenres?.adapter = null
-        _binding?.searchFilterTags?.adapter = null
-        _binding = null
-        super.onDestroyView()
+    @Composable
+    private fun FilterDrop(label: String, options: List<String>, value: String, modifier: Modifier, clearable: Boolean = true, onPick: (String) -> Unit) {
+        var open by remember { mutableStateOf(false) }
+        Box(modifier.padding(horizontal = 8.dp)) {
+            OutlinedTextField(
+                value = value, onValueChange = {}, readOnly = true, singleLine = true,
+                label = { Text(label) }, modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(28.dp),
+            )
+            Box(Modifier.matchParentSize().clickable { open = true })
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                if (clearable) DropdownMenuItem(text = { Text("—") }, onClick = { open = false; onPick("") })
+                options.forEach { o -> DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onPick(o) }) }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+    @Composable
+    private fun ChipSection(
+        title: String, all: List<String>, selected: MutableList<String>, excluded: MutableList<String>,
+        grid: Boolean, onGrid: (Boolean) -> Unit, tick: Int, changed: () -> Unit,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(start = 32.dp, top = 8.dp, end = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp), modifier = Modifier.weight(1f))
+            Text(stringResource(R.string.grid), color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp), modifier = Modifier.padding(end = 10.dp))
+            Switch(checked = grid, onCheckedChange = onGrid)
+        }
+        @Composable
+        fun chip(name: String) {
+            tick.let {}
+            val isSel = name in selected
+            val isEx = name in excluded
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = if (isSel) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .border(1.dp, if (isEx) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                    .combinedClickable(
+                        onClick = {
+                            if (isSel) selected.remove(name) else { excluded.remove(name); selected.add(name) }
+                            changed()
+                        },
+                        onLongClick = { selected.remove(name); if (name !in excluded) excluded.add(name); changed() },
+                    ),
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (isEx) "$name  ✕" else name,
+                        color = if (isEx) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
+                    )
+                }
+            }
+        }
+        if (grid) {
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                all.forEach { chip(it) }
+            }
+        } else {
+            LazyRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 28.dp)) {
+                items(all) { chip(it) }
+            }
+        }
     }
 
     companion object {
         fun newInstance() = SearchFilterBottomDialog()
     }
-
-    private fun setupSortByMenu() {
-        binding.sortByFilter.setOnClickListener {
-            val popupMenu = PopupMenu(requireContext(), it)
-            popupMenu.menuInflater.inflate(R.menu.sortby_filter_menu, popupMenu.menu)
-            popupMenu.setOnMenuItemClickListener { menuItem ->
-                when (menuItem.itemId) {
-                    R.id.sort_by_score -> {
-                        activity.aniMangaResult.sort = Anilist.sortBy[0]
-                        binding.sortByFilter.setImageResource(R.drawable.ic_round_area_chart_24)
-                        startBounceZoomAnimation()
-                    }
-
-                    R.id.sort_by_popular -> {
-                        activity.aniMangaResult.sort = Anilist.sortBy[1]
-                        binding.sortByFilter.setImageResource(R.drawable.ic_round_filter_peak_24)
-                        startBounceZoomAnimation()
-                    }
-
-                    R.id.sort_by_trending -> {
-                        activity.aniMangaResult.sort = Anilist.sortBy[2]
-                        binding.sortByFilter.setImageResource(R.drawable.ic_round_star_graph_24)
-                        startBounceZoomAnimation()
-                    }
-
-                    R.id.sort_by_recent -> {
-                        activity.aniMangaResult.sort = Anilist.sortBy[3]
-                        binding.sortByFilter.setImageResource(R.drawable.ic_round_new_releases_24)
-                        startBounceZoomAnimation()
-                    }
-
-                    R.id.sort_by_a_z -> {
-                        activity.aniMangaResult.sort = Anilist.sortBy[4]
-                        binding.sortByFilter.setImageResource(R.drawable.ic_round_filter_list_24)
-                        startBounceZoomAnimation()
-                    }
-
-                    R.id.sort_by_z_a -> {
-                        activity.aniMangaResult.sort = Anilist.sortBy[5]
-                        binding.sortByFilter.setImageResource(R.drawable.ic_round_filter_list_24_reverse)
-                        startBounceZoomAnimation()
-                    }
-
-                    R.id.sort_by_pure_pain -> {
-                        activity.aniMangaResult.sort = Anilist.sortBy[6]
-                        binding.sortByFilter.setImageResource(R.drawable.ic_round_assist_walker_24)
-                        startBounceZoomAnimation()
-                    }
-
-                    R.id.sort_by_favourites -> {
-                        activity.aniMangaResult.sort = Anilist.sortBy.getOrNull(7)
-                        binding.sortByFilter.setImageResource(R.drawable.ic_round_favorite_24)
-                        startBounceZoomAnimation()
-                    }
-
-                    R.id.sort_by_updated -> {
-                        activity.aniMangaResult.sort = Anilist.sortBy.getOrNull(8)
-                        binding.sortByFilter.setImageResource(R.drawable.ic_round_history_24)
-                        startBounceZoomAnimation()
-                    }
-                }
-                true
-            }
-            popupMenu.show()
-        }
-
-    }
-
-    private fun setupCountryFilterMenu() {
-        binding.countryFilter.setOnClickListener {
-            val popupMenu = PopupMenu(requireContext(), it)
-            popupMenu.menuInflater.inflate(R.menu.country_filter_menu, popupMenu.menu)
-            popupMenu.setOnMenuItemClickListener { menuItem ->
-                when (menuItem.itemId) {
-                    R.id.country_global -> {
-                        activity.aniMangaResult.countryOfOrigin = null
-                        binding.countryFilter.setImageResource(R.drawable.ic_round_globe_search_googlefonts)
-                        startBounceZoomAnimation(binding.countryFilter)
-                    }
-
-                    R.id.country_china -> {
-                        activity.aniMangaResult.countryOfOrigin = "CN"
-                        binding.countryFilter.setImageResource(R.drawable.ic_round_globe_china_googlefonts)
-                        startBounceZoomAnimation(binding.countryFilter)
-                    }
-
-                    R.id.country_south_korea -> {
-                        activity.aniMangaResult.countryOfOrigin = "KR"
-                        binding.countryFilter.setImageResource(R.drawable.ic_round_globe_south_korea_googlefonts)
-                        startBounceZoomAnimation(binding.countryFilter)
-                    }
-
-                    R.id.country_japan -> {
-                        activity.aniMangaResult.countryOfOrigin = "JP"
-                        binding.countryFilter.setImageResource(R.drawable.ic_round_globe_japan_googlefonts)
-                        startBounceZoomAnimation(binding.countryFilter)
-                    }
-
-                    R.id.country_taiwan -> {
-                        activity.aniMangaResult.countryOfOrigin = "TW"
-                        binding.countryFilter.setImageResource(R.drawable.ic_round_globe_taiwan_googlefonts)
-                        startBounceZoomAnimation(binding.countryFilter)
-                    }
-                }
-                true
-            }
-            popupMenu.show()
-        }
-
-    }
-
 }
