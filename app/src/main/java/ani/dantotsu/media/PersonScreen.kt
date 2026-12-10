@@ -1,0 +1,211 @@
+package ani.dantotsu.media
+
+import android.content.Intent
+import android.widget.TextView
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.fragment.app.FragmentActivity
+import ani.dantotsu.R
+import ani.dantotsu.copyToClipboard
+import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.theme.PoppinsFamily
+import io.noties.markwon.Markwon
+import java.io.Serializable
+
+/**
+ * Shared chrome for the character and staff screens: blurred banner with the cover overlapping it,
+ * a title row with favourite and share, a close button, and a grid body supplied by [content].
+ */
+@Composable
+fun PersonScreen(
+    title: String?,
+    banner: String?,
+    cover: String?,
+    isFav: Boolean,
+    showFav: Boolean,
+    loading: Boolean,
+    onClose: () -> Unit,
+    onFav: () -> Unit,
+    onShare: () -> Unit,
+    onShareLong: () -> Unit,
+    onCoverLong: () -> Unit,
+    content: LazyGridScope.() -> Unit,
+) {
+    val onBackground = MaterialTheme.colorScheme.onBackground
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(124.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 64.dp),
+        ) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Column(Modifier.fillMaxWidth().offset(x = 0.dp)) {
+                    Box(Modifier.fillMaxWidth().height(400.dp).offset(x = 0.dp)) {
+                        NetworkImage(banner ?: cover, Modifier.fillMaxSize())
+                        Box(
+                            Modifier.fillMaxSize().background(
+                                Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))
+                            )
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            shadowElevation = 16.dp,
+                            modifier = Modifier.align(Alignment.BottomCenter).offset(y = 32.dp)
+                                .combinedClickableLong(onCoverLong),
+                        ) {
+                            NetworkImage(cover, Modifier.size(width = 172.dp, height = 256.dp))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(top = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            title ?: "", color = onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                            modifier = Modifier.weight(1f).padding(start = 24.dp),
+                        )
+                        if (showFav) {
+                            Icon(
+                                painterResource(if (isFav) R.drawable.ic_round_favorite_24 else R.drawable.ic_round_favorite_border_24),
+                                null, tint = colorResource(R.color.bg_opp),
+                                modifier = Modifier.size(48.dp).clickable { onFav() }.padding(8.dp),
+                            )
+                        }
+                        Icon(
+                            painterResource(R.drawable.ic_round_share_24), null, tint = colorResource(R.color.bg_opp),
+                            modifier = Modifier.size(48.dp).combinedClickableShare(onShare, onShareLong).padding(8.dp),
+                        )
+                    }
+                }
+            }
+            if (loading) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                }
+            }
+            content()
+        }
+        Surface(
+            shape = CircleShape, color = MaterialTheme.colorScheme.background, shadowElevation = 2.dp,
+            modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(16.dp).size(32.dp).clickable { onClose() },
+        ) {
+            Icon(painterResource(R.drawable.ic_round_close_24), null, tint = onBackground, modifier = Modifier.padding(4.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.combinedClickableLong(onLong: () -> Unit): Modifier =
+    this.combinedClickable(onClick = {}, onLongClick = onLong)
+
+@OptIn(ExperimentalFoundationApi::class)
+private fun Modifier.combinedClickableShare(onClick: () -> Unit, onLong: () -> Unit): Modifier =
+    this.combinedClickable(onClick = onClick, onLongClick = onLong)
+
+/** A markdown block rendered with Markwon, as used for character and staff descriptions. */
+@Composable
+fun MarkdownText(markwon: Markwon, markdown: String, modifier: Modifier = Modifier, alpha: Float = 1f) {
+    val color = MaterialTheme.colorScheme.onBackground.toArgb()
+    AndroidView(
+        factory = { ctx -> TextView(ctx).apply { setTextIsSelectable(true) } },
+        update = {
+            it.setTextColor(color)
+            it.alpha = alpha
+            markwon.setMarkdown(it, markdown)
+        },
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text, color = MaterialTheme.colorScheme.onBackground,
+        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp),
+        modifier = modifier.padding(8.dp),
+    )
+}
+
+/** A character or staff poster (102x154) with the name and role below, as in horizontal credit rows. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun PersonCard(image: String?, name: String?, role: String?, target: Class<*>, extraKey: String, extra: Serializable, copyName: Boolean = true) {
+    val context = LocalContext.current
+    Column(
+        Modifier.width(110.dp).padding(horizontal = 4.dp).combinedClickable(
+            onClick = { context.startActivity(Intent(context, target).putExtra(extraKey, extra)) },
+            onLongClick = { if (copyName) copyToClipboard(name ?: "") },
+        )
+    ) {
+        NetworkImage(image, Modifier.padding(6.dp).size(width = 102.dp, height = 154.dp).clip(RoundedCornerShape(16.dp)))
+        Text(
+            name ?: "", color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+            modifier = Modifier.padding(horizontal = 6.dp),
+        )
+        if (!role.isNullOrBlank() && role != "null") {
+            Text(
+                role, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).alpha(0.58f),
+            )
+        }
+    }
+}
+
+/** Renders each media as a [MediaCompactCard] centred in its grid cell. */
+fun LazyGridScope.mediaCards(list: List<Media>, activity: FragmentActivity) {
+    items(list, key = { it.id }) { media ->
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { MediaCompactCard(media, activity) }
+    }
+}
+
+@Composable
+fun <T> HorizontalRow(list: List<T>, itemContent: @Composable (T) -> Unit) {
+    LazyRow { items(list) { itemContent(it) } }
+}

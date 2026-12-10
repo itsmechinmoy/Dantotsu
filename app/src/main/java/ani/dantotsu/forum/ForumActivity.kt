@@ -2,118 +2,164 @@ package ani.dantotsu.forum
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
-import android.widget.EditText
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import androidx.core.view.updateLayoutParams
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.databinding.ActivityForumBinding
+import ani.dantotsu.connections.anilist.api.ForumThread
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.util.ActivityMarkdownCreator
+import ani.dantotsu.util.TextBoxState
 import ani.dantotsu.util.customAlertDialog
-import com.xwray.groupie.GroupieAdapter
+import ani.dantotsu.util.textBoxView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class ForumActivity : AppCompatActivity() {
 
-    private lateinit var binding: ActivityForumBinding
-    private val adapter = GroupieAdapter()
+    private val threads = mutableStateListOf<ForumThread>()
     private var currentPage = 1
     private var hasNextPage = true
     private var isLoading = false
-    private var selectedCategoryId: Int? = null
+    private var loading by mutableStateOf(false)
+    private var refreshing by mutableStateOf(false)
+    private var empty by mutableStateOf(false)
+    private var selectedCategoryId by mutableStateOf<Int?>(null)
     private var currentSearch: String? = null
 
+    private val categories = listOf(
+        "All" to null, "General" to 1, "Anime" to 2, "Manga" to 3, "Release Discussions" to 4, "News" to 5
+    )
+
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
-        binding = ActivityForumBinding.inflate(layoutInflater)
-        setContentView(binding.root)
         initActivity(this)
 
-        binding.forumAppBar.updateLayoutParams<android.view.ViewGroup.MarginLayoutParams> {
-            topMargin += statusBarHeight
-        }
-        binding.forumRecyclerView.updateLayoutParams<android.view.ViewGroup.MarginLayoutParams> {
-            bottomMargin += navBarHeight
-        }
-
-        binding.forumBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
-
-        binding.forumRecyclerView.adapter = adapter
-        binding.forumRecyclerView.layoutManager = LinearLayoutManager(this)
-
-        binding.forumRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                super.onScrolled(recyclerView, dx, dy)
-                val layoutManager = recyclerView.layoutManager as LinearLayoutManager
-                if (hasNextPage && !isLoading && layoutManager.findLastVisibleItemPosition() >= adapter.itemCount - 4) {
-                    loadThreads(false)
+        setContent {
+            DantotsuTheme {
+                val listState = rememberLazyListState()
+                LaunchedEffect(listState) {
+                    snapshotFlow {
+                        val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1
+                        last >= listState.layoutInfo.totalItemsCount - 4 && listState.layoutInfo.totalItemsCount > 0
+                    }.distinctUntilChanged().collect { near -> if (near && hasNextPage) loadThreads(false) }
+                }
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).statusBarsPadding()) {
+                            Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    painterResource(R.drawable.ic_round_arrow_back_ios_new_24), null,
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.size(24.dp).clickable { onBackPressedDispatcher.onBackPressed() },
+                                )
+                                Text(
+                                    getString(R.string.forum),
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+                                    modifier = Modifier.weight(1f).padding(start = 16.dp),
+                                )
+                                Icon(
+                                    painterResource(R.drawable.ic_round_search_24), null,
+                                    tint = MaterialTheme.colorScheme.onBackground,
+                                    modifier = Modifier.padding(end = 12.dp).size(28.dp).clickable { showSearch() }.padding(2.dp),
+                                )
+                            }
+                            Row(
+                                Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                categories.forEach { (name, id) ->
+                                    FilterChip(
+                                        selected = selectedCategoryId == id,
+                                        onClick = { selectedCategoryId = id; loadThreads(true) },
+                                        label = { Text(name) },
+                                    )
+                                }
+                            }
+                        }
+                        PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; loadThreads(true) }, modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 80.dp), modifier = Modifier.fillMaxSize()) {
+                                itemsIndexed(threads, key = { _, t -> t.id }) { _, thread -> ForumThreadCard(thread, this@ForumActivity) }
+                            }
+                            if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                            if (empty && !loading) {
+                                Text(
+                                    "No threads found",
+                                    color = MaterialTheme.colorScheme.onBackground,
+                                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
+                                    modifier = Modifier.align(Alignment.Center),
+                                )
+                            }
+                        }
+                    }
+                    if (Anilist.token != null) {
+                        FloatingActionButton(
+                            onClick = {
+                                startActivity(
+                                    Intent(this@ForumActivity, ActivityMarkdownCreator::class.java).apply {
+                                        putExtra("type", "thread")
+                                        putIntegerArrayListExtra("categories", arrayListOf(selectedCategoryId ?: 1))
+                                    }
+                                )
+                            },
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(16.dp),
+                        ) {
+                            Icon(painterResource(R.drawable.ic_round_edit_note_24), getString(R.string.create_thread))
+                        }
+                    }
                 }
             }
-        })
-
-        binding.forumSwipeRefresh.setOnRefreshListener {
-            loadThreads(true)
-        }
-
-        binding.forumCategoryChips.setOnCheckedStateChangeListener { _, checkedIds ->
-            selectedCategoryId = when (checkedIds.firstOrNull()) {
-                R.id.chipGeneral -> 1
-                R.id.chipAnime -> 2
-                R.id.chipManga -> 3
-                R.id.chipRelease -> 4
-                R.id.chipNews -> 5
-                else -> null
-            }
-            loadThreads(true)
-        }
-
-        binding.forumSearch.setOnClickListener {
-            val input = EditText(this).apply {
-                hint = "Search threads..."
-                setText(currentSearch ?: "")
-            }
-            customAlertDialog().apply {
-                setTitle(R.string.search)
-                setCustomView(input)
-                setPosButton(R.string.search) {
-                    currentSearch = input.text.toString().trim().ifBlank { null }
-                    loadThreads(true)
-                }
-                setNeutralButton("Clear") {
-                    currentSearch = null
-                    loadThreads(true)
-                }
-                setNegButton(R.string.cancel)
-                show()
-            }
-        }
-
-        binding.forumCreateThreadFab.visibility =
-            if (Anilist.token != null) View.VISIBLE else View.GONE
-        binding.forumCreateThreadFab.setOnClickListener {
-            startActivity(
-                Intent(this, ActivityMarkdownCreator::class.java).apply {
-                    putExtra("type", "thread")
-                    putIntegerArrayListExtra(
-                        "categories",
-                        arrayListOf(selectedCategoryId ?: 1)
-                    )
-                }
-            )
         }
 
         loadThreads(true)
@@ -121,49 +167,54 @@ class ForumActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (adapter.itemCount == 0) {
-            loadThreads(true)
+        if (threads.isEmpty()) loadThreads(true)
+    }
+
+    private fun showSearch() {
+        val box = TextBoxState(currentSearch ?: "")
+        customAlertDialog().apply {
+            setTitle(R.string.search)
+            setCustomView(textBoxView(box, "Search threads...", singleLine = true))
+            setPosButton(R.string.search) {
+                currentSearch = box.text.trim().ifBlank { null }
+                loadThreads(true)
+            }
+            setNeutralButton("Clear") {
+                currentSearch = null
+                loadThreads(true)
+            }
+            setNegButton(R.string.cancel)
+            show()
         }
     }
 
     private fun loadThreads(refresh: Boolean) {
-        if (isLoading) return
+        if (isLoading) {
+            refreshing = false
+            return
+        }
         isLoading = true
         if (refresh) {
             currentPage = 1
             hasNextPage = true
-            binding.forumProgressBar.visibility = View.VISIBLE
-            binding.forumEmptyText.visibility = View.GONE
+            if (!refreshing) loading = true
+            empty = false
         }
-
-        lifecycleScope.launch(Dispatchers.IO) {
-            val res = Anilist.query.getThreads(
-                categoryId = selectedCategoryId,
-                search = currentSearch,
-                page = currentPage
-            )
-
-            withContext(Dispatchers.Main) {
-                binding.forumProgressBar.visibility = View.GONE
-                binding.forumSwipeRefresh.isRefreshing = false
-                isLoading = false
-
-                val threads = res?.data?.page?.threads ?: emptyList()
-                hasNextPage = res?.data?.page?.pageInfo?.hasNextPage ?: false
-
-                if (refresh) {
-                    adapter.clear()
-                }
-
-                if (threads.isNotEmpty()) {
-                    val items = threads.map { ForumThreadItem(it, this@ForumActivity) }
-                    adapter.addAll(items)
-                    currentPage++
-                }
-
-                binding.forumEmptyText.visibility =
-                    if (adapter.itemCount == 0) View.VISIBLE else View.GONE
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                Anilist.query.getThreads(categoryId = selectedCategoryId, search = currentSearch, page = currentPage)
             }
+            val page = res?.data?.page?.threads ?: emptyList()
+            hasNextPage = res?.data?.page?.pageInfo?.hasNextPage ?: false
+            if (refresh) threads.clear()
+            if (page.isNotEmpty()) {
+                threads.addAll(page.filter { n -> threads.none { it.id == n.id } })
+                currentPage++
+            }
+            empty = threads.isEmpty()
+            loading = false
+            refreshing = false
+            isLoading = false
         }
     }
 }
