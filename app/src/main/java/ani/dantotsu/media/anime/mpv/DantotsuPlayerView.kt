@@ -81,8 +81,8 @@ class DantotsuPlayerView @JvmOverloads constructor(
 
     init {
         setBackgroundColor(0xFF000000.toInt())
-        val inflater = LayoutInflater.from(context)
-        inflater.inflate(R.layout.mpv_player_view, this, true)
+        controllerView = buildPlayerControls(context)
+        buildPlayerSurface(this, controllerView)
 
         contentFrame = findViewById(R.id.exo_content_frame)
         shutterView = findViewById(R.id.exo_shutter)
@@ -95,18 +95,6 @@ class DantotsuPlayerView @JvmOverloads constructor(
             0,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
         )
-
-        val placeholder = findViewById<View>(R.id.exo_controller_placeholder)
-        controllerView = inflater.inflate(R.layout.mpv_player_control_view, this, false)
-        val parentGroup = placeholder?.parent as? ViewGroup
-        if (parentGroup != null) {
-            val idx = parentGroup.indexOfChild(placeholder)
-            controllerView.layoutParams = placeholder.layoutParams
-            parentGroup.removeViewAt(idx)
-            parentGroup.addView(controllerView, idx)
-        } else {
-            addView(controllerView)
-        }
 
         timeBar = controllerView.findViewById(R.id.exo_progress)
         positionView = controllerView.findViewById(R.id.exo_position)

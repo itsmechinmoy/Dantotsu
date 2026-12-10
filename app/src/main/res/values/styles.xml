@@ -19,4 +19,13 @@
     <style name="ExoMediaButton.Play" parent="ExoMediaButton" />
 
     <style name="ExoMediaButton.Pause" parent="ExoMediaButton" />
+
+    <style name="Widget.Dantotsu.CastButton">
+        <item name="mediaRouteButtonTint">#FFFFFFFF</item>
+    </style>
+
+    <style name="ThemeOverlay.Dantotsu.Player" parent="">
+        <item name="mediaRouteButtonStyle">@style/Widget.Dantotsu.CastButton</item>
+        <item name="sliderStyle">@style/Widget.Material3.Slider.Legacy</item>
+    </style>
 </resources>
