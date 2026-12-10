@@ -1,5 +1,17 @@
 package ani.dantotsu.media.manga.mangareader
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import ani.dantotsu.util.composeDialogView
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.content.Context
@@ -1508,12 +1520,16 @@ class MangaReaderActivity : AppCompatActivity() {
     }
 
     private fun showProgressUpdateDialog(runnable: Runnable) {
-        val dialogView = layoutInflater.inflate(R.layout.item_custom_dialog, null)
-        val checkbox = dialogView.findViewById<CheckBox>(R.id.dialog_checkbox)
-        checkbox.text = getString(R.string.dont_ask_again, media.userPreferredName)
-        checkbox.setOnCheckedChangeListener { _, isChecked ->
-            PrefManager.setCustomVal("${media.id}_progressDialog", !isChecked)
-            showProgressDialog = !isChecked
+        val dialogView = composeDialogView {
+            var checked by remember { mutableStateOf(false) }
+            Row(Modifier.padding(horizontal = androidx.compose.ui.unit.Dp(16f)), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked, {
+                    checked = it
+                    PrefManager.setCustomVal("${media.id}_progressDialog", !it)
+                    showProgressDialog = !it
+                })
+                Text(getString(R.string.dont_ask_again, media.userPreferredName), color = MaterialTheme.colorScheme.onSurface)
+            }
         }
         customAlertDialog().apply {
             setTitle(R.string.title_update_progress)

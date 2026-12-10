@@ -1,5 +1,20 @@
 package ani.dantotsu.media.anime
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import ani.dantotsu.util.composeDialogView
 import android.annotation.SuppressLint
 import android.app.Dialog
 import android.app.PendingIntent
@@ -1157,33 +1172,30 @@ class MpvPlayerActivity : AppCompatActivity() {
     }
 
     private fun showSkipTimeDialog(initialTime: Int, onTimeChanged: (Int) -> Unit) {
-        var currentTime = initialTime
         val dialog = Dialog(this, R.style.MyPopup)
-        dialog.setContentView(R.layout.item_seekbar_dialog)
         dialog.setCancelable(true)
         dialog.setCanceledOnTouchOutside(true)
-        dialog.window?.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        val slider = dialog.findViewById<Slider>(R.id.seekbar)
-        slider.stepSize = 1f
-        val from = slider.valueFrom
-        val to = slider.valueTo
-        val step = if (slider.stepSize > 0f) slider.stepSize else 1f
-        val clamped = currentTime.toFloat().coerceIn(from, to)
-        val snapped = from + Math.round((clamped - from) / step) * step
-        slider.value = snapped.coerceIn(from, to)
-        slider.addOnChangeListener { _, value, _ ->
-            currentTime = value.toInt()
-            PrefManager.setVal(PrefName.SkipTime, currentTime)
-            playerView.findViewById<TextView>(R.id.exo_skip_time).text = currentTime.toString()
-            dialog.findViewById<TextView>(R.id.seekbar_value).text = currentTime.toString()
-            onTimeChanged(currentTime)
-        }
-        slider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(s: Slider) {}
-            override fun onStopTrackingTouch(s: Slider) { dialog.dismiss() }
+        dialog.setContentView(composeDialogView {
+            var currentTime by remember { mutableIntStateOf(initialTime.coerceIn(0, 120)) }
+            Column(Modifier.padding(24.dp).width(280.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(getString(R.string.skip_time), color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f))
+                    Text(currentTime.toString(), color = MaterialTheme.colorScheme.primary)
+                }
+                Slider(
+                    value = currentTime.toFloat(),
+                    onValueChange = {
+                        currentTime = it.toInt()
+                        PrefManager.setVal(PrefName.SkipTime, currentTime)
+                        playerView.findViewById<TextView>(R.id.exo_skip_time).text = currentTime.toString()
+                        onTimeChanged(currentTime)
+                    },
+                    onValueChangeFinished = { dialog.dismiss() },
+                    valueRange = 0f..120f, steps = 119,
+                )
+            }
         })
-        dialog.findViewById<TextView>(R.id.seekbar_title).text = getString(R.string.skip_time)
-        dialog.findViewById<TextView>(R.id.seekbar_value).text = currentTime.toString()
+        dialog.window?.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.window?.decorView?.systemUiVisibility = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
         dialog.show()
     }
