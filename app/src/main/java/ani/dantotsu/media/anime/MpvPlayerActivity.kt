@@ -67,7 +67,6 @@ import ani.dantotsu.connections.subtitles.OpenSubRestItem
 import ani.dantotsu.connections.subtitles.StremioSub
 import ani.dantotsu.connections.subtitles.SubSourceSub
 import ani.dantotsu.connections.subtitles.WyzieSub
-import ani.dantotsu.databinding.ActivityMpvPlayerBinding
 import ani.dantotsu.download.DownloadsManager
 import ani.dantotsu.download.anime.AnimeDownloader
 import ani.dantotsu.download.video.Helper
@@ -166,7 +165,7 @@ class MpvPlayerActivity : AppCompatActivity() {
     lateinit var progressManager: PlayerProgressManager
         private set
 
-    private lateinit var binding: ActivityMpvPlayerBinding
+    private lateinit var castHostView: androidx.compose.ui.platform.ComposeView
     lateinit var playerView: DantotsuPlayerView
         private set
     private lateinit var exoPlay: ImageButton
@@ -501,10 +500,17 @@ class MpvPlayerActivity : AppCompatActivity() {
         }
 
         ThemeManager(this).applyTheme()
-        binding = ActivityMpvPlayerBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        val matchParent = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        val hostPlayerView = DantotsuPlayerView(this)
+        castHostView = androidx.compose.ui.platform.ComposeView(this).apply { visibility = android.view.View.GONE }
+        setContentView(
+            android.widget.FrameLayout(this).apply {
+                addView(hostPlayerView, android.widget.FrameLayout.LayoutParams(matchParent, matchParent))
+                addView(castHostView, android.widget.FrameLayout.LayoutParams(matchParent, matchParent))
+            }
+        )
 
-        playerView = binding.playerView
+        playerView = hostPlayerView
         hideSystemBarsExtendView()
 
         bindControlViews()
@@ -972,7 +978,7 @@ class MpvPlayerActivity : AppCompatActivity() {
     private fun setupCastIntegration() {
         castScreenView = CastScreenView(
             activity = this,
-            view = binding.castScreenView,
+            view = castHostView,
             castManager = castManager,
             onPlayPauseClick = {
                 castManager.togglePlayPause()
