@@ -2,30 +2,46 @@ package ani.dantotsu.profile
 
 import android.content.pm.ActivityInfo
 import android.os.Bundle
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
-import ani.dantotsu.databinding.ActivitySingleStatBinding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.initActivity
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.toast
+import ani.dantotsu.ui.theme.DantotsuTheme
+import com.github.aachartmodel.aainfographics.aachartcreator.AAChartView
 import com.github.aachartmodel.aainfographics.aachartcreator.AAOptions
 
 class SingleStatActivity : AppCompatActivity() {
-    private lateinit var binding: ActivitySingleStatBinding
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivitySingleStatBinding.inflate(layoutInflater)
-        setContentView(binding.root)
         val chartOptions = chartOptions
-        if (chartOptions != null) {
-            chartOptions.chart?.backgroundColor = getThemeColor(android.R.attr.windowBackground)
-            binding.chartView.aa_drawChartWithChartOptions(chartOptions)
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        } else {
+        if (chartOptions == null) {
             toast("No chart data")
             finish()
+            return
+        }
+        chartOptions.chart?.backgroundColor = getThemeColor(android.R.attr.windowBackground)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        setContent {
+            DantotsuTheme {
+                AndroidView(
+                    factory = { ctx ->
+                        AAChartView(ctx).apply {
+                            setBackgroundColor(ctx.getThemeColor(android.R.attr.windowBackground))
+                            aa_drawChartWithChartOptions(chartOptions)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize().padding(5.dp),
+                )
+            }
         }
     }
 

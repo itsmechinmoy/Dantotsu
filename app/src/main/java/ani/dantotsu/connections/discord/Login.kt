@@ -31,9 +31,8 @@ class Login : AppCompatActivity() {
             val process = getProcessName()
             if (packageName != process) WebView.setDataDirectorySuffix(process)
         }
-        setContentView(R.layout.activity_discord)
-
-        val webView = findViewById<WebView>(R.id.discordWebview)
+        val webView = WebView(this)
+        setContentView(webView)
 
         webView.apply {
             settings.javaScriptEnabled = true
