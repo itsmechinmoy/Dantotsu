@@ -1,5 +1,26 @@
 package ani.dantotsu.settings
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ani.dantotsu.ui.components.ComposeItemHolder
+import ani.dantotsu.ui.theme.PoppinsFamily
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -183,33 +204,32 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
         private val views: Array<String>,
         private val currentVisibility: MutableList<Boolean>,
         private val hasFixedFirst: Boolean
-    ) : RecyclerView.Adapter<HomeLayoutAdapter.ViewHolder>() {
+    ) : RecyclerView.Adapter<ComposeItemHolder>() {
 
-        class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-            val dragHandle: ImageView = view.findViewById(R.id.itemHomeLayoutDragHandle)
-            val title: TextView = view.findViewById(R.id.itemHomeLayoutTitle)
-            val switch: MaterialSwitch = view.findViewById(R.id.itemHomeLayoutSwitch)
-        }
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ComposeItemHolder =
+            ComposeItemHolder.create(parent)
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val view = LayoutInflater.from(parent.context).inflate(R.layout.item_home_layout, parent, false)
-            return ViewHolder(view)
-        }
-
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
             val originalIndex = displayList[position]
-            holder.title.text = views[originalIndex]
-            
-            holder.switch.setOnCheckedChangeListener(null)
-            holder.switch.isChecked = currentVisibility[originalIndex]
-            holder.switch.setOnCheckedChangeListener { _, isChecked ->
-                currentVisibility[originalIndex] = isChecked
-            }
-
-            if (position == 0 && hasFixedFirst) {
-                holder.dragHandle.visibility = View.INVISIBLE
-            } else {
-                holder.dragHandle.visibility = View.VISIBLE
+            val showHandle = !(position == 0 && hasFixedFirst)
+            holder.show {
+                var checked by remember(originalIndex) { mutableStateOf(currentVisibility[originalIndex]) }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_round_sort_24), null,
+                        tint = if (showHandle) MaterialTheme.colorScheme.onSurfaceVariant else Color.Transparent,
+                        modifier = Modifier.size(24.dp),
+                    )
+                    Text(
+                        views[originalIndex], color = MaterialTheme.colorScheme.onBackground,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 16.sp),
+                        modifier = Modifier.weight(1f).padding(start = 16.dp),
+                    )
+                    Switch(checked, { checked = it; currentVisibility[originalIndex] = it })
+                }
             }
         }
 
