@@ -28,7 +28,7 @@ import ani.dantotsu.profile.ChartBuilder.Companion.StatType
 import ani.dantotsu.setBaseline
 import ani.dantotsu.statusBarHeight
 import com.github.aachartmodel.aainfographics.aachartcreator.AAChartType
-import com.xwray.groupie.GroupieAdapter
+import ani.dantotsu.profile.ChartListAdapter
 import eu.kanade.tachiyomi.util.system.getSerializableCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,7 +43,7 @@ class StatsFragment :
     private var compareChecked by androidx.compose.runtime.mutableStateOf(false)
     private var typeLabel by androidx.compose.runtime.mutableStateOf(MediaType.ANIME.name)
     private var statTypeLabel by androidx.compose.runtime.mutableStateOf(StatType.COUNT.name)
-    private var adapter: GroupieAdapter = GroupieAdapter()
+    private var adapter: ChartListAdapter = ChartListAdapter()
     private var stats: MutableList<Query.StatisticsUser?> = mutableListOf()
     private var type: MediaType = MediaType.ANIME
     private var statType: StatType = StatType.COUNT
