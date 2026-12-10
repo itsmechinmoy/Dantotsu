@@ -65,64 +65,11 @@ class NotificationActivity : AppCompatActivity() {
 
         updateCounts()
 
-        val tabs = mutableListOf(
-            Pair(R.drawable.ic_round_person_24, "User"),
-            Pair(R.drawable.ic_round_movie_filter_24, "Media"),
-            Pair(R.drawable.ic_round_notifications_active_24, "Subs")
-        )
-        if (CommentsEnabled) {
-            tabs.add(Pair(R.drawable.ic_round_comment_24, "Comments"))
-        }
-
-        tabs.forEachIndexed { index, (icon, title) ->
-            val tab = navBar.createTab(icon, title)
-            when (index) {
-                0 -> {
-                    userTab = tab
-                    if (userCount > 0) tab.badge = AnimatedBottomBar.Badge("$userCount")
-                }
-                1 -> {
-                    mediaTab = tab
-                    if (mediaCount > 0) tab.badge = AnimatedBottomBar.Badge("$mediaCount")
-                }
-                2 -> {
-                    subsTab = tab
-                    if (subsCount > 0) tab.badge = AnimatedBottomBar.Badge("$subsCount")
-                }
-                3 -> {
-                    commentTab = tab
-                    if (commentCount > 0) tab.badge = AnimatedBottomBar.Badge("$commentCount")
-                }
-            }
-            navBar.addTab(tab)
-        }
+        addTabs()
 
         val getOne = intent.getIntExtra("activityId", -1)
         if (getOne != -1) navBar.isVisible = false
-        val countResetCallback: (NotificationFragment.Companion.NotificationType, Boolean) -> Unit = { type, reset ->
-            if (reset) {
-                when (type) {
-                    USER -> {
-                        userCount = 0
-                        userTab?.badge = null
-                    }
-                    MEDIA -> {
-                        mediaCount = 0
-                        mediaTab?.badge = null
-                    }
-                    SUBSCRIPTION -> {
-                        subsCount = 0
-                        subsTab?.badge = null
-                    }
-                    COMMENT -> {
-                        commentCount = 0
-                        if (CommentsEnabled) commentTab?.badge = null
-                    }
-                    ONE -> {}
-                }
-                saveCounts()
-            }
-        }
+        val countResetCallback = ::resetCount
         navBar.selectTabAt(selected)
         navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
             override fun onTabSelected(
@@ -139,21 +86,7 @@ class NotificationActivity : AppCompatActivity() {
             DantotsuTheme {
                 val current = tabState.intValue
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
-                    Box(Modifier.fillMaxWidth().statusBarsPadding().height(48.dp)) {
-                        Icon(
-                            painterResource(R.drawable.ic_round_arrow_back_ios_new_24), null,
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp).clickable { onBackPressedDispatcher.onBackPressed() },
-                        )
-                        Text(
-                            getString(R.string.notifications),
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp),
-                            modifier = Modifier.align(Alignment.CenterStart).padding(start = 44.dp),
-                        )
-                    }
+                    NotificationTopBar()
                     FragmentTabsHost(
                         supportFragmentManager,
                         tabCount = if (getOne != -1) 1 else if (CommentsEnabled) 4 else 3,
@@ -174,6 +107,72 @@ class NotificationActivity : AppCompatActivity() {
                     AndroidView(factory = { navBar }, modifier = Modifier.fillMaxWidth())
                 }
             }
+        }
+    }
+
+    private fun addTabs() {
+        val tabs = mutableListOf(
+            Pair(R.drawable.ic_round_person_24, "User"),
+            Pair(R.drawable.ic_round_movie_filter_24, "Media"),
+            Pair(R.drawable.ic_round_notifications_active_24, "Subs")
+        )
+        if (CommentsEnabled) {
+            tabs.add(Pair(R.drawable.ic_round_comment_24, "Comments"))
+        }
+        val counts = listOf(userCount, mediaCount, subsCount, commentCount)
+        tabs.forEachIndexed { index, (icon, title) ->
+            val tab = navBar.createTab(icon, title)
+            when (index) {
+                0 -> userTab = tab
+                1 -> mediaTab = tab
+                2 -> subsTab = tab
+                3 -> commentTab = tab
+            }
+            if (counts[index] > 0) tab.badge = AnimatedBottomBar.Badge("${counts[index]}")
+            navBar.addTab(tab)
+        }
+    }
+
+    private fun resetCount(type: NotificationFragment.Companion.NotificationType, reset: Boolean) {
+        if (!reset) return
+        when (type) {
+            USER -> {
+                userCount = 0
+                userTab?.badge = null
+            }
+            MEDIA -> {
+                mediaCount = 0
+                mediaTab?.badge = null
+            }
+            SUBSCRIPTION -> {
+                subsCount = 0
+                subsTab?.badge = null
+            }
+            COMMENT -> {
+                commentCount = 0
+                if (CommentsEnabled) commentTab?.badge = null
+            }
+            ONE -> {}
+        }
+        saveCounts()
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun NotificationTopBar() {
+        Box(Modifier.fillMaxWidth().statusBarsPadding().height(48.dp)) {
+            Icon(
+                painterResource(R.drawable.ic_round_arrow_back_ios_new_24), null,
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 12.dp).clickable { onBackPressedDispatcher.onBackPressed() },
+            )
+            Text(
+                getString(R.string.notifications),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp),
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 44.dp),
+            )
         }
     }
 
