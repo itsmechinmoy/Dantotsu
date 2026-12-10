@@ -2,145 +2,234 @@ package ani.dantotsu.profile
 
 import android.content.Intent
 import android.os.Bundle
-import android.text.SpannableString
-import android.view.View
-import android.view.ViewGroup.MarginLayoutParams
-import android.widget.ImageButton
+import android.widget.ImageView
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.updateLayoutParams
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
+import ani.dantotsu.R
+import ani.dantotsu.blurImage
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.User
-import ani.dantotsu.databinding.ActivityFollowBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.statusBarHeight
+import ani.dantotsu.snackString
 import ani.dantotsu.themes.ThemeManager
-import com.xwray.groupie.GroupieAdapter
+import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.components.ScreenTopBar
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-
 class FollowActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityFollowBinding
-    val adapter = GroupieAdapter()
-    var users: List<User>? = null
-    private lateinit var selected: ImageButton
+    private var users by mutableStateOf<List<User>?>(null)
+    private var loading by mutableStateOf(true)
+    private val layoutType = mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityFollowBinding.inflate(layoutInflater)
-        binding.listToolbar.updateLayoutParams<MarginLayoutParams> { topMargin = statusBarHeight }
-        binding.listFrameLayout.updateLayoutParams<MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        setContentView(binding.root)
-        val layoutType = PrefManager.getVal<Int>(PrefName.FollowerLayout)
-        selected = getSelected(layoutType)
-        binding.followFilterButton.visibility = View.GONE
-        binding.followerGrid.alpha = 0.33f
-        binding.followerList.alpha = 0.33f
-        selected(selected)
-        binding.listRecyclerView.layoutManager = LinearLayoutManager(
-            this, LinearLayoutManager.VERTICAL, false
-        )
-        binding.listRecyclerView.adapter = adapter
-        binding.listProgressBar.visibility = View.VISIBLE
-        binding.listBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-
+        layoutType.intValue = PrefManager.getVal<Int>(PrefName.FollowerLayout)
         val title = intent.getStringExtra("title")
         val userID = intent.getIntExtra("userId", 0)
-        binding.listTitle.text = title
 
-        lifecycleScope.launch(Dispatchers.IO) {
-            val respond: List<User>? = when (title) {
-                "Following" -> Anilist.query.userFollowing(userID)
-                "Followers" -> Anilist.query.userFollowers(userID)
-                else -> null
-            }
-            users = respond
-            withContext(Dispatchers.Main) {
-                fillList()
-                binding.listProgressBar.visibility = View.GONE
-            }
-        }
-        binding.followerList.setOnClickListener {
-            selected(it as ImageButton)
-            PrefManager.setVal(PrefName.FollowerLayout, 0)
-            fillList()
-        }
-        binding.followerGrid.setOnClickListener {
-            selected(it as ImageButton)
-            PrefManager.setVal(PrefName.FollowerLayout, 1)
-            fillList()
-        }
-        binding.followSwipeRefresh.setOnRefreshListener {
-            binding.followSwipeRefresh.isRefreshing = false
-        }
-    }
-
-    private fun fillList() {
-        adapter.clear()
-        val screenWidth = resources.displayMetrics.run { widthPixels / density }
-        binding.listRecyclerView.layoutManager = when (getLayoutType(selected)) {
-            0 -> LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
-            1 -> GridLayoutManager(
-                this, (screenWidth / 120f).toInt(), GridLayoutManager.VERTICAL, false
-            )
-
-            else -> LinearLayoutManager(this, LinearLayoutManager.VERTICAL, false)
-        }
-        users?.forEach { user ->
-            if (getLayoutType(selected) == 0) {
-                adapter.add(
-                    FollowerItem(
-                        false,
-                        user,
-                        lifecycleScope,
-                    ) { onUserClick(it) })
-            } else {
-                adapter.add(
-                    FollowerItem(
-                        true,
-                        user,
-                        lifecycleScope,
-                    ) { onUserClick(it) })
+        setContent {
+            DantotsuTheme {
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
+                    ScreenTopBar(title ?: "", onBack = { onBackPressedDispatcher.onBackPressed() }) {
+                        LayoutToggle(layoutType.intValue) {
+                            layoutType.intValue = it
+                            PrefManager.setVal(PrefName.FollowerLayout, it)
+                        }
+                    }
+                    Box(Modifier.fillMaxSize()) {
+                        val list = users
+                        if (list != null) {
+                            if (layoutType.intValue == 1) {
+                                LazyVerticalGrid(
+                                    columns = GridCells.Adaptive(120.dp),
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                                ) {
+                                    items(list, key = { it.id }) { user -> FollowerGridItem(user, ::onUserClick) }
+                                }
+                            } else {
+                                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                                    items(list, key = { it.id }) { user -> FollowerRow(user, ::onUserClick) }
+                                }
+                            }
+                        }
+                        if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    }
+                }
             }
         }
-    }
 
-    fun selected(it: ImageButton) {
-        selected.alpha = 0.33f
-        selected = it
-        selected.alpha = 1f
-    }
-
-    private fun getSelected(pos: Int): ImageButton {
-        return when (pos) {
-            0 -> binding.followerList
-            1 -> binding.followerGrid
-            else -> binding.followerList
-        }
-    }
-
-    private fun getLayoutType(it: ImageButton): Int {
-        return when (it) {
-            binding.followerList -> 0
-            binding.followerGrid -> 1
-            else -> 0
+        lifecycleScope.launch {
+            users = withContext(Dispatchers.IO) {
+                when (title) {
+                    "Following" -> Anilist.query.userFollowing(userID)
+                    "Followers" -> Anilist.query.userFollowers(userID)
+                    else -> null
+                }
+            }
+            loading = false
         }
     }
 
     private fun onUserClick(id: Int) {
-        val intent = Intent(this, ProfileActivity::class.java)
-        intent.putExtra("userId", id)
-        startActivity(intent)
+        startActivity(Intent(this, ProfileActivity::class.java).putExtra("userId", id))
+    }
+}
+
+@Composable
+private fun LayoutToggle(selected: Int, onSelect: (Int) -> Unit) {
+    Surface(shape = RoundedCornerShape(16.dp), color = colorResource(R.color.nav_bg_inv)) {
+        androidx.compose.foundation.layout.Row {
+            Icon(
+                painterResource(R.drawable.ic_round_grid_view_24), null,
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(48.dp).padding(12.dp).alpha(if (selected == 1) 1f else 0.33f).clickable { onSelect(1) },
+            )
+        }
+    }
+    Surface(shape = RoundedCornerShape(16.dp), color = colorResource(R.color.nav_bg_inv), modifier = Modifier.padding(start = 4.dp)) {
+        Icon(
+            painterResource(R.drawable.ic_round_view_list_24), null,
+            tint = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.size(48.dp).padding(12.dp).alpha(if (selected == 0) 1f else 0.33f).clickable { onSelect(0) },
+        )
+    }
+}
+
+@Composable
+private fun FollowerRow(user: User, onClick: (Int) -> Unit) {
+    var following by remember(user.id) { mutableStateOf(user.isFollowing) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    Box(
+        Modifier.fillMaxWidth().padding(top = 16.dp).height(90.dp).clip(RoundedCornerShape(24.dp))
+            .background(colorResource(R.color.bg_white)).clickable { onClick(user.id) }
+    ) {
+        AndroidView(
+            factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+            update = { blurImage(it, user.bannerImage ?: user.avatar?.medium) },
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(colorResource(R.color.nav_bg_inv), colorResource(R.color.nav_bg)))
+            )
+        )
+        NetworkImage(
+            user.avatar?.medium,
+            Modifier.align(Alignment.CenterStart).padding(start = 16.dp).size(64.dp).clip(CircleShape),
+        )
+        Text(
+            user.name ?: "Unknown",
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = 100.dp, end = 110.dp),
+        )
+        val showChip = !(user.id == Anilist.userid || Anilist.userid == null || following == null || user.isFollower == null)
+        if (showChip) {
+            val label = context.getString(
+                when {
+                    following == true && user.isFollower == true -> R.string.mutual
+                    following == true -> R.string.unfollow
+                    user.isFollower == true -> R.string.follows_you
+                    else -> R.string.follow
+                }
+            )
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 12.dp).height(24.dp).clickable {
+                    scope.launch {
+                        val res = withContext(Dispatchers.IO) { Anilist.mutation.toggleFollow(user.id) }
+                        if (res?.data?.toggleFollow != null) {
+                            snackString(R.string.success)
+                            user.isFollowing = res.data.toggleFollow.isFollowing
+                            following = user.isFollowing
+                        }
+                    }
+                },
+            ) {
+                Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        label,
+                        color = MaterialTheme.colorScheme.primary,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FollowerGridItem(user: User, onClick: (Int) -> Unit) {
+    Column(
+        Modifier.padding(8.dp).clickable { onClick(user.id) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        NetworkImage(user.avatar?.medium, Modifier.size(92.dp).clip(CircleShape))
+        Text(
+            user.name ?: "Unknown",
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

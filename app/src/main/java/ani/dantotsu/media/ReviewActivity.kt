@@ -1,127 +1,119 @@
 package ani.dantotsu.media
 
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
-import android.view.MotionEvent
-import android.view.View
-import android.view.ViewGroup
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Query
-import ani.dantotsu.databinding.ActivityFollowBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
-import ani.dantotsu.statusBarHeight
-import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.util.ActivityMarkdownCreator
-import com.xwray.groupie.GroupieAdapter
+import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.components.ScreenTopBar
+import ani.dantotsu.ui.theme.DantotsuTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class ReviewActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityFollowBinding
-    val adapter = GroupieAdapter()
-    private val reviews = mutableListOf<Query.Review>()
-    var mediaId = 0
-    private var currentPage: Int = 1
-    private var hasNextPage: Boolean = true
+    private val reviews = mutableStateListOf<Query.Review>()
+    private var loading by mutableStateOf(true)
+    private var loadingMore by mutableStateOf(false)
+    private var mediaId = 0
+    private var currentPage = 1
+    private var hasNextPage = true
 
-    @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivityFollowBinding.inflate(layoutInflater)
-        binding.listToolbar.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-        }
-        binding.listFrameLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        setContentView(binding.root)
         mediaId = intent.getIntExtra("mediaId", -1)
         if (mediaId == -1) {
             finish()
             return
         }
-        binding.followerGrid.visibility = View.GONE
-        binding.followerList.visibility = View.GONE
-        binding.followFilterButton.setImageResource(R.drawable.ic_add)
-        binding.followFilterButton.setOnClickListener {
-            ContextCompat.startActivity(
-                this,
-                Intent(this, ActivityMarkdownCreator::class.java)
-                    .putExtra("type", "review")
-                    .putExtra("mediaId", mediaId),
-                null
-            )
-        }
-        binding.followFilterButton.visibility = if (Anilist.token != null) View.VISIBLE else View.GONE
-        binding.listTitle.text = getString(R.string.reviews)
-        binding.listRecyclerView.adapter = adapter
-        binding.listRecyclerView.layoutManager = LinearLayoutManager(
-            this,
-            LinearLayoutManager.VERTICAL,
-            false
-        )
-        binding.listProgressBar.visibility = View.VISIBLE
-        binding.listBack.setOnClickListener { onBackPressedDispatcher.onBackPressed() }
-
-        lifecycleScope.launch(Dispatchers.IO) {
-            val response = Anilist.query.getReviews(mediaId)?.data?.page
-            withContext(Dispatchers.Main) {
-                binding.listProgressBar.visibility = View.GONE
-                binding.listRecyclerView.setOnTouchListener { _, event ->
-                    if (event?.action == MotionEvent.ACTION_UP) {
-                        if (hasNextPage && !binding.listRecyclerView.canScrollVertically(1) && !binding.followRefresh.isVisible
-                            && binding.listRecyclerView.adapter!!.itemCount != 0 &&
-                            (binding.listRecyclerView.layoutManager as LinearLayoutManager).findLastVisibleItemPosition() == binding.listRecyclerView.adapter!!.itemCount - 1
-                        ) {
-                            binding.followRefresh.visibility = ViewGroup.VISIBLE
-                            loadPage(++currentPage) {
-                                binding.followRefresh.visibility = ViewGroup.GONE
-                            }
+        setContent {
+            DantotsuTheme {
+                val listState = rememberLazyListState()
+                LaunchedEffect(listState) {
+                    snapshotFlow { !listState.canScrollForward && listState.layoutInfo.totalItemsCount > 0 }
+                        .distinctUntilChanged()
+                        .collect { atEnd -> if (atEnd) loadMore() }
+                }
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
+                    ScreenTopBar(getString(R.string.reviews), onBack = { onBackPressedDispatcher.onBackPressed() }) {
+                        if (Anilist.token != null) {
+                            Icon(
+                                painterResource(R.drawable.ic_add), getString(R.string.menu),
+                                tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(32.dp).clickable {
+                                    startActivity(
+                                        Intent(this@ReviewActivity, ActivityMarkdownCreator::class.java)
+                                            .putExtra("type", "review")
+                                            .putExtra("mediaId", mediaId)
+                                    )
+                                },
+                            )
                         }
                     }
-                    false
-                }
-                currentPage = response?.pageInfo?.currentPage ?: 1
-                hasNextPage = response?.pageInfo?.hasNextPage ?: false
-                response?.reviews?.let {
-                    reviews.addAll(it)
-                    fillList()
+                    Box(Modifier.fillMaxSize()) {
+                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
+                            itemsIndexed(reviews, key = { _, r -> r.id }) { _, review -> ReviewCard(review) }
+                        }
+                        if (loading || loadingMore) {
+                            CircularProgressIndicator(
+                                Modifier.align(if (loading) Alignment.Center else Alignment.BottomCenter).padding(bottom = if (loading) 0.dp else 32.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
+        lifecycleScope.launch {
+            val response = withContext(Dispatchers.IO) { Anilist.query.getReviews(mediaId)?.data?.page }
+            currentPage = response?.pageInfo?.currentPage ?: 1
+            hasNextPage = response?.pageInfo?.hasNextPage ?: false
+            response?.reviews?.let { reviews.addAll(it) }
+            loading = false
+        }
     }
 
-    private fun loadPage(page: Int, callback: () -> Unit) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val response = Anilist.query.getReviews(mediaId, page)
-            currentPage = response?.data?.page?.pageInfo?.currentPage ?: 1
+    private fun loadMore() {
+        if (loading || loadingMore || !hasNextPage) return
+        loadingMore = true
+        lifecycleScope.launch {
+            val response = withContext(Dispatchers.IO) { Anilist.query.getReviews(mediaId, currentPage + 1) }
+            currentPage = response?.data?.page?.pageInfo?.currentPage ?: currentPage
             hasNextPage = response?.data?.page?.pageInfo?.hasNextPage ?: false
-            withContext(Dispatchers.Main) {
-                response?.data?.page?.reviews?.let {
-                    reviews.addAll(it)
-                    fillList()
-                }
-                callback()
-            }
-        }
-    }
-
-    private fun fillList() {
-        adapter.clear()
-        reviews.forEach {
-            adapter.add(ReviewAdapter(it))
+            response?.data?.page?.reviews?.let { reviews.addAll(it) }
+            loadingMore = false
         }
     }
 }
