@@ -43,6 +43,9 @@ import nl.joery.animatedbottombar.AnimatedBottomBar
  */
 class MediaDetailsViews(private val context: Context) {
     private val density = context.resources.displayMetrics.density
+    private val landscape =
+        context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    private val bannerHeight get() = dp(if (landscape) 288 else 384)
     private fun dp(value: Int) = (value * density).toInt()
     private val match = ViewGroup.LayoutParams.MATCH_PARENT
     private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -214,8 +217,12 @@ class MediaDetailsViews(private val context: Context) {
             mediaAddToList,
             LinearLayout.LayoutParams(match, dp(48)).apply {
                 gravity = Gravity.BOTTOM
-                marginStart = dp(32)
-                marginEnd = dp(32)
+                if (landscape) {
+                    topMargin = dp(8)
+                } else {
+                    marginStart = dp(32)
+                    marginEnd = dp(32)
+                }
             }
         )
     }
@@ -232,15 +239,15 @@ class MediaDetailsViews(private val context: Context) {
         setContentScrimColor(themeColor(android.R.attr.colorBackground))
         addView(
             mediaBanner,
-            collapsingParams(match, dp(384), CollapsingToolbarLayout.LayoutParams.COLLAPSE_MODE_PARALLAX)
+            collapsingParams(match, bannerHeight, CollapsingToolbarLayout.LayoutParams.COLLAPSE_MODE_PARALLAX)
         )
         addView(
             mediaBannerNoKen,
-            collapsingParams(match, dp(384), CollapsingToolbarLayout.LayoutParams.COLLAPSE_MODE_PARALLAX)
+            collapsingParams(match, bannerHeight, CollapsingToolbarLayout.LayoutParams.COLLAPSE_MODE_PARALLAX)
         )
         addView(
             mediaTrailerWebView,
-            collapsingParams(match, dp(384), CollapsingToolbarLayout.LayoutParams.COLLAPSE_MODE_PARALLAX)
+            collapsingParams(match, bannerHeight, CollapsingToolbarLayout.LayoutParams.COLLAPSE_MODE_PARALLAX)
         )
         addView(
             ImageView(context).apply {
@@ -510,10 +517,19 @@ class MediaDetailsViews(private val context: Context) {
         id = R.id.mediaBottomBarContainer
         orientation = LinearLayout.VERTICAL
         setBackgroundColor(themeColor(com.google.android.material.R.attr.colorSurface))
-        addView(commentMessageContainer, LinearLayout.LayoutParams(match, wrap).apply { gravity = Gravity.BOTTOM or Gravity.END })
+        if (!landscape) {
+            addView(
+                commentMessageContainer,
+                LinearLayout.LayoutParams(match, wrap).apply { gravity = Gravity.BOTTOM or Gravity.END }
+            )
+        }
         addView(
             mediaBottomBar,
-            LinearLayout.LayoutParams(match, dp(64)).apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP }
+            if (landscape) {
+                LinearLayout.LayoutParams(wrap, match)
+            } else {
+                LinearLayout.LayoutParams(match, dp(64)).apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP }
+            }
         )
     }
 
@@ -563,7 +579,7 @@ class MediaDetailsViews(private val context: Context) {
         visibility = View.GONE
     }
 
-    val root = CoordinatorLayout(context).apply {
+    private val coordinator = CoordinatorLayout(context).apply {
         fitsSystemWindows = false
         layoutParams = ViewGroup.LayoutParams(match, match)
         addView(mediaAppBar, CoordinatorLayout.LayoutParams(match, wrap))
@@ -571,10 +587,17 @@ class MediaDetailsViews(private val context: Context) {
             mediaViewPagerContainer,
             CoordinatorLayout.LayoutParams(match, match).apply { behavior = AppBarLayout.ScrollingViewBehavior() }
         )
-        addView(
-            mediaBottomBarContainer,
-            CoordinatorLayout.LayoutParams(match, wrap).apply { gravity = Gravity.CENTER or Gravity.BOTTOM }
-        )
+        if (landscape) {
+            addView(
+                commentMessageContainer,
+                CoordinatorLayout.LayoutParams(match, wrap).apply { gravity = Gravity.BOTTOM or Gravity.END }
+            )
+        } else {
+            addView(
+                mediaBottomBarContainer,
+                CoordinatorLayout.LayoutParams(match, wrap).apply { gravity = Gravity.CENTER or Gravity.BOTTOM }
+            )
+        }
         addView(
             mediaHome,
             CoordinatorLayout.LayoutParams(dp(32), dp(32)).apply {
@@ -606,5 +629,17 @@ class MediaDetailsViews(private val context: Context) {
             }
         )
         addView(fragmentExtensionsContainer, CoordinatorLayout.LayoutParams(match, match))
+    }
+
+    /** Portrait: the coordinator alone. Landscape: the coordinator with the tab bar docked to its side. */
+    val root: ViewGroup = if (landscape) {
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = ViewGroup.LayoutParams(match, match)
+            addView(coordinator, LinearLayout.LayoutParams(match, match, 1f))
+            addView(mediaBottomBarContainer, LinearLayout.LayoutParams(wrap, match))
+        }
+    } else {
+        coordinator
     }
 }
