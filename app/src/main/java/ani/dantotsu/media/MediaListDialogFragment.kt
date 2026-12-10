@@ -182,10 +182,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 LabeledField(
                     value = progress,
-                    onValueChange = { v ->
-                        val n = v.toIntOrNull()
-                        if (v.isEmpty() || (n != null && n in 0..(total ?: Int.MAX_VALUE) && v.length <= (total ?: 99999).toString().length)) progress = v
-                    },
+                    onValueChange = { v -> if (acceptsCount(v, total)) progress = v },
                     label = stringResource(R.string.progress) + " / ${total ?: '?'}",
                     keyboardType = KeyboardType.Number,
                     modifier = Modifier.weight(1f),
@@ -207,10 +204,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             if (media.manga != null) {
                 LabeledField(
                     value = volumes,
-                    onValueChange = { v ->
-                        val n = v.toIntOrNull()
-                        if (v.isEmpty() || (n != null && n in 0..(volumeTotal ?: Int.MAX_VALUE) && v.length <= (volumeTotal ?: 99999).toString().length)) volumes = v
-                    },
+                    onValueChange = { v -> if (acceptsCount(v, volumeTotal)) volumes = v },
                     label = stringResource(R.string.volume_progress) + " / ${volumeTotal ?: '?'}",
                     keyboardType = KeyboardType.Number,
                     modifier = Modifier.fillMaxWidth(),
@@ -218,10 +212,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             }
             LabeledField(
                 value = score,
-                onValueChange = { v ->
-                    val n = v.toDoubleOrNull()
-                    if (v.isEmpty() || (n != null && n in 0.0..10.0 && v.length <= 4)) score = v
-                },
+                onValueChange = { v -> if (acceptsScore(v)) score = v },
                 label = stringResource(R.string.score),
                 keyboardType = KeyboardType.Decimal,
                 modifier = Modifier.fillMaxWidth(),
@@ -241,53 +232,15 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                 modifier = Modifier.fillMaxWidth().clickable { otherOpen = !otherOpen }.padding(vertical = 4.dp),
             )
             if (otherOpen) {
-                LabeledField(
-                    value = rewatch,
-                    onValueChange = { v -> if (v.isEmpty() || v.toIntOrNull() != null) rewatch = v },
-                    label = stringResource(R.string.total_repeats),
-                    keyboardType = KeyboardType.Number,
-                    modifier = Modifier.fillMaxWidth(),
+                OtherSection(
+                    media, rewatch, { rewatch = it }, notes, { notes = it }, private, { private = it },
+                    hide, { hide = it; hideChanged = true }, custom, !rescue && !nonAnilist,
                 )
-                LabeledField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    label = stringResource(R.string.note),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (!rescue && !nonAnilist) {
-                    SwitchLine(stringResource(R.string.list_private), null, private) { private = it; media.isListPrivate = it }
-                }
-                SwitchLine(stringResource(R.string.hide_in_home_screen), null, hide) { hide = it; hideChanged = true }
-                if (!rescue && !nonAnilist && custom.isNotEmpty()) {
-                    Text(
-                        stringResource(R.string.custom_lists),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                    )
-                    custom.keys.toList().forEach { key ->
-                        SwitchLine(key, null, custom[key] == true) {
-                            custom[key] = it
-                            media.inCustomListsOf?.put(key, it)
-                        }
-                    }
-                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 OutlinedButton(
                     onClick = {
-                        scope.launch {
-                            media.deleteFromList(scope, onSuccess = {
-                                Refresh.all()
-                                snackString(getString(R.string.deleted_from_list))
-                                dismissAllowingStateLoss()
-                            }, onError = { e ->
-                                withContext(Dispatchers.Main) {
-                                    snackString(getString(R.string.delete_fail_reason, e.message))
-                                }
-                            }, onNotFound = {
-                                snackString(getString(R.string.no_list_id))
-                            })
-                        }
+                        scope.launch { deleteListEntry(media, scope) { dismissAllowingStateLoss() } }
                     },
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.delete)) }
@@ -308,6 +261,41 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                     },
                     modifier = Modifier.weight(1f),
                 ) { Text(stringResource(R.string.save)) }
+            }
+        }
+    }
+
+    @Composable
+    private fun OtherSection(
+        media: Media,
+        rewatch: String, onRewatch: (String) -> Unit,
+        notes: String, onNotes: (String) -> Unit,
+        private: Boolean, onPrivate: (Boolean) -> Unit,
+        hide: Boolean, onHide: (Boolean) -> Unit,
+        custom: MutableMap<String, Boolean>,
+        anilistFeatures: Boolean,
+    ) {
+        LabeledField(
+            value = rewatch,
+            onValueChange = { v -> if (v.isEmpty() || v.toIntOrNull() != null) onRewatch(v) },
+            label = stringResource(R.string.total_repeats),
+            keyboardType = KeyboardType.Number,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        LabeledField(value = notes, onValueChange = onNotes, label = stringResource(R.string.note), modifier = Modifier.fillMaxWidth())
+        if (anilistFeatures) SwitchLine(stringResource(R.string.list_private), null, private) { onPrivate(it); media.isListPrivate = it }
+        SwitchLine(stringResource(R.string.hide_in_home_screen), null, hide) { onHide(it) }
+        if (anilistFeatures && custom.isNotEmpty()) {
+            Text(
+                stringResource(R.string.custom_lists),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            )
+            custom.keys.toList().forEach { key ->
+                SwitchLine(key, null, custom[key] == true) {
+                    custom[key] = it
+                    media.inCustomListsOf?.put(key, it)
+                }
             }
         }
     }

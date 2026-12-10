@@ -108,10 +108,7 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LabeledField(
                         value = progress,
-                        onValueChange = { v ->
-                            val n = v.toIntOrNull()
-                            if (v.isEmpty() || (n != null && n in 0..(total ?: Int.MAX_VALUE) && v.length <= (total ?: 99999).toString().length)) progress = v
-                        },
+                        onValueChange = { v -> if (acceptsCount(v, total)) progress = v },
                         label = stringResource(R.string.progress) + " / ${total ?: '?'}",
                         keyboardType = KeyboardType.Number,
                         modifier = Modifier.weight(1f),
@@ -129,10 +126,7 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                 }
                 LabeledField(
                     value = score,
-                    onValueChange = { v ->
-                        val n = v.toDoubleOrNull()
-                        if (v.isEmpty() || (n != null && n in 0.0..10.0 && v.length <= 4)) score = v
-                    },
+                    onValueChange = { v -> if (acceptsScore(v)) score = v },
                     label = stringResource(R.string.score),
                     keyboardType = KeyboardType.Decimal,
                     modifier = Modifier.fillMaxWidth(),
@@ -144,19 +138,7 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     OutlinedButton(
                         onClick = {
-                            scope.launch {
-                                media.deleteFromList(scope, onSuccess = {
-                                    Refresh.all()
-                                    snackString(getString(R.string.deleted_from_list))
-                                    dismissAllowingStateLoss()
-                                }, onError = { e ->
-                                    withContext(Dispatchers.Main) {
-                                        snackString(getString(R.string.delete_fail_reason, e.message))
-                                    }
-                                }, onNotFound = {
-                                    snackString(getString(R.string.no_list_id))
-                                })
-                            }
+                            scope.launch { deleteListEntry(media, scope) { dismissAllowingStateLoss() } }
                         },
                         modifier = Modifier.weight(1f),
                     ) { Text(stringResource(R.string.delete)) }
