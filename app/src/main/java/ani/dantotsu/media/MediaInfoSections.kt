@@ -1,0 +1,421 @@
+package ani.dantotsu.media
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.Build
+import android.view.ViewGroup
+import android.webkit.WebChromeClient
+import android.webkit.WebView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import ani.dantotsu.FadingEdgeRecyclerView
+import ani.dantotsu.R
+import ani.dantotsu.others.AnimeThemeTrack
+import ani.dantotsu.others.AnimeThemeVideo
+import ani.dantotsu.others.AnimeThemesRepository
+import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.theme.PoppinsFamily
+
+private val Bold14 = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+
+@Composable
+fun InfoHeading(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text, color = MaterialTheme.colorScheme.onSurface,
+        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+        modifier = modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun InfoRow(label: String, value: String, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null) {
+    Row(
+        Modifier.fillMaxWidth().then(
+            if (onClick != null || onLongClick != null) Modifier.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick) else Modifier
+        ).padding(vertical = 4.dp),
+    ) {
+        Text(label, color = MaterialTheme.colorScheme.onSurface, style = Bold14, modifier = Modifier.weight(1f).alpha(0.7f))
+        Text(
+            value, color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp, modifier = Modifier.weight(1.4f),
+        )
+    }
+}
+
+class InfoChip(
+    val text: String,
+    val icon: Int? = null,
+    val alpha: Float = 1f,
+    val onClick: (() -> Unit)? = null,
+    val onLongClick: (() -> Unit)? = null,
+)
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+@Composable
+fun ChipSection(title: String, chips: List<InfoChip>, titleIcon: Int? = null, onTitleClick: (() -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        Row(
+            Modifier.then(if (onTitleClick != null) Modifier.clickable(onClick = onTitleClick) else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            InfoHeading(title)
+            if (titleIcon != null) Icon(painterResource(titleIcon), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
+        }
+        FlowRow(
+            Modifier.padding(horizontal = 28.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            chips.forEach { chip ->
+                Row(
+                    Modifier.alpha(chip.alpha).padding(vertical = 2.dp).clip(RoundedCornerShape(8.dp))
+                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)), RoundedCornerShape(8.dp))
+                        .combinedClickable(onClick = { chip.onClick?.invoke() }, onLongClick = chip.onLongClick)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (chip.icon != null) {
+                        Icon(painterResource(chip.icon), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 6.dp).size(16.dp))
+                    }
+                    Text(chip.text, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                }
+            }
+        }
+    }
+}
+
+/** A titled horizontal RecyclerView driven by one of the existing adapters (rebuilt whenever [key] changes). */
+@Composable
+fun TitledRecycler(title: String?, key: Any?, onMore: (() -> Unit)? = null, adapter: () -> RecyclerView.Adapter<*>) {
+    Column(Modifier.fillMaxWidth()) {
+        if (title != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).padding(start = 24.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                )
+                if (onMore != null) {
+                    Icon(
+                        painterResource(R.drawable.ic_round_arrow_forward_ios_24), null, tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(end = 16.dp).clickable(onClick = onMore).padding(8.dp),
+                    )
+                }
+            }
+        }
+        val remembered = remember(key) { adapter() }
+        AndroidView(
+            factory = { ctx ->
+                FadingEdgeRecyclerView(ctx).apply {
+                    layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
+                    clipToPadding = false
+                    setPadding((20 * ctx.resources.displayMetrics.density).toInt(), 0, (20 * ctx.resources.displayMetrics.density).toInt(), 0)
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+            },
+            update = { if (it.adapter !== remembered) it.adapter = remembered },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** A titled, vertically stacked RecyclerView (used for the review cards). */
+@Composable
+fun VerticalCards(title: String, onMore: () -> Unit, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).padding(start = 24.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+            )
+            Icon(painterResource(R.drawable.ic_round_arrow_forward_ios_24), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 16.dp).clickable(onClick = onMore).padding(8.dp))
+        }
+        content()
+    }
+}
+
+@Composable
+fun QuelCard(title: String, image: String?, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.height(72.dp).widthIn(max = 256.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        NetworkImage(image, Modifier.fillMaxSize())
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                title.uppercase(), color = Color.White,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+            )
+            Box(Modifier.size(width = 64.dp, height = 2.dp).background(MaterialTheme.colorScheme.secondary))
+        }
+    }
+}
+
+@Composable
+fun QuelRow(first: Triple<String, String?, () -> Unit>?, second: Triple<String, String?, () -> Unit>?) {
+    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        listOf(first, second).forEach { q ->
+            if (q != null) QuelCard(q.first, q.second, Modifier.weight(1f), q.third)
+            else Box(Modifier.weight(1f))
+        }
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun TrailerSection(trailerId: String, chrome: WebChromeClient) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        InfoHeading(stringResource(R.string.trailer))
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            AndroidView(
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.databaseEnabled = true
+                        settings.useWideViewPort = true
+                        settings.loadWithOverviewMode = true
+                        settings.mediaPlaybackRequiresUserGesture = false
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                            settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                        }
+                        settings.userAgentString = null
+                        isSoundEffectsEnabled = true
+                        webChromeClient = chrome
+                        val web = this
+                        addJavascriptInterface(object {
+                            @android.webkit.JavascriptInterface
+                            fun loadVideo() {
+                                (ctx as? android.app.Activity)?.runOnUiThread {
+                                    web.loadDataWithBaseURL("https://www.youtube-nocookie.com", trailerPlayerHtml(trailerId), "text/html", "utf-8", null)
+                                }
+                            }
+                        }, "Android")
+                        loadDataWithBaseURL("https://www.youtube-nocookie.com", trailerPlaceholderHtml(trailerId), "text/html", "utf-8", null)
+                    }
+                },
+                onRelease = { it.destroy() },
+                modifier = Modifier.padding(horizontal = 32.dp).widthIn(max = 384.dp).fillMaxWidth().height(216.dp).clip(RoundedCornerShape(16.dp)),
+            )
+        }
+    }
+}
+
+class NowPlaying(val title: String, val playing: Boolean, val hasVideo: Boolean)
+
+/** Callbacks the themes section needs from the fragment (player, audio preference, external links). */
+class ThemeActions(
+    val launchTrack: (AnimeThemeTrack, AnimeThemeVideo?, Boolean) -> Unit,
+    val openUrl: (String) -> Unit,
+    val searchYoutube: (AnimeThemeTrack) -> Unit,
+    val toggleAudioOnly: () -> Boolean,
+    val togglePause: () -> Unit,
+    val openNowPlayingVideo: () -> Unit,
+    val stop: () -> Unit,
+)
+
+@Composable
+fun ThemesSection(media: Media, nowPlaying: NowPlaying?, actions: ThemeActions) {
+    val anime = media.anime ?: return
+    val fallback = remember(media.id) { AnimeThemesRepository.buildFallbackFromMal(media) }
+    var tracks by remember(media.id) { mutableStateOf(fallback.themes) }
+    var slug by remember(media.id) { mutableStateOf(fallback.animeSlug ?: anime.slug) }
+    var expanded by remember(media.id) { mutableStateOf(false) }
+    var audioOnly by remember { mutableStateOf(PrefManager.getVal<Boolean>(PrefName.AnimeThemesAudioOnly)) }
+    val selected = remember(media.id) { mutableStateMapOf<String, AnimeThemeVideo>() }
+    LaunchedEffect(media.id) {
+        val collection = AnimeThemesRepository.getThemes(media)
+        if (collection.themes.isNotEmpty()) {
+            tracks = collection.themes
+            slug = collection.animeSlug ?: slug
+        }
+    }
+    if (tracks.isEmpty()) return
+
+    val externalUrl = when {
+        !slug.isNullOrBlank() -> "https://animethemes.moe/anime/$slug"
+        media.idMAL != null -> "https://myanimelist.net/anime/${media.idMAL}"
+        else -> null
+    }
+    Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        Row(Modifier.padding(start = 32.dp, end = 24.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.themes), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+            )
+            Icon(
+                painterResource(R.drawable.ic_round_audiotrack_24), null,
+                tint = if (audioOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.alpha(if (audioOnly) 1f else 0.65f).size(36.dp).clickable { audioOnly = actions.toggleAudioOnly() }.padding(6.dp),
+            )
+            if (externalUrl != null) {
+                Icon(
+                    painterResource(R.drawable.ic_open_24), null, tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(36.dp).clickable { actions.openUrl(externalUrl) }.padding(6.dp),
+                )
+            }
+        }
+        if (nowPlaying != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_round_audiotrack_24), null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
+                Text(
+                    nowPlaying.title, color = MaterialTheme.colorScheme.onSecondaryContainer, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+                Icon(
+                    painterResource(if (nowPlaying.playing) R.drawable.ic_round_pause_24 else R.drawable.ic_round_play_arrow_24), null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(36.dp).clickable(onClick = actions.togglePause).padding(6.dp),
+                )
+                if (nowPlaying.hasVideo) Icon(
+                    painterResource(R.drawable.ic_round_play_circle_24), null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(36.dp).clickable(onClick = actions.openNowPlayingVideo).padding(6.dp),
+                )
+                Icon(
+                    painterResource(R.drawable.ic_round_close_24), null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(36.dp).clickable(onClick = actions.stop).padding(6.dp),
+                )
+            }
+        }
+        val shown = if (expanded || tracks.size <= 6) tracks else tracks.take(6)
+        listOf(R.string.opening to shown.filter { it.type != "ED" }, R.string.ending to shown.filter { it.type == "ED" }).forEach { (titleRes, list) ->
+            if (list.isEmpty()) return@forEach
+            Text(
+                stringResource(titleRes), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 8.dp),
+            )
+            list.forEach { track ->
+                ThemeSongRow(
+                    track = track,
+                    onPlay = { actions.launchTrack(track, selected[track.slug], PrefManager.getVal(PrefName.AnimeThemesAudioOnly)) },
+                    onSelect = { vid, audio ->
+                        selected[track.slug] = vid
+                        actions.launchTrack(track, vid, audio)
+                    },
+                    onYoutube = { actions.searchYoutube(track) },
+                    selected = selected[track.slug],
+                )
+            }
+        }
+        if (tracks.size > 6) {
+            Text(
+                if (expanded) stringResource(R.string.show_less) else stringResource(R.string.show_all_count, tracks.size),
+                color = MaterialTheme.colorScheme.primary, fontSize = 14.sp,
+                modifier = Modifier.align(Alignment.CenterHorizontally).clickable { expanded = !expanded }.padding(8.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ThemeSongRow(
+    track: AnimeThemeTrack,
+    selected: AnimeThemeVideo?,
+    onPlay: () -> Unit,
+    onSelect: (AnimeThemeVideo, Boolean) -> Unit,
+    onYoutube: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val isEd = track.type == "ED"
+    val subtitle = buildList {
+        track.artist?.takeIf { it.isNotBlank() }?.let { add(it) }
+        track.primaryEpisodes?.let { add("eps $it") }
+        if (track.hasSpoiler) add("Spoiler")
+    }.joinToString(" · ")
+    val hasVariants = track.entries.sumOf { it.videos.size } > 1 || track.primaryVideo?.audioUrl != null
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer)
+                .combinedClickable(onClick = onPlay, onLongClick = { menu = true }).padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.clip(RoundedCornerShape(8.dp))
+                    .background(if (isEd) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    track.slug, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    color = if (isEd) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                Text(track.songTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle.isNotEmpty()) Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (hasVariants) Icon(
+                painterResource(R.drawable.ic_round_audiotrack_24), null, tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(36.dp).clickable { menu = true }.padding(6.dp),
+            )
+            Icon(
+                painterResource(R.drawable.ic_round_play_arrow_24), null, tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(36.dp).clickable(onClick = onPlay).padding(6.dp),
+            )
+        }
+        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            track.entries.forEachIndexed { entryIdx, entry ->
+                val prefix = entry.version?.let { "v$it" } ?: "v${entryIdx + 1}"
+                entry.videos.forEach { vid ->
+                    DropdownMenuItem(
+                        text = { Text((if (selected == vid) "✓ " else "") + "$prefix · ${vid.label}") },
+                        onClick = { menu = false; onSelect(vid, false) },
+                    )
+                    if (!vid.audioUrl.isNullOrBlank()) {
+                        DropdownMenuItem(text = { Text("$prefix Audio only") }, onClick = { menu = false; onSelect(vid, true) })
+                    }
+                }
+            }
+            DropdownMenuItem(text = { Text(stringResource(R.string.search_on_youtube)) }, onClick = { menu = false; onYoutube() })
+        }
+    }
+}

@@ -99,7 +99,7 @@ fun countDown(media: Media, view: ViewGroup) {
 }
 
 @Composable
-private fun CountdownBadge(episode: Int, airingAt: Long) {
+fun CountdownBadge(episode: Int, airingAt: Long) {
     val context = LocalContext.current
     var remaining by remember { mutableLongStateOf((airingAt - System.currentTimeMillis()) / 1000) }
     LaunchedEffect(airingAt) {

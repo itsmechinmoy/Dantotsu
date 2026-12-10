@@ -27,25 +27,7 @@ class GenreAdapter(
         val name = pos[position]
         holder.show {
             val context = LocalContext.current
-            GenreCard(name, genres[name], if (big) 72.dp else 46.dp) {
-                ContextCompat.startActivity(
-                    context,
-                    Intent(context, SearchActivity::class.java)
-                        .putExtra("type", type)
-                        .putExtra("genre", name)
-                        .putExtra("sortBy", Anilist.sortBy[2])
-                        .putExtra("search", true)
-                        .also {
-                            if (name.lowercase() == "hentai") {
-                                if (!Anilist.adult) Toast.makeText(
-                                    context, currActivity()?.getString(R.string.content_18), Toast.LENGTH_SHORT
-                                ).show()
-                                it.putExtra("hentai", true)
-                            }
-                        },
-                    null
-                )
-            }
+            GenreCard(name, genres[name], if (big) 72.dp else 46.dp) { openGenreSearch(context, type, name) }
         }
     }
 
@@ -56,4 +38,25 @@ class GenreAdapter(
         pos.add(genre.first)
         notifyItemInserted(pos.size - 1)
     }
+}
+
+/** Opens the search screen filtered to [name] for the given media [type]. */
+fun openGenreSearch(context: android.content.Context, type: String, name: String) {
+    ContextCompat.startActivity(
+        context,
+        Intent(context, SearchActivity::class.java)
+            .putExtra("type", type)
+            .putExtra("genre", name)
+            .putExtra("sortBy", Anilist.sortBy[2])
+            .putExtra("search", true)
+            .also {
+                if (name.lowercase() == "hentai") {
+                    if (!Anilist.adult) Toast.makeText(
+                        context, currActivity()?.getString(R.string.content_18), Toast.LENGTH_SHORT
+                    ).show()
+                    it.putExtra("hentai", true)
+                }
+            },
+        null
+    )
 }
