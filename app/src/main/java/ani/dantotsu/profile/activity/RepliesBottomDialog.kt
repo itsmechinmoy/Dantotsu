@@ -3,98 +3,102 @@ package ani.dantotsu.profile.activity
 import android.content.DialogInterface
 import android.content.Intent
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
-import ani.dantotsu.BottomSheetDialogFragment
+import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.ActivityReply
-import ani.dantotsu.databinding.BottomSheetRecyclerBinding
 import ani.dantotsu.profile.ProfileActivity
 import ani.dantotsu.snackString
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.components.ListSheetFrame
 import ani.dantotsu.util.ActivityMarkdownCreator
 import com.xwray.groupie.GroupieAdapter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class RepliesBottomDialog : BottomSheetDialogFragment() {
-    private var _binding: BottomSheetRecyclerBinding? = null
-    private val binding get() = _binding!!
+class RepliesBottomDialog : ComposeBottomSheetFragment() {
     private val adapter: GroupieAdapter = GroupieAdapter()
     private val replies: MutableList<ActivityReply> = mutableListOf()
     private var activityId: Int = -1
     private var didNotifyClose = false
+    private var loading by mutableStateOf(true)
+    private var subscribed by mutableStateOf(false)
     var onDialogClosed: (() -> Unit)? = null
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View? {
-        _binding = BottomSheetRecyclerBinding.inflate(inflater, container, false)
-        return _binding?.root
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        activityId = requireArguments().getInt("activityId")
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        binding.repliesRecyclerView.adapter = adapter
-        binding.repliesRecyclerView.layoutManager = LinearLayoutManager(
-            context,
-            LinearLayoutManager.VERTICAL,
-            false
-        )
-        val context = requireContext()
-        binding.replyButton.setOnClickListener {
-            ContextCompat.startActivity(
-                context,
-                Intent(context, ActivityMarkdownCreator::class.java)
-                    .putExtra("type", "replyActivity")
-                    .putExtra("parentId", activityId),
-                null
-            )
-        }
-        activityId = requireArguments().getInt("activityId")
-        var isSubscribed = false
-        binding.subscribeButton.isVisible = Anilist.token != null
-        binding.subscribeButton.setOnClickListener {
-            val newSub = !isSubscribed
-            lifecycleScope.launch(Dispatchers.IO) {
-                val success = Anilist.mutation.toggleActivitySubscription(activityId, newSub)
-                withContext(Dispatchers.Main) {
+    @Composable
+    override fun Content() {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        ListSheetFrame(
+            title = getString(ani.dantotsu.R.string.replies),
+            loading = loading,
+            showSubscribe = Anilist.token != null,
+            subscribed = subscribed,
+            onSubscribe = {
+                val newSub = !subscribed
+                lifecycleScope.launch {
+                    val success = withContext(Dispatchers.IO) { Anilist.mutation.toggleActivitySubscription(activityId, newSub) }
                     if (success) {
-                        isSubscribed = newSub
-                        binding.subscribeButton.alpha = if (isSubscribed) 1.0f else 0.5f
-                        snackString(if (isSubscribed) "Subscribed to activity" else "Unsubscribed from activity")
+                        subscribed = newSub
+                        snackString(if (subscribed) "Subscribed to activity" else "Unsubscribed from activity")
                     } else {
                         snackString("Failed to update subscription")
                     }
                 }
-            }
-        }
-        loading(true)
-        lifecycleScope.launch(Dispatchers.IO) {
-            loadData()
+            },
+            showReply = true,
+            onReply = {
+                ContextCompat.startActivity(
+                    context,
+                    Intent(context, ActivityMarkdownCreator::class.java)
+                        .putExtra("type", "replyActivity")
+                        .putExtra("parentId", activityId),
+                    null
+                )
+            },
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    RecyclerView(ctx).apply {
+                        layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.VERTICAL, false)
+                        setPadding(0, 16f.px, 0, 16f.px)
+                        clipToPadding = false
+                        adapter = this@RepliesBottomDialog.adapter
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().padding(0.dp),
+            )
         }
     }
+
+    private val Float.px: Int get() = (this * resources.displayMetrics.density).toInt()
 
     private suspend fun loadData() {
         val response = Anilist.query.getReplies(activityId)
         withContext(Dispatchers.Main) {
-            loading(false)
+            loading = false
             if (response != null) {
                 replies.clear()
                 replies.addAll(response.data.page.activityReplies)
                 adapter.update(
                     replies.map {
-                        ActivityReplyItem(
-                            it, activityId, requireActivity(), adapter,
-                        ) { i, _ ->
-                            onClick(i)
-                        }
+                        ActivityReplyItem(it, activityId, requireActivity(), adapter) { i, _ -> onClick(i) }
                     }
                 )
             } else {
@@ -111,25 +115,13 @@ class RepliesBottomDialog : BottomSheetDialogFragment() {
         )
     }
 
-    private fun loading(load: Boolean) {
-        binding.repliesRefresh.isVisible = load
-        binding.repliesRecyclerView.isVisible = !load
-    }
-
-    override fun onDestroyView() {
-        _binding = null
-        super.onDestroyView()
-    }
-
     override fun onDismiss(dialog: DialogInterface) {
         super.onDismiss(dialog)
         notifyDialogClosed()
     }
 
     private fun notifyDialogClosed() {
-        if (didNotifyClose) {
-            return
-        }
+        if (didNotifyClose) return
         didNotifyClose = true
         onDialogClosed?.invoke()
         onDialogClosed = null
@@ -137,18 +129,14 @@ class RepliesBottomDialog : BottomSheetDialogFragment() {
 
     override fun onResume() {
         super.onResume()
-        loading(true)
-        lifecycleScope.launch(Dispatchers.IO) {
-            loadData()
-        }
+        loading = true
+        lifecycleScope.launch(Dispatchers.IO) { loadData() }
     }
 
     companion object {
         fun newInstance(activityId: Int): RepliesBottomDialog {
             return RepliesBottomDialog().apply {
-                arguments = Bundle().apply {
-                    putInt("activityId", activityId)
-                }
+                arguments = Bundle().apply { putInt("activityId", activityId) }
             }
         }
     }

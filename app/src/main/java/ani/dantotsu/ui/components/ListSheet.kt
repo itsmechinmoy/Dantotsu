@@ -1,0 +1,147 @@
+package ani.dantotsu.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ani.dantotsu.R
+import ani.dantotsu.ui.theme.PoppinsFamily
+
+/**
+ * The frame shared by the replies, watch order and news sheets: handle, bold title with optional
+ * subscribe/reply buttons, then a spinner, an empty message or the supplied [content].
+ */
+@Composable
+fun ListSheetFrame(
+    title: String,
+    loading: Boolean = false,
+    emptyText: String? = null,
+    showSubscribe: Boolean = false,
+    subscribed: Boolean = false,
+    onSubscribe: () -> Unit = {},
+    showReply: Boolean = false,
+    onReply: () -> Unit = {},
+    content: @Composable () -> Unit,
+) {
+    SheetSurface {
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    title, color = MaterialTheme.colorScheme.onSurface,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+                    modifier = Modifier.weight(1f).height(48.dp).wrapCenter(),
+                )
+                if (showSubscribe) {
+                    Icon(
+                        painterResource(R.drawable.ic_round_notifications_active_24), null,
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.padding(end = 8.dp).size(36.dp).alpha(if (subscribed) 1f else 0.5f)
+                            .clickable(onClick = onSubscribe).padding(6.dp),
+                    )
+                }
+                if (showReply) {
+                    Icon(
+                        painterResource(R.drawable.ic_add), null, tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(36.dp).clickable(onClick = onReply).padding(6.dp),
+                    )
+                }
+            }
+            when {
+                loading -> Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                emptyText != null -> Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        painterResource(R.drawable.ic_round_help_outline), null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp),
+                    )
+                    Text(
+                        emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 15.sp), modifier = Modifier.padding(top = 12.dp),
+                    )
+                }
+                else -> content()
+            }
+        }
+    }
+}
+
+private fun Modifier.wrapCenter(): Modifier = this.then(Modifier.padding(top = 12.dp))
+
+/** A rounded outlined row card used by the content sheets. */
+@Composable
+fun SheetRowCard(
+    modifier: Modifier = Modifier,
+    corner: Dp = 14.dp,
+    container: Color = MaterialTheme.colorScheme.surfaceVariant,
+    borderColor: Color = MaterialTheme.colorScheme.outline,
+    borderWidth: Dp = 0.5.dp,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(corner),
+        colors = CardDefaults.cardColors(containerColor = container),
+        border = BorderStroke(borderWidth, borderColor),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+    ) { content() }
+}
+
+/** Icon tile + title/subtitle + chevron row, as in the news and related-media sheets. */
+@Composable
+fun InfoRow(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
+    SheetRowCard(onClick = onClick, corner = 14.dp) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(40.dp).clip10().background10(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(8.dp))
+            }
+            Column(Modifier.weight(1f).padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    title, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                )
+                Text(
+                    subtitle, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp),
+                )
+            }
+            Icon(
+                painterResource(R.drawable.ic_round_arrow_forward_ios_24), null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp).size(16.dp),
+            )
+        }
+    }
+}
+
+private fun Modifier.clip10(): Modifier = this.then(Modifier.clip(RoundedCornerShape(10.dp)))
+private fun Modifier.background10(color: Color): Modifier = this.then(Modifier.background(color))

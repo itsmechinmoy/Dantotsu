@@ -3,317 +3,202 @@ package ani.dantotsu.media
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.core.graphics.ColorUtils
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.activityViewModels
-import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import ani.dantotsu.BottomSheetDialogFragment
 import ani.dantotsu.R
-import ani.dantotsu.databinding.BottomSheetRecyclerBinding
-import ani.dantotsu.databinding.ItemMediaContentBinding
-import ani.dantotsu.databinding.ItemWatchOrderBinding
-import ani.dantotsu.getThemeColor
-import ani.dantotsu.loadImage
 import ani.dantotsu.others.getSerialized
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.components.InfoRow
+import ani.dantotsu.ui.components.ListSheetFrame
+import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.theme.PoppinsFamily
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jsoup.parser.Parser
 
-class MediaContentBottomSheet : BottomSheetDialogFragment() {
+class MediaContentBottomSheet : ComposeBottomSheetFragment() {
 
-    private var _binding: BottomSheetRecyclerBinding? = null
-    private val binding get() = _binding!!
     private val model: MediaDetailsViewModel by activityViewModels()
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetRecyclerBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-
+    @Composable
+    override fun Content() {
+        val context = LocalContext.current
         val mode = arguments?.getString(ARG_MODE) ?: MODE_WATCH_ORDER
-        val defaultTitle = if (mode == MODE_WATCH_ORDER) {
-            getString(R.string.watch_order)
-        } else {
-            getString(R.string.news)
-        }
+        val defaultTitle = if (mode == MODE_WATCH_ORDER) getString(R.string.watch_order) else getString(R.string.news)
         val title = arguments?.getString(ARG_TITLE)?.ifEmpty { defaultTitle } ?: defaultTitle
         val media: Media? = arguments?.getSerialized(ARG_MEDIA) ?: model.getMedia().value
+        val passedWatchOrder: ArrayList<MediaDetailsViewModel.WatchOrderItem>? = arguments?.getSerialized(ARG_ITEMS)
+        val passedNews: ArrayList<MediaDetailsViewModel.NewsItem>? = arguments?.getSerialized(ARG_ITEMS)
 
-        binding.title.text = title
-        binding.subscribeButton.visibility = View.GONE
-        binding.replyButton.visibility = View.GONE
+        var watchOrder by remember { mutableStateOf<List<MediaDetailsViewModel.WatchOrderItem>?>(passedWatchOrder.takeIf { mode == MODE_WATCH_ORDER && !it.isNullOrEmpty() }) }
+        var news by remember { mutableStateOf<List<MediaDetailsViewModel.NewsItem>?>(passedNews.takeIf { mode == MODE_NEWS && !it.isNullOrEmpty() }) }
+        var loading by remember { mutableStateOf(watchOrder == null && news == null && media != null) }
 
-        binding.repliesRecyclerView.layoutManager = LinearLayoutManager(context)
-
-        // If items were already provided, display immediately
-        val passedWatchOrderItems: ArrayList<MediaDetailsViewModel.WatchOrderItem>? =
-            arguments?.getSerialized(ARG_ITEMS)
-        val passedNewsItems: ArrayList<MediaDetailsViewModel.NewsItem>? =
-            arguments?.getSerialized(ARG_ITEMS)
-
-        if (mode == MODE_WATCH_ORDER && !passedWatchOrderItems.isNullOrEmpty()) {
-            displayWatchOrder(passedWatchOrderItems, media)
-            return
-        } else if (mode == MODE_NEWS && !passedNewsItems.isNullOrEmpty()) {
-            displayNews(passedNewsItems)
-            return
-        }
-
-        // Show loading spinner and fetch in background
-        binding.repliesRefresh.visibility = View.VISIBLE
-        binding.repliesRecyclerView.visibility = View.GONE
-        binding.repliesEmpty.visibility = View.GONE
-
-        if (media == null) {
-            binding.repliesRefresh.visibility = View.GONE
-            showEmptyState(mode)
-            return
-        }
-
-        fetchAndDisplayContent(mode, media)
-    }
-
-    private fun fetchAndDisplayContent(mode: String, media: Media) {
-        viewLifecycleOwner.lifecycleScope.launch {
+        LaunchedEffect(Unit) {
+            if (watchOrder != null || news != null || media == null) return@LaunchedEffect
             if (mode == MODE_WATCH_ORDER) {
-                val items = withContext(Dispatchers.IO) {
-                    model.getWatchOrder(media)
-                }
-                if (_binding == null) return@launch
-                binding.repliesRefresh.visibility = View.GONE
-                if (items.isEmpty()) {
-                    showEmptyState(mode)
-                } else {
-                    displayWatchOrder(items, media)
-                }
+                watchOrder = withContext(Dispatchers.IO) { model.getWatchOrder(media) }.takeIf { it.isNotEmpty() }
             } else {
                 val isAnime = media.anime != null || media.format in listOf("TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC")
-                val items = withContext(Dispatchers.IO) {
-                    if (isAnime) {
-                        model.getAnimeNews(media)
-                    } else {
-                        model.getMangaNovelNews(media)
+                news = withContext(Dispatchers.IO) {
+                    if (isAnime) model.getAnimeNews(media) else model.getMangaNovelNews(media)
+                }.takeIf { it.isNotEmpty() }
+            }
+            loading = false
+        }
+
+        val empty = !loading && watchOrder == null && news == null
+        ListSheetFrame(
+            title = title,
+            loading = loading,
+            emptyText = if (empty) getString(if (mode == MODE_WATCH_ORDER) R.string.no_watch_order_found else R.string.no_news_found) else null,
+        ) {
+            val state = rememberLazyListState()
+            watchOrder?.let { items ->
+                LaunchedEffect(items) {
+                    val currentIndex = items.indexOfFirst { it.isCurrent }
+                    if (currentIndex != -1) state.scrollToItem(currentIndex)
+                }
+                LazyColumn(state = state) {
+                    items(items.size) { i ->
+                        WatchOrderCard(items[i], media) {
+                            val item = items[i]
+                            if (item.isCurrent) {
+                                dismissAllowingStateLoss()
+                            } else {
+                                val anilistId = item.anilistId.toIntOrNull()
+                                if (anilistId != null && anilistId != 0) {
+                                    context.startActivity(Intent(context, MediaDetailsActivity::class.java).putExtra("mediaId", anilistId))
+                                } else {
+                                    context.startActivity(
+                                        Intent(context, SearchActivity::class.java)
+                                            .putExtra("type", "ANIME").putExtra("query", item.name).putExtra("search", true)
+                                    )
+                                }
+                                dismissAllowingStateLoss()
+                            }
+                        }
                     }
                 }
-                if (_binding == null) return@launch
-                binding.repliesRefresh.visibility = View.GONE
-                if (items.isEmpty()) {
-                    showEmptyState(mode)
-                } else {
-                    displayNews(items)
+            }
+            news?.let { items ->
+                LazyColumn {
+                    items(items.size) { i ->
+                        val item = items[i]
+                        val timeAgo = item.date?.let { formatTimeAgo(it.time) }
+                        val readArticle = getString(R.string.read_article)
+                        InfoRow(
+                            R.drawable.ic_round_notifications_active_24,
+                            Parser.unescapeEntities(item.title, false),
+                            if (timeAgo != null) "$timeAgo • $readArticle" else readArticle,
+                        ) {
+                            if (item.url.isNotEmpty()) {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
+                            }
+                        }
+                    }
                 }
             }
         }
     }
-    private fun displayWatchOrder(
-        items: List<MediaDetailsViewModel.WatchOrderItem>,
-        media: Media?
-    ) {
-        binding.repliesEmpty.visibility = View.GONE
-        binding.repliesRecyclerView.visibility = View.VISIBLE
-        val adapter = WatchOrderAdapter(items, media)
-        binding.repliesRecyclerView.adapter = adapter
-        val currentIndex = items.indexOfFirst { it.isCurrent }
-        if (currentIndex != -1) {
-            val layoutManager = binding.repliesRecyclerView.layoutManager as? LinearLayoutManager
-            layoutManager?.scrollToPositionWithOffset(currentIndex, 0)
-            binding.repliesRecyclerView.post {
-                if (_binding == null) return@post
-                (binding.repliesRecyclerView.layoutManager as? LinearLayoutManager)
-                    ?.scrollToPositionWithOffset(currentIndex, 0)
-            }
+
+    private fun formatTimeAgo(timeMs: Long): String {
+        val diff = System.currentTimeMillis() - timeMs
+        val seconds = diff / 1000
+        val minutes = seconds / 60
+        val hours = minutes / 60
+        val days = hours / 24
+        return when {
+            days > 0 -> "${days}d ago"
+            hours > 0 -> "${hours}h ago"
+            minutes > 0 -> "${minutes}m ago"
+            else -> "Just now"
         }
     }
 
-    private fun displayNews(items: List<MediaDetailsViewModel.NewsItem>) {
-        binding.repliesEmpty.visibility = View.GONE
-        binding.repliesRecyclerView.visibility = View.VISIBLE
-        binding.repliesRecyclerView.adapter = NewsAdapter(items)
-    }
-
-    private fun showEmptyState(mode: String) {
-        binding.repliesRecyclerView.visibility = View.GONE
-        binding.repliesEmpty.visibility = View.VISIBLE
-        binding.repliesEmptyText.text = if (mode == MODE_WATCH_ORDER) {
-            getString(R.string.no_watch_order_found)
-        } else {
-            getString(R.string.no_news_found)
-        }
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
-    }
-
-    private inner class WatchOrderAdapter(
-        private val items: List<MediaDetailsViewModel.WatchOrderItem>,
-        private val currentMedia: Media?
-    ) : RecyclerView.Adapter<WatchOrderAdapter.ViewHolder>() {
-
-        inner class ViewHolder(val binding: ItemWatchOrderBinding) :
-            RecyclerView.ViewHolder(binding.root)
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            return ViewHolder(
-                ItemWatchOrderBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            )
-        }
-
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            val item = items[position]
-            val context = holder.binding.root.context
-
-            // Title
-            holder.binding.watchOrderTitle.text = item.name
-
-            // Cover Image
-            val imageUrl = if (item.image.isNotEmpty()) item.image else currentMedia?.cover
-            holder.binding.watchOrderImage.loadImage(imageUrl)
-
-            // Relation Badge
-            holder.binding.watchOrderRelation.text = item.relationType.ifEmpty { "Entry" }
-
-            // Current Highlight & Badge
-            if (item.isCurrent) {
-                holder.binding.watchOrderCurrentBadge.visibility = View.VISIBLE
-                val density = context.resources.displayMetrics.density
-                holder.binding.watchOrderCard.strokeWidth = (2 * density).toInt()
-                val primaryColor = context.getThemeColor(androidx.appcompat.R.attr.colorPrimary)
-                holder.binding.watchOrderCard.strokeColor = primaryColor
-                holder.binding.watchOrderCard.setCardBackgroundColor(
-                    ColorUtils.setAlphaComponent(primaryColor, 35)
+    @Composable
+    private fun WatchOrderCard(item: MediaDetailsViewModel.WatchOrderItem, currentMedia: Media?, onClick: () -> Unit) {
+        val primary = MaterialTheme.colorScheme.primary
+        Card(
+            onClick = onClick,
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = if (item.isCurrent) primary.copy(alpha = 35f / 255f) else MaterialTheme.colorScheme.surfaceVariant
+            ),
+            border = BorderStroke(if (item.isCurrent) 2.dp else 0.5.dp, if (item.isCurrent) primary else MaterialTheme.colorScheme.outline),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                NetworkImage(
+                    if (item.image.isNotEmpty()) item.image else currentMedia?.cover,
+                    Modifier.size(width = 60.dp, height = 85.dp).clip(RoundedCornerShape(12.dp)),
                 )
-            } else {
-                holder.binding.watchOrderCurrentBadge.visibility = View.GONE
-                val density = context.resources.displayMetrics.density
-                holder.binding.watchOrderCard.strokeWidth = (0.5f * density).toInt()
-                holder.binding.watchOrderCard.strokeColor =
-                    context.getThemeColor(com.google.android.material.R.attr.colorOutline)
-                holder.binding.watchOrderCard.setCardBackgroundColor(
-                    context.getThemeColor(com.google.android.material.R.attr.colorSurfaceVariant)
+                Column(Modifier.weight(1f).padding(start = 12.dp, end = 6.dp)) {
+                    Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Badge(item.relationType.ifEmpty { "Entry" }, MaterialTheme.colorScheme.primaryContainer, primary)
+                        if (item.isCurrent) {
+                            Box(Modifier.padding(start = 6.dp)) {
+                                Badge(getString(R.string.current), primary, MaterialTheme.colorScheme.onPrimary)
+                            }
+                        }
+                    }
+                    Text(
+                        item.name, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                    )
+                    val meta = listOf(item.mediaType.ifEmpty { "Anime" }, item.airDate, item.episodes).filter { it.isNotEmpty() }
+                    Text(
+                        meta.joinToString(" • "), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp), modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                Icon(
+                    painterResource(R.drawable.ic_round_arrow_forward_ios_24), null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 4.dp).size(16.dp),
                 )
             }
-
-            // Metadata: Format
-            val format = item.mediaType.ifEmpty { "Anime" }
-            holder.binding.watchOrderFormat.text = format
-
-            // Metadata: Air Date / Year
-            if (item.airDate.isNotEmpty()) {
-                holder.binding.watchOrderAirDate.visibility = View.VISIBLE
-                holder.binding.watchOrderDot1.visibility = View.VISIBLE
-                holder.binding.watchOrderAirDate.text = item.airDate
-            } else {
-                holder.binding.watchOrderAirDate.visibility = View.GONE
-                holder.binding.watchOrderDot1.visibility = View.GONE
-            }
-
-            // Metadata: Episodes
-            if (item.episodes.isNotEmpty()) {
-                holder.binding.watchOrderEpisodes.visibility = View.VISIBLE
-                holder.binding.watchOrderDot2.visibility = View.VISIBLE
-                holder.binding.watchOrderEpisodes.text = item.episodes
-            } else {
-                holder.binding.watchOrderEpisodes.visibility = View.GONE
-                holder.binding.watchOrderDot2.visibility = View.GONE
-            }
-
-
-
-            // Click listener
-            holder.binding.watchOrderCard.setOnClickListener {
-                if (item.isCurrent) {
-                    dismissAllowingStateLoss()
-                    return@setOnClickListener
-                }
-                val anilistId = item.anilistId.toIntOrNull()
-                if (anilistId != null && anilistId != 0) {
-                    val intent = Intent(requireContext(), MediaDetailsActivity::class.java).apply {
-                        putExtra("mediaId", anilistId)
-                    }
-                    startActivity(intent)
-                    dismissAllowingStateLoss()
-                } else {
-                    val intent = Intent(requireContext(), SearchActivity::class.java).apply {
-                        putExtra("type", "ANIME")
-                        putExtra("query", item.name)
-                        putExtra("search", true)
-                    }
-                    startActivity(intent)
-                    dismissAllowingStateLoss()
-                }
-            }
         }
-
-        override fun getItemCount() = items.size
     }
 
-    private inner class NewsAdapter(
-        private val items: List<MediaDetailsViewModel.NewsItem>
-    ) : RecyclerView.Adapter<NewsAdapter.ViewHolder>() {
-
-        inner class ViewHolder(val binding: ItemMediaContentBinding) :
-            RecyclerView.ViewHolder(binding.root)
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            return ViewHolder(
-                ItemMediaContentBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            )
-        }
-
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            val item = items[position]
-            val decodedTitle = Parser.unescapeEntities(item.title, false)
-            holder.binding.contentTitle.text = decodedTitle
-
-            val timeAgo = item.date?.let { formatTimeAgo(it.time) }
-            val readArticle = getString(R.string.read_article)
-            holder.binding.contentSubtitle.text = if (timeAgo != null) {
-                "$timeAgo • $readArticle"
-            } else {
-                readArticle
-            }
-            holder.binding.contentIcon.setImageResource(R.drawable.ic_round_notifications_active_24)
-
-            holder.binding.contentCard.setOnClickListener {
-                if (item.url.isNotEmpty()) {
-                    runCatching {
-                        val uri = Uri.parse(item.url)
-                        startActivity(Intent(Intent.ACTION_VIEW, uri))
-                    }
-                }
-            }
-        }
-
-        override fun getItemCount() = items.size
-
-        private fun formatTimeAgo(timeMs: Long): String {
-            val diff = System.currentTimeMillis() - timeMs
-            val seconds = diff / 1000
-            val minutes = seconds / 60
-            val hours = minutes / 60
-            val days = hours / 24
-
-            return when {
-                days > 0 -> "${days}d ago"
-                hours > 0 -> "${hours}h ago"
-                minutes > 0 -> "${minutes}m ago"
-                else -> "Just now"
-            }
-        }
+    @Composable
+    private fun Badge(text: String, container: androidx.compose.ui.graphics.Color, content: androidx.compose.ui.graphics.Color) {
+        Text(
+            text.uppercase(), color = content,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp),
+            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(container).padding(horizontal = 8.dp, vertical = 2.dp),
+        )
     }
 
     companion object {
