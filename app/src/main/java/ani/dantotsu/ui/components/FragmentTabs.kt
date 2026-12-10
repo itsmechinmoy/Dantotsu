@@ -62,3 +62,38 @@ fun FragmentTabsHost(
         modifier = modifier,
     )
 }
+
+/**
+ * The floating pill navigation bar used by the main and offline shells, with tabs taken from a
+ * menu resource (icons and titles only).
+ */
+fun Context.createFloatingBottomBar(menuRes: Int, widthDp: Int): AnimatedBottomBar {
+    val bar = AnimatedBottomBar(this).apply {
+        layoutParams = android.widget.FrameLayout.LayoutParams(widthDp.toFloat().px, 56f.px).apply {
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            topMargin = 16f.px
+            bottomMargin = 32f.px
+        }
+        setBackgroundResource(R.drawable.bottom_nav)
+        elevation = 8f.px.toFloat()
+        setPadding(6f.px, 6f.px, 6f.px, 6f.px)
+        animationDuration = 300
+        animationInterpolatorRes = R.anim.over_shoot
+        badgeBackgroundColor = android.graphics.Color.parseColor("#F44336")
+        indicatorColor = getThemeColor(com.google.android.material.R.attr.colorTertiary)
+        indicatorLocation = AnimatedBottomBar.IndicatorLocation.BOTTOM
+        indicatorMargin = 28f.px
+        selectedTabType = AnimatedBottomBar.TabType.TEXT
+        tabColor = getThemeColor(com.google.android.material.R.attr.colorOutline)
+        tabColorDisabled = getThemeColor(com.google.android.material.R.attr.colorPrimaryContainer)
+        tabColorSelected = getThemeColor(androidx.appcompat.R.attr.colorPrimary)
+        textAppearance = R.style.NavBarText
+    }
+    val menu = android.widget.PopupMenu(this, android.view.View(this)).menu
+    android.view.MenuInflater(this).inflate(menuRes, menu)
+    for (i in 0 until menu.size()) {
+        val item = menu.getItem(i)
+        bar.addTab(bar.createTab(item.icon!!, item.title.toString(), item.itemId))
+    }
+    return bar
+}
