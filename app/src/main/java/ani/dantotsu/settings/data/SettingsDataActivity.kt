@@ -16,7 +16,10 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import com.anggrayudi.storage.file.getAbsolutePath
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ItemSettingsStorageBinding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ani.dantotsu.download.DownloadsManager
 import ani.dantotsu.media.MediaType
 import ani.dantotsu.restartApp
@@ -29,7 +32,7 @@ import ani.dantotsu.settings.rows.SettingsScreen
 import ani.dantotsu.settings.rows.SettingsScreenActivity
 import ani.dantotsu.settings.rows.actionRow
 import ani.dantotsu.settings.rows.choiceRow
-import ani.dantotsu.settings.rows.customRow
+import ani.dantotsu.settings.rows.composedRow
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.settings.saving.internal.Location
@@ -99,22 +102,39 @@ class SettingsDataActivity : SettingsScreenActivity() {
     }
 
     /** Fills the storage card: device usage and the downloads folder. */
-    internal fun bindStorage(b: ItemSettingsStorageBinding) {
-        try {
+    /** Used/available space and the downloads path, as a progress card. */
+    @androidx.compose.runtime.Composable
+    internal fun StorageUsage() {
+        val info = runCatching {
             val stat = StatFs(Environment.getDataDirectory().path)
             val totalBytes = stat.blockCountLong * stat.blockSizeLong
             val availableBytes = stat.availableBlocksLong * stat.blockSizeLong
             val usedBytes = totalBytes - availableBytes
-            b.storageProgressBar.progress = if (totalBytes > 0) (usedBytes * 100 / totalBytes).toInt() else 0
-            b.storageAvailableText.text = getString(
-                R.string.storage_available_info,
-                Formatter.formatFileSize(this, availableBytes),
-                Formatter.formatFileSize(this, totalBytes),
+            Triple(
+                if (totalBytes > 0) usedBytes.toFloat() / totalBytes else 0f,
+                getString(
+                    R.string.storage_available_info,
+                    Formatter.formatFileSize(this, availableBytes),
+                    Formatter.formatFileSize(this, totalBytes),
+                ),
+                getString(R.string.storage_downloads_path, getReadableDownloadPath(PrefManager.getVal(PrefName.DownloadsDir))),
             )
-            val displayPath = getReadableDownloadPath(PrefManager.getVal(PrefName.DownloadsDir))
-            b.storageDirectoryText.text = getString(R.string.storage_downloads_path, displayPath)
-        } catch (e: Exception) {
-            e.printStackTrace()
+        }.getOrNull() ?: return
+        androidx.compose.foundation.layout.Column(
+            androidx.compose.ui.Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+        ) {
+            androidx.compose.material3.Text(
+                getString(R.string.storage_usage), color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                fontSize = 16.sp,
+            )
+            androidx.compose.material3.Text(
+                info.second, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
+            )
+            androidx.compose.material3.LinearProgressIndicator(progress = { info.first }, modifier = androidx.compose.ui.Modifier.fillMaxWidth())
+            androidx.compose.material3.Text(
+                info.third, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
+            )
         }
     }
 
@@ -257,8 +277,8 @@ object DataScreen : SettingsScreen(
 
     override fun sections() = listOf(
         Section(R.string.settings_section_storage, listOf(
-            customRow("storage_usage", R.string.storage_usage, R.layout.item_settings_storage, inSection = true) { host, view ->
-                data(host).bindStorage(ItemSettingsStorageBinding.bind(view))
+            composedRow("storage_usage", R.string.storage_usage, inSection = true) { host, _ ->
+                with(data(host)) { StorageUsage() }
             },
             actionRow("clear_cache", R.string.clear_cache, icon = R.drawable.ic_round_delete_24,
                 current = { c ->

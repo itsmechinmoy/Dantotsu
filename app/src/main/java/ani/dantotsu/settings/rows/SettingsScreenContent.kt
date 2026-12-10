@@ -632,7 +632,8 @@ private fun CustomRow(
     flash: Boolean,
 ) {
     val context = host.activity
-    val view = @Composable {
+    val composed = kind.content
+    val view: @Composable () -> Unit = if (composed != null) { { composed(host, tick) } } else { {
         AndroidView(
             factory = { ctx -> LayoutInflater.from(ctx).inflate(kind.layout, FrameLayout(ctx), false) },
             update = { v ->
@@ -650,7 +651,7 @@ private fun CustomRow(
             },
             modifier = Modifier.fillMaxWidth(),
         )
-    }
+    } }
     if (kind.inSection) {
         SectionCard(first, last, topMargin, flash = flash) { view() }
     } else {
