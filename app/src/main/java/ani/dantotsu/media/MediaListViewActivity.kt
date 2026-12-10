@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -25,6 +26,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -67,15 +69,7 @@ class MediaListViewActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        if (!PrefManager.getVal<Boolean>(PrefName.ImmersiveMode)) {
-            this.window.statusBarColor = ContextCompat.getColor(this, R.color.nav_bg_inv)
-        } else {
-            requestWindowFeature(Window.FEATURE_NO_TITLE)
-            hideSystemBarsExtendView()
-        }
-        val surface = getThemeColor(com.google.android.material.R.attr.colorSurface)
-        window.statusBarColor = surface
-        window.navigationBarColor = surface
+        configureSystemBars()
 
         val screenWidth = resources.displayMetrics.run { widthPixels / density }
         val passed = passedMedia ?: intent.getSerialized("media") as? ArrayList<Media> ?: ArrayList()
@@ -89,51 +83,9 @@ class MediaListViewActivity : AppCompatActivity() {
                 var mode by remember { mutableStateOf(PrefManager.getCustomVal("mediaView", 0)) }
                 val gridState = rememberLazyGridState()
                 val paging = isRecommended() && !PrefManager.getVal<Boolean>(PrefName.RescueMode)
-                if (paging) {
-                    var page = remember { intent.getIntExtra("page", 1) }
-                    var hasNextPage = remember { true }
-                    LaunchedEffect(Unit) {
-                        snapshotFlow { !gridState.canScrollForward }.collect { atEnd ->
-                            if (atEnd && hasNextPage && !loadingMore && mediaList.isNotEmpty()) {
-                                loadingMore = true
-                                val (added, curPage, more) = withContext(Dispatchers.IO) {
-                                    loadMoreRecommendations(page, mediaList.toList(), hasNextPage)
-                                }
-                                page = curPage
-                                hasNextPage = more
-                                if (added.isNotEmpty()) {
-                                    mediaList.addAll(added)
-                                    title = "${baseTitle ?: getString(R.string.recommended)} (${mediaList.size})"
-                                }
-                                loadingMore = false
-                            }
-                        }
-                    }
-                }
+                if (paging) PagingEffect(gridState, mediaList, baseTitle)
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                    Row(
-                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).statusBarsPadding(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            title,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                            modifier = Modifier.weight(1f).height(48.dp).padding(start = 24.dp).wrapContentHeight(Alignment.CenterVertically),
-                        )
-                        Icon(
-                            painterResource(R.drawable.ic_round_view_list_24), null,
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.alpha(if (mode == 1) 1f else 0.33f).clickable { mode = 1; PrefManager.setCustomVal("mediaView", 1) }.padding(8.dp),
-                        )
-                        Icon(
-                            painterResource(R.drawable.ic_round_grid_view_24), null,
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.alpha(if (mode != 1) 1f else 0.33f).clickable { mode = 0; PrefManager.setCustomVal("mediaView", 0) }.padding(8.dp).padding(end = 16.dp),
-                        )
-                    }
+                    ViewModeHeader(mode) { mode = it; PrefManager.setCustomVal("mediaView", it) }
                     Box(Modifier.weight(1f)) {
                         val columns = if (mode == 1) 1 else (screenWidth / 120f).toInt().coerceAtLeast(1)
                         LazyVerticalGrid(
@@ -153,6 +105,68 @@ class MediaListViewActivity : AppCompatActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun configureSystemBars() {
+        if (!PrefManager.getVal<Boolean>(PrefName.ImmersiveMode)) {
+            this.window.statusBarColor = ContextCompat.getColor(this, R.color.nav_bg_inv)
+        } else {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
+            hideSystemBarsExtendView()
+        }
+        val surface = getThemeColor(com.google.android.material.R.attr.colorSurface)
+        window.statusBarColor = surface
+        window.navigationBarColor = surface
+    }
+
+    @Composable
+    private fun PagingEffect(gridState: LazyGridState, mediaList: MutableList<Media>, baseTitle: String?) {
+        var page = remember { intent.getIntExtra("page", 1) }
+        var hasNextPage = remember { true }
+        LaunchedEffect(Unit) {
+            snapshotFlow { !gridState.canScrollForward }.collect { atEnd ->
+                if (atEnd && hasNextPage && !loadingMore && mediaList.isNotEmpty()) {
+                    loadingMore = true
+                    val (added, curPage, more) = withContext(Dispatchers.IO) {
+                        loadMoreRecommendations(page, mediaList.toList(), hasNextPage)
+                    }
+                    page = curPage
+                    hasNextPage = more
+                    if (added.isNotEmpty()) {
+                        mediaList.addAll(added)
+                        title = "${baseTitle ?: getString(R.string.recommended)} (${mediaList.size})"
+                    }
+                    loadingMore = false
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ViewModeHeader(mode: Int, onMode: (Int) -> Unit) {
+        Row(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).statusBarsPadding(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title.toString(),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                modifier = Modifier.weight(1f).height(48.dp).padding(start = 24.dp).wrapContentHeight(Alignment.CenterVertically),
+            )
+            Icon(
+                painterResource(R.drawable.ic_round_view_list_24), null,
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.alpha(if (mode == 1) 1f else 0.33f).clickable { onMode(1) }.padding(8.dp),
+            )
+            Icon(
+                painterResource(R.drawable.ic_round_grid_view_24), null,
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.alpha(if (mode != 1) 1f else 0.33f).clickable { onMode(0) }.padding(8.dp).padding(end = 16.dp),
+            )
         }
     }
 
