@@ -6,15 +6,18 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import ani.dantotsu.ui.components.GroupieList
+import ani.dantotsu.ui.theme.DantotsuTheme
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Notification
-import ani.dantotsu.databinding.FragmentNotificationsBinding
 import ani.dantotsu.media.MediaDetailsActivity
 import ani.dantotsu.notifications.comment.CommentStore
 import ani.dantotsu.notifications.subscription.SubscriptionStore
@@ -35,8 +38,10 @@ import kotlinx.coroutines.launch
 class NotificationFragment : Fragment() {
     private lateinit var type: NotificationType
     private var getID: Int = -1
-    private var _binding: FragmentNotificationsBinding? = null
-    private val binding get() = _binding!!
+    private var loading by mutableStateOf(true)
+    private var refreshing by mutableStateOf(false)
+    private var loadingMore by mutableStateOf(false)
+    private var empty by mutableStateOf(false)
     private var adapter: GroupieAdapter = GroupieAdapter()
     private var currentPage = 1
     private var hasNextPage = false
@@ -46,57 +51,54 @@ class NotificationFragment : Fragment() {
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View {
-        _binding = FragmentNotificationsBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding?.notificationRecyclerView?.adapter = null
-        _binding = null
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
+    ): View = ComposeView(requireContext()).apply {
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         arguments?.let {
             getID = it.getInt("id")
             type = it.getSerializableCompat<NotificationType>("type") as NotificationType
         }
-        binding.notificationRecyclerView.adapter = adapter
-        binding.notificationRecyclerView.layoutManager = LinearLayoutManager(context)
-        binding.notificationProgressBar.isVisible = true
-        binding.emptyTextView.text = getString(R.string.nothing_here)
+        setContent {
+            DantotsuTheme {
+                GroupieList(
+                    adapter = adapter,
+                    loading = loading,
+                    refreshing = refreshing,
+                    loadingMore = loadingMore,
+                    emptyText = if (empty) getString(R.string.nothing_here) else null,
+                    onRefresh = {
+                        viewLifecycleOwner.lifecycleScope.launch {
+                            refreshing = true
+                            adapter.clear()
+                            currentPage = 1
+                            empty = false
+                            resetCountIfNeeded()
+                            getList()
+                            refreshing = false
+                        }
+                    },
+                    onLoadMore = {
+                        if (hasNextPage && !loadingMore && !loading) {
+                            viewLifecycleOwner.lifecycleScope.launch {
+                                loadingMore = true
+                                getList()
+                                loadingMore = false
+                            }
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
         viewLifecycleOwner.lifecycleScope.launch {
             getList()
             resetCountIfNeeded()
-
-            _binding?.notificationProgressBar?.isVisible = false
+            loading = false
         }
-        binding.notificationSwipeRefresh.setOnRefreshListener {
-            viewLifecycleOwner.lifecycleScope.launch {
-                adapter.clear()
-                currentPage = 1
-                resetCountIfNeeded()
-                getList()
-                _binding?.notificationSwipeRefresh?.isRefreshing = false
-            }
-        }
-        binding.notificationRecyclerView.addOnScrollListener(object :
-            RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                super.onScrolled(recyclerView, dx, dy)
-                if (shouldLoadMore()) {
-                    viewLifecycleOwner.lifecycleScope.launch {
-                        _binding?.notificationRefresh?.isVisible = true
-                        getList()
-                        _binding?.notificationRefresh?.isVisible = false
-                    }
-                }
-            }
-        })
-
     }
+
     private fun resetCountIfNeeded() {
         if (type == ONE) return
 
@@ -129,9 +131,7 @@ class NotificationFragment : Fragment() {
 
         
         adapter.addAll(list.map { NotificationItem(it, type, adapter, ::onClick) })
-        if (adapter.itemCount == 0) {
-            binding.emptyTextView.isVisible = true
-        }
+        empty = adapter.itemCount == 0
     }
 
     private suspend fun getNotificationsFiltered(
@@ -193,16 +193,6 @@ class NotificationFragment : Fragment() {
             }
     }
 
-    private fun shouldLoadMore(): Boolean {
-        val layoutManager =
-            (binding.notificationRecyclerView.layoutManager as LinearLayoutManager).findLastVisibleItemPosition()
-        val adapter = binding.notificationRecyclerView.adapter
-
-        return hasNextPage && !binding.notificationRefresh.isVisible && adapter?.itemCount != 0 &&
-                layoutManager == adapter!!.itemCount - 1 &&
-                !binding.notificationRecyclerView.canScrollVertically(1)
-    }
-
     fun onClick(id: Int, optional: Int?, type: NotificationClickType) {
         val intent = when (type) {
             NotificationClickType.USER -> Intent(
@@ -247,12 +237,6 @@ class NotificationFragment : Fragment() {
 
         intent?.let {
             ContextCompat.startActivity(requireContext(), it, null)
-        }
-    }
-    override fun onResume() {
-        super.onResume()
-        if (_binding != null) {
-            binding.root.requestLayout()
         }
     }
     fun onVisible() {
