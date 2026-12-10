@@ -31,7 +31,6 @@ import ani.dantotsu.NoPaddingArrayAdapter
 import ani.dantotsu.R
 import ani.dantotsu.connections.crashlytics.CrashlyticsInterface
 import ani.dantotsu.currContext
-import ani.dantotsu.databinding.ActivityNovelReaderBinding
 import ani.dantotsu.hideSystemBars
 import ani.dantotsu.setSafeOnClickListener
 import ani.dantotsu.settings.CurrentNovelReaderSettings
@@ -115,7 +114,7 @@ data class NovelReaderTheme(
 
 @OptIn(ExperimentalReadiumApi::class)
 class NovelReaderActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityNovelReaderBinding
+    private lateinit var binding: NovelReaderViews
     private val scope = lifecycleScope
 
     private var notchHeight: Int? = null
@@ -210,10 +209,10 @@ class NovelReaderActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
-        binding = ActivityNovelReaderBinding.inflate(layoutInflater)
+        binding = NovelReaderViews(this)
         setContentView(binding.root)
 
-        val rootFrame = binding.root as FrameLayout
+        val rootFrame = binding.root
         readerOverlay = NovelReaderOverlayManager(rootFrame)
         readerOverlay.attach()
 

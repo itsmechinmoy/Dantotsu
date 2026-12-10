@@ -20,4 +20,5 @@
     <item name="imgProgImageNoGestures" type="id" />
     <item name="imgProgProgress" type="id" />
     <item name="imgProgCover" type="id" />
+    <item name="novelReaderFragmentContainer" type="id" />
 </resources>
