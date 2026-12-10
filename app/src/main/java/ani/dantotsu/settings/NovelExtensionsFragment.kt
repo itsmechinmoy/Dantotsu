@@ -13,7 +13,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.connections.crashlytics.CrashlyticsInterface
-import ani.dantotsu.databinding.FragmentNovelExtensionsBinding
 import ani.dantotsu.parsers.novel.NovelExtension
 import ani.dantotsu.parsers.novel.NovelExtensionManager
 import ani.dantotsu.settings.paging.NovelExtensionAdapter
@@ -31,7 +30,7 @@ import uy.kohesive.injekt.api.get
 
 class NovelExtensionsFragment : Fragment(),
     SearchQueryHandler, OnNovelInstallClickListener {
-    private var _binding: FragmentNovelExtensionsBinding? = null
+    private var _binding: ExtensionListView? = null
     private val binding get() = _binding!!
 
     private val viewModel: NovelExtensionsViewModel by viewModels {
@@ -49,12 +48,12 @@ class NovelExtensionsFragment : Fragment(),
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = FragmentNovelExtensionsBinding.inflate(inflater, container, false)
+        _binding = ExtensionListView(requireContext())
 
-        binding.allNovelExtensionsRecyclerView.isNestedScrollingEnabled = false
-        binding.allNovelExtensionsRecyclerView.adapter = adapter
-        binding.allNovelExtensionsRecyclerView.layoutManager = SafeLinearLayoutManager(context)
-        (binding.allNovelExtensionsRecyclerView.layoutManager as LinearLayoutManager).isItemPrefetchEnabled =
+        binding.recycler.isNestedScrollingEnabled = false
+        binding.recycler.adapter = adapter
+        binding.recycler.layoutManager = SafeLinearLayoutManager(context)
+        (binding.recycler.layoutManager as LinearLayoutManager).isItemPrefetchEnabled =
             true
 
         viewLifecycleOwner.lifecycleScope.launch {

@@ -178,19 +178,16 @@ open class BaseInstalledExtensionsFragment : Fragment() {
     }
 
     fun observeFailedExtensions(
-        banner: TextView,
+        banner: ExtensionListView,
         failedFlow: StateFlow<List<ExtensionLoadError>>,
         onUninstall: (String) -> Unit
     ) {
         viewLifecycleOwner.lifecycleScope.launch {
             failedFlow.collect { failed ->
                 if (failed.isEmpty()) {
-                    banner.isVisible = false
-                    banner.setOnClickListener(null)
+                    banner.setBanner(null, null)
                 } else {
-                    banner.text = getString(R.string.failed_extensions_banner, failed.size)
-                    banner.isVisible = true
-                    banner.setOnClickListener {
+                    banner.setBanner(getString(R.string.failed_extensions_banner, failed.size)) {
                         showFailedExtensionsDialog(failed, onUninstall)
                     }
                 }

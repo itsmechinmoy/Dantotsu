@@ -23,7 +23,6 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
 import ani.dantotsu.connections.crashlytics.CrashlyticsInterface
-import ani.dantotsu.databinding.FragmentExtensionsBinding
 import ani.dantotsu.others.LanguageMapper.Companion.getLanguageName
 import ani.dantotsu.parsers.AnimeSources
 import ani.dantotsu.settings.extensionprefs.AnimeSourcePreferencesFragment
@@ -47,7 +46,7 @@ import java.util.Locale
 
 
 class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), SearchQueryHandler {
-    private var _binding: FragmentExtensionsBinding? = null
+    private var _binding: ExtensionListView? = null
     private val binding get() = _binding!!
     private lateinit var extensionsRecyclerView: RecyclerView
     private val skipIcons: Boolean = PrefManager.getVal(PrefName.SkipExtensionIcons)
@@ -100,14 +99,14 @@ class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = FragmentExtensionsBinding.inflate(inflater, container, false)
+        _binding = ExtensionListView(requireContext())
 
-        extensionsRecyclerView = binding.allExtensionsRecyclerView
+        extensionsRecyclerView = binding.recycler
         setupExtensionsRecyclerView(extensionsRecyclerView, extensionsAdapter) {
             extensionsAdapter.updatePref()
         }
         observeFailedExtensions(
-            binding.failedExtensionsBanner,
+            binding,
             animeExtensionManager.failedExtensionsFlow
         ) { pkgName ->
             animeExtensionManager.uninstallExtension(pkgName)
