@@ -30,7 +30,9 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
-import ani.dantotsu.databinding.FragmentMediaSourceBinding
+import ani.dantotsu.media.MediaSourceScreen
+import ani.dantotsu.media.MediaSourceUi
+import ani.dantotsu.media.setupMediaScrollTop
 import ani.dantotsu.download.DownloadedType
 import ani.dantotsu.download.DownloadsManager
 import ani.dantotsu.download.DownloadsManager.Companion.compareName
@@ -79,7 +81,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
-    private var _binding: FragmentMediaSourceBinding? = null
+    private var _binding: MediaSourceUi? = null
     private val binding get() = _binding!!
     private val model: MediaDetailsViewModel by activityViewModels()
 
@@ -107,8 +109,12 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View? {
-        _binding = FragmentMediaSourceBinding.inflate(inflater, container, false)
-        return _binding?.root
+        val ui = MediaSourceUi(requireContext())
+        _binding = ui
+        return androidx.compose.ui.platform.ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { ani.dantotsu.ui.theme.DantotsuTheme { MediaSourceScreen(ui) } }
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -205,8 +211,7 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
 
     private fun setupScrollTop(gridLayoutManager: GridLayoutManager) {
         setupMediaScrollTop(
-            binding.mediaSourceRecycler,
-            binding.ScrollTop,
+            binding,
             gridLayoutManager,
             navBarHeight,
             model.scrolledToTop,
@@ -231,14 +236,13 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
         }
         media = it
         progress = View.GONE
-        binding.mediaInfoProgressBar.visibility = progress
+        binding.progressVisibility = progress
 
         val isSupported = media.format in setOf("MANGA", "ONE SHOT", "MANHWA", "MANHUA", "ONE_SHOT", "DOUJINSHI") ||
                 (media.format == "LOCAL" && media.manga != null)
 
         if (!isSupported) {
-            binding.mediaNotSupported.visibility = View.VISIBLE
-            binding.mediaNotSupported.text = getString(R.string.not_supported, media.format ?: "")
+            binding.notSupported = getString(R.string.not_supported, media.format ?: "")
             return
         }
 
@@ -844,7 +848,7 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
     private var state: Parcelable? = null
     override fun onResume() {
         super.onResume()
-        binding.mediaInfoProgressBar.visibility = progress
+        binding.progressVisibility = progress
         binding.mediaSourceRecycler.layoutManager?.onRestoreInstanceState(state)
 
         requireActivity().setNavigationTheme()

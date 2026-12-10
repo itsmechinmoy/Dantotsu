@@ -26,8 +26,10 @@ import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
+import ani.dantotsu.media.MediaSourceScreen
+import ani.dantotsu.media.MediaSourceUi
+import ani.dantotsu.media.setupMediaScrollTop
 import ani.dantotsu.currContext
-import ani.dantotsu.databinding.FragmentMediaSourceBinding
 import ani.dantotsu.dp
 import ani.dantotsu.download.DownloadedType
 import ani.dantotsu.download.DownloadsManager
@@ -64,7 +66,7 @@ class NovelReadFragment : Fragment(),
     DownloadTriggerCallback,
     DownloadedCheckCallback {
 
-    private var _binding: FragmentMediaSourceBinding? = null
+    private var _binding: MediaSourceUi? = null
     private val binding get() = _binding!!
     val model: MediaDetailsViewModel by activityViewModels()
 
@@ -481,8 +483,7 @@ class NovelReadFragment : Fragment(),
 
     private fun setupScrollTop(gridLayoutManager: androidx.recyclerview.widget.GridLayoutManager) {
         setupMediaScrollTop(
-            binding.mediaSourceRecycler,
-            binding.ScrollTop,
+            binding,
             gridLayoutManager,
             navBarHeight,
             model.scrolledToTop,
@@ -501,7 +502,7 @@ class NovelReadFragment : Fragment(),
         media = it
         novelName = media.userPreferredName
         progress = View.GONE
-        binding.mediaInfoProgressBar.visibility = progress
+        binding.progressVisibility = progress
         if (!loaded) {
             initializeAdaptersAndQuery()
         }
@@ -649,8 +650,12 @@ class NovelReadFragment : Fragment(),
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View? {
-        _binding = FragmentMediaSourceBinding.inflate(inflater, container, false)
-        return _binding?.root
+        val ui = MediaSourceUi(requireContext())
+        _binding = ui
+        return androidx.compose.ui.platform.ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { ani.dantotsu.ui.theme.DantotsuTheme { MediaSourceScreen(ui) } }
+        }
     }
 
     override fun onDestroyView() {
@@ -722,7 +727,7 @@ class NovelReadFragment : Fragment(),
     private var state: Parcelable? = null
     override fun onResume() {
         super.onResume()
-        binding.mediaInfoProgressBar.visibility = progress
+        binding.progressVisibility = progress
         binding.mediaSourceRecycler.layoutManager?.onRestoreInstanceState(state)
     }
 

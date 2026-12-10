@@ -1388,32 +1388,3 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     }
 }
 
-fun setupMediaScrollTop(
-    recyclerView: RecyclerView,
-    scrollTopView: View,
-    gridLayoutManager: GridLayoutManager,
-    navBarHeight: Int,
-    scrolledToTopLiveData: LiveData<Boolean>?,
-    lifecycleOwner: LifecycleOwner
-) {
-    scrollTopView.setOnClickListener {
-        recyclerView.scrollToPosition(10)
-        recyclerView.smoothScrollToPosition(0)
-    }
-    recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-        override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-            super.onScrolled(recyclerView, dx, dy)
-            val position = gridLayoutManager.findFirstVisibleItemPosition()
-            if (position > 2) {
-                scrollTopView.translationY = -(navBarHeight + 12.toPx).toFloat()
-                scrollTopView.visibility = View.VISIBLE
-            } else {
-                scrollTopView.visibility = View.GONE
-            }
-        }
-    })
-    scrolledToTopLiveData?.observe(lifecycleOwner) {
-        if (it) recyclerView.scrollToPosition(0)
-    }
-}
-
