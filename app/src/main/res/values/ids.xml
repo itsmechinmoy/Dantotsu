@@ -15,4 +15,5 @@
     <item name="exo_duration" type="id" />
     <item name="exo_progress" type="id" />
     <item name="tabsFragmentContainer" type="id" />
+    <item name="navbar" type="id" />
 </resources>

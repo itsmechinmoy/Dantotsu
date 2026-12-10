@@ -35,7 +35,38 @@ import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.mapping.IdMapper
 import ani.dantotsu.connections.anilist.AnilistHomeViewModel
-import ani.dantotsu.databinding.ActivityMainBinding
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.viewpager2.widget.ViewPager2
+import ani.dantotsu.ui.components.createFloatingBottomBar
+import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.util.TextBoxState
 import ani.dantotsu.util.textBoxView
 import ani.dantotsu.databinding.SplashScreenBinding
@@ -83,7 +114,7 @@ import java.io.Serializable
 
 
 class MainActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityMainBinding
+    private lateinit var binding: MainViews
     private lateinit var incognitoLiveData: SharedPreferenceBooleanLiveData
     private val scope = lifecycleScope
     private var load = false
@@ -127,54 +158,25 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncRescueIconMargin(incognitoOn: Boolean) {
-        val p = binding.rescueModeIcon.layoutParams as ViewGroup.MarginLayoutParams
-        p.marginStart = if (incognitoOn) {
-            (54f * resources.displayMetrics.density).toInt()
-        } else {
-            (16f * resources.displayMetrics.density).toInt()
-        }
-        binding.rescueModeIcon.layoutParams = p
+        binding.rescueStartDp = if (incognitoOn) 54 else 16
     }
 
     private fun observeIncognitoState(isIncognito: Boolean) {
         if (isIncognito) {
-            ObjectAnimator.ofFloat(binding.incognito, View.TRANSLATION_Y, -(200f + statusBarHeight), 0f).apply {
-                duration = 200
-                start()
-            }
-            binding.incognito.visibility = View.VISIBLE
+            binding.incognitoVisible = true
             if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) syncRescueIconMargin(true)
         } else {
-            ObjectAnimator.ofFloat(binding.incognito, View.TRANSLATION_Y, 0f, -(200f + statusBarHeight)).apply {
-                duration = 200
-                start()
-            }
+            binding.incognitoVisible = false
             lifecycleScope.launch {
                 delay(200)
-                binding.incognito.visibility = View.GONE
                 if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) syncRescueIconMargin(false)
             }
         }
     }
 
     private fun observeRescueState(isRescue: Boolean) {
-        if (isRescue) {
-            syncRescueIconMargin(PrefManager.getVal(PrefName.Incognito))
-            ObjectAnimator.ofFloat(binding.rescueModeIcon, View.TRANSLATION_Y, -(200f + statusBarHeight), 0f).apply {
-                duration = 200
-                start()
-            }
-            binding.rescueModeIcon.visibility = View.VISIBLE
-        } else {
-            ObjectAnimator.ofFloat(binding.rescueModeIcon, View.TRANSLATION_Y, 0f, -(200f + statusBarHeight)).apply {
-                duration = 200
-                start()
-            }
-            lifecycleScope.launch {
-                delay(200)
-                binding.rescueModeIcon.visibility = View.GONE
-            }
-        }
+        if (isRescue) syncRescueIconMargin(PrefManager.getVal(PrefName.Incognito))
+        binding.rescueVisible = isRescue
     }
 
     private fun setupTopOverlayIcons() {
@@ -189,13 +191,7 @@ class MainActivity : AppCompatActivity() {
         bottomNavBar.background = ContextCompat.getDrawable(this, R.drawable.bottom_nav_gray)
 
         val offset = getStatusBarOffset()
-        val layoutParams = binding.incognito.layoutParams as ViewGroup.MarginLayoutParams
-        layoutParams.topMargin = 11 * offset / 12
-        binding.incognito.layoutParams = layoutParams
-
-        val rescueLayoutParams = binding.rescueModeIcon.layoutParams as ViewGroup.MarginLayoutParams
-        rescueLayoutParams.topMargin = 11 * offset / 12
-        binding.rescueModeIcon.layoutParams = rescueLayoutParams
+        binding.topMarginPx = 11 * offset / 12
 
         syncRescueIconMargin(PrefManager.getVal(PrefName.Incognito))
 
@@ -207,10 +203,6 @@ class MainActivity : AppCompatActivity() {
         val rescueModeLiveData = PrefManager.getLiveVal(PrefName.RescueMode, false).asLiveBool()
         rescueModeLiveData.observe(this) { isRescue ->
             observeRescueState(isRescue)
-        }
-        binding.rescueModeIcon.setOnClickListener {
-            ani.dantotsu.connections.MediaServiceType.select(ani.dantotsu.connections.MediaServiceType.ANILIST)
-            serviceChanged()
         }
         incognitoNotification(this)
     }
@@ -344,10 +336,10 @@ class MainActivity : AppCompatActivity() {
             }
             window.navigationBarColor = ContextCompat.getColor(this, android.R.color.transparent)
             selectedOption = determineInitialTab(fragment)
-            val navbar = binding.includedNavbar.navbar
+            val navbar = binding.navbar
             bottomBar = navbar
             navbar.visibility = View.VISIBLE
-            binding.mainProgressBar.visibility = View.GONE
+            binding.loading = false
             val mainViewPager = binding.viewpager
             mainViewPager.isUserInputEnabled = false
             mainViewPager.offscreenPageLimit = 2
@@ -357,9 +349,7 @@ class MainActivity : AppCompatActivity() {
             if (mainViewPager.currentItem != selectedOption) {
                 mainViewPager.setCurrentItem(selectedOption, false)
             }
-            binding.includedNavbar.navbarContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                bottomMargin = navBarHeight
-            }
+            binding.navbarBottomPx = navBarHeight
         }
     }
 
@@ -507,8 +497,16 @@ class MainActivity : AppCompatActivity() {
         if (checkSecurityAndLauncher()) return
 
         val fragment = intent.getStringExtra("FRAGMENT_CLASS_NAME")
-        binding = ActivityMainBinding.inflate(layoutInflater)
+        binding = MainViews(this)
         setContentView(binding.root)
+        binding.composeHost.setContent {
+            DantotsuTheme {
+                MainContent(binding) {
+                    ani.dantotsu.connections.MediaServiceType.select(ani.dantotsu.connections.MediaServiceType.ANILIST)
+                    serviceChanged()
+                }
+            }
+        }
 
         TaskScheduler.scheduleSingleWork(this)
         IdMapper.warm(this)
@@ -559,17 +557,14 @@ class MainActivity : AppCompatActivity() {
         viewModelStore.clear()
         pager.offscreenPageLimit = 2
         pager.adapter = ViewPagerAdapter(supportFragmentManager, lifecycle)
-        syncNavbarTabs(binding.includedNavbar.navbar, current)
+        syncNavbarTabs(binding.navbar, current)
         pager.setCurrentItem(current, false)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         val margin = if (newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE) 8 else 32
-        val params: ViewGroup.MarginLayoutParams =
-            binding.incognito.layoutParams as ViewGroup.MarginLayoutParams
-        params.marginStart = (margin * resources.displayMetrics.density).toInt()
-        binding.incognito.layoutParams = params
+        binding.incognitoStartDp = margin
     }
 
     private fun isTorrentUri(uri: Uri, intent: Intent): Boolean {
@@ -762,7 +757,7 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         if (intent.getBooleanExtra("goToHome", false)) {
             selectedOption = 1
-            binding.includedNavbar.navbar.selectTabAt(1)
+            binding.navbar.selectTabAt(1)
             binding.viewpager.setCurrentItem(1, false)
         }
         if (Intent.ACTION_VIEW == intent.action) {
@@ -792,7 +787,7 @@ class MainActivity : AppCompatActivity() {
         if (shortcutTab != null && shortcutTab in 0..2) {
             targetIntent.removeExtra("shortcut_tab")
             selectedOption = shortcutTab
-            binding.includedNavbar.navbar.selectTabAt(shortcutTab)
+            binding.navbar.selectTabAt(shortcutTab)
             binding.viewpager.setCurrentItem(shortcutTab, false)
         }
     }
@@ -870,5 +865,80 @@ class MainActivity : AppCompatActivity() {
             binding.viewpager.adapter = null
         }
         clearBottomBar()
+    }
+}
+
+/** The views the screen is made of; the pager and the nav bar are created up front because the tabs drive them directly. */
+internal class MainViews(context: android.content.Context) {
+    val root = android.widget.FrameLayout(context)
+    val composeHost = ComposeView(context)
+    val viewpager = ViewPager2(context)
+    val navbar = context.createFloatingBottomBar(R.menu.bottom_navbar_menu, 240).apply {
+        id = R.id.navbar
+        visibility = View.GONE
+    }
+    val navbarContainer = android.widget.FrameLayout(context).apply { addView(navbar) }
+
+    var loading by mutableStateOf(true)
+    var incognitoVisible by mutableStateOf(false)
+    var rescueVisible by mutableStateOf(false)
+    var incognitoStartDp by mutableIntStateOf(16)
+    var rescueStartDp by mutableIntStateOf(16)
+    var topMarginPx by mutableIntStateOf(0)
+    var navbarBottomPx by mutableIntStateOf(0)
+
+    init {
+        root.addView(
+            composeHost,
+            android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun MainContent(views: MainViews, onRescueClick: () -> Unit) {
+    val density = LocalDensity.current
+    Box(Modifier.fillMaxSize()) {
+        if (views.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
+        AndroidView({ views.viewpager }, Modifier.fillMaxSize())
+        AndroidView(
+            { views.navbarContainer },
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = with(density) { views.navbarBottomPx.toDp() }),
+        )
+        val top = with(density) { views.topMarginPx.toDp() }
+        OverlayBadge(
+            visible = views.incognitoVisible, startDp = views.incognitoStartDp, top = top,
+            container = colorResource(R.color.bg_opp), content = colorResource(R.color.bg),
+            icon = R.drawable.ic_incognito_24, onClick = null,
+        )
+        OverlayBadge(
+            visible = views.rescueVisible, startDp = views.rescueStartDp, top = top,
+            container = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer,
+            content = androidx.compose.material3.MaterialTheme.colorScheme.onPrimaryContainer,
+            icon = R.drawable.ic_myanimelist, onClick = onRescueClick,
+        )
+    }
+}
+
+@androidx.compose.runtime.Composable
+private fun OverlayBadge(
+    visible: Boolean, startDp: Int, top: androidx.compose.ui.unit.Dp,
+    container: Color, content: Color, icon: Int, onClick: (() -> Unit)?,
+) {
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInVertically(tween(200)) { -it * 2 },
+            exit = slideOutVertically(tween(200)) { -it * 2 },
+            modifier = Modifier.align(Alignment.TopStart).padding(start = startDp.dp, top = top + 0.dp),
+        ) {
+            Box(
+                Modifier.size(30.dp).clip(CircleShape).background(container)
+                    .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(icon), null, tint = content, modifier = Modifier.size(24.dp))
+            }
+        }
     }
 }
