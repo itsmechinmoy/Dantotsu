@@ -30,7 +30,6 @@ object MangaScreen : SettingsScreen("manga", R.string.manga, R.drawable.ic_round
         Section(R.string.settings_section_reading, listOf(
             actionRow("reader_settings", R.string.reader_settings, R.string.reader_settings_desc,
                 R.drawable.ic_round_reader_settings, opensScreen = true,
-                keywords = listOf(R.string.true_colors, R.string.crop_borders),
                 onClick = { host, _ -> host.activity.startActivity(Intent(host.activity, ReaderSettingsActivity::class.java)) }),
             segmentedRow(PrefName.MangaDefaultView, R.string.default_chp_view, R.drawable.ic_round_view_list_24,
                 options = listOf(
