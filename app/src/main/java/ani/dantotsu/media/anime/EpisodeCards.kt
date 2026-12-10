@@ -223,3 +223,39 @@ fun EpisodeCompactCard(s: EpisodeCardState, onClick: () -> Unit, onLongClick: ((
         ProgressLine(s.progress, Modifier.align(Alignment.BottomCenter))
     }
 }
+
+/** A manga / novel chapter row: number, optional status line, date · scanlator, viewed marker and download button. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ChapterListCard(
+    number: String,
+    status: String?,
+    date: String?,
+    scanlator: String?,
+    viewed: Boolean,
+    download: DownloadUi,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    onDownloadClick: () -> Unit,
+    onDownloadLongClick: () -> Unit,
+) {
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = Dp(8f), vertical = Dp(4f)).clip(RoundedCornerShape(Dp(16f)))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        Row(Modifier.padding(horizontal = Dp(12f), vertical = Dp(8f)), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).alpha(if (viewed) 0.5f else 1f)) {
+                Text(
+                    number, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+                )
+                if (!status.isNullOrEmpty()) Text(status, color = MaterialTheme.colorScheme.primary, fontSize = 11.sp)
+                val sub = listOfNotNull(date?.takeIf { it.isNotEmpty() }, scanlator).joinToString(" · ")
+                if (sub.isNotEmpty()) Text(sub, color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, modifier = Modifier.alpha(0.58f))
+            }
+            if (viewed) Icon(painterResource(R.drawable.ic_round_remove_red_eye_24), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = Dp(4f)).size(Dp(20f)))
+            DownloadButton(download, onDownloadClick, onDownloadLongClick)
+        }
+    }
+}
