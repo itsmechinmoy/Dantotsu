@@ -17,7 +17,6 @@ import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.FileUrl
 import ani.dantotsu.GesturesListener
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ItemChapterTransitionBinding
 import ani.dantotsu.media.manga.MangaCache
 import ani.dantotsu.media.manga.MangaChapter
 import ani.dantotsu.px
@@ -130,8 +129,11 @@ abstract class BaseImageAdapter(
     }
 
     inner class TransitionViewHolder(
-        val binding: ItemChapterTransitionBinding
-    ) : RecyclerView.ViewHolder(binding.root) {
+        private val view: androidx.compose.ui.platform.ComposeView,
+        private val ui: TransitionUi,
+    ) : RecyclerView.ViewHolder(view) {
+        private val ctx get() = itemView.context
+
         fun bind(transition: ReaderItem.Transition) {
             if (settings.layout != CurrentReaderSettings.Layouts.PAGED) {
                 if (settings.direction == CurrentReaderSettings.Directions.LEFT_TO_RIGHT ||
@@ -163,35 +165,24 @@ abstract class BaseImageAdapter(
             fromChap: MangaChapter,
             toChap: MangaChapter?
         ) {
-            binding.transitionFinishedHeader.text = itemView.context.getString(R.string.transition_previous)
-            if (toChap != null) {
-                binding.transitionFinishedTitle.text = activity.getChapterDisplayTitle(toChap)
+            ui.finishedHeader = ctx.getString(R.string.transition_previous)
+            ui.finishedTitle = if (toChap != null) {
+                activity.getChapterDisplayTitle(toChap)
             } else {
-                binding.transitionFinishedTitle.text = itemView.context.getString(R.string.transition_no_previous)
+                ctx.getString(R.string.transition_no_previous)
             }
-
-            binding.transitionNextHeader.visibility = View.VISIBLE
-            binding.transitionNextHeader.text = itemView.context.getString(R.string.transition_current)
-            binding.transitionNextTitle.visibility = View.VISIBLE
-            binding.transitionNextTitle.text = activity.getChapterDisplayTitle(fromChap)
-
-            if (transition.isLoading) {
-                binding.transitionLoadingContainer.visibility = View.VISIBLE
-                binding.transitionLoadingText.text = itemView.context.getString(R.string.transition_loading_previous)
-            } else {
-                binding.transitionLoadingContainer.visibility = View.GONE
-            }
+            ui.showNext = true
+            ui.nextHeader = ctx.getString(R.string.transition_current)
+            ui.nextTitle = activity.getChapterDisplayTitle(fromChap)
+            ui.loadingText = if (transition.isLoading) ctx.getString(R.string.transition_loading_previous) else null
 
             if (settings.layout == CurrentReaderSettings.Layouts.PAGED && toChap != null) {
-                binding.transitionNextButton.visibility = View.VISIBLE
-                binding.transitionNextButton.text = itemView.context.getString(R.string.transition_read_previous)
-                binding.transitionNextButton.setIconResource(R.drawable.ic_round_arrow_back_ios_new_24)
-                binding.transitionNextButton.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_START
-                binding.transitionNextButton.setOnClickListener {
-                    activity.loadPreviousChapter()
-                }
+                ui.buttonText = ctx.getString(R.string.transition_read_previous)
+                ui.buttonIcon = R.drawable.ic_round_arrow_back_ios_new_24
+                ui.buttonIconAtEnd = false
+                ui.onButton = { activity.loadPreviousChapter() }
             } else {
-                binding.transitionNextButton.visibility = View.GONE
+                ui.buttonText = null
             }
         }
 
@@ -200,40 +191,25 @@ abstract class BaseImageAdapter(
             fromChap: MangaChapter,
             toChap: MangaChapter?
         ) {
-            val finishedTitle = activity.getChapterDisplayTitle(fromChap)
-            binding.transitionFinishedHeader.text = itemView.context.getString(R.string.transition_finished)
-            binding.transitionFinishedTitle.text = finishedTitle
-
-            binding.transitionNextHeader.text = itemView.context.getString(R.string.transition_next)
+            ui.finishedHeader = ctx.getString(R.string.transition_finished)
+            ui.finishedTitle = activity.getChapterDisplayTitle(fromChap)
+            ui.nextHeader = ctx.getString(R.string.transition_next)
+            ui.showNext = true
             if (toChap != null) {
-                val nextTitle = activity.getChapterDisplayTitle(toChap)
-                binding.transitionNextHeader.visibility = View.VISIBLE
-                binding.transitionNextTitle.visibility = View.VISIBLE
-                binding.transitionNextTitle.text = nextTitle
-
-                if (transition.isLoading) {
-                    binding.transitionLoadingContainer.visibility = View.VISIBLE
-                } else {
-                    binding.transitionLoadingContainer.visibility = View.GONE
-                }
-
+                ui.nextTitle = activity.getChapterDisplayTitle(toChap)
+                ui.loadingText = if (transition.isLoading) ctx.getString(R.string.transition_loading_next) else null
                 if (settings.layout == CurrentReaderSettings.Layouts.PAGED) {
-                    binding.transitionNextButton.visibility = View.VISIBLE
-                    binding.transitionNextButton.text = itemView.context.getString(R.string.transition_read_next)
-                    binding.transitionNextButton.setIconResource(R.drawable.ic_round_arrow_forward_ios_24)
-                    binding.transitionNextButton.iconGravity = com.google.android.material.button.MaterialButton.ICON_GRAVITY_END
-                    binding.transitionNextButton.setOnClickListener {
-                        activity.loadNextChapter()
-                    }
+                    ui.buttonText = ctx.getString(R.string.transition_read_next)
+                    ui.buttonIcon = R.drawable.ic_round_arrow_forward_ios_24
+                    ui.buttonIconAtEnd = true
+                    ui.onButton = { activity.loadNextChapter() }
                 } else {
-                    binding.transitionNextButton.visibility = View.GONE
+                    ui.buttonText = null
                 }
             } else {
-                binding.transitionNextHeader.visibility = View.VISIBLE
-                binding.transitionNextTitle.visibility = View.VISIBLE
-                binding.transitionNextTitle.text = itemView.context.getString(R.string.transition_no_next)
-                binding.transitionLoadingContainer.visibility = View.GONE
-                binding.transitionNextButton.visibility = View.GONE
+                ui.nextTitle = ctx.getString(R.string.transition_no_next)
+                ui.loadingText = null
+                ui.buttonText = null
             }
         }
     }
