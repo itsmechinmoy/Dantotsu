@@ -103,41 +103,14 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         val removeList = remember { PrefManager.getCustomVal<Set<String>>("removeList", emptySet()) }
         val start = remember { DatePickerFragment(requireActivity(), media.userStartedAt) }
         val end = remember { DatePickerFragment(requireActivity(), media.userCompletedAt) }
-        var status by remember { mutableStateOf(initialStatus(media, statuses, statusStrings)) }
-        var progress by remember { mutableStateOf(media.userProgress?.toString() ?: "") }
-        var volumes by remember { mutableStateOf(media.userProgressVolumes?.toString() ?: "") }
-        var score by remember { mutableStateOf(initialScore(media)) }
-        var startText by remember { mutableStateOf(media.userStartedAt.toStringOrEmpty()) }
-        var endText by remember { mutableStateOf(media.userCompletedAt.toStringOrEmpty()) }
-        var rewatch by remember { mutableStateOf(media.userRepeat.toString()) }
-        var notes by remember { mutableStateOf(media.notes ?: "") }
-        var private by remember { mutableStateOf(media.isListPrivate) }
-        var hide by remember { mutableStateOf(media.id.toString() in removeList) }
-        var hideChanged by rememberSaveable { mutableStateOf(false) }
+        val ed = remember { EditorState(media, statuses, statusStrings, total, volumeTotal, start, end, removeList) }
         var otherOpen by rememberSaveable { mutableStateOf(false) }
-        val custom = remember { mutableStateMapOf<String, Boolean>().apply { media.inCustomListsOf?.let { putAll(it) } } }
         val scope = rememberCoroutineScope()
-        val maxLimit = total ?: 5000
 
         DisposableEffect(Unit) {
-            start.dialog.setOnDismissListener { startText = start.date.toStringOrEmpty() }
-            end.dialog.setOnDismissListener { endText = end.date.toStringOrEmpty() }
+            start.dialog.setOnDismissListener { ed.startText = start.date.toStringOrEmpty() }
+            end.dialog.setOnDismissListener { ed.endText = end.date.toStringOrEmpty() }
             onDispose {}
-        }
-
-        var startBackupDate: FuzzyDate? = null
-        var endBackupDate: FuzzyDate? = null
-        var progressBackup: String? = null
-
-        fun onComplete() {
-            if (total != null) progress = total.toString()
-            if (volumeTotal != null) volumes = volumeTotal.toString()
-            if (start.date.year == null) {
-                start.date = FuzzyDate().getToday()
-                startText = start.date.toString()
-            }
-            end.date = FuzzyDate().getToday()
-            endText = end.date.toString()
         }
 
         Column(
@@ -145,51 +118,23 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             EditorTitle()
-            DropdownLine(stringResource(R.string.status), statusStrings.toList(), status) { picked ->
-                val i = statusStrings.indexOf(picked)
-                status = picked
-                if (i == 2 && total != null) {
-                    startBackupDate = start.date
-                    endBackupDate = end.date
-                    progressBackup = progress
-                    onComplete()
-                } else {
-                    progressBackup?.let { progress = it }
-                    startBackupDate?.let { startText = it.toStringOrEmpty(); start.date = it }
-                    endBackupDate?.let { endText = it.toStringOrEmpty(); end.date = it }
-                }
-            }
-            ProgressRow(
-                progress, total, { progress = it },
-                onPlus = {
-                    if (status == statusStrings[0]) status = statusStrings[1]
-                    val init = progress.toIntOrNull() ?: 0
-                    if (init < maxLimit) progress = "${init + 1}"
-                    if (total != null && init + 1 == total) {
-                        status = statusStrings[2]
-                        onComplete()
-                    }
-                },
-                onMinus = {
-                    val init = progress.toIntOrNull() ?: 0
-                    if (init > 0) progress = "${init - 1}"
-                },
-            )
+            DropdownLine(stringResource(R.string.status), statusStrings.toList(), ed.status) { ed.pickStatus(it) }
+            ProgressRow(ed.progress, total, { ed.progress = it }, onPlus = { ed.plus() }, onMinus = { ed.minus() })
             if (media.manga != null) {
                 LabeledField(
-                    value = volumes,
-                    onValueChange = { v -> if (acceptsCount(v, volumeTotal)) volumes = v },
+                    value = ed.volumes,
+                    onValueChange = { v -> if (acceptsCount(v, volumeTotal)) ed.volumes = v },
                     label = stringResource(R.string.volume_progress) + " / ${volumeTotal ?: '?'}",
                     keyboardType = KeyboardType.Number,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            ScoreField(score) { score = it }
+            ScoreField(ed.score) { ed.score = it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DateField(stringResource(R.string.started_at), startText, Modifier.weight(1f)) {
+                DateField(stringResource(R.string.started_at), ed.startText, Modifier.weight(1f)) {
                     tryWith(false) { if (!start.dialog.isShowing) start.dialog.show() }
                 }
-                DateField(stringResource(R.string.completed_at), endText, Modifier.weight(1f)) {
+                DateField(stringResource(R.string.completed_at), ed.endText, Modifier.weight(1f)) {
                     tryWith(false) { if (!end.dialog.isShowing) end.dialog.show() }
                 }
             }
@@ -201,19 +146,19 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             )
             if (otherOpen) {
                 OtherSection(
-                    media, rewatch, { rewatch = it }, notes, { notes = it }, private, { private = it },
-                    hide, { hide = it; hideChanged = true }, custom, !rescue && !nonAnilist,
+                    media, ed.rewatch, { ed.rewatch = it }, ed.notes, { ed.notes = it }, ed.private, { ed.private = it },
+                    ed.hide, { ed.hide = it; ed.hideChanged = true }, ed.custom, !rescue && !nonAnilist,
                 )
             }
             DeleteSaveRow(
                 onDelete = { scope.launch { deleteListEntry(media, scope) { dismissAllowingStateLoss() } } },
                 onSave = {
                     scope.launch {
-                        executeSaveMedia(media, statuses, statusStrings, Form(status, progress, volumes, score, rewatch, notes), start.date, end.date)
-                        if (hideChanged) {
+                        executeSaveMedia(media, statuses, statusStrings, Form(ed.status, ed.progress, ed.volumes, ed.score, ed.rewatch, ed.notes), start.date, end.date)
+                        if (ed.hideChanged) {
                             PrefManager.setCustomVal(
                                 "removeList",
-                                if (hide) removeList.plus(media.id.toString()) else removeList.minus(media.id.toString())
+                                if (ed.hide) removeList.plus(media.id.toString()) else removeList.minus(media.id.toString())
                             )
                         }
                         Refresh.all()
@@ -222,6 +167,79 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                     }
                 },
             )
+        }
+    }
+
+    private class EditorState(
+        media: Media,
+        private val statuses: Array<String>,
+        private val statusStrings: Array<String>,
+        private val total: Int?,
+        private val volumeTotal: Int?,
+        private val start: DatePickerFragment,
+        private val end: DatePickerFragment,
+        removeList: Set<String>,
+    ) {
+        var status by mutableStateOf(initialStatus(media, statuses, statusStrings))
+        var progress by mutableStateOf(media.userProgress?.toString() ?: "")
+        var volumes by mutableStateOf(media.userProgressVolumes?.toString() ?: "")
+        var score by mutableStateOf(initialScore(media))
+        var startText by mutableStateOf(media.userStartedAt.toStringOrEmpty())
+        var endText by mutableStateOf(media.userCompletedAt.toStringOrEmpty())
+        var rewatch by mutableStateOf(media.userRepeat.toString())
+        var notes by mutableStateOf(media.notes ?: "")
+        var private by mutableStateOf(media.isListPrivate)
+        var hide by mutableStateOf(media.id.toString() in removeList)
+        var hideChanged by mutableStateOf(false)
+        val custom = mutableStateMapOf<String, Boolean>().apply { media.inCustomListsOf?.let { putAll(it) } }
+        private val maxLimit = total ?: 5000
+        private var startBackupDate: FuzzyDate? = null
+        private var endBackupDate: FuzzyDate? = null
+        private var progressBackup: String? = null
+
+        private fun onComplete() {
+            if (total != null) progress = total.toString()
+            if (volumeTotal != null) volumes = volumeTotal.toString()
+            if (start.date.year == null) {
+                start.date = FuzzyDate().getToday()
+                startText = start.date.toString()
+            }
+            end.date = FuzzyDate().getToday()
+            endText = end.date.toString()
+        }
+
+        fun pickStatus(picked: String) {
+            val i = statusStrings.indexOf(picked)
+            status = picked
+            if (i == 2 && total != null) {
+                startBackupDate = start.date
+                endBackupDate = end.date
+                progressBackup = progress
+                onComplete()
+            } else {
+                restoreBackups()
+            }
+        }
+
+        private fun restoreBackups() {
+            progressBackup?.let { progress = it }
+            startBackupDate?.let { startText = it.toStringOrEmpty(); start.date = it }
+            endBackupDate?.let { endText = it.toStringOrEmpty(); end.date = it }
+        }
+
+        fun plus() {
+            if (status == statusStrings[0]) status = statusStrings[1]
+            val init = progress.toIntOrNull() ?: 0
+            if (init < maxLimit) progress = "${init + 1}"
+            if (total != null && init + 1 == total) {
+                status = statusStrings[2]
+                onComplete()
+            }
+        }
+
+        fun minus() {
+            val init = progress.toIntOrNull() ?: 0
+            if (init > 0) progress = "${init - 1}"
         }
     }
 

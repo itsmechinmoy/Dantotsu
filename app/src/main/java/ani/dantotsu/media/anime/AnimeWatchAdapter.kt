@@ -126,7 +126,7 @@ class AnimeWatchAdapter(
         val anime = media.anime ?: return null
         val next = anime.nextAiringEpisode ?: return null
         val time = anime.nextAiringEpisodeTime ?: return null
-        return if (time - System.currentTimeMillis() / 1000 <= 86400 * 28.toLong()) (next + 1) to (time * 1000) else null
+        return if (time - System.currentTimeMillis() / 1000 <= 86400 * 28.toLong()) next + 1 to time * 1000 else null
     }
 
     private fun setupHeaderControls() {

@@ -84,19 +84,40 @@ class ActivityItem(
         val ownerId = if (isMessage) activity.messengerId else activity.userId
         val name = activity.user?.name ?: activity.messenger?.name
         val avatar = activity.user?.avatar?.medium ?: activity.messenger?.avatar?.medium
-        val userList = remember {
-            ArrayList<User>().also { list ->
-                activity.likes?.forEach { i ->
-                    list.add(User(i.id, i.name.toString(), i.avatar?.medium, i.bannerImage, isFollowing = i.isFollowing, isFollower = i.isFollower))
-                }
+        val userList = remember { likedUsers() }
+        val rawText = rawTextOf()
+        val (html, previews) = rememberLinkedHtml(rawText)
+
+        Column(Modifier.fillMaxWidth().padding(horizontal = Dp(12f), vertical = Dp(6f))) {
+            ActivityHeader(avatar, name, ownerId, isMessage && activity.isPrivate == true, tint)
+            if (isList) ListActivityBody(tint) else TextActivityBody(context, html, previews)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Dp(4f))) {
+                LikeButton(liked, likeCount, userList, tint, scope, context) { isLiked, count -> liked = isLiked; likeCount = count }
+                RepliesButton(tint, context)
+                Box(Modifier.weight(1f))
+                OwnerActions(
+                    tint, context, scope, isMessage, pinned, subscribed,
+                    onPinned = { pinned = it }, onSubscribed = { subscribed = it },
+                )
             }
         }
+    }
 
-        val rawText = when (activity.typename) {
-            "TextActivity" -> activity.text ?: ""
-            "MessageActivity" -> activity.message ?: ""
-            else -> ""
+    private fun likedUsers(): ArrayList<User> = ArrayList<User>().also { list ->
+        activity.likes?.forEach { i ->
+            list.add(User(i.id, i.name.toString(), i.avatar?.medium, i.bannerImage, isFollowing = i.isFollowing, isFollower = i.isFollower))
         }
+    }
+
+    private fun rawTextOf(): String = when (activity.typename) {
+        "TextActivity" -> activity.text ?: ""
+        "MessageActivity" -> activity.message ?: ""
+        else -> ""
+    }
+
+    /** Html for the activity body plus the media previews resolved from any AniList links in it. */
+    @Composable
+    private fun rememberLinkedHtml(rawText: String): Pair<String, List<Media>> {
         val links = remember { if (rawText.isEmpty()) emptyList() else AnilistLinkParser.extractAnilistLinks(rawText) }
         var html by remember {
             mutableStateOf(if (rawText.isEmpty()) "" else AnilistLinkParser.removeAnilistUrlsFromHtml(getBasicAniHTML(rawText)))
@@ -113,28 +134,22 @@ class ActivityItem(
             }
             previews = links.mapNotNull { map[it.id] }
         }
+        return html to previews
+    }
 
-        Column(Modifier.fillMaxWidth().padding(horizontal = Dp(12f), vertical = Dp(6f))) {
-            ActivityHeader(avatar, name, ownerId, isMessage && activity.isPrivate == true, tint)
-            if (isList) ListActivityBody(tint) else TextActivityBody(context, html, previews)
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Dp(4f))) {
-                LikeButton(liked, likeCount, userList, tint, scope, context) { isLiked, count -> liked = isLiked; likeCount = count }
-                RepliesButton(tint, context)
-                Box(Modifier.weight(1f))
-                if (activity.userId == Anilist.userid) {
-                    ToggleText(if (pinned) "Unpin" else "Pin") { togglePin(scope) { pinned = it } }
-                }
-                if (Anilist.token != null) {
-                    ToggleText(if (subscribed) "Unsubscribe" else "Subscribe") { toggleSubscription(scope) { subscribed = it } }
-                }
-                if (canEdit()) {
-                    ActionIcon(R.drawable.ic_round_edit_note_24, tint) { openEditor(context, isMessage) }
-                }
-                if (canDelete()) {
-                    ActionIcon(R.drawable.ic_round_delete_24, tint) { confirmDelete(context, scope) }
-                }
-            }
+    @Composable
+    private fun OwnerActions(
+        tint: Color, context: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, isMessage: Boolean,
+        pinned: Boolean, subscribed: Boolean, onPinned: (Boolean) -> Unit, onSubscribed: (Boolean) -> Unit,
+    ) {
+        if (activity.userId == Anilist.userid) {
+            ToggleText(if (pinned) "Unpin" else "Pin") { togglePin(scope, onPinned) }
         }
+        if (Anilist.token != null) {
+            ToggleText(if (subscribed) "Unsubscribe" else "Subscribe") { toggleSubscription(scope, onSubscribed) }
+        }
+        if (canEdit()) ActionIcon(R.drawable.ic_round_edit_note_24, tint) { openEditor(context, isMessage) }
+        if (canDelete()) ActionIcon(R.drawable.ic_round_delete_24, tint) { confirmDelete(context, scope) }
     }
 
     @Composable

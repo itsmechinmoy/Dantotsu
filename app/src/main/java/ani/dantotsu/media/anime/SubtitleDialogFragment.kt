@@ -706,7 +706,7 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
         }
 
         private fun bindNoneOption(card: CardDraft, ctx: SubtitleBindContext) {
-            card.icon = (R.drawable.ic_round_subtitles_off_24)
+            card.icon = R.drawable.ic_round_subtitles_off_24
             card.title = getString(R.string.subtitles_off)
             card.details = getString(R.string.subtitles_off_desc)
 
@@ -728,7 +728,7 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
 
         @SuppressLint("SetTextI18n")
         private fun bindActiveOnline(item: ActiveOnlineSubtitle, card: CardDraft, ctx: SubtitleBindContext) {
-            card.icon = (R.drawable.ic_globe_24)
+            card.icon = R.drawable.ic_globe_24
             card.title = item.title
             card.details = "${item.provider} • Active Online Subtitle"
 
@@ -747,7 +747,7 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
 
         private fun bindLocalSubtitle(item: Subtitle, card: CardDraft, ctx: SubtitleBindContext) {
             val fileName = item.language.removePrefix("[Local]").trim()
-            card.icon = (R.drawable.ic_round_folder_24)
+            card.icon = R.drawable.ic_round_folder_24
             card.title = fileName
             card.details = "Local Storage Subtitle"
 
@@ -786,7 +786,7 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
         @SuppressLint("SetTextI18n")
         private fun bindServerSubtitle(item: Subtitle, card: CardDraft, ctx: SubtitleBindContext) {
             val langName = mapLanguageCode(item.language)
-            card.icon = (R.drawable.ic_round_subtitles_24)
+            card.icon = R.drawable.ic_round_subtitles_24
             card.title = langName
             val currentServerName = episode.selectedExtractor ?: getString(R.string.current_server_subs)
             card.details = "$currentServerName • ${item.language}"
@@ -837,7 +837,7 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
         @SuppressLint("SetTextI18n")
         private fun bindOtherServer(item: OtherServerSubtitle, card: CardDraft, ctx: SubtitleBindContext) {
             val langName = mapLanguageCode(item.subtitle.language)
-            card.icon = (R.drawable.ic_round_subtitles_24)
+            card.icon = R.drawable.ic_round_subtitles_24
             card.title = "$langName${item.suffix} [${item.serverName}]"
             card.details = "${item.serverName} • ${item.subtitle.language}${item.suffix}"
 
@@ -867,7 +867,7 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
                 else -> "$langName (${rawName.replaceFirstChar { it.uppercase() }})"
             }
 
-            card.icon = (R.drawable.ic_round_subtitles_24)
+            card.icon = R.drawable.ic_round_subtitles_24
             card.title = accurateName
             card.details = "${getString(R.string.embedded_stream_subs)} • ${rawName.ifBlank { "Track ${item.flatIndex + 1}" }}"
 
@@ -892,7 +892,7 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
         private fun bindWyzieSub(item: WyzieSub, card: CardDraft, ctx: SubtitleBindContext) {
             val langName = mapLanguageCode(item.language)
             val displayTitle = item.displayLabel.ifBlank { langName }
-            card.icon = (R.drawable.ic_globe_24)
+            card.icon = R.drawable.ic_globe_24
             card.title = displayTitle
 
             val seInfo = currentSeasonEpisode?.let { "S${it.season}.E${it.episode}" } ?: ""
@@ -920,7 +920,7 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
         private fun bindSubSourceSub(item: SubSourceSub, card: CardDraft, ctx: SubtitleBindContext) {
             val langName = mapLanguageCode(item.lang)
             val releaseTitle = item.releaseName.ifBlank { langName }
-            card.icon = (R.drawable.ic_globe_24)
+            card.icon = R.drawable.ic_globe_24
             card.title = releaseTitle
             card.details = "SubSource • $langName"
             card.badge = "SRT"
@@ -945,7 +945,7 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
         private fun bindOpenSubRest(item: OpenSubRestItem, card: CardDraft, ctx: SubtitleBindContext) {
             val langName = mapLanguageCode(item.language)
             val displayTitle = item.fileName.ifBlank { langName }
-            card.icon = (R.drawable.ic_globe_24)
+            card.icon = R.drawable.ic_globe_24
             card.title = displayTitle
             card.details = "OpenSubtitles • $langName"
 
@@ -973,7 +973,7 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
         @SuppressLint("SetTextI18n")
         private fun bindStremioSub(item: StremioSub, card: CardDraft, ctx: SubtitleBindContext) {
             val langName = mapLanguageCode(item.lang)
-            card.icon = (R.drawable.ic_globe_24)
+            card.icon = R.drawable.ic_globe_24
             card.title = langName
 
             val seInfo = currentSeasonEpisode?.let { "S${it.season}.E${it.episode}" } ?: ""

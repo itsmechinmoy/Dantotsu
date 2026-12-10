@@ -134,48 +134,59 @@ class NotificationItem(
         var text by remember { mutableStateOf(ActivityItemBuilder.getContent(notification)) }
         var pending by remember { mutableStateOf(notificationType == NotificationType.FOLLOW_REQUEST && notification.pending != false && (notification.user?.id ?: notification.userId ?: 0) > 0) }
         var busy by rememberSaveable { mutableStateOf(false) }
-        val height = if (look.user) Dp(90f) else Dp(153f)
         Column(Modifier.fillMaxWidth().padding(horizontal = Dp(8f), vertical = Dp(6f))) {
-            Box(
-                Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(Dp(24f))).combinedClickable(
-                    onClick = { look.onBanner?.invoke() },
-                    onLongClick = { dialog(context, scope) },
-                ),
-            ) {
-                NetworkImage(look.bannerUrl, Modifier.fillMaxSize().alpha(0.5f))
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))))
-                Row(Modifier.fillMaxSize().padding(horizontal = Dp(16f)), verticalAlignment = Alignment.CenterVertically) {
-                    if (!look.hideCover) NotificationCover(look) { dialog(context, scope) }
-                    Column(Modifier.weight(1f).padding(start = Dp(12f), end = Dp(32f))) {
-                        Text(text, color = Color.White, fontSize = 13.sp, maxLines = if (look.user) 3 else 5, overflow = TextOverflow.Ellipsis)
-                        Text(ActivityItemBuilder.getDateTime(notification.createdAt), color = Color.White, fontSize = 11.sp, modifier = Modifier.alpha(0.7f))
-                    }
-                }
-                Icon(
-                    painterResource(getNotificationTypeIcon(notificationType)), null, tint = Color.White,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(top = Dp(if (look.user) 8f else 16f), end = Dp(if (look.user) 12f else 16f)).size(Dp(24f)),
-                )
-            }
+            NotificationCard(look, text, notificationType) { dialog(context, scope) }
             if (pending) {
                 FollowRequestButtons(busy) { approve ->
                     busy = true
-                    scope.launch(Dispatchers.IO) {
-                        val targetUserId = notification.user?.id ?: notification.userId ?: 0
-                        val res = if (approve) Anilist.mutation.approveFollowRequest(targetUserId) else Anilist.mutation.declineFollowRequest(targetUserId)
-                        withContext(Dispatchers.Main) {
-                            if (res != null) {
-                                pending = false
-                                val name = notification.user?.name ?: "User"
-                                text = if (approve) "$name is now following you" else "Declined $name's follow request"
-                                snackString(R.string.success)
-                            } else {
-                                busy = false
-                                snackString(R.string.error)
-                            }
-                        }
+                    decideFollowRequest(scope, approve) { done, newText ->
+                        if (done) { pending = false; text = newText!! } else busy = false
                     }
                 }
             }
+        }
+    }
+
+    private fun decideFollowRequest(scope: kotlinx.coroutines.CoroutineScope, approve: Boolean, onResult: (Boolean, String?) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            val targetUserId = notification.user?.id ?: notification.userId ?: 0
+            val res = if (approve) Anilist.mutation.approveFollowRequest(targetUserId) else Anilist.mutation.declineFollowRequest(targetUserId)
+            withContext(Dispatchers.Main) {
+                if (res != null) {
+                    val name = notification.user?.name ?: "User"
+                    onResult(true, if (approve) "$name is now following you" else "Declined $name's follow request")
+                    snackString(R.string.success)
+                } else {
+                    onResult(false, null)
+                    snackString(R.string.error)
+                }
+            }
+        }
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun NotificationCard(look: Look, text: String, type: NotificationType, onLongPress: () -> Unit) {
+        val height = if (look.user) Dp(90f) else Dp(153f)
+        Box(
+            Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(Dp(24f))).combinedClickable(
+                onClick = { look.onBanner?.invoke() },
+                onLongClick = onLongPress,
+            ),
+        ) {
+            NetworkImage(look.bannerUrl, Modifier.fillMaxSize().alpha(0.5f))
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))))
+            Row(Modifier.fillMaxSize().padding(horizontal = Dp(16f)), verticalAlignment = Alignment.CenterVertically) {
+                if (!look.hideCover) NotificationCover(look, onLongPress)
+                Column(Modifier.weight(1f).padding(start = Dp(12f), end = Dp(32f))) {
+                    Text(text, color = Color.White, fontSize = 13.sp, maxLines = if (look.user) 3 else 5, overflow = TextOverflow.Ellipsis)
+                    Text(ActivityItemBuilder.getDateTime(notification.createdAt), color = Color.White, fontSize = 11.sp, modifier = Modifier.alpha(0.7f))
+                }
+            }
+            Icon(
+                painterResource(getNotificationTypeIcon(type)), null, tint = Color.White,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = Dp(if (look.user) 8f else 16f), end = Dp(if (look.user) 12f else 16f)).size(Dp(24f)),
+            )
         }
     }
 
