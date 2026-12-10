@@ -26,7 +26,6 @@ import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.AnilistMangaViewModel
 import ani.dantotsu.connections.anilist.getUserId
 import ani.dantotsu.connections.mapping.IdMapper
-import ani.dantotsu.databinding.FragmentMangaBinding
 import ani.dantotsu.media.CarouselLogoResolver
 import ani.dantotsu.media.MediaAdaptor
 import ani.dantotsu.media.ProgressAdapter
@@ -46,8 +45,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 class MangaFragment : Fragment() {
-    private var _binding: FragmentMangaBinding? = null
-    private val binding get() = _binding!!
+    private var host: HomeRecyclerHost? = null
+    private val binding get() = host!!
     private lateinit var mangaPageAdapter: MangaPageAdapter
 
     private val isNovel: Boolean
@@ -65,14 +64,14 @@ class MangaFragment : Fragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = FragmentMangaBinding.inflate(inflater, container, false)
-        return binding.root
+        host = HomeRecyclerHost(requireContext())
+        return binding.view
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
         Refresh.activity.remove(this.hashCode())
-        _binding = null
+        host = null
     }
 
     private fun resolveCutoutHeight(): Int {
@@ -99,27 +98,14 @@ class MangaFragment : Fragment() {
         setLoading: (Boolean) -> Unit
     ) {
         var visible = false
-        fun animate() {
-            val start = if (visible) 0f else 1f
-            val end = if (!visible) 0f else 1f
-            ObjectAnimator.ofFloat(binding.mangaPageScrollTop, "scaleX", start, end).apply {
-                duration = 300
-                interpolator = OvershootInterpolator(2f)
-                start()
-            }
-            ObjectAnimator.ofFloat(binding.mangaPageScrollTop, "scaleY", start, end).apply {
-                duration = 300
-                interpolator = OvershootInterpolator(2f)
-                start()
-            }
+        fun animate() {}
+
+        binding.onScrollTop = {
+            binding.recycler.scrollToPosition(4)
+            binding.recycler.smoothScrollToPosition(0)
         }
 
-        binding.mangaPageScrollTop.setOnClickListener {
-            binding.mangaPageRecyclerView.scrollToPosition(4)
-            binding.mangaPageRecyclerView.smoothScrollToPosition(0)
-        }
-
-        binding.mangaPageRecyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+        binding.recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(v: RecyclerView, dx: Int, dy: Int) {
                 if (!v.canScrollVertically(1) &&
                     model.aniMangaSearchResults.hasNextPage &&
@@ -132,7 +118,7 @@ class MangaFragment : Fragment() {
                     }
                 }
                 if (layout.findFirstVisibleItemPosition() > 1 && !visible) {
-                    binding.mangaPageScrollTop.visibility = View.VISIBLE
+                    binding.scrollTopShown = true
                     visible = true
                     animate()
                 }
@@ -141,7 +127,7 @@ class MangaFragment : Fragment() {
                     animate()
                     scope.launch {
                         delay(300)
-                        binding.mangaPageScrollTop.visibility = View.GONE
+                        binding.scrollTopShown = false
                     }
                 }
                 super.onScrolled(v, dx, dy)
@@ -155,13 +141,13 @@ class MangaFragment : Fragment() {
         val scope = viewLifecycleOwner.lifecycleScope
 
         val height = resolveCutoutHeight()
-        binding.mangaRefresh.setSlingshotDistance(height + 128)
-        binding.mangaRefresh.setProgressViewEndTarget(false, height + 128)
-        binding.mangaRefresh.setOnRefreshListener {
+        binding.refresh.setSlingshotDistance(height + 128)
+        binding.refresh.setProgressViewEndTarget(false, height + 128)
+        binding.refresh.setOnRefreshListener {
             Refresh.activity[this.hashCode()]!!.postValue(true)
         }
 
-        binding.mangaPageRecyclerView.updatePaddingRelative(bottom = navBarHeight + 160f.px)
+        binding.recycler.updatePaddingRelative(bottom = navBarHeight + 160f.px)
 
         mangaPageAdapter = MangaPageAdapter(isNovel = isNovel)
         var loading = true
@@ -179,11 +165,11 @@ class MangaFragment : Fragment() {
         }
         val popularAdaptor = MediaAdaptor(1, model.aniMangaSearchResults.results, requireActivity())
         val progressAdaptor = ProgressAdapter(searched = model.searched)
-        binding.mangaPageRecyclerView.adapter =
+        binding.recycler.adapter =
             ConcatAdapter(mangaPageAdapter, popularAdaptor, progressAdaptor)
         val layout = LinearLayoutManager(requireContext())
-        binding.mangaPageRecyclerView.layoutManager = layout
-        ani.dantotsu.util.BounceEffect.apply(binding.mangaPageRecyclerView)
+        binding.recycler.layoutManager = layout
+        ani.dantotsu.util.BounceEffect.apply(binding.recycler)
 
         setupScrollBehavior(scope, layout, { loading }, { loading = it })
         setupAdapterReadyObserver()
@@ -233,10 +219,10 @@ class MangaFragment : Fragment() {
         if (!model.loaded) Refresh.activity[this.hashCode()]!!.postValue(true)
         //make sure mangaPageAdapter is initialized
         if (mangaPageAdapter.trendingViewPager != null) {
-            binding.root.requestApplyInsets()
-            binding.root.requestLayout()
+            binding.view.requestApplyInsets()
+            binding.view.requestLayout()
         }
-        if (this::mangaPageAdapter.isInitialized && _binding != null) {
+        if (this::mangaPageAdapter.isInitialized && host != null) {
             mangaPageAdapter.updateNotificationCount()
         }
         super.onResume()
@@ -304,7 +290,7 @@ class MangaFragment : Fragment() {
                         }
                     }
                 }
-                binding.mangaPageScrollTop.translationY =
+                binding.scrollTopOffset =
                     -(navBarHeight + (bottomBarOrNull?.height ?: 0) + (bottomBarOrNull?.marginBottom ?: 0)).toFloat()
             }
         }
@@ -336,7 +322,7 @@ class MangaFragment : Fragment() {
                             }
                         }
                     }
-                    val isPullToRefresh = _binding?.mangaRefresh?.isRefreshing == true
+                    val isPullToRefresh = host?.refresh?.isRefreshing == true
                     val loadedOk = withContext(Dispatchers.IO) {
                         model.loadAll(
                             onList = PrefManager.getVal(PrefName.PopularMangaList),
@@ -347,7 +333,7 @@ class MangaFragment : Fragment() {
                     model.loaded = loadedOk
 
                     live.postValue(false)
-                    _binding?.mangaRefresh?.isRefreshing = false
+                    host?.refresh?.isRefreshing = false
                     running = false
                 }
             }
