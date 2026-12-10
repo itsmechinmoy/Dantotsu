@@ -1,13 +1,14 @@
 package ani.dantotsu.home.status
 
 import android.content.Intent
-import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
+import androidx.compose.ui.platform.LocalContext
+import ani.dantotsu.media.StoryBubble
+import ani.dantotsu.ui.components.ComposeItemHolder
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.databinding.ItemUserStatusBinding
 import ani.dantotsu.getAppString
 import ani.dantotsu.loadImage
 import ani.dantotsu.profile.ProfileActivity
@@ -42,77 +43,48 @@ fun sortUserStatusList(users: List<User>): ArrayList<User> {
 }
 
 class UserStatusAdapter(userList: ArrayList<User>) :
-    RecyclerView.Adapter<UserStatusAdapter.UsersViewHolder>() {
+    RecyclerView.Adapter<ComposeItemHolder>() {
 
     private val user: ArrayList<User> = sortUserStatusList(userList)
 
-    inner class UsersViewHolder(val binding: ItemUserStatusBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        init {
-            itemView.setOnClickListener {
-                if (user[bindingAdapterPosition].activity.isEmpty()) {
-                    snackString("No activity")
-                    return@setOnClickListener
-                }
-                StatusActivity.user = user
-                ContextCompat.startActivity(
-                    itemView.context,
-                    Intent(
-                        itemView.context,
-                        StatusActivity::class.java
-                    ).putExtra("position", bindingAdapterPosition),
-                    null
-                )
-            }
-            itemView.setOnLongClickListener {
-                if (user[bindingAdapterPosition].id == Anilist.userid) {
-                    ContextCompat.startActivity(
-                        itemView.context,
-                        Intent(itemView.context, ActivityMarkdownCreator::class.java)
-                            .putExtra("type", "activity"),
-                        null
-                    )
-                } else {
-                    ContextCompat.startActivity(
-                        itemView.context,
-                        Intent(
-                            itemView.context,
-                            ProfileActivity::class.java
-                        ).putExtra("userId", user[bindingAdapterPosition].id),
-                        null
-                    )
-                }
-                true
-            }
-        }
-    }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+        ComposeItemHolder.create(parent, matchWidth = false)
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): UsersViewHolder {
-        return UsersViewHolder(
-            ItemUserStatusBinding.inflate(
-                LayoutInflater.from(parent.context),
-                parent,
-                false
-            )
-        )
-    }
-
-    override fun onBindViewHolder(holder: UsersViewHolder, position: Int) {
-        val b = holder.binding
-        setAnimation(b.root.context, b.root)
-        val user = user[position]
-        b.profileUserAvatar.loadImage(user.pfp)
-        b.profileUserName.text =
-            if (Anilist.userid == user.id) getAppString(R.string.your_story) else user.name
-        val watchedActivity = PrefManager.getCustomVal<Set<String>>("activities", emptySet())
+    override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
+        val u = user[position]
+        val watched = PrefManager.getCustomVal<Set<String>>("activities", emptySet())
             .mapNotNull { it.toIntOrNull() }.toSet()
-        val booleanList = user.activity.map { watchedActivity.contains(it.id) }
-        b.profileUserStatusIndicator.setParts(
-            user.activity.size,
-            booleanList,
-            user.id == Anilist.userid
-        )
-
+        holder.show {
+            val context = LocalContext.current
+            StoryBubble(
+                name = if (Anilist.userid == u.id) getAppString(R.string.your_story) else u.name,
+                avatar = u.pfp,
+                parts = u.activity.size,
+                seen = u.activity.map { watched.contains(it.id) },
+                isUser = u.id == Anilist.userid,
+                onClick = {
+                    if (u.activity.isEmpty()) {
+                        snackString("No activity")
+                    } else {
+                        StatusActivity.user = user
+                        ContextCompat.startActivity(
+                            context, Intent(context, StatusActivity::class.java).putExtra("position", position), null
+                        )
+                    }
+                },
+                onLongClick = {
+                    if (u.id == Anilist.userid) {
+                        ContextCompat.startActivity(
+                            context, Intent(context, ActivityMarkdownCreator::class.java).putExtra("type", "activity"), null
+                        )
+                    } else {
+                        ContextCompat.startActivity(
+                            context, Intent(context, ProfileActivity::class.java).putExtra("userId", u.id), null
+                        )
+                    }
+                },
+            )
+        }
     }
 
     override fun getItemCount(): Int = user.size
