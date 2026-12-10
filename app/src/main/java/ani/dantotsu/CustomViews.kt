@@ -99,9 +99,22 @@ class ZoomOutPageTransformer :
     }
 }
 
-/** The zoom-out + fade "bounce" played when a pager page becomes the current one. */
+/** Last time each page started its entrance; used to ignore duplicate calls for one switch. */
+private val lastEntranceAt = java.util.WeakHashMap<View, Long>()
+
+/**
+ * The zoom-out + fade "bounce" played when a pager page becomes the current one. The pager reports
+ * position 0 on every layout of the current page, and [playEntranceForPage] calls it too. Calls that
+ * arrive while the entrance is still running are ignored, so one switch plays it once; a later
+ * switch plays it again.
+ */
 fun playPageEntrance(view: View) {
     if (!PrefManager.getVal<Boolean>(PrefName.LayoutAnimations)) return
+    val speed = PrefManager.getVal(PrefName.AnimationSpeed) as Float
+    val now = SystemClock.elapsedRealtime()
+    val runningFor = (300 * speed).toLong() + 100L
+    if (now - (lastEntranceAt[view] ?: 0L) < runningFor) return
+    lastEntranceAt[view] = now
     setAnimation(
         view.context,
         view,
@@ -110,7 +123,7 @@ fun playPageEntrance(view: View) {
         0.5f to 0f
     )
     ObjectAnimator.ofFloat(view, "alpha", 0f, 1.0f)
-        .setDuration((200 * PrefManager.getVal(PrefName.AnimationSpeed) as Float).toLong())
+        .setDuration((200 * speed).toLong())
         .start()
 }
 
