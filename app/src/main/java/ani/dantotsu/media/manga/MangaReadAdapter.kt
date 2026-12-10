@@ -21,7 +21,12 @@ import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.currActivity
 import ani.dantotsu.currContext
-import ani.dantotsu.databinding.DialogLayoutBinding
+import ani.dantotsu.media.SourceOptionsSpec
+import ani.dantotsu.media.SourceOptionsState
+import ani.dantotsu.media.StyleOption
+import ani.dantotsu.media.sourceOptionsView
+import ani.dantotsu.util.TextBoxState
+import ani.dantotsu.util.textBoxView
 import ani.dantotsu.databinding.ItemMediaSourceBinding
 import ani.dantotsu.isOnline
 import ani.dantotsu.loadImage
@@ -227,139 +232,32 @@ class MangaReadAdapter(
         }
     }
 
-    private class MangaLayoutOptionsState(
-        var reversed: Boolean,
-        var style: Int,
-        var run: Boolean = false,
-        var refresh: Boolean = false
-    )
-
     private fun showLayoutOptionsDialog(source: Int) {
-        val dialogBinding = DialogLayoutBinding.inflate(fragment.layoutInflater)
-        val state = MangaLayoutOptionsState(
+        val context = fragment.requireContext()
+        val state = SourceOptionsState(
             reversed = media.selected!!.recyclerReversed,
-            style = media.selected!!.recyclerStyle ?: PrefManager.getVal(PrefName.MangaDefaultView)
+            style = media.selected!!.recyclerStyle ?: PrefManager.getVal(PrefName.MangaDefaultView),
         )
-
-        setupLayoutSortOptions(dialogBinding, state)
-        setupLayoutStyleOptions(dialogBinding, state)
-        setupLayoutWebviewOption(dialogBinding, source, state)
-        setupLayoutDownloadOptions(dialogBinding)
-        setupLayoutResetProgress(dialogBinding)
-        showLayoutMainDialog(dialogBinding, source, state)
-    }
-
-    private fun setupLayoutSortOptions(dialogBinding: DialogLayoutBinding, state: MangaLayoutOptionsState) {
-        dialogBinding.mediaSourceTop.rotation = if (state.reversed) -90f else 90f
-        dialogBinding.sortText.text = if (state.reversed) "Down to Up" else "Up to Down"
-        dialogBinding.mediaSourceTop.setOnClickListener {
-            state.reversed = !state.reversed
-            dialogBinding.mediaSourceTop.rotation = if (state.reversed) -90f else 90f
-            dialogBinding.sortText.text = if (state.reversed) "Down to Up" else "Up to Down"
-            state.run = true
-        }
-    }
-
-    private fun setupLayoutStyleOptions(dialogBinding: DialogLayoutBinding, state: MangaLayoutOptionsState) {
-        dialogBinding.mediaSourceGrid.visibility = View.GONE
-        var selected = when (state.style) {
-            0 -> dialogBinding.mediaSourceList
-            1 -> dialogBinding.mediaSourceCompact
-            else -> dialogBinding.mediaSourceList
-        }
-        val layoutRes = if (state.style == 1) R.string.compact else R.string.list
-        dialogBinding.layoutText.setText(layoutRes)
-        selected.alpha = 1f
-
-        fun updateSelected(button: ImageButton, newStyle: Int, textRes: Int) {
-            selected.alpha = 0.33f
-            selected = button
-            selected.alpha = 1f
-            state.style = newStyle
-            dialogBinding.layoutText.setText(textRes)
-            state.run = true
-        }
-
-        dialogBinding.mediaSourceList.setOnClickListener {
-            updateSelected(it as ImageButton, 0, R.string.list)
-        }
-        dialogBinding.mediaSourceCompact.setOnClickListener {
-            updateSelected(it as ImageButton, 1, R.string.compact)
-        }
-    }
-
-    private fun setupLayoutWebviewOption(
-        dialogBinding: DialogLayoutBinding,
-        source: Int,
-        state: MangaLayoutOptionsState
-    ) {
-        dialogBinding.mediaWebviewContainer.setOnClickListener {
-            if (!WebViewUtil.supportsWebView(fragment.requireContext())) {
-                toast(R.string.webview_not_installed)
-            }
-            if (mangaReadSources.names.isNotEmpty() && source in 0 until mangaReadSources.names.size) {
-                val sourceAHH = mangaReadSources[source] as? DynamicMangaParser
-                val sourceHttp = sourceAHH?.extension?.sources?.firstOrNull() as? HttpSource
-                val url = sourceHttp?.baseUrl
-                url?.let {
-                    state.refresh = true
-                    val headersMap = try {
-                        sourceHttp.headers.toMultimap().mapValues { entry -> entry.value.getOrNull(0) ?: "" }
-                    } catch (e: Exception) {
-                        emptyMap()
-                    }
-                    val intent = Intent(fragment.requireContext(), CookieCatcher::class.java)
-                        .putExtra("url", url)
-                        .putExtra("headers", headersMap as HashMap<String, String>)
-                    startActivity(fragment.requireContext(), intent, null)
-                }
-            }
-        }
-    }
-
-    private fun setupLayoutDownloadOptions(dialogBinding: DialogLayoutBinding) {
-        if (media.format == "LOCAL") {
-            dialogBinding.animeDownloadContainer.visibility = View.GONE
-            dialogBinding.mediaWebviewContainer.visibility = View.GONE
-        } else {
-            dialogBinding.mediaDownloadTop.visibility = View.VISIBLE
-            dialogBinding.mediaDownloadTop.setOnClickListener {
-                showMultiDownloadDialog(dialogBinding)
-            }
-        }
-    }
-
-    private fun setupLayoutResetProgress(dialogBinding: DialogLayoutBinding) {
-        dialogBinding.resetProgress.setOnClickListener {
-            fragment.requireContext().customAlertDialog().apply {
-                setTitle(" Delete Progress for all chapters of ${media.nameRomaji}")
-                setMessage("This will delete all the locally stored progress for chapters")
-                setPosButton(R.string.ok) {
-                    clearCustomValsForMedia("${media.id}", "_Chapter")
-                    clearCustomValsForMedia("${media.id}", "_Vol")
-                    snackString("Deleted the progress of Chapters for ${media.nameRomaji}")
-                }
-                setNegButton(R.string.no)
-                show()
-            }
-        }
-        dialogBinding.resetProgressDef.text = getString(currContext()!!, R.string.clear_stored_chapter)
-    }
-
-    private fun showLayoutMainDialog(
-        dialogBinding: DialogLayoutBinding,
-        source: Int,
-        state: MangaLayoutOptionsState
-    ) {
-        fragment.requireContext().customAlertDialog().apply {
+        val local = media.format == "LOCAL"
+        val spec = SourceOptionsSpec(
+            styles = listOf(
+                StyleOption(0, R.drawable.ic_round_view_list_24, context.getString(R.string.list)),
+                StyleOption(1, R.drawable.ic_round_view_comfy_24, context.getString(R.string.compact)),
+            ),
+            showDownload = !local,
+            showWebview = !local,
+            resetSummary = context.getString(R.string.clear_stored_chapter),
+            onDownload = { showMultiDownloadDialog(state) },
+            onWebview = { openSourceWebview(source, state) },
+            onReset = { confirmResetProgress() },
+        )
+        context.customAlertDialog().apply {
             setTitle("Options")
-            setCustomView(dialogBinding.root)
+            setCustomView(context.sourceOptionsView(state, spec))
             setPosButton("OK") {
                 if (state.run) fragment.onIconPressed(state.style, state.reversed)
-                val value = dialogBinding.downloadNo.text.toString().toIntOrNull()
-                if (value != null && value > 0) {
-                    fragment.multiDownload(value)
-                }
+                val value = state.downloadCount.toIntOrNull()
+                if (value != null && value > 0) fragment.multiDownload(value)
                 if (state.refresh) fragment.loadChapters(source, true)
             }
             setNegButton("Cancel") {
@@ -369,26 +267,56 @@ class MangaReadAdapter(
         }
     }
 
-    private fun showMultiDownloadDialog(dialogBinding: DialogLayoutBinding) {
+    private fun openSourceWebview(source: Int, state: SourceOptionsState) {
+        if (!WebViewUtil.supportsWebView(fragment.requireContext())) {
+            toast(R.string.webview_not_installed)
+        }
+        if (mangaReadSources.names.isEmpty() || source !in 0 until mangaReadSources.names.size) return
+        val sourceHttp = (mangaReadSources[source] as? DynamicMangaParser)?.extension?.sources?.firstOrNull() as? HttpSource
+        val url = sourceHttp?.baseUrl ?: return
+        state.refresh = true
+        val headersMap = try {
+            sourceHttp.headers.toMultimap().mapValues { entry -> entry.value.getOrNull(0) ?: "" }
+        } catch (e: Exception) {
+            emptyMap()
+        }
+        val intent = Intent(fragment.requireContext(), CookieCatcher::class.java)
+            .putExtra("url", url)
+            .putExtra("headers", headersMap as HashMap<String, String>)
+        startActivity(fragment.requireContext(), intent, null)
+    }
+
+    private fun confirmResetProgress() {
         fragment.requireContext().customAlertDialog().apply {
+            setTitle(" Delete Progress for all chapters of ${media.nameRomaji}")
+            setMessage("This will delete all the locally stored progress for chapters")
+            setPosButton(R.string.ok) {
+                clearCustomValsForMedia("${media.id}", "_Chapter")
+                clearCustomValsForMedia("${media.id}", "_Vol")
+                snackString("Deleted the progress of Chapters for ${media.nameRomaji}")
+            }
+            setNegButton(R.string.no)
+            show()
+        }
+    }
+
+    private fun showMultiDownloadDialog(state: SourceOptionsState) {
+        val context = fragment.requireContext()
+        val input = TextBoxState()
+        context.customAlertDialog().apply {
             setTitle("Multi Chapter Downloader")
             setMessage("Enter the number of chapters to download")
-            val input = View.inflate(currContext(), R.layout.dialog_layout, null)
-            val editText = input.findViewById<EditText>(R.id.downloadNo)
-            setCustomView(input)
+            setCustomView(context.textBoxView(input, "Number", singleLine = true, numberMaxLength = 4))
             setPosButton(R.string.ok) {
-                val value = editText.text.toString().toIntOrNull()
-                if (value != null && value > 0) {
-                    dialogBinding.downloadNo.setText(value.toString(), TextView.BufferType.EDITABLE)
-                    fragment.multiDownload(value)
-                } else {
-                    toast("Please enter a valid number")
-                }
+                val value = input.text.toIntOrNull()
+                if (value != null && value > 0) state.downloadCount = value.toString() else toast("Please enter a valid number")
             }
             setNegButton(R.string.cancel)
             show()
         }
-    }    fun subscribeButton(enabled: Boolean) {
+    }
+
+    fun subscribeButton(enabled: Boolean) {
         subscribe?.enabled(enabled)
     }
 

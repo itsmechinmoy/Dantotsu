@@ -21,7 +21,11 @@ import ani.dantotsu.FileUrl
 import ani.dantotsu.R
 import ani.dantotsu.currActivity
 import ani.dantotsu.currContext
-import ani.dantotsu.databinding.DialogLayoutBinding
+import ani.dantotsu.media.MetadataOption
+import ani.dantotsu.media.SourceOptionsSpec
+import ani.dantotsu.media.SourceOptionsState
+import ani.dantotsu.media.StyleOption
+import ani.dantotsu.media.sourceOptionsView
 import ani.dantotsu.databinding.ItemChipBinding
 import ani.dantotsu.databinding.ItemMediaSourceBinding
 import ani.dantotsu.displayTimer
@@ -322,198 +326,81 @@ class AnimeWatchAdapter(
     }
 
     private fun showNestedOptionsDialog(source: Int) {
-        val dialogBinding = DialogLayoutBinding.inflate(fragment.layoutInflater)
-        dialogBinding.apply {
-            var refresh = false
-            var run = false
-            var reversed = media.selected!!.recyclerReversed
-            var style =
-                media.selected!!.recyclerStyle ?: PrefManager.getVal(PrefName.AnimeDefaultView)
-
-            setupSortControls(dialogBinding) {
-                reversed = !reversed
-                run = true
-                reversed
+        val context = fragment.requireContext()
+        val state = SourceOptionsState(
+            reversed = media.selected!!.recyclerReversed,
+            style = media.selected!!.recyclerStyle ?: PrefManager.getVal(PrefName.AnimeDefaultView),
+            metadataApi = PrefManager.getVal<Int>(PrefName.EpisodeMetadataSource),
+        )
+        val local = media.format == "LOCAL"
+        val spec = SourceOptionsSpec(
+            styles = listOf(
+                StyleOption(0, R.drawable.ic_round_view_list_24, context.getString(R.string.list)),
+                StyleOption(1, R.drawable.ic_round_grid_view_24, context.getString(R.string.grid)),
+                StyleOption(2, R.drawable.ic_round_view_comfy_24, context.getString(R.string.compact)),
+            ),
+            showDownload = !local,
+            showWebview = !local,
+            resetSummary = context.getString(R.string.clear_stored_episode),
+            onDownload = { showMultiDownloadDialog(state) },
+            onWebview = { openSourceWebview(source, state) },
+            onReset = { showResetProgressDialog() },
+            metadata = MetadataOption(
+                onToggle = { api ->
+                    PrefManager.setVal(PrefName.EpisodeMetadataSource, api)
+                    if (api == 0) fragment.loadKitsuEpisodesAsync()
+                },
+                initial = state.metadataApi,
+            ),
+        )
+        context.customAlertDialog().apply {
+            setTitle("Options")
+            setCustomView(context.sourceOptionsView(state, spec))
+            setPosButton("OK") {
+                if (state.run) fragment.onIconPressed(state.style, state.reversed)
+                val count = state.downloadCount.toIntOrNull()
+                if (count != null && count > 0) fragment.multiDownload(n = count)
+                if (state.refresh) fragment.loadEpisodes(source, true)
             }
-
-            setupMetadataControls(dialogBinding) {
-                refresh = true
+            setNegButton("Cancel") {
+                if (state.refresh) fragment.loadEpisodes(source, true)
             }
-
-            setupStyleControls(dialogBinding, style) { selectedStyle ->
-                style = selectedStyle
-                run = true
-            }
-
-            setupWebviewContainer(dialogBinding, source) {
-                refresh = true
-            }
-
-            setupDownloadAndProgressControls(dialogBinding)
-
-            fragment.requireContext().customAlertDialog().apply {
-                setTitle("Options")
-                setCustomView(dialogBinding.root)
-                setPosButton("OK") {
-                    if (run) fragment.onIconPressed(style, reversed)
-                    if (downloadNo.text.toString() != "0") {
-                        fragment.multiDownload(n = downloadNo.text.toString().toInt())
-                    }
-                    if (refresh) fragment.loadEpisodes(source, true)
-                }
-                setNegButton("Cancel") {
-                    if (refresh) fragment.loadEpisodes(source, true)
-                }
-                show()
-            }
+            show()
         }
     }
 
-    private fun setupSortControls(
-        dialogBinding: DialogLayoutBinding,
-        onToggleSort: () -> Boolean
-    ) {
-        dialogBinding.apply {
-            val initialReversed = media.selected!!.recyclerReversed
-            mediaSourceTop.rotation = if (initialReversed) -90f else 90f
-            sortText.text = if (initialReversed) "Down to Up" else "Up to Down"
-            mediaSourceTop.setOnClickListener {
-                val newReversed = onToggleSort()
-                mediaSourceTop.rotation = if (newReversed) -90f else 90f
-                sortText.text = if (newReversed) "Down to Up" else "Up to Down"
-            }
+    private fun showMultiDownloadDialog(state: SourceOptionsState) {
+        fragment.requireContext().customAlertDialog().apply {
+            setTitle("Multi Episode Downloader")
+            setMessage("Enter the number of episodes to download")
+            val input = NumberPicker(currContext())
+            input.minValue = 1
+            input.maxValue = 20
+            input.value = 1
+            setCustomView(input)
+            setPosButton(R.string.ok) { state.downloadCount = "${input.value}" }
+            setNegButton(R.string.cancel)
+            show()
         }
     }
 
-    private fun setupMetadataControls(
-        dialogBinding: DialogLayoutBinding,
-        onRefreshNeeded: () -> Unit
-    ) {
-        dialogBinding.apply {
-            var metadataApi = PrefManager.getVal<Int>(PrefName.EpisodeMetadataSource) // 0 or 1
-            metadataApiText.text = if (metadataApi == 0) "Kitsu" else "AniZip"
-            metadataApiTop.setOnClickListener {
-                metadataApi = if (metadataApi == 0) 1 else 0
-                metadataApiText.text = if (metadataApi == 0) "Kitsu" else "AniZip"
-                PrefManager.setVal(PrefName.EpisodeMetadataSource, metadataApi)
-
-                if (metadataApi == 0) {
-                    fragment.loadKitsuEpisodesAsync()
-                }
-                onRefreshNeeded()
-            }
+    private fun openSourceWebview(source: Int, state: SourceOptionsState) {
+        if (!WebViewUtil.supportsWebView(fragment.requireContext())) {
+            toast(R.string.webview_not_installed)
         }
-    }
-
-    private fun setupStyleControls(
-        dialogBinding: DialogLayoutBinding,
-        initialStyle: Int,
-        onStyleSelected: (Int) -> Unit
-    ) {
-        dialogBinding.apply {
-            var selected = when (initialStyle) {
-                0 -> mediaSourceList
-                1 -> mediaSourceGrid
-                2 -> mediaSourceCompact
-                else -> mediaSourceList
-            }
-            when (initialStyle) {
-                0 -> layoutText.setText(R.string.list)
-                1 -> layoutText.setText(R.string.grid)
-                2 -> layoutText.setText(R.string.compact)
-                else -> mediaSourceList
-            }
-            selected.alpha = 1f
-            fun selectButton(btn: ImageButton) {
-                selected.alpha = 0.33f
-                selected = btn
-                selected.alpha = 1f
-            }
-            mediaSourceList.setOnClickListener {
-                selectButton(it as ImageButton)
-                layoutText.setText(R.string.list)
-                onStyleSelected(0)
-            }
-            mediaSourceGrid.setOnClickListener {
-                selectButton(it as ImageButton)
-                layoutText.setText(R.string.grid)
-                onStyleSelected(1)
-            }
-            mediaSourceCompact.setOnClickListener {
-                selectButton(it as ImageButton)
-                layoutText.setText(R.string.compact)
-                onStyleSelected(2)
-            }
+        if (watchSources.names.isEmpty() || source !in 0 until watchSources.names.size) return
+        val sourceHttp = (watchSources[source] as? DynamicAnimeParser)?.extension?.sources?.firstOrNull() as? AnimeHttpSource
+        val url = sourceHttp?.baseUrl ?: return
+        state.refresh = true
+        val headersMap = try {
+            sourceHttp.headers.toMultimap().mapValues { it.value.getOrNull(0) ?: "" }
+        } catch (e: Exception) {
+            emptyMap()
         }
-    }
-
-    private fun setupWebviewContainer(
-        dialogBinding: DialogLayoutBinding,
-        source: Int,
-        onRefreshNeeded: () -> Unit
-    ) {
-        dialogBinding.apply {
-            mediaWebviewContainer.setOnClickListener {
-                if (!WebViewUtil.supportsWebView(fragment.requireContext())) {
-                    toast(R.string.webview_not_installed)
-                }
-                // Start CookieCatcher activity
-                if (watchSources.names.isNotEmpty() && source in 0 until watchSources.names.size) {
-                    val sourceAHH = watchSources[source] as? DynamicAnimeParser
-                    val sourceHttp =
-                        sourceAHH?.extension?.sources?.firstOrNull() as? AnimeHttpSource
-                    val url = sourceHttp?.baseUrl
-                    url?.let {
-                        onRefreshNeeded()
-                        val headersMap = try {
-                            sourceHttp.headers.toMultimap()
-                                .mapValues { it.value.getOrNull(0) ?: "" }
-                        } catch (e: Exception) {
-                            emptyMap()
-                        }
-                        val intent =
-                            Intent(fragment.requireContext(), CookieCatcher::class.java)
-                                .putExtra("url", url)
-                                .putExtra("headers", headersMap as HashMap<String, String>)
-                        startActivity(fragment.requireContext(), intent, null)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun setupDownloadAndProgressControls(dialogBinding: DialogLayoutBinding) {
-        dialogBinding.apply {
-            //implement Multi download
-            downloadNo.setText("0")
-            if (media.format == "LOCAL") {
-                animeDownloadContainer.visibility = View.GONE
-                mediaWebviewContainer.visibility = View.GONE
-            }
-            mediaDownloadTop.setOnClickListener {
-                // Alert dialog asking for the number of Episodes to download
-                fragment.requireContext().customAlertDialog().apply {
-                    setTitle("Multi Episode Downloader")
-                    setMessage("Enter the number of episodes to download")
-                    val input = NumberPicker(currContext())
-                    input.minValue = 1
-                    input.maxValue = 20
-                    input.value = 1
-                    setCustomView(input)
-                    setPosButton(R.string.ok) {
-                        downloadNo.setText("${input.value}")
-                    }
-                    setNegButton(R.string.cancel)
-                    show()
-                }
-            }
-
-            resetProgress.setOnClickListener {
-                showResetProgressDialog()
-            }
-
-            resetProgressDef.text = getString(currContext()!!, R.string.clear_stored_episode)
-        }
+        val intent = Intent(fragment.requireContext(), CookieCatcher::class.java)
+            .putExtra("url", url)
+            .putExtra("headers", headersMap as HashMap<String, String>)
+        startActivity(fragment.requireContext(), intent, null)
     }
 
     fun subscribeButton(enabled: Boolean) {

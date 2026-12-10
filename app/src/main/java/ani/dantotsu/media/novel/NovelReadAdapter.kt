@@ -14,7 +14,12 @@ import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
-import ani.dantotsu.databinding.DialogLayoutBinding
+import ani.dantotsu.media.SourceOptionsSpec
+import ani.dantotsu.media.SourceOptionsState
+import ani.dantotsu.media.StyleOption
+import ani.dantotsu.media.sourceOptionsView
+import ani.dantotsu.util.TextBoxState
+import ani.dantotsu.util.textBoxView
 import ani.dantotsu.databinding.ItemNovelHeaderBinding
 import ani.dantotsu.media.Media
 import ani.dantotsu.parsers.ShowResponse
@@ -191,163 +196,85 @@ class NovelReadAdapter(
         }
     }
 
-    private class NovelFilterState(
-        var reversed: Boolean,
-        var style: Int,
-        var run: Boolean = false
-    )
-
     private fun showFilterDialog() {
-        val dialogBinding = DialogLayoutBinding.inflate(fragment.layoutInflater)
-        val state = NovelFilterState(
-            reversed = fragment.reverse,
-            style = fragment.style
-        )
-
-        setupFilterSort(dialogBinding, state)
-        setupFilterStyle(dialogBinding, state)
-        setupFilterDownloads(dialogBinding)
-        setupFilterWebview(dialogBinding)
-        setupFilterResetProgress(dialogBinding)
-        showFilterMainDialog(dialogBinding, state)
-    }
-
-    private fun setupFilterSort(dialogBinding: DialogLayoutBinding, state: NovelFilterState) {
-        dialogBinding.mediaSourceTop.rotation = if (state.reversed) -90f else 90f
-        dialogBinding.sortText.text = if (state.reversed) "Down to Up" else "Up to Down"
-        dialogBinding.mediaSourceTop.setOnClickListener {
-            state.reversed = !state.reversed
-            dialogBinding.mediaSourceTop.rotation = if (state.reversed) -90f else 90f
-            dialogBinding.sortText.text = if (state.reversed) "Down to Up" else "Up to Down"
-            state.run = true
-        }
-    }
-
-    private fun setupFilterStyle(dialogBinding: DialogLayoutBinding, state: NovelFilterState) {
-        dialogBinding.mediaSourceGrid.visibility = View.VISIBLE
-        var selected = when (state.style) {
-            0 -> dialogBinding.mediaSourceList
-            1 -> dialogBinding.mediaSourceCompact
-            else -> dialogBinding.mediaSourceGrid
-        }
-        when (state.style) {
-            0 -> dialogBinding.layoutText.setText(R.string.list)
-            1 -> dialogBinding.layoutText.setText(R.string.compact)
-            else -> dialogBinding.layoutText.text = "Cover"
-        }
-        selected.alpha = 1f
-
-        fun updateSelected(button: ImageButton, newStyle: Int, text: String? = null, textRes: Int? = null) {
-            selected.alpha = 0.33f
-            selected = button
-            selected.alpha = 1f
-            state.style = newStyle
-            if (textRes != null) {
-                dialogBinding.layoutText.setText(textRes)
-            } else if (text != null) {
-                dialogBinding.layoutText.text = text
-            }
-            state.run = true
-        }
-
-        dialogBinding.mediaSourceList.setOnClickListener {
-            updateSelected(it as ImageButton, 0, textRes = R.string.list)
-        }
-        dialogBinding.mediaSourceCompact.setOnClickListener {
-            updateSelected(it as ImageButton, 1, textRes = R.string.compact)
-        }
-        dialogBinding.mediaSourceGrid.setOnClickListener {
-            updateSelected(it as ImageButton, 2, text = "Cover")
-        }
-    }
-
-    private fun setupFilterDownloads(dialogBinding: DialogLayoutBinding) {
-        if (fragment.media.format == "LOCAL") {
-            dialogBinding.animeDownloadContainer.visibility = View.GONE
-        } else {
-            dialogBinding.animeDownloadContainer.visibility = View.VISIBLE
-            dialogBinding.mediaDownloadTop.visibility = View.VISIBLE
-            dialogBinding.mediaDownloadTop.setOnClickListener {
-                fragment.requireContext().customAlertDialog().apply {
-                    setTitle("Multi Chapter Downloader")
-                    setMessage("Enter the number of chapters to download")
-                    val input = View.inflate(ani.dantotsu.currContext(), R.layout.dialog_layout, null)
-                    val editText = input.findViewById<android.widget.EditText>(R.id.downloadNo)
-                    setCustomView(input)
-                    setPosButton(R.string.ok) {
-                        val value = editText.text.toString().toIntOrNull()
-                        if (value != null && value > 0) {
-                            dialogBinding.downloadNo.setText(value.toString(), android.widget.TextView.BufferType.EDITABLE)
-                            fragment.multiDownload(value)
-                        } else {
-                            ani.dantotsu.toast("Please enter a valid number")
-                        }
-                    }
-                    setNegButton(R.string.cancel)
-                    show()
-                }
-            }
-        }
-    }
-
-    private fun setupFilterWebview(dialogBinding: DialogLayoutBinding) {
+        val context = fragment.requireContext()
+        val state = SourceOptionsState(reversed = fragment.reverse, style = fragment.style)
         val currentSource = fragment.source
-        val isLocal = currentSource in 0 until novelReadSources.names.size && (novelReadSources.names[currentSource] == "Local" || novelReadSources.names[currentSource] == "Downloaded")
-        if (isLocal) {
-            dialogBinding.mediaWebviewContainer.visibility = View.GONE
-        } else {
-            dialogBinding.mediaWebviewContainer.visibility = View.VISIBLE
-            dialogBinding.mediaWebviewContainer.setOnClickListener {
-                if (!WebViewUtil.supportsWebView(fragment.requireContext())) {
-                    ani.dantotsu.toast(R.string.webview_not_installed)
-                    return@setOnClickListener
-                }
-                val src = fragment.source
-                if (novelReadSources.names.isNotEmpty() && src in 0 until novelReadSources.names.size) {
-                    val currentParser = novelReadSources[src]
-                    val url = currentParser?.hostUrl?.takeIf { it.isNotBlank() && it != "Empty" && it != "Offline" }
-                    url?.let {
-                        val intent = Intent(fragment.requireContext(), CookieCatcher::class.java)
-                            .putExtra("url", it)
-                            .putExtra("headers", hashMapOf<String, String>())
-                        fragment.requireContext().startActivity(intent)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun setupFilterResetProgress(dialogBinding: DialogLayoutBinding) {
-        dialogBinding.resetProgressDef.text = "Clear stored chapter details"
-        dialogBinding.resetProgress.setOnClickListener {
-            fragment.requireContext().customAlertDialog().apply {
-                setTitle("Delete Progress for all chapters of ${fragment.media.nameRomaji}")
-                setMessage("This will delete all the locally stored progress for chapters")
-                setPosButton(R.string.ok) {
-                    val prefix = "${fragment.media.id}_"
-                    val regex = Regex("^${prefix}\\d+$")
-                    PrefManager.getAllCustomValsForMedia(prefix)
-                        .keys
-                        .filter { it.matches(regex) }
-                        .onEach { key -> PrefManager.removeCustomVal(key) }
-                    ani.dantotsu.snackString("Deleted the progress of Chapters for ${fragment.media.nameRomaji}")
-                }
-                setNegButton(R.string.no)
-                show()
-            }
-        }
-    }
-
-    private fun showFilterMainDialog(dialogBinding: DialogLayoutBinding, state: NovelFilterState) {
-        fragment.requireContext().customAlertDialog().apply {
+        val names = novelReadSources.names
+        val isLocalSource = currentSource in 0 until names.size && (names[currentSource] == "Local" || names[currentSource] == "Downloaded")
+        val spec = SourceOptionsSpec(
+            styles = listOf(
+                StyleOption(0, R.drawable.ic_round_view_list_24, context.getString(R.string.list)),
+                StyleOption(1, R.drawable.ic_round_view_comfy_24, context.getString(R.string.compact)),
+                StyleOption(2, R.drawable.ic_round_grid_view_24, "Cover"),
+            ),
+            showDownload = fragment.media.format != "LOCAL",
+            showWebview = !isLocalSource,
+            resetSummary = "Clear stored chapter details",
+            onDownload = { showMultiDownloadDialog(state) },
+            onWebview = { openSourceWebview() },
+            onReset = { confirmResetProgress() },
+        )
+        context.customAlertDialog().apply {
             setTitle("Options")
-            setCustomView(dialogBinding.root)
+            setCustomView(context.sourceOptionsView(state, spec))
             setPosButton(R.string.ok) {
-                if (state.run) {
-                    fragment.onLayoutChanged(state.style, state.reversed)
+                if (state.run) fragment.onLayoutChanged(state.style, state.reversed)
+            }
+            setNegButton(R.string.cancel)
+            show()
+        }
+    }
+
+    private fun showMultiDownloadDialog(state: SourceOptionsState) {
+        val context = fragment.requireContext()
+        val input = TextBoxState()
+        context.customAlertDialog().apply {
+            setTitle("Multi Chapter Downloader")
+            setMessage("Enter the number of chapters to download")
+            setCustomView(context.textBoxView(input, "Number", singleLine = true, numberMaxLength = 4))
+            setPosButton(R.string.ok) {
+                val value = input.text.toIntOrNull()
+                if (value != null && value > 0) {
+                    state.downloadCount = value.toString()
+                    fragment.multiDownload(value)
+                } else {
+                    ani.dantotsu.toast("Please enter a valid number")
                 }
             }
             setNegButton(R.string.cancel)
+            show()
+        }
+    }
+
+    private fun openSourceWebview() {
+        if (!WebViewUtil.supportsWebView(fragment.requireContext())) {
+            ani.dantotsu.toast(R.string.webview_not_installed)
+            return
+        }
+        val src = fragment.source
+        if (novelReadSources.names.isEmpty() || src !in 0 until novelReadSources.names.size) return
+        val url = novelReadSources[src]?.hostUrl?.takeIf { it.isNotBlank() && it != "Empty" && it != "Offline" } ?: return
+        val intent = Intent(fragment.requireContext(), CookieCatcher::class.java)
+            .putExtra("url", url)
+            .putExtra("headers", hashMapOf<String, String>())
+        fragment.requireContext().startActivity(intent)
+    }
+
+    private fun confirmResetProgress() {
+        fragment.requireContext().customAlertDialog().apply {
+            setTitle("Delete Progress for all chapters of ${fragment.media.nameRomaji}")
+            setMessage("This will delete all the locally stored progress for chapters")
+            setPosButton(R.string.ok) {
+                val prefix = "${fragment.media.id}_"
+                val regex = Regex("^${prefix}\\d+$")
+                PrefManager.getAllCustomValsForMedia(prefix)
+                    .keys
+                    .filter { it.matches(regex) }
+                    .onEach { key -> PrefManager.removeCustomVal(key) }
+                ani.dantotsu.snackString("Deleted the progress of Chapters for ${fragment.media.nameRomaji}")
+            }
+            setNegButton(R.string.no)
             show()
         }
     }
