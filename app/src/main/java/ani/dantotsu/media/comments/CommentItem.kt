@@ -1,7 +1,6 @@
 package ani.dantotsu.media.comments
 
 import android.annotation.SuppressLint
-import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -11,30 +10,63 @@ import android.text.Spanned
 import android.text.TextPaint
 import android.text.method.LinkMovementMethod
 import android.text.style.ClickableSpan
-import android.text.style.ForegroundColorSpan
-import android.text.style.StyleSpan
 import android.view.View
-import android.widget.PopupMenu
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.comments.Comment
 import ani.dantotsu.connections.comments.CommentsAPI
 import ani.dantotsu.copyToClipboard
-import ani.dantotsu.databinding.ItemCommentsBinding
 import ani.dantotsu.getAppString
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.loadImage
 import ani.dantotsu.openImage
 import ani.dantotsu.profile.ProfileActivity
-import ani.dantotsu.setAnimation
 import ani.dantotsu.snackString
+import ani.dantotsu.ui.components.ComposeGroupieItem
 import ani.dantotsu.util.ColorEditor.Companion.adjustColorForContrast
 import ani.dantotsu.util.ColorEditor.Companion.getContrastRatio
 import ani.dantotsu.util.customAlertDialog
 import com.xwray.groupie.GroupieAdapter
 import com.xwray.groupie.Section
-import com.xwray.groupie.viewbinding.BindableItem
 import io.noties.markwon.Markwon
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,15 +86,16 @@ class CommentItem(
     private val commentsFragment: CommentsFragment,
     private val backgroundColor: Int,
     val commentDepth: Int
-) :
-    BindableItem<ItemCommentsBinding>() {
-    lateinit var binding: ItemCommentsBinding
+) : ComposeGroupieItem() {
     val adapter = GroupieAdapter()
     private var subCommentIds: MutableList<Int> = mutableListOf()
     val repliesSection = Section()
-    private var isEditing = false
-    var isReplying = false
-    var repliesVisible = false
+    private var isEditing by mutableStateOf(false)
+    var isReplying by mutableStateOf(false)
+    var repliesVisible by mutableStateOf(false)
+
+    /** Bumped after a vote, since the [Comment] counters are not observable. */
+    private var voteVersion by mutableIntStateOf(0)
     var MAX_DEPTH = 3
 
     init {
@@ -71,175 +104,23 @@ class CommentItem(
 
     fun updateRepliesVisibility(visible: Boolean) {
         repliesVisible = visible
-        if (::binding.isInitialized) {
-            if ((comment.replyCount ?: 0) > 0 || repliesVisible) {
-                binding.commentTotalReplies.visibility = View.VISIBLE
-                binding.commentRepliesDivider.visibility = View.VISIBLE
-            }
-            if (visible) {
-                binding.commentTotalReplies.setText(R.string.hide_replies)
-            } else {
-                val replyCount = comment.replyCount ?: 1
-                binding.commentTotalReplies.text = if (replyCount == 1)
-                    binding.commentTotalReplies.context.getString(R.string.view_reply)
-                else
-                    binding.commentTotalReplies.context.getString(R.string.view_replies_count, replyCount)
-            }
-        }
-    }
-
-    private fun bindUserTag(viewBinding: ItemCommentsBinding) {
-        if (comment.tag == null) {
-            viewBinding.commentUserTagLayout.visibility = View.GONE
-        } else {
-            viewBinding.commentUserTagLayout.visibility = View.VISIBLE
-            viewBinding.commentUserTag.text = comment.tag.toString()
-            viewBinding.commentUserTagLayout.setOnClickListener {
-                commentsFragment.onTagClicked(comment.tag.toString())
-            }
-        }
-    }
-
-    private fun getReplyButtonText(context: Context, forceHide: Boolean = repliesVisible): String {
-        if (forceHide) return context.getString(R.string.hide_replies)
-        val replyCount = comment.replyCount ?: 1
-        return if (replyCount == 1) {
-            context.getString(R.string.view_reply)
-        } else {
-            context.getString(R.string.view_replies_count, replyCount)
-        }
-    }
-
-    private fun bindRepliesSection(viewBinding: ItemCommentsBinding, item: CommentItem) {
-        val hasReplies = (comment.replyCount ?: 0) > 0 || repliesVisible
-        viewBinding.commentTotalReplies.visibility = if (hasReplies) View.VISIBLE else View.GONE
-        viewBinding.commentRepliesDivider.visibility = if (hasReplies) View.VISIBLE else View.GONE
-        if (hasReplies) {
-            viewBinding.commentTotalReplies.text = getReplyButtonText(viewBinding.commentTotalReplies.context)
-        }
-        viewBinding.commentReply.visibility = View.VISIBLE
-        viewBinding.commentTotalReplies.setOnClickListener {
-            if (repliesVisible) {
-                repliesSection.clear()
-                removeSubCommentIds()
-                viewBinding.commentTotalReplies.text = getReplyButtonText(viewBinding.commentTotalReplies.context, forceHide = false)
-                repliesVisible = false
-            } else {
-                viewBinding.commentTotalReplies.setText(R.string.hide_replies)
-                repliesSection.clear()
-                commentsFragment.viewReplyCallback(item)
-                repliesVisible = true
-            }
-        }
-    }
-
-    private fun bindProfileNavigation(viewBinding: ItemCommentsBinding) {
-        val openProfile = {
-            ContextCompat.startActivity(
-                commentsFragment.activity,
-                Intent(commentsFragment.activity, ProfileActivity::class.java)
-                    .putExtra("userId", comment.userId.toInt()),
-                null
-            )
-        }
-        viewBinding.commentUserName.setOnClickListener { openProfile() }
-        viewBinding.commentUserAvatar.setOnClickListener { openProfile() }
-    }
-
-    private fun bindInteractionButtons(viewBinding: ItemCommentsBinding, item: CommentItem) {
-        viewBinding.commentText.setOnLongClickListener {
-            copyToClipboard(comment.content)
-            true
-        }
-        viewBinding.commentEdit.setOnClickListener {
-            editing(!isEditing)
-            commentsFragment.editCallback(item)
-        }
-        viewBinding.commentReply.setOnClickListener {
-            replying(!isReplying)
-            commentsFragment.replyTo(item, comment.username)
-            commentsFragment.replyCallback(item)
-        }
-    }
-
-    private fun bindUserDetails(viewBinding: ItemCommentsBinding, levelColor: Pair<Int, Int>) {
-        viewBinding.commentTotalVotes.text = (comment.upvotes - comment.downvotes).toString()
-        viewBinding.commentUserAvatar.openImage(
-            commentsFragment.activity.getString(R.string.avatar, comment.username),
-            comment.profilePictureUrl ?: ""
-        )
-        comment.profilePictureUrl?.let { viewBinding.commentUserAvatar.loadImage(it) }
-        viewBinding.commentUserName.text = comment.username
-        val userColor = "[${levelColor.second}]"
-        viewBinding.commentUserLevel.text = userColor
-        viewBinding.commentUserLevel.setTextColor(levelColor.first)
-        viewBinding.commentUserTime.text = formatTimestamp(comment.timestamp)
-    }
-
-    override fun bind(viewBinding: ItemCommentsBinding, position: Int) {
-        binding = viewBinding
-        setAnimation(binding.root.context, binding.root)
-        val item = this
-        viewBinding.apply {
-            commentRepliesList.layoutManager =
-                LinearLayoutManager(commentsFragment.activity)
-            commentRepliesList.adapter = adapter
-            val isUserComment = CommentsAPI.userId == comment.userId
-            val levelColor = getAvatarColor(comment.totalVotes, backgroundColor)
-            markwon.setMarkdown(commentText, comment.content)
-            applyTimestampHighlighting(commentText)
-            commentEdit.visibility = if (isUserComment) View.VISIBLE else View.GONE
-            bindUserTag(viewBinding)
-            replying(isReplying) //sets default text
-            editing(isEditing)
-            bindRepliesSection(viewBinding, item)
-            bindProfileNavigation(viewBinding)
-            bindInteractionButtons(viewBinding, item)
-            modBadge.visibility = if (comment.isMod == true) View.VISIBLE else View.GONE
-            adminBadge.visibility =
-                if (comment.isAdmin == true) View.VISIBLE else View.GONE
-            setupCommentActionsMenu(this, isUserComment)
-            //fill the icon if the user has liked the comment
-            setVoteButtons(viewBinding)
-            setupVoteClickListeners(this)
-            bindUserDetails(viewBinding, levelColor)
-        }
-    }
-
-    override fun getLayout(): Int {
-        return R.layout.item_comments
     }
 
     fun showReplies() {
         if (!repliesVisible) {
             repliesVisible = true
-            if (::binding.isInitialized) {
-                binding.commentTotalReplies.setText(R.string.hide_replies)
-            }
             repliesSection.clear()
             commentsFragment.viewReplyCallback(this)
         }
     }
 
-    fun containsGif(): Boolean {
-        return comment.content.contains(".gif")
-    }
-
-    override fun initializeViewBinding(view: View): ItemCommentsBinding {
-        return ItemCommentsBinding.bind(view)
-    }
+    fun containsGif(): Boolean = comment.content.contains(".gif")
 
     fun replying(isReplying: Boolean) {
-        binding.commentReply.text =
-            if (isReplying) commentsFragment.activity.getString(R.string.cancel) else "Reply"
         this.isReplying = isReplying
     }
 
     fun editing(isEditing: Boolean) {
-        binding.commentEdit.text =
-            if (isEditing) commentsFragment.activity.getString(R.string.cancel) else commentsFragment.activity.getString(
-                R.string.edit
-            )
         this.isEditing = isEditing
     }
 
@@ -260,23 +141,244 @@ class CommentItem(
         subCommentIds.clear()
     }
 
-    private fun setVoteButtons(viewBinding: ItemCommentsBinding) {
-        when (comment.userVoteType) {
-            1 -> {
-                viewBinding.commentUpVote.setImageResource(R.drawable.ic_round_upvote_active_24)
-                viewBinding.commentUpVote.alpha = 1f
-                viewBinding.commentDownVote.setImageResource(R.drawable.ic_round_upvote_inactive_24)
-            }
+    private fun toggleReplies() {
+        if (repliesVisible) {
+            repliesSection.clear()
+            removeSubCommentIds()
+            repliesVisible = false
+        } else {
+            repliesSection.clear()
+            commentsFragment.viewReplyCallback(this)
+            repliesVisible = true
+        }
+    }
 
-            -1 -> {
-                viewBinding.commentUpVote.setImageResource(R.drawable.ic_round_upvote_inactive_24)
-                viewBinding.commentDownVote.setImageResource(R.drawable.ic_round_upvote_active_24)
-                viewBinding.commentDownVote.alpha = 1f
-            }
+    private fun openProfile() {
+        ContextCompat.startActivity(
+            commentsFragment.activity,
+            Intent(commentsFragment.activity, ProfileActivity::class.java).putExtra("userId", comment.userId.toInt()),
+            null
+        )
+    }
 
-            else -> {
-                viewBinding.commentUpVote.setImageResource(R.drawable.ic_round_upvote_inactive_24)
-                viewBinding.commentDownVote.setImageResource(R.drawable.ic_round_upvote_inactive_24)
+    private fun vote(target: Int) {
+        val voteType = if (comment.userVoteType == target) 0 else target
+        val previousVoteType = comment.userVoteType
+        CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
+            if (!CommentsAPI.vote(comment.commentId, voteType)) return@launch
+            comment.userVoteType = voteType
+            if (target == 1) {
+                if (previousVoteType == -1) comment.downvotes -= 1
+                comment.upvotes += if (voteType == 1) 1 else -1
+            } else {
+                if (previousVoteType == 1) comment.upvotes -= 1
+                comment.downvotes += if (voteType == -1) 1 else -1
+            }
+            voteVersion++
+        }
+    }
+
+    // ---- UI ------------------------------------------------------------------------------------
+
+    @Composable
+    override fun Content() {
+        @Suppress("UNUSED_VARIABLE") val version = voteVersion
+        val isUserComment = CommentsAPI.userId == comment.userId
+        val levelColor = remember { getAvatarColor(comment.totalVotes, backgroundColor) }
+        Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp)) {
+            Row(Modifier.fillMaxWidth()) {
+                CommentAvatar()
+                Column(Modifier.weight(1f).padding(8.dp)) {
+                    comment.tag?.let { CommentTag(it.toString()) }
+                    CommentHeader(levelColor)
+                    CommentBody()
+                }
+            }
+            CommentActions(isUserComment)
+            AndroidView(
+                factory = { ctx ->
+                    RecyclerView(ctx).apply {
+                        isNestedScrollingEnabled = false
+                        setPadding((16 * resources.displayMetrics.density).toInt(), 0, 0, 0)
+                        clipToPadding = false
+                        layoutManager = LinearLayoutManager(ctx)
+                        this.adapter = this@CommentItem.adapter
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+
+    @Composable
+    private fun CommentAvatar() {
+        AndroidView(
+            factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+            update = { view ->
+                comment.profilePictureUrl?.let { view.loadImage(it) }
+                view.openImage(commentsFragment.activity.getString(R.string.avatar, comment.username), comment.profilePictureUrl ?: "")
+            },
+            modifier = Modifier.padding(12.dp).size(42.dp).clip(CircleShape),
+        )
+    }
+
+    @Composable
+    private fun CommentTag(tag: String) {
+        val primary = MaterialTheme.colorScheme.primary
+        Row(Modifier.clickable { commentsFragment.onTagClicked(tag) }, verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_label_24), null, tint = primary, modifier = Modifier.size(16.dp).alpha(0.9f))
+            Text(tag, color = primary, fontSize = 12.sp, modifier = Modifier.padding(2.dp).alpha(0.9f))
+        }
+    }
+
+    @Composable
+    private fun CommentHeader(levelColor: Pair<Int, Int>) {
+        val onBackground = MaterialTheme.colorScheme.onBackground
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                comment.username, color = MaterialTheme.colorScheme.primary, fontSize = 15.sp,
+                modifier = Modifier.clickable { openProfile() }.padding(4.dp),
+            )
+            Text(
+                "[${levelColor.second}]", color = androidx.compose.ui.graphics.Color(levelColor.first), fontSize = 12.sp,
+                modifier = Modifier.padding(6.dp).alpha(0.8f),
+            )
+            Text("•", color = onBackground, fontSize = 16.sp, modifier = Modifier.padding(4.dp).alpha(0.6f))
+            Text(formatTimestamp(comment.timestamp), color = onBackground, fontSize = 12.sp, modifier = Modifier.padding(6.dp).alpha(0.6f))
+            if (comment.isAdmin == true) Icon(painterResource(R.drawable.ic_crown), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.padding(6.dp))
+            if (comment.isMod == true) Icon(painterResource(R.drawable.ic_shield), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.padding(6.dp))
+        }
+    }
+
+    @Composable
+    private fun CommentBody() {
+        val color = MaterialTheme.colorScheme.onBackground.toArgb()
+        AndroidView(
+            factory = { ctx ->
+                TextView(ctx).apply {
+                    textSize = 12f
+                    setOnLongClickListener {
+                        copyToClipboard(comment.content)
+                        true
+                    }
+                }
+            },
+            update = {
+                it.setTextColor(color)
+                markwon.setMarkdown(it, comment.content)
+                applyTimestampHighlighting(it)
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+
+    @Composable
+    private fun CommentActions(isUserComment: Boolean) {
+        val onBackground = MaterialTheme.colorScheme.onBackground
+        val hasReplies = (comment.replyCount ?: 0) > 0 || repliesVisible
+        Row(Modifier.fillMaxWidth().padding(start = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (hasReplies) {
+                Box(Modifier.padding(4.dp).size(width = 24.dp, height = 3.dp).background(colorResource(R.color.nav_tab)))
+                Text(
+                    repliesLabel(), color = onBackground, fontSize = 12.sp,
+                    modifier = Modifier.clickable { toggleReplies() }.padding(4.dp).alpha(0.6f),
+                )
+            }
+            Box(Modifier.weight(1f))
+            CommentMenu(isUserComment)
+            Text(
+                if (isReplying) stringResource(R.string.cancel) else "Reply", color = onBackground, fontSize = 12.sp,
+                modifier = Modifier.clickable {
+                    replying(!isReplying)
+                    commentsFragment.replyTo(this@CommentItem, comment.username)
+                    commentsFragment.replyCallback(this@CommentItem)
+                }.padding(4.dp).alpha(0.6f),
+            )
+            if (isUserComment) {
+                Text(
+                    if (isEditing) stringResource(R.string.cancel) else stringResource(R.string.edit), color = onBackground, fontSize = 12.sp,
+                    modifier = Modifier.clickable {
+                        editing(!isEditing)
+                        commentsFragment.editCallback(this@CommentItem)
+                    }.padding(12.dp).alpha(0.6f),
+                )
+            }
+            VoteButtons()
+        }
+    }
+
+    @Composable
+    private fun repliesLabel(): String {
+        if (repliesVisible) return stringResource(R.string.hide_replies)
+        val replyCount = comment.replyCount ?: 1
+        return if (replyCount == 1) stringResource(R.string.view_reply) else stringResource(R.string.view_replies_count, replyCount)
+    }
+
+    @Composable
+    private fun VoteButtons() {
+        val onBackground = MaterialTheme.colorScheme.onBackground
+        val up = comment.userVoteType == 1
+        val down = comment.userVoteType == -1
+        Icon(
+            painterResource(if (up) R.drawable.ic_round_upvote_active_24 else R.drawable.ic_round_upvote_inactive_24), null,
+            tint = onBackground,
+            modifier = Modifier.padding(12.dp).size(24.dp).clickable { vote(1) }.padding(2.dp).alpha(if (up) 1f else 0.6f),
+        )
+        Text((comment.upvotes - comment.downvotes).toString(), color = onBackground, fontSize = 12.sp, modifier = Modifier.padding(4.dp).alpha(0.6f))
+        Icon(
+            painterResource(if (down) R.drawable.ic_round_upvote_active_24 else R.drawable.ic_round_upvote_inactive_24), null,
+            tint = onBackground,
+            modifier = Modifier.padding(4.dp).size(24.dp).clickable { vote(-1) }.padding(2.dp).rotate(180f).alpha(if (down) 1f else 0.6f),
+        )
+    }
+
+    @Composable
+    private fun CommentMenu(isUserComment: Boolean) {
+        var open by remember { mutableStateOf(false) }
+        val privileged = CommentsAPI.isAdmin || CommentsAPI.isMod
+        Box {
+            Icon(
+                painterResource(R.drawable.ic_round_dots_vertical_24), null, tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.padding(16.dp).size(24.dp).clickable { open = true }.alpha(0.6f),
+            )
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                if (isUserComment || privileged) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { open = false; confirmDelete() })
+                }
+                if (privileged && !isUserComment) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.ban)) }, onClick = { open = false; confirmBan() })
+                }
+                if (!isUserComment) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.report)) }, onClick = { open = false; confirmReport() })
+                }
+            }
+        }
+    }
+
+    private fun confirmReport() {
+        dialogBuilder(getAppString(R.string.report_comment), getAppString(R.string.report_comment_confirm)) {
+            CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
+                val success = CommentsAPI.reportComment(comment.commentId, comment.username, commentsFragment.mediaName, comment.userId)
+                if (success) snackString(R.string.comment_reported)
+            }
+        }
+    }
+
+    private fun confirmDelete() {
+        dialogBuilder(getAppString(R.string.delete_comment), getAppString(R.string.delete_comment_confirm)) {
+            CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
+                if (CommentsAPI.deleteComment(comment.commentId)) {
+                    snackString(R.string.comment_deleted)
+                    parentSection.remove(this@CommentItem)
+                }
+            }
+        }
+    }
+
+    private fun confirmBan() {
+        dialogBuilder(getAppString(R.string.ban_user), getAppString(R.string.ban_user_confirm)) {
+            CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
+                if (CommentsAPI.banUser(comment.userId)) snackString(R.string.user_banned)
             }
         }
     }
@@ -460,117 +562,4 @@ class CommentItem(
         "#191970",
         "#ffffff",
     )
-    private fun setupCommentActionsMenu(binding: ItemCommentsBinding, isUserComment: Boolean) {
-        val item = this
-        binding.apply {
-            commentInfo.setOnClickListener {
-                val popup = PopupMenu(commentsFragment.requireContext(), commentInfo)
-                popup.menuInflater.inflate(R.menu.profile_details_menu, popup.menu)
-                popup.menu.findItem(R.id.commentDelete)?.isVisible =
-                    isUserComment || CommentsAPI.isAdmin || CommentsAPI.isMod
-                popup.menu.findItem(R.id.commentBanUser)?.isVisible =
-                    (CommentsAPI.isAdmin || CommentsAPI.isMod) && !isUserComment
-                popup.menu.findItem(R.id.commentReport)?.isVisible = !isUserComment
-                popup.setOnMenuItemClickListener { item ->
-                    when (item.itemId) {
-                        R.id.commentReport -> {
-                            dialogBuilder(
-                                getAppString(R.string.report_comment),
-                                getAppString(R.string.report_comment_confirm)
-                            ) {
-                                CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
-                                    val success = CommentsAPI.reportComment(
-                                        comment.commentId,
-                                        comment.username,
-                                        commentsFragment.mediaName,
-                                        comment.userId
-                                    )
-                                    if (success) {
-                                        snackString(R.string.comment_reported)
-                                    }
-                                }
-                            }
-                            true
-                        }
-
-                        R.id.commentDelete -> {
-                            dialogBuilder(
-                                getAppString(R.string.delete_comment),
-                                getAppString(R.string.delete_comment_confirm)
-                            ) {
-                                CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
-                                    val success = CommentsAPI.deleteComment(comment.commentId)
-                                    if (success) {
-                                        snackString(R.string.comment_deleted)
-                                        parentSection.remove(this@CommentItem)
-                                    }
-                                }
-                            }
-                            true
-                        }
-
-                        R.id.commentBanUser -> {
-                            dialogBuilder(
-                                getAppString(R.string.ban_user),
-                                getAppString(R.string.ban_user_confirm)
-                            ) {
-                                CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
-                                    val success = CommentsAPI.banUser(comment.userId)
-                                    if (success) {
-                                        snackString(R.string.user_banned)
-                                    }
-                                }
-                            }
-                            true
-                        }
-
-                        else -> {
-                            false
-                        }
-                    }
-                }
-                popup.show()
-            }
-        }
-    }
-
-    private fun setupVoteClickListeners(binding: ItemCommentsBinding) {
-        binding.apply {
-            commentUpVote.setOnClickListener {
-                val voteType = if (comment.userVoteType == 1) 0 else 1
-                val previousVoteType = comment.userVoteType
-                val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-                scope.launch {
-                    val success = CommentsAPI.vote(comment.commentId, voteType)
-                    if (success) {
-                        comment.userVoteType = voteType
-
-                        if (previousVoteType == -1) {
-                            comment.downvotes -= 1
-                        }
-                        comment.upvotes += if (voteType == 1) 1 else -1
-                        notifyChanged()
-                    }
-                }
-            }
-
-            commentDownVote.setOnClickListener {
-                val voteType = if (comment.userVoteType == -1) 0 else -1
-                val previousVoteType = comment.userVoteType
-                val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-                scope.launch {
-                    val success = CommentsAPI.vote(comment.commentId, voteType)
-                    if (success) {
-                        comment.userVoteType = voteType
-                        if (previousVoteType == 1) {
-                            comment.upvotes -= 1
-                        }
-                        comment.downvotes += if (voteType == -1) 1 else -1
-                        notifyChanged()
-                    }
-                }
-            }
-        }
-    }
-
 }
