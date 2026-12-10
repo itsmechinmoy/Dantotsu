@@ -29,12 +29,14 @@ import ani.dantotsu.media.SourceOptionsState
 import ani.dantotsu.media.StyleOption
 import ani.dantotsu.media.sourceOptionsView
 import ani.dantotsu.suffixChip
-import ani.dantotsu.databinding.ItemMediaSourceBinding
 import ani.dantotsu.displayTimer
 import ani.dantotsu.isOnline
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.MediaDetailsActivity
+import ani.dantotsu.media.SourceHeader
+import ani.dantotsu.media.SourceHeaderUi
+import ani.dantotsu.media.subscribeImageView
 import ani.dantotsu.media.MediaNameAdapter
 import ani.dantotsu.media.SourceSearchDialogFragment
 import ani.dantotsu.openSettings
@@ -66,16 +68,9 @@ class AnimeWatchAdapter(
 ) : RecyclerView.Adapter<AnimeWatchAdapter.ViewHolder>() {
     private var autoSelect = true
     var subscribe: MediaDetailsActivity.PopImageButton? = null
-    private var _binding: ItemMediaSourceBinding? = null
+    private val ui = SourceHeaderUi(subscribeImageView(fragment.requireContext()))
 
     fun clearBinding() {
-        _binding = null
-        subscribe = null
-    }
-
-    override fun onViewRecycled(holder: ViewHolder) {
-        super.onViewRecycled(holder)
-        _binding = null
         subscribe = null
     }
 
@@ -88,18 +83,13 @@ class AnimeWatchAdapter(
     var scanlatorSelectionListener: ScanlatorSelectionListener? = null
 
     fun updateSelectedSource(newIndex: Int) {
-        val b = _binding ?: return
         if (newIndex in 0 until watchSources.names.size) {
-            val displayNames = watchSources.names.filter { it != "Local" }
-            b.mediaSource.setAdapter(
-                DropdownAdapter(fragment.requireContext(), displayNames
-                )
-            )
-            b.mediaSource.setText(watchSources.names[newIndex], false)
+            ui.sourceNames = watchSources.names.filter { it != "Local" }
+            ui.sourceText = watchSources.names[newIndex]
             watchSources[newIndex].apply {
                 this.selectDub = media.selected!!.preferDub
-                b.mediaSourceTitle.text = showUserText
-                b.animeSourceDubbedCont.isVisible = isDubAvailableSeparately()
+                ui.titleText = showUserText
+                ui.dubVisible = isDubAvailableSeparately()
             }
             setLanguageList(0, newIndex)
         }
@@ -110,85 +100,78 @@ class AnimeWatchAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        val bind =
-            ItemMediaSourceBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return ViewHolder(bind)
+        val density = parent.resources.displayMetrics.density
+        val view = androidx.compose.ui.platform.ComposeView(parent.context).apply {
+            layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                marginStart = (-24 * density).toInt()
+                marginEnd = (-24 * density).toInt()
+            }
+            setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { ani.dantotsu.ui.theme.DantotsuTheme { SourceHeader(ui) } }
+        }
+        return ViewHolder(view)
     }
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val binding = holder.binding
-        _binding = binding
-
-        setupHeaderControls(binding)
-        val source = setupSourceAndDub(binding)
-        setupActionButtons(binding, source)
+        setupHeaderControls()
+        val source = setupSourceAndDub()
+        setupActionButtons(source)
         handleEpisodes()
-        setupResetProgress(binding)
+        ui.onListTitleLong = { showResetProgressDialog() }
     }
 
-    private fun setupHeaderControls(binding: ItemMediaSourceBinding) {
-        binding.faqbutton.setOnClickListener {
+    private fun airingParams(): Pair<Int, Long>? {
+        val anime = media.anime ?: return null
+        val next = anime.nextAiringEpisode ?: return null
+        val time = anime.nextAiringEpisodeTime ?: return null
+        return if (time - System.currentTimeMillis() / 1000 <= 86400 * 28.toLong()) (next + 1) to (time * 1000) else null
+    }
+
+    private fun setupHeaderControls() {
+        ui.onFaq = {
             startActivity(
                 fragment.requireContext(),
                 Intent(fragment.requireContext(), FAQActivity::class.java),
                 null
             )
         }
+        ui.listTitle = R.string.eps
+        ui.airing = airingParams()
         // Youtube
-        if (media.anime?.youtube != null && PrefManager.getVal(PrefName.ShowYtButton)) {
-            binding.animeSourceYT.visibility = View.VISIBLE
-            binding.animeSourceYT.setOnClickListener {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(media.anime.youtube))
-                fragment.requireContext().startActivity(intent)
-            }
+        ui.showYt = media.anime?.youtube != null && PrefManager.getVal(PrefName.ShowYtButton)
+        ui.onYt = {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(media.anime?.youtube))
+            fragment.requireContext().startActivity(intent)
         }
 
         // Wrong Title
-        binding.mediaSourceSearch.setOnClickListener {
+        ui.onWrong = {
             SourceSearchDialogFragment().show(
                 fragment.requireActivity().supportFragmentManager,
                 null
             )
         }
-        val offline = !isOnline(binding.root.context) || PrefManager.getVal(PrefName.OfflineMode)
+        val offline = !isOnline(fragment.requireContext()) || PrefManager.getVal(PrefName.OfflineMode)
 
-        binding.mediaWatchPartyButton.isGone = offline
-        val watchState = ani.dantotsu.together.WatchRoomManager.state.value
-        val partyColor = com.google.android.material.color.MaterialColors.getColor(
-            binding.root,
-            if (watchState.isConnected) androidx.appcompat.R.attr.colorPrimary
-            else com.google.android.material.R.attr.colorOnBackground
-        )
-        binding.mediaWatchPartyButton.setColorFilter(partyColor)
-        binding.mediaWatchPartyButton.alpha = if (watchState.isConnected) 1f else 0.8f
-        binding.mediaWatchPartyButton.setOnClickListener {
+        ui.showParty = !offline
+        ui.showTorrent = true
+        ui.partyActive = ani.dantotsu.together.WatchRoomManager.state.value.isConnected
+        ui.onParty = {
             ani.dantotsu.together.WatchRoomBottomSheet
                 .newInstance(media.userPreferredName, inPlayer = false)
                 .show(fragment.parentFragmentManager, "WatchRoomBottomSheet")
         }
 
-        binding.mediaSourceNameContainer.isGone = offline
-        binding.mediaSourceSettings.isGone = offline
-        binding.mediaSourceSearch.isGone = offline
-        binding.mediaSourceTitle.isGone = offline
+        ui.showSource = !offline
+        ui.showWrong = !offline
+        ui.showTitle = !offline
     }
 
-    private fun setupSourceAndDub(binding: ItemMediaSourceBinding): Int {
-        binding.animeSourceDubbed.isChecked = media.selected!!.preferDub
-        binding.animeSourceDubbedText.text =
-            if (media.selected!!.preferDub) binding.root.context.getString(R.string.dubbed) else binding.root.context.getString(
-                R.string.subbed
-            )
-
-        // PreferDub
-        var changing = false
-        binding.animeSourceDubbed.setOnCheckedChangeListener { _, isChecked ->
-            binding.animeSourceDubbedText.text =
-                if (isChecked) binding.root.context.getString(R.string.dubbed) else binding.root.context.getString(
-                    R.string.subbed
-                )
-            if (!changing) fragment.onDubClicked(isChecked)
-        }
+    private fun setupSourceAndDub(): Int {
+        ui.dubChecked = media.selected!!.preferDub
+        ui.onDub = { fragment.onDubClicked(it) }
 
         // Source Selection
         var source =
@@ -197,31 +180,27 @@ class AnimeWatchAdapter(
         updateScanlatorDropdown()
 
         val displayNames = watchSources.names.filter { it != "Local" }
-        binding.mediaSource.setAdapter(
-            DropdownAdapter(fragment.requireContext(), displayNames
-            )
-        )
+        ui.sourceNames = displayNames
 
         if (watchSources.names.isNotEmpty() && source in watchSources.names.indices) {
-            binding.mediaSource.setText(watchSources.names[source], false)
+            ui.sourceText = watchSources.names[source]
             watchSources[source].apply {
                 this.selectDub = media.selected!!.preferDub
-                binding.mediaSourceTitle.text = showUserText
-                showUserTextListener = { MainScope().launch { binding.mediaSourceTitle.text = it } }
-                binding.animeSourceDubbedCont.isVisible = isDubAvailableSeparately()
+                ui.titleText = showUserText
+                showUserTextListener = { MainScope().launch { ui.titleText = it } }
+                ui.dubVisible = isDubAvailableSeparately()
             }
         }
-        binding.mediaSourceTitle.isSelected = true
-        binding.mediaSource.setOnItemClickListener { _, _, i, _ ->
+        ui.onSourceOpen = { autoSelect = false }
+        ui.onSource = { i ->
             val actualIndex = watchSources.names.indexOf(displayNames[i])
             val isOffline = watchSources.isDownloadedSource(actualIndex)
+            ui.sourceText = displayNames[i]
             fragment.onSourceChange(actualIndex).apply {
-                binding.mediaSourceTitle.text = showUserText
-                showUserTextListener = { MainScope().launch { binding.mediaSourceTitle.text = it } }
-                changing = true
-                binding.animeSourceDubbed.isChecked = selectDub
-                changing = false
-                binding.animeSourceDubbedCont.isVisible = isDubAvailableSeparately()
+                ui.titleText = showUserText
+                showUserTextListener = { MainScope().launch { ui.titleText = it } }
+                ui.dubChecked = selectDub
+                ui.dubVisible = isDubAvailableSeparately()
                 source = actualIndex
                 setLanguageList(0, actualIndex)
             }
@@ -229,28 +208,24 @@ class AnimeWatchAdapter(
             fragment.loadEpisodes(actualIndex, isOffline)
         }
 
-        binding.mediaSourceLanguage.setOnItemClickListener { _, _, i, _ ->
-            // Check if 'extension' and 'selected' properties exist and are accessible
+        ui.onLanguage = { i ->
             (watchSources[source] as? DynamicAnimeParser)?.let { ext ->
                 ext.sourceLanguage = i
                 fragment.onLangChange(i)
                 fragment.onSourceChange(media.selected!!.sourceIndex).apply {
-                    binding.mediaSourceTitle.text = showUserText
-                    showUserTextListener =
-                        { MainScope().launch { binding.mediaSourceTitle.text = it } }
-                    changing = true
-                    binding.animeSourceDubbed.isChecked = selectDub
-                    changing = false
-                    binding.animeSourceDubbedCont.isVisible = isDubAvailableSeparately()
+                    ui.titleText = showUserText
+                    showUserTextListener = { MainScope().launch { ui.titleText = it } }
+                    ui.dubChecked = selectDub
+                    ui.dubVisible = isDubAvailableSeparately()
                     setLanguageList(i, source)
                 }
                 subscribeButton(false)
                 fragment.loadEpisodes(media.selected!!.sourceIndex, true)
-            } ?: run { }
+            }
         }
 
         // Settings
-        binding.mediaSourceSettings.setOnClickListener {
+        ui.onSettings = {
             (watchSources[source] as? DynamicAnimeParser)?.let { ext ->
                 fragment.openSettings(ext.extension)
             }
@@ -258,11 +233,11 @@ class AnimeWatchAdapter(
         return source
     }
 
-    private fun setupActionButtons(binding: ItemMediaSourceBinding, source: Int) {
+    private fun setupActionButtons(source: Int) {
         // Subscribe
         subscribe = MediaDetailsActivity.PopImageButton(
             fragment.lifecycleScope,
-            binding.mediaSourceSubscribe,
+            ui.subscribeView,
             R.drawable.ic_round_notifications_active_24,
             R.drawable.ic_round_notifications_none_24,
             R.color.bg_opp,
@@ -270,36 +245,21 @@ class AnimeWatchAdapter(
             fragment.subscribed,
             true
         ) {
-            fragment.onNotificationPressed(it, binding.mediaSource.text.toString())
+            fragment.onNotificationPressed(it, ui.sourceText)
         }
 
         subscribeButton(false)
 
-        binding.mediaSourceSubscribe.setOnLongClickListener {
+        ui.subscribeView.setOnLongClickListener {
             openSettings(fragment.requireContext(), CHANNEL_SUBSCRIPTION_CHECK)
         }
 
         // Play via Torrent / Magnet Button
-        binding.mediaTorrentButton.setOnClickListener {
-            fragment.openDirectTorrent()
-        }
-        binding.mediaTorrentButton.setOnLongClickListener {
-            toast(fragment.getString(R.string.play_via_torrent_magnet))
-            true
-        }
+        ui.onTorrent = { fragment.openDirectTorrent() }
+        ui.onTorrentLong = { toast(fragment.getString(R.string.play_via_torrent_magnet)) }
 
         // Nested Button
-        binding.mediaNestedButton.setOnClickListener {
-            showNestedOptionsDialog(source)
-        }
-    }
-
-    private fun setupResetProgress(binding: ItemMediaSourceBinding) {
-        //clear progress
-        binding.sourceTitle.setOnLongClickListener {
-            showResetProgressDialog()
-            true
-        }
+        ui.onNested = { showNestedOptionsDialog(source) }
     }
 
     private fun showResetProgressDialog() {
@@ -405,95 +365,56 @@ class AnimeWatchAdapter(
 
     // Chips
     fun updateChips(limit: Int, names: Array<String>, arr: Array<Int>, selected: Int = 0) {
-        val binding = _binding
-        if (binding != null) {
-            val screenWidth = fragment.screenWidth.px
-            var select: Chip? = null
-            for (position in arr.indices) {
-                val last = if (position + 1 == arr.size) names.size else limit * (position + 1)
-                val chip =
-                    suffixChip(fragment.requireContext(), ChipGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-                chip.isCheckable = true
-                fun selected() {
-                    chip.isChecked = true
-                    binding.mediaWatchChipScroll.smoothScrollTo(
-                        chip.left - screenWidth / 2 + chip.width / 2,
-                        0
-                    )
-                }
-
-                val startRaw = names[limit * position]
-                val endRaw = names[last - 1]
-                val startDisplay = MediaNameAdapter.findEpisodeNumber(startRaw)?.let {
-                    if (it % 1 == 0f) it.toInt().toString() else it.toString()
-                } ?: startRaw
-                val endDisplay = MediaNameAdapter.findEpisodeNumber(endRaw)?.let {
-                    if (it % 1 == 0f) it.toInt().toString() else it.toString()
-                } ?: endRaw
-
-                val chipText = "$startDisplay - $endDisplay"
-                chip.text = chipText
-                chip.setTextColor(
-                    ContextCompat.getColorStateList(
-                        fragment.requireContext(),
-                        R.color.chip_text_color
-                    )
-                )
-
-                chip.setOnClickListener {
-                    selected()
-                    fragment.onChipClicked(position, limit * position, last - 1)
-                }
-                binding.mediaSourceChipGroup.addView(chip)
-                if (selected == position) {
-                    selected()
-                    select = chip
-                }
-            }
-            if (select != null)
-                binding.mediaWatchChipScroll.apply {
-                    post {
-                        scrollTo(
-                            select.left - screenWidth / 2 + select.width / 2,
-                            0
-                        )
-                    }
-                }
+        ui.chipLabels.clear()
+        for (position in arr.indices) {
+            val last = if (position + 1 == arr.size) names.size else limit * (position + 1)
+            val startRaw = names[limit * position]
+            val endRaw = names[last - 1]
+            val startDisplay = MediaNameAdapter.findEpisodeNumber(startRaw)?.let {
+                if (it % 1 == 0f) it.toInt().toString() else it.toString()
+            } ?: startRaw
+            val endDisplay = MediaNameAdapter.findEpisodeNumber(endRaw)?.let {
+                if (it % 1 == 0f) it.toInt().toString() else it.toString()
+            } ?: endRaw
+            ui.chipLabels.add("$startDisplay - $endDisplay")
+        }
+        ui.chipSelected = selected
+        ui.onChip = { position ->
+            val last = if (position + 1 == arr.size) names.size else limit * (position + 1)
+            fragment.onChipClicked(position, limit * position, last - 1)
         }
     }
 
     fun clearChips() {
-        _binding?.mediaSourceChipGroup?.removeAllViews()
+        ui.chipLabels.clear()
     }
 
     fun handleEpisodes() {
-        val binding = _binding ?: return
         val animeEpisodes = media.anime?.episodes
         if (animeEpisodes.isNullOrEmpty()) {
-            binding.sourceContinue.visibility = View.GONE
-            binding.sourceNotFound.visibility = View.GONE
-            binding.faqbutton.visibility = View.GONE
+            ui.continueText = null
+            ui.notFoundText = null
             clearChips()
-            binding.sourceProgressBar.visibility = View.VISIBLE
+            ui.progressVisible = true
             return
         }
 
         val episodes = animeEpisodes.keys.toTypedArray()
         if (isUserProgressFinished(episodes)) {
-            binding.sourceContinue.visibility = View.GONE
-            binding.sourceProgressBar.visibility = View.GONE
+            ui.continueText = null
+            ui.progressVisible = false
             return
         }
 
         val continueEp = resolveContinueEpisodeKey(episodes)
         if (continueEp != null && continueEp in episodes) {
-            bindContinueEpisode(binding, continueEp)
+            bindContinueEpisode(continueEp)
         } else {
-            binding.sourceContinue.visibility = View.GONE
+            ui.continueText = null
         }
 
-        binding.sourceProgressBar.visibility = View.GONE
-        updateSourceNotFoundState(binding)
+        ui.progressVisible = false
+        updateSourceNotFoundState()
     }
 
     private fun isUserProgressFinished(episodes: Array<String>): Boolean {
@@ -542,19 +463,12 @@ class AnimeWatchAdapter(
     }
 
     private fun advanceContinueEpisodeIfWatched(
-        binding: ItemMediaSourceBinding,
         episodes: Array<String>,
         continueEp: String
     ): String? {
-        handleProgress(
-            binding.itemMediaProgressCont,
-            binding.itemMediaProgress,
-            binding.itemMediaProgressEmpty,
-            media.id,
-            continueEp
-        )
-        val progressWeight = (binding.itemMediaProgress.layoutParams as LinearLayout.LayoutParams).weight
-        if (progressWeight <= PrefManager.getVal<Float>(PrefName.WatchPercentage)) {
+        val progressWeight = episodeProgressFraction(media.id, continueEp)
+        ui.continueProgress = progressWeight
+        if ((progressWeight ?: 0f) <= PrefManager.getVal<Float>(PrefName.WatchPercentage)) {
             return continueEp
         }
         val nextIdx = episodes.indexOf(continueEp) + 1
@@ -562,13 +476,7 @@ class AnimeWatchAdapter(
             return null
         }
         val nextEp = episodes[nextIdx]
-        handleProgress(
-            binding.itemMediaProgressCont,
-            binding.itemMediaProgress,
-            binding.itemMediaProgressEmpty,
-            media.id,
-            nextEp
-        )
+        ui.continueProgress = episodeProgressFraction(media.id, nextEp)
         return nextEp
     }
 
@@ -584,79 +492,56 @@ class AnimeWatchAdapter(
         val matchingKey = findMatchingEpisodeKey(episodes, targetEpNum) ?: return null
         if (!episodes.contains(matchingKey)) return null
 
-        val binding = _binding ?: return matchingKey
-        return advanceContinueEpisodeIfWatched(binding, episodes, matchingKey)
+        return advanceContinueEpisodeIfWatched(episodes, matchingKey)
     }
 
-    private fun bindContinueEpisode(binding: ItemMediaSourceBinding, continueEp: String) {
+    private fun bindContinueEpisode(continueEp: String) {
         val ep = media.anime?.episodes?.get(continueEp) ?: return
-        binding.sourceContinue.visibility = View.VISIBLE
         val cleanedTitle = ep.title?.let { MediaNameAdapter.removeEpisodeNumber(it) }
+        val context = fragment.requireContext()
 
-        binding.itemMediaImage.loadImage(
-            ep.thumb ?: FileUrl[media.banner ?: media.cover], 0
+        ui.continueImageFile = ep.thumb ?: FileUrl[media.banner ?: media.cover]
+        ui.continueFiller = ep.filler
+        ui.continueText = context.getString(
+            R.string.continue_episode, ep.number,
+            if (ep.filler) context.getString(R.string.filler_tag) else "",
+            cleanedTitle
         )
-        if (ep.filler) binding.itemEpisodeFillerView.visibility = View.VISIBLE
-
-        binding.mediaSourceContinueText.text =
-            binding.root.context.getString(
-                R.string.continue_episode, ep.number, if (ep.filler)
-                    binding.root.context.getString(R.string.filler_tag)
-                else
-                    "", cleanedTitle
-            )
-        binding.sourceContinue.setOnClickListener {
-            fragment.onEpisodeClick(continueEp)
-        }
+        ui.onContinue = { fragment.onEpisodeClick(continueEp) }
         if (fragment.continueEp) {
-            if (
-                (binding.itemMediaProgress.layoutParams as LinearLayout.LayoutParams)
-                    .weight < PrefManager.getVal<Float>(PrefName.WatchPercentage)
-            ) {
-                binding.sourceContinue.performClick()
+            if ((ui.continueProgress ?: 0f) < PrefManager.getVal<Float>(PrefName.WatchPercentage)) {
+                fragment.onEpisodeClick(continueEp)
                 fragment.continueEp = false
             }
         }
     }
 
-    private fun updateSourceNotFoundState(binding: ItemMediaSourceBinding) {
+    private fun updateSourceNotFoundState() {
         val sourceFound = media.anime?.episodes?.isNotEmpty() == true
         val isDownloadedSource =
             watchSources[media.selected!!.sourceIndex] is OfflineAnimeParser
+        val context = fragment.requireContext()
 
-        if (isDownloadedSource) {
-            binding.sourceNotFound.text = if (sourceFound) {
-                binding.root.context.getString(R.string.source_not_found)
-            } else {
-                binding.root.context.getString(R.string.download_not_found)
-            }
-        } else {
-            binding.sourceNotFound.text =
-                binding.root.context.getString(R.string.source_not_found)
+        ui.notFoundText = when {
+            sourceFound -> null
+            isDownloadedSource -> context.getString(R.string.download_not_found)
+            else -> context.getString(R.string.source_not_found)
         }
-
-        binding.sourceNotFound.isGone = sourceFound
-        binding.faqbutton.isGone = sourceFound
 
         if (!sourceFound && PrefManager.getVal(PrefName.SearchSources) && autoSelect) {
-            tryAutoSelectNextSource(binding)
+            tryAutoSelectNextSource()
         }
-        binding.mediaSource.setOnClickListener { autoSelect = false }
     }
 
-    private fun tryAutoSelectNextSource(binding: ItemMediaSourceBinding) {
-        if (binding.mediaSource.adapter.count > media.selected!!.sourceIndex + 1) {
+    private fun tryAutoSelectNextSource() {
+        if (ui.sourceNames.size > media.selected!!.sourceIndex + 1) {
             val nextIndex = media.selected!!.sourceIndex + 1
-            binding.mediaSource.setText(
-                binding.mediaSource.adapter
-                    .getItem(nextIndex).toString(), false
-            )
+            ui.sourceText = ui.sourceNames[nextIndex]
             fragment.onSourceChange(nextIndex).apply {
-                binding.mediaSourceTitle.text = showUserText
-                showUserTextListener =
-                    { MainScope().launch { binding.mediaSourceTitle.text = it } }
-                binding.animeSourceDubbed.isChecked = selectDub
-                binding.animeSourceDubbedCont.isVisible = isDubAvailableSeparately()
+                ui.titleText = showUserText
+                showUserTextListener = { MainScope().launch { ui.titleText = it } }
+                ui.dubChecked = selectDub
+                ui.dubVisible = isDubAvailableSeparately()
                 setLanguageList(0, nextIndex)
             }
             subscribeButton(false)
@@ -665,7 +550,6 @@ class AnimeWatchAdapter(
     }
 
     private fun setLanguageList(lang: Int, source: Int) {
-        val binding = _binding
         if (watchSources is AnimeSources) {
             val parser = watchSources[source] as? DynamicAnimeParser
             if (parser != null) {
@@ -673,46 +557,33 @@ class AnimeWatchAdapter(
                     LanguageMapper.getLanguageName(it.lang)
                 }
                 if (languages.size > 1) {
-                    binding?.mediaSourceLanguageContainer?.visibility = View.VISIBLE
-                    binding?.mediaSourceLanguage?.setAdapter(
-                        DropdownAdapter(fragment.requireContext(), languages
-                        )
-                    )
-                    binding?.mediaSourceLanguage?.setText(
-                        languages.getOrNull(lang) ?: languages.first(),
-                        false
-                    )
+                    ui.languageVisible = true
+                    ui.languageNames = languages
+                    ui.languageText = languages.getOrNull(lang) ?: languages.first()
                 } else {
-                    binding?.mediaSourceLanguageContainer?.visibility = View.GONE
+                    ui.languageVisible = false
                 }
             } else {
-                binding?.mediaSourceLanguageContainer?.visibility = View.GONE
+                ui.languageVisible = false
             }
         }
     }
 
     fun updateScanlatorDropdown() {
-        val binding = _binding ?: return
         if (options.size <= 1) {
-            binding.mediaSourceScanlatorContainer.visibility = View.GONE
+            ui.scanlatorVisible = false
             return
         }
 
-        binding.mediaSourceScanlatorContainer.visibility = View.VISIBLE
-        binding.mediaSourceScanlatorContainer.hint = currActivity()?.getString(R.string.season)
+        ui.scanlatorVisible = true
+        ui.scanlatorHint = currActivity()?.getString(R.string.season) ?: ""
 
         ensureInitialHiddenScanlators()
 
         val allText = currActivity()?.getString(R.string.all_seasons) ?: "All Seasons"
-        val selectedText = determineActiveScanlatorLabel(allText)
-
-        binding.mediaSourceScanlator.setText(selectedText, false)
-        val adapter = DropdownAdapter(fragment.requireContext(), listOf(allText) + options
-        )
-        binding.mediaSourceScanlator.setAdapter(adapter)
-        binding.mediaSourceScanlator.setOnItemClickListener { _, _, i, _ ->
-            onScanlatorDropdownItemSelected(i)
-        }
+        ui.scanlatorText = determineActiveScanlatorLabel(allText)
+        ui.scanlatorNames = listOf(allText) + options
+        ui.onScanlator = { onScanlatorDropdownItemSelected(it) }
     }
 
     private fun ensureInitialHiddenScanlators() {
@@ -746,10 +617,5 @@ class AnimeWatchAdapter(
 
     override fun getItemCount(): Int = 1
 
-    inner class ViewHolder(val binding: ItemMediaSourceBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        init {
-            displayTimer(media, binding.animeSourceContainer)
-        }
-    }
+    inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view)
 }
