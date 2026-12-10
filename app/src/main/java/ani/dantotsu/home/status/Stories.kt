@@ -1,30 +1,64 @@
 package ani.dantotsu.home.status
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.content.res.ColorStateList
 import android.util.AttributeSet
-import android.view.LayoutInflater
-import android.view.MotionEvent
-import android.view.View
-import android.widget.ProgressBar
-import androidx.constraintlayout.widget.ConstraintLayout
-import androidx.constraintlayout.widget.ConstraintSet
-import androidx.core.app.ActivityOptionsCompat
-import androidx.core.content.ContextCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.isVisible
+import android.view.Gravity
+import android.widget.ImageView
+import android.widget.TextView
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.AbstractComposeView
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.FragmentActivity
 import ani.dantotsu.R
 import ani.dantotsu.blurImage
 import ani.dantotsu.buildMarkwon
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Activity
-import ani.dantotsu.databinding.FragmentStatusBinding
-import ani.dantotsu.getThemeColor
 import ani.dantotsu.home.status.listener.StoriesCallback
-import ani.dantotsu.loadImage
 import ani.dantotsu.media.MediaDetailsActivity
 import ani.dantotsu.profile.ProfileActivity
 import ani.dantotsu.profile.User
@@ -34,244 +68,76 @@ import ani.dantotsu.profile.activity.RepliesBottomDialog
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
+import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.util.AniMarkdown
 import ani.dantotsu.util.AnilistLinkParser
 import ani.dantotsu.util.Logger
+import com.flaviofaria.kenburnsview.KenBurnsView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.lifecycle.lifecycleScope
-import java.util.Calendar
 import java.util.Locale
 import kotlin.math.abs
 
-
+/** Full-screen, auto-advancing story viewer for the activity feed. */
+@OptIn(ExperimentalFoundationApi::class)
 class Stories @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
-) : ConstraintLayout(context, attrs, defStyleAttr), View.OnTouchListener {
-    private lateinit var binding: FragmentStatusBinding
-    private lateinit var activityList: List<Activity>
-    private lateinit var storiesListener: StoriesCallback
-    private var userClicked: Boolean = false
-    private var storyIndex: Int = 1
-    private var primaryColor: Int = 0
-    private var onPrimaryColor: Int = 0
-    private var storyDuration: Int = 6
-    private val timer: StoryTimer = StoryTimer(secondsToMillis(storyDuration))
+) : AbstractComposeView(context, attrs, defStyleAttr) {
+    private var activityList by mutableStateOf<List<Activity>>(emptyList())
+    private var storyIndex by mutableIntStateOf(1)
+    private var percent by mutableIntStateOf(0)
 
-    init {
-        initLayout()
-    }
+    /** Bumped when a story's like state changes, since [Activity] fields are not observable. */
+    private var interactionVersion by mutableIntStateOf(0)
+    private val storiesListener: StoriesCallback? = context as? StoriesCallback
+    private val storyDuration = 6
+    private val timer = StoryTimer(storyDuration * 1000L)
 
-    @SuppressLint("ClickableViewAccessibility")
-    fun initLayout() {
-        val inflater: LayoutInflater = LayoutInflater.from(context)
-        binding = FragmentStatusBinding.inflate(inflater, this, false)
-        addView(binding.root)
-
-        primaryColor = context.getThemeColor(androidx.appcompat.R.attr.colorPrimary)
-        onPrimaryColor = context.getThemeColor(com.google.android.material.R.attr.colorOnPrimary)
-
-        if (context is StoriesCallback) storiesListener = context as StoriesCallback
-
-        binding.touchPanel.setOnTouchListener(this)
-    }
-
-
-    fun setStoriesList(
-        activityList: List<Activity>, startIndex: Int = 1
-    ) {
+    fun setStoriesList(activityList: List<Activity>, startIndex: Int = 1) {
         this.activityList = activityList
         this.storyIndex = startIndex
-        addLoadingViews(activityList)
-    }
-
-    private fun addLoadingViews(storiesList: List<Activity>) {
-        var idCounter = 1
-        storiesList.forEach { _ ->
-            binding.progressBarContainer.removeView(findViewWithTag<ProgressBar>("story${idCounter}"))
-            val progressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
-            progressBar.visibility = VISIBLE
-            progressBar.id = idCounter
-            progressBar.tag = "story${idCounter++}"
-            progressBar.progressBackgroundTintList = ColorStateList.valueOf(primaryColor)
-            progressBar.progressTintList = ColorStateList.valueOf(onPrimaryColor)
-            val params = LayoutParams(0, LayoutParams.WRAP_CONTENT)
-            params.marginEnd = 5
-            params.marginStart = 5
-            binding.progressBarContainer.addView(progressBar, params)
-        }
-
-        val constraintSet = ConstraintSet()
-        constraintSet.clone(binding.progressBarContainer)
-
-        var counter = storiesList.size
-        storiesList.forEach { _ ->
-            val progressBar = findViewWithTag<ProgressBar>("story${counter}")
-            if (progressBar != null) {
-                if (storiesList.size > 1) {
-                    when (counter) {
-                        storiesList.size -> {
-                            constraintSet.connect(
-                                getId("story${counter}"),
-                                ConstraintSet.END,
-                                LayoutParams.PARENT_ID,
-                                ConstraintSet.END
-                            )
-                            constraintSet.connect(
-                                getId("story${counter}"),
-                                ConstraintSet.TOP,
-                                LayoutParams.PARENT_ID,
-                                ConstraintSet.TOP
-                            )
-                            constraintSet.connect(
-                                getId("story${counter}"),
-                                ConstraintSet.START,
-                                getId("story${counter - 1}"),
-                                ConstraintSet.END
-                            )
-                        }
-
-                        1 -> {
-                            constraintSet.connect(
-                                getId("story${counter}"),
-                                ConstraintSet.TOP,
-                                LayoutParams.PARENT_ID,
-                                ConstraintSet.TOP
-                            )
-                            constraintSet.connect(
-                                getId("story${counter}"),
-                                ConstraintSet.START,
-                                LayoutParams.PARENT_ID,
-                                ConstraintSet.START
-                            )
-                            constraintSet.connect(
-                                getId("story${counter}"),
-                                ConstraintSet.END,
-                                getId("story${counter + 1}"),
-                                ConstraintSet.START
-                            )
-                        }
-
-                        else -> {
-                            constraintSet.connect(
-                                getId("story${counter}"),
-                                ConstraintSet.TOP,
-                                LayoutParams.PARENT_ID,
-                                ConstraintSet.TOP
-                            )
-                            constraintSet.connect(
-                                getId("story${counter}"),
-                                ConstraintSet.START,
-                                getId("story${counter - 1}"),
-                                ConstraintSet.END
-                            )
-                            constraintSet.connect(
-                                getId("story${counter}"),
-                                ConstraintSet.END,
-                                getId("story${counter + 1}"),
-                                ConstraintSet.START
-                            )
-                        }
-                    }
-                } else {
-                    constraintSet.connect(
-                        getId("story${counter}"),
-                        ConstraintSet.END,
-                        LayoutParams.PARENT_ID,
-                        ConstraintSet.END
-                    )
-                    constraintSet.connect(
-                        getId("story${counter}"),
-                        ConstraintSet.TOP,
-                        LayoutParams.PARENT_ID,
-                        ConstraintSet.TOP
-                    )
-                    constraintSet.connect(
-                        getId("story${counter}"),
-                        ConstraintSet.START,
-                        LayoutParams.PARENT_ID,
-                        ConstraintSet.START
-                    )
-                }
-            }
-            counter--
-        }
-        constraintSet.applyTo(binding.progressBarContainer)
-        startShowContent()
-    }
-
-    private fun startShowContent() {
         showStory()
     }
 
+    fun pause() = timer.pause()
+
+    fun resume() = timer.resume()
+
+    // ---- playback ------------------------------------------------------------------------------
+
     private fun showStory() {
-        if (storyIndex > 1) {
-            completeProgressBar(storyIndex - 1)
-        }
-        val progressBar = findViewWithTag<ProgressBar>("story${storyIndex}")
-        binding.androidStoriesLoadingView.visibility = VISIBLE
+        percent = 0
         timer.setOnTimerCompletedListener {
             Logger.log("onAnimationEnd: $storyIndex")
-            if (storyIndex - 1 <= activityList.size) {
-                Logger.log("userNotClicked: $storyIndex")
-                if (storyIndex < activityList.size) {
-                    storyIndex += 1
-                    showStory()
-                } else {
-                    // on stories end
-                    binding.androidStoriesLoadingView.visibility = GONE
-                    onStoriesCompleted()
-                }
+            if (storyIndex < activityList.size) {
+                storyIndex += 1
+                showStory()
             } else {
-                // on stories end
-                binding.androidStoriesLoadingView.visibility = GONE
                 onStoriesCompleted()
             }
         }
-        timer.setOnPercentTickListener {
-            progressBar.progress = it
-        }
-        loadStory(activityList[storyIndex - 1])
+        timer.setOnPercentTickListener { percent = it }
+        markWatched(activityList[storyIndex - 1])
+        timer.start()
     }
 
-    private fun getId(tag: String): Int {
-        return findViewWithTag<ProgressBar>(tag).id
+    private fun markWatched(story: Activity) {
+        val key = "activities"
+        val set = PrefManager.getCustomVal<Set<String>>(key, emptySet())
+            .mapNotNull { it.toIntOrNull() }.toSet().plus(story.id)
+        PrefManager.setCustomVal(key, set.sorted().takeLast(200).map { it.toString() }.toSet())
     }
-
-    private fun secondsToMillis(seconds: Int): Long {
-        return seconds.toLong().times(1000)
-    }
-
-    private fun resetProgressBar(storyIndex: Int) {
-        for (i in storyIndex until activityList.size + 1) {
-            val progressBar = findViewWithTag<ProgressBar>("story${i}")
-            progressBar?.let {
-                it.progress = 0
-            }
-        }
-    }
-
-    private fun completeProgressBar(storyIndex: Int) {
-        for (i in 1 until storyIndex + 1) {
-            val progressBar = findViewWithTag<ProgressBar>("story${i}")
-            progressBar?.let {
-                it.progress = 100
-            }
-        }
-    }
-
 
     private fun rightPanelTouch() {
         Logger.log("rightPanelTouch: $storyIndex")
         if (storyIndex == activityList.size) {
-            completeProgressBar(storyIndex)
             onStoriesCompleted()
             return
         }
-        userClicked = true
         timer.cancel()
         if (storyIndex <= activityList.size) storyIndex += 1
         showStory()
@@ -283,377 +149,312 @@ class Stories @JvmOverloads constructor(
             onStoriesPrevious()
             return
         }
-        userClicked = true
         timer.cancel()
-        resetProgressBar(storyIndex)
         if (storyIndex > 1) storyIndex -= 1
         showStory()
     }
 
     private fun onStoriesCompleted() {
         Logger.log("onStoriesCompleted")
-        if (::storiesListener.isInitialized) {
+        storiesListener?.let {
             storyIndex = 1
-            storiesListener.onStoriesEnd()
-            resetProgressBar(storyIndex)
+            percent = 0
+            it.onStoriesEnd()
         }
     }
 
     private fun onStoriesPrevious() {
-        if (::storiesListener.isInitialized) {
+        storiesListener?.let {
             storyIndex = 1
-            storiesListener.onStoriesStart()
-            resetProgressBar(storyIndex)
+            percent = 0
+            it.onStoriesStart()
         }
     }
 
-    fun pause() {
-        timer.pause()
-    }
+    // ---- gestures ------------------------------------------------------------------------------
 
-    fun resume() {
-        timer.resume()
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun loadStory(story: Activity) {
-        binding.linkPreviewContainer.removeAllViews()
-        binding.linkPreviewContainer.visibility = GONE
-        
-        val key = "activities"
-        val set = PrefManager.getCustomVal<Set<String>>(key, emptySet())
-            .mapNotNull { it.toIntOrNull() }.toSet().plus(story.id)
-        val newList = set.sorted().takeLast(200).map { it.toString() }.toSet()
-        PrefManager.setCustomVal(key, newList)
-        binding.statusUserAvatar.loadImage(
-            story.user?.avatar?.large ?: story.user?.avatar?.medium
-        )
-        binding.statusUserName.text = story.user?.name
-        binding.statusUserTime.text = ActivityItemBuilder.getDateTime(story.createdAt)
-        binding.statusUserContainer.setOnClickListener {
-            val uid = story.user?.id ?: story.userId
-            val uname = story.user?.name
-            if ((uid != null && uid > 0) || !uname.isNullOrBlank()) {
-                context.startActivity(
-                    Intent(context, ProfileActivity::class.java).apply {
-                        if (uid != null && uid > 0) putExtra("userId", uid)
-                        if (!uname.isNullOrBlank()) putExtra("username", uname)
-                    }
-                )
-            }
-        }
-
-        binding.textActivity.setOnTouchListener { v, event ->
-            onTouchView(v, event, true)
-            v.onTouchEvent(event)
-        }
-        binding.textActivityContainer.setOnTouchListener { v, event ->
-            onTouchView(v, event, true)
-            v.onTouchEvent(event)
-        }
-
-
-        bindStoryByType(story)
-        bindStoryInteractions(story)
-        binding.androidStoriesLoadingView.visibility = GONE
-        timer.start()
-    }
-
-    private fun setStoryViewsVisibility(isList: Boolean) {
-        binding.textActivity.isVisible = !isList
-        binding.textActivityContainer.isVisible = !isList
-        binding.infoText.isVisible = isList
-        binding.coverImage.isVisible = isList
-        binding.infoText.visibility = if (isList) VISIBLE else INVISIBLE
-        binding.infoText.text = ""
-        binding.contentImageViewKen.isVisible = isList
-        binding.contentImageView.isVisible = isList
-    }
-
-    private fun bindStoryByType(story: Activity) {
-        when (story.typename) {
-            "ListActivity" -> {
-                setStoryViewsVisibility(true)
-                val text = "${
-                    story.status?.replaceFirstChar {
-                        if (it.isLowerCase()) {
-                            it.titlecase(Locale.ROOT)
-                        } else {
-                            it.toString()
-                        }
-                    }
-                } ${story.progress ?: story.media?.title?.userPreferred} " +
-                        if (
-                            story.status?.contains("completed") == false &&
-                            !story.status.contains("plans") &&
-                            !story.status.contains("repeating") &&
-                            !story.status.contains("paused") &&
-                            !story.status.contains("dropped")
-                        ) {
-                            "of ${story.media?.title?.userPreferred}"
-                        } else {
-                            ""
-                        }
-                binding.infoText.text = text
-                val bannerAnimations: Boolean = PrefManager.getVal(PrefName.BannerAnimations)
-                val cover =
-                    story.media?.coverImage?.extraLarge ?: story.media?.coverImage?.large
-                blurImage(
-                    if (bannerAnimations) binding.contentImageViewKen else binding.contentImageView,
-                    story.media?.bannerImage ?: cover
-                )
-                binding.coverImage.loadImage(cover)
-                binding.coverImage.setOnClickListener {
-                    context.startActivity(
-                        Intent(context, MediaDetailsActivity::class.java).putExtra(
-                            "mediaId",
-                            story.media?.id
-                        ),
-                        ActivityOptionsCompat.makeSceneTransitionAnimation(
-                            it.context as FragmentActivity,
-                            binding.coverImage,
-                            ViewCompat.getTransitionName(binding.coverImage)!!
-                        ).toBundle()
-                    )
-                }
-            }
-
-            "TextActivity" -> {
-                setStoryViewsVisibility(false)
-                if (!(context as android.app.Activity).isDestroyed) {
-                    val originalText = story.text ?: ""
-                    val anilistLinks = AnilistLinkParser.extractAnilistLinks(originalText)
-                    val htmlText = AniMarkdown.getBasicAniHTML(originalText)
-                    val cleanedHtml = AnilistLinkParser.removeAnilistUrlsFromHtml(htmlText)
-                    val markwon = buildMarkwon(context, false)
-                    markwon.setMarkdown(binding.textActivity, cleanedHtml)
-                    addLinkPreviews(anilistLinks, originalText)
-                }
-            }
-
-            "MessageActivity" -> {
-                setStoryViewsVisibility(false)
-                if (!(context as android.app.Activity).isDestroyed) {
-                    val originalMessage = story.message ?: ""
-                    val anilistLinks = AnilistLinkParser.extractAnilistLinks(originalMessage)
-                    val htmlMessage = AniMarkdown.getBasicAniHTML(originalMessage)
-                    val cleanedHtml = AnilistLinkParser.removeAnilistUrlsFromHtml(htmlMessage)
-                    val markwon = buildMarkwon(context, false)
-                    markwon.setMarkdown(binding.textActivity, cleanedHtml)
-                    addLinkPreviews(anilistLinks, originalMessage)
-                }
-            }
-        }
-    }
-
-    private fun bindStoryInteractions(story: Activity) {
-        val userList = arrayListOf<User>()
-        story.likes?.forEach { i ->
-            userList.add(User(i.id, i.name.toString(), i.avatar?.medium, i.bannerImage, isFollowing = i.isFollowing, isFollower = i.isFollower))
-        }
-        val likeColor = ContextCompat.getColor(context, R.color.yt_red)
-        val notLikeColor = ContextCompat.getColor(context, R.color.bg_opp)
-        binding.replyCount.text = story.replyCount.toString()
-        binding.activityReplies.setColorFilter(ContextCompat.getColor(context, R.color.bg_opp))
-        binding.activityRepliesContainer.setOnClickListener {
-            val hostActivity = it.context as? FragmentActivity ?: return@setOnClickListener
+    /**
+     * Watches (without consuming) the pointer: holding pauses the story, a quick tap goes to the
+     * previous or next story depending on the side, and a horizontal swipe skips a whole user.
+     */
+    private fun Modifier.storyGestures(textMode: Boolean): Modifier = pointerInput(textMode) {
+        val swipeThreshold = 100f
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             pause()
-            RepliesBottomDialog.newInstance(story.id).apply {
-                onDialogClosed = {
-                    hostActivity.window?.decorView?.post {
-                        if (!hostActivity.isFinishing &&
-                            !hostActivity.isDestroyed &&
-                            hostActivity.hasWindowFocus()
-                        ) {
-                            resume()
-                        }
+            val start = down.position
+            var last = start
+            var moved = false
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull() ?: break
+                last = change.position
+                if (abs(last.x - start.x) > swipeThreshold || abs(last.y - start.y) > swipeThreshold) moved = true
+                if (!change.pressed) {
+                    val quick = change.uptimeMillis - down.uptimeMillis < 200
+                    if (quick && !moved) tap(last.x, size.width.toFloat(), textMode) else resume()
+                    val dx = last.x - start.x
+                    val dy = last.y - start.y
+                    if (abs(dx) > swipeThreshold && abs(dy) <= 10) {
+                        if (dx > 0) onStoriesPrevious() else onStoriesCompleted()
                     }
-                }
-            }.show(hostActivity.supportFragmentManager, "replies")
-        }
-        binding.activityLike.setColorFilter(if (story.isLiked == true) likeColor else notLikeColor)
-        binding.activityLikeCount.text = story.likeCount.toString()
-        binding.activityLikeContainer.setOnClickListener {
-            like()
-        }
-        binding.activityLikeContainer.setOnLongClickListener {
-            val hostActivity = it.context as? FragmentActivity ?: return@setOnLongClickListener true
-            if (userList.isNotEmpty()) {
-                UsersDialogFragment().apply {
-                    userList(userList)
-                    show(hostActivity.supportFragmentManager, "dialog")
-                }
-            } else if ((story.likeCount ?: 0) > 0) {
-                pause()
-                val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-                scope.launch {
-                    val feed = Anilist.query.getFeed(userId = null, page = 1, activityId = story.id)
-                    val fetchedStory = feed?.data?.page?.activities?.firstOrNull()
-                    val fetchedLikes = fetchedStory?.likes
-                    withContext(Dispatchers.Main) {
-                        if (!hostActivity.isFinishing && !hostActivity.isDestroyed) {
-                            val fetchedUserList = arrayListOf<User>()
-                            fetchedLikes?.forEach { i ->
-                                fetchedUserList.add(User(i.id, i.name.toString(), i.avatar?.medium, i.bannerImage, isFollowing = i.isFollowing, isFollower = i.isFollower))
-                            }
-                            if (fetchedUserList.isNotEmpty()) {
-                                story.likes = fetchedLikes
-                                userList.clear()
-                                userList.addAll(fetchedUserList)
-                            }
-                            UsersDialogFragment().apply {
-                                userList(if (fetchedUserList.isNotEmpty()) fetchedUserList else userList)
-                                show(hostActivity.supportFragmentManager, "dialog")
-                            }
-                        }
-                    }
-                }
-            } else {
-                UsersDialogFragment().apply {
-                    userList(userList)
-                    show(hostActivity.supportFragmentManager, "dialog")
+                    break
                 }
             }
-            true
+        }
+    }
+
+    private fun tap(x: Float, width: Float, textMode: Boolean) {
+        if (textMode) {
+            when {
+                x < width * 0.15 -> leftPanelTouch()
+                x > width * 0.85 -> rightPanelTouch()
+                else -> resume()
+            }
+        } else if (x < width / 2) {
+            leftPanelTouch()
+        } else {
+            rightPanelTouch()
+        }
+    }
+
+    // ---- UI ------------------------------------------------------------------------------------
+
+    @Composable
+    override fun Content() {
+        DantotsuTheme {
+            @Suppress("UNUSED_VARIABLE") val version = interactionVersion
+            val story = activityList.getOrNull(storyIndex - 1) ?: return@DantotsuTheme
+            val isList = story.typename == "ListActivity"
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                if (isList) StoryBackdrop(story)
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.verticalGradient(listOf(colorResource(R.color.nav_bg_inv), MaterialTheme.colorScheme.background))
+                    )
+                )
+                Box(Modifier.fillMaxSize().storyGestures(false))
+                if (isList) ListStoryBody(story) else TextStoryBody(story)
+                Column(Modifier.fillMaxWidth()) {
+                    ProgressBars()
+                    StoryUser(story)
+                }
+                Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (isList) listCaption(story) else "",
+                        color = colorResource(R.color.bg_opp), fontSize = 16.sp, maxLines = 3,
+                        modifier = Modifier.weight(1f).padding(12.dp),
+                    )
+                    StoryActions(story)
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun StoryBackdrop(story: Activity) {
+        val animated = remember { PrefManager.getVal<Boolean>(PrefName.BannerAnimations) }
+        val cover = story.media?.coverImage?.extraLarge ?: story.media?.coverImage?.large
+        AndroidView(
+            factory = { ctx -> (if (animated) KenBurnsView(ctx) else ImageView(ctx)).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+            update = { blurImage(it as ImageView, story.media?.bannerImage ?: cover) },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+
+    @Composable
+    private fun ProgressBars() {
+        val primary = MaterialTheme.colorScheme.primary
+        val onPrimary = MaterialTheme.colorScheme.onPrimary
+        Row(Modifier.fillMaxWidth().height(24.dp).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            for (i in 1..activityList.size) {
+                val fill = when {
+                    i < storyIndex -> 1f
+                    i == storyIndex -> percent / 100f
+                    else -> 0f
+                }
+                Box(Modifier.weight(1f).padding(horizontal = 3.dp).height(4.dp).background(primary)) {
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(fill).background(onPrimary))
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun StoryUser(story: Activity) {
+        Row(
+            Modifier.fillMaxWidth().clickable { openProfile(story) }.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            NetworkImage(story.user?.avatar?.large ?: story.user?.avatar?.medium, Modifier.size(32.dp).clip(CircleShape))
+            Text(story.user?.name.orEmpty(), color = colorResource(R.color.bg_opp), fontSize = 16.sp, modifier = Modifier.padding(4.dp))
+            Text("•", color = colorResource(R.color.bg_opp), fontSize = 18.sp, modifier = Modifier.padding(4.dp).alpha(0.6f))
+            Text(
+                ActivityItemBuilder.getDateTime(story.createdAt), color = colorResource(R.color.bg_opp),
+                fontSize = 14.sp, modifier = Modifier.weight(1f).padding(6.dp).alpha(0.6f),
+            )
+        }
+    }
+
+    private fun openProfile(story: Activity) {
+        val uid = story.user?.id ?: story.userId
+        val uname = story.user?.name
+        if ((uid != null && uid > 0) || !uname.isNullOrBlank()) {
+            context.startActivity(
+                Intent(context, ProfileActivity::class.java).apply {
+                    if (uid != null && uid > 0) putExtra("userId", uid)
+                    if (!uname.isNullOrBlank()) putExtra("username", uname)
+                }
+            )
+        }
+    }
+
+    @Composable
+    private fun ListStoryBody(story: Activity) {
+        val cover = story.media?.coverImage?.extraLarge ?: story.media?.coverImage?.large
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Surface(shape = RoundedCornerShape(16.dp), shadowElevation = 4.dp, modifier = Modifier.padding(32.dp)) {
+                NetworkImage(
+                    cover,
+                    Modifier.size(width = 172.dp, height = 256.dp).clickable {
+                        context.startActivity(Intent(context, MediaDetailsActivity::class.java).putExtra("mediaId", story.media?.id))
+                    },
+                )
+            }
+        }
+    }
+
+    private fun listCaption(story: Activity): String {
+        val status = story.status?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+        val finished = story.status?.let { s ->
+            listOf("completed", "plans", "repeating", "paused", "dropped").any { s.contains(it) }
+        } == true
+        val suffix = if (!finished) "of ${story.media?.title?.userPreferred}" else ""
+        return "$status ${story.progress ?: story.media?.title?.userPreferred} $suffix"
+    }
+
+    @Composable
+    private fun TextStoryBody(story: Activity) {
+        val raw = (if (story.typename == "MessageActivity") story.message else story.text) ?: ""
+        val links = remember(story.id) { AnilistLinkParser.extractAnilistLinks(raw) }
+        var html by remember(story.id) {
+            mutableStateOf(AnilistLinkParser.removeAnilistUrlsFromHtml(AniMarkdown.getBasicAniHTML(raw)))
+        }
+        var previews by remember(story.id) { mutableStateOf<List<ani.dantotsu.media.Media>>(emptyList()) }
+        LaunchedEffect(story.id) {
+            if (links.isEmpty()) return@LaunchedEffect
+            val mediaList = withContext(Dispatchers.IO) { Anilist.query.getMediaList(links.map { it.id }.distinct()) }
+            val map = mediaList?.associateBy { it.id } ?: emptyMap()
+            if (map.isNotEmpty()) {
+                html = AnilistLinkParser.replaceAnilistUrlsInHtml(
+                    AniMarkdown.getBasicAniHTML(raw), map.mapValues { (_, media) -> media.userPreferredName }
+                )
+            }
+            previews = links.mapNotNull { map[it.id] }
+        }
+        val markwon = remember { buildMarkwon(context, false) }
+        Column(
+            Modifier.fillMaxSize().padding(top = 88.dp, bottom = 108.dp).storyGestures(true)
+                .verticalScroll(rememberScrollState()).padding(16.dp),
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    TextView(ctx).apply {
+                        setTextColor(ctx.getColor(R.color.bg_white))
+                        textSize = 18f
+                        gravity = Gravity.CENTER
+                    }
+                },
+                update = { markwon.setMarkdown(it, html) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            previews.forEach { media ->
+                AndroidView({ ctx -> AnilistLinkPreviewView(ctx).also { it.setMediaData(media) } }, Modifier.fillMaxWidth())
+            }
+        }
+    }
+
+    @Composable
+    private fun StoryActions(story: Activity) {
+        val userList = remember(story.id) {
+            arrayListOf<User>().also { list ->
+                story.likes?.forEach { i ->
+                    list.add(User(i.id, i.name.toString(), i.avatar?.medium, i.bannerImage, isFollowing = i.isFollowing, isFollower = i.isFollower))
+                }
+            }
+        }
+        val opp = colorResource(R.color.bg_opp)
+        Row(
+            Modifier.clickable { openReplies(story) }.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_round_comment_24), null, tint = opp)
+            Text(story.replyCount.toString(), color = opp, fontSize = 15.sp, modifier = Modifier.padding(4.dp))
+        }
+        Row(
+            Modifier.combinedClickable(onClick = { like() }, onLongClick = { showLikes(story, userList) }).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_round_favorite_24), null, tint = if (story.isLiked == true) colorResource(R.color.yt_red) else opp)
+            Text((story.likeCount ?: 0).toString(), color = opp, fontSize = 15.sp, modifier = Modifier.padding(4.dp))
+        }
+    }
+
+    private fun openReplies(story: Activity) {
+        val host = context as? FragmentActivity ?: return
+        pause()
+        RepliesBottomDialog.newInstance(story.id).apply {
+            onDialogClosed = {
+                host.window?.decorView?.post {
+                    if (!host.isFinishing && !host.isDestroyed && host.hasWindowFocus()) resume()
+                }
+            }
+        }.show(host.supportFragmentManager, "replies")
+    }
+
+    private fun showLikes(story: Activity, userList: ArrayList<User>) {
+        val host = context as? FragmentActivity ?: return
+        if (userList.isNotEmpty() || (story.likeCount ?: 0) <= 0) {
+            UsersDialogFragment().apply {
+                userList(userList)
+                show(host.supportFragmentManager, "dialog")
+            }
+            return
+        }
+        pause()
+        CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
+            val feed = Anilist.query.getFeed(userId = null, page = 1, activityId = story.id)
+            val fetchedLikes = feed?.data?.page?.activities?.firstOrNull()?.likes
+            withContext(Dispatchers.Main) {
+                if (host.isFinishing || host.isDestroyed) return@withContext
+                val fetched = arrayListOf<User>()
+                fetchedLikes?.forEach { i ->
+                    fetched.add(User(i.id, i.name.toString(), i.avatar?.medium, i.bannerImage, isFollowing = i.isFollowing, isFollower = i.isFollower))
+                }
+                if (fetched.isNotEmpty()) {
+                    story.likes = fetchedLikes
+                    userList.clear()
+                    userList.addAll(fetched)
+                }
+                UsersDialogFragment().apply {
+                    userList(if (fetched.isNotEmpty()) fetched else userList)
+                    show(host.supportFragmentManager, "dialog")
+                }
+            }
         }
     }
 
     fun like() {
-        val story = activityList[storyIndex - 1]
-        val likeColor = ContextCompat.getColor(context, R.color.yt_red)
-        val notLikeColor = ContextCompat.getColor(context, R.color.bg_opp)
-        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-        scope.launch {
+        val story = activityList.getOrNull(storyIndex - 1) ?: return
+        CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
             val res = Anilist.mutation.toggleLike(story.id, "ACTIVITY")
             withContext(Dispatchers.Main) {
                 if (res != null) {
-                    if (story.isLiked == true) {
-                        story.likeCount = story.likeCount?.minus(1)
-                    } else {
-                        story.likeCount = story.likeCount?.plus(1)
-                    }
-                    binding.activityLikeCount.text = (story.likeCount ?: 0).toString()
+                    story.likeCount = if (story.isLiked == true) story.likeCount?.minus(1) else story.likeCount?.plus(1)
                     story.isLiked = !story.isLiked!!
-                    binding.activityLike.setColorFilter(if (story.isLiked == true) likeColor else notLikeColor)
-
+                    interactionVersion++
                 } else {
                     snackString("Failed to like activity")
                 }
-            }
-        }
-    }
-
-    private fun addLinkPreviews(links: List<AnilistLinkParser.AnilistLink>, originalText: String) {
-        binding.linkPreviewContainer.removeAllViews()
-        if (links.isEmpty()) {
-            binding.linkPreviewContainer.visibility = GONE
-            return
-        }
-        binding.linkPreviewContainer.visibility = VISIBLE
-        val mediaIds = links.map { it.id }.distinct()
-        val fragmentActivity = context as? FragmentActivity
-        if (fragmentActivity != null && mediaIds.isNotEmpty()) {
-            fragmentActivity.lifecycleScope.launch {
-                val mediaList = withContext(Dispatchers.IO) {
-                    Anilist.query.getMediaList(mediaIds)
-                }
-                val mediaMap = mediaList?.associateBy { it.id } ?: emptyMap()
-                withContext(Dispatchers.Main) {
-                    // Re-render the text view: replace AniList URLs with media titles
-                    if (mediaMap.isNotEmpty() && !(context as android.app.Activity).isDestroyed) {
-                        val titleMap = mediaMap.mapValues { (_, media) -> media.userPreferredName }
-                        val htmlWithTitles = AnilistLinkParser.replaceAnilistUrlsInHtml(
-                            AniMarkdown.getBasicAniHTML(originalText), titleMap
-                        )
-                        val markwon = buildMarkwon(context, false)
-                        markwon.setMarkdown(binding.textActivity, htmlWithTitles)
-                    }
-                    // Add preview cards
-                    links.forEach { link ->
-                        val previewView = AnilistLinkPreviewView(context)
-                        val media = mediaMap[link.id]
-                        if (media != null) {
-                            previewView.setMediaData(media)
-                        } else {
-                            previewView.visibility = GONE
-                        }
-                        binding.linkPreviewContainer.addView(previewView)
-                    }
-                }
-            }
-        }
-    }
-
-    private var startClickTime = 0L
-    private var startX = 0f
-    private var startY = 0f
-    private var isLongPress = false
-    private val swipeThreshold = 100
-    override fun onTouch(view: View, event: MotionEvent): Boolean {
-        onTouchView(view, event)
-        return true
-    }
-
-    private fun handleTouchUp(
-        event: MotionEvent,
-        isText: Boolean,
-        leftHalf: Int,
-        leftQuarter: Double,
-        rightQuarter: Double
-    ) {
-        val maxClickDuration = 200
-        val clickDuration = Calendar.getInstance().timeInMillis - startClickTime
-        if (clickDuration < maxClickDuration && !isLongPress) {
-            if (isText) {
-                if (event.x < leftQuarter) {
-                    leftPanelTouch()
-                } else if (event.x > rightQuarter) {
-                    rightPanelTouch()
-                } else {
-                    resume()
-                }
-            } else {
-                if (event.x < leftHalf) {
-                    leftPanelTouch()
-                } else {
-                    rightPanelTouch()
-                }
-            }
-        } else {
-            resume()
-        }
-        val deltaX = event.x - startX
-        val deltaY = event.y - startY
-        if (abs(deltaX) > swipeThreshold && !(abs(deltaY) > 10)) {
-            if (deltaX > 0) onStoriesPrevious()
-            else onStoriesCompleted()
-        }
-    }
-
-    private fun onTouchView(view: View, event: MotionEvent, isText: Boolean = false) {
-        val screenWidth = view.width
-        val leftHalf = screenWidth / 2
-        val leftQuarter = screenWidth * 0.15
-        val rightQuarter = screenWidth * 0.85
-        when (event.action) {
-            MotionEvent.ACTION_DOWN -> {
-                startX = event.x
-                startY = event.y
-                startClickTime = Calendar.getInstance().timeInMillis
-                pause()
-                isLongPress = false
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                val deltaX = event.x - startX
-                val deltaY = event.y - startY
-                if (!isLongPress && (abs(deltaX) > swipeThreshold || abs(deltaY) > swipeThreshold)) {
-                    isLongPress = true
-                }
-            }
-
-            MotionEvent.ACTION_UP -> {
-                handleTouchUp(event, isText, leftHalf, leftQuarter, rightQuarter)
             }
         }
     }
