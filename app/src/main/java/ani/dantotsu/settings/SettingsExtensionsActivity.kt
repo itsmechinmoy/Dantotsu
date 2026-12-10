@@ -1,14 +1,42 @@
 package ani.dantotsu.settings
 
 import android.content.Intent
+import android.widget.ImageView
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import ani.dantotsu.ui.theme.DantotsuTheme
+import eu.kanade.tachiyomi.util.system.openInBrowser
 import android.view.HapticFeedbackConstants
-import android.view.LayoutInflater
 import android.view.ViewGroup
 import ani.dantotsu.R
 import ani.dantotsu.copyToClipboard
 import ani.dantotsu.util.TextBoxState
 import ani.dantotsu.util.textBoxView
-import ani.dantotsu.databinding.ItemRepositoryBinding
 import ani.dantotsu.media.MediaType
 import ani.dantotsu.parsers.ExtensionRepoMetaHelper
 import ani.dantotsu.parsers.ParserTestActivity
@@ -103,43 +131,60 @@ object ExtensionsScreen : SettingsScreen("extensions", R.string.extensions, R.dr
     )
 
     private fun listRepos(box: ViewGroup, key: PrefName) {
-        PrefManager.getVal<Set<String>>(key).forEach { item ->
-            val view = ItemRepositoryBinding.inflate(LayoutInflater.from(box.context), box, true)
-            view.root.tag = item
-            ExtensionRepoMetaHelper.bindRepoMetadataViews(
-                repoUrl = item,
-                meta = ExtensionRepoMetaHelper.getCachedMeta(item),
-                iconView = view.repositoryIcon,
-                nameView = view.repositoryName,
-                urlView = view.repositoryItem,
-                discordView = view.repositoryDiscord,
-                websiteView = view.repositoryWebsite,
-                gitRepoView = view.repositoryGithub,
-                makeTextClickable = false,
-            )
-            CoroutineScope(Dispatchers.Main).launch {
-                val meta = ExtensionRepoMetaHelper.getMeta(item)
-                if (view.root.tag == item && view.root.isAttachedToWindow) {
-                    ExtensionRepoMetaHelper.bindRepoMetadataViews(
-                        repoUrl = item,
-                        meta = meta,
-                        iconView = view.repositoryIcon,
-                        nameView = view.repositoryName,
-                        urlView = view.repositoryItem,
-                        discordView = view.repositoryDiscord,
-                        websiteView = view.repositoryWebsite,
-                        gitRepoView = view.repositoryGithub,
-                        makeTextClickable = false,
-                    )
-                }
-            }
-            view.root.setOnLongClickListener {
-                it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                copyToClipboard(item, true)
-                true
-            }
+        box.removeAllViews()
+        val repos = PrefManager.getVal<Set<String>>(key).toList()
+        if (repos.isNotEmpty()) {
+            box.addView(ComposeView(box.context).apply {
+                setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                setContent { DantotsuTheme { Column { repos.forEach { RepoRow(it) } } } }
+            })
         }
-        box.visibility = if (box.childCount > 0) android.view.View.VISIBLE else android.view.View.GONE
+        box.visibility = if (repos.isNotEmpty()) android.view.View.VISIBLE else android.view.View.GONE
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun RepoRow(item: String) {
+        val context = LocalContext.current
+        val view = LocalView.current
+        var meta by remember(item) { mutableStateOf(ExtensionRepoMetaHelper.getCachedMeta(item)) }
+        LaunchedEffect(item) { meta = ExtensionRepoMetaHelper.getMeta(item) }
+        val cleanUrl = ExtensionRepoMetaHelper.cleanShownUrl(item)
+        val name = meta?.name?.takeIf { it.isNotBlank() } ?: meta?.shortName?.takeIf { it.isNotBlank() } ?: cleanUrl
+        val pageUrl = ExtensionRepoMetaHelper.getRepoPageUrl(item, meta)
+        val displayUrl = pageUrl?.removePrefix("https://")?.removePrefix("http://") ?: cleanUrl
+        val website = meta?.website?.takeIf { it.isNotBlank() && it != pageUrl && it != "$pageUrl/" }
+        val discord = meta?.discord?.takeIf { it.isNotBlank() }
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 8.dp).combinedClickable(
+                onClick = {},
+                onLongClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    copyToClipboard(item, true)
+                },
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AndroidView(
+                { ctx -> ImageView(ctx).apply { setImageResource(R.drawable.ic_label_24) } },
+                Modifier.padding(end = 8.dp).size(24.dp),
+                update = { ExtensionRepoMetaHelper.bindRepoIcon(it, item, meta) },
+            )
+            Column(Modifier.weight(1f).padding(end = 4.dp)) {
+                Text(name, color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp)
+                Text(displayUrl, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            }
+            @Composable
+            fun Link(icon: Int, url: String) {
+                Icon(
+                    painterResource(icon), null, tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(start = 2.dp).size(26.dp).clickable { context.openInBrowser(url) }.padding(4.dp),
+                )
+            }
+            if (discord != null) Link(R.drawable.ic_discord, discord)
+            if (website != null) Link(R.drawable.ic_globe_24, website)
+            if (pageUrl != null) Link(R.drawable.ic_github, pageUrl)
+        }
     }
 
     private fun editUserAgent(host: SettingsHost) = with(host.activity) {

@@ -3,9 +3,18 @@ package ani.dantotsu.settings
 import ani.dantotsu.settings.rows.ChoiceSheet
 import ani.dantotsu.settings.rows.ChoiceOption
 import android.content.Intent
-import android.widget.ImageButton
-import android.widget.LinearLayout
-import androidx.core.view.children
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import ani.dantotsu.util.composeDialogView
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
@@ -23,8 +32,6 @@ import ani.dantotsu.settings.rows.SettingsScreenActivity
 import ani.dantotsu.settings.rows.actionRow
 import ani.dantotsu.toast
 import ani.dantotsu.util.customAlertDialog
-import com.google.android.material.textfield.TextInputEditText
-import com.google.android.material.textfield.TextInputLayout
 import kotlinx.coroutines.launch
 
 /** Settings > Accounts > AniList settings: account settings stored on AniList. */
@@ -33,55 +40,48 @@ class AnilistSettingsActivity : SettingsScreenActivity() {
 
     /** Custom list names for anime or manga in an editor dialog; Save sends them to AniList. */
     internal fun editCustomLists(isAnime: Boolean) {
-        val pad = (16 * resources.displayMetrics.density).toInt()
-        val container = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, 0, pad, 0)
-            addView(container)
-            addView(ImageButton(context).apply {
-                setImageResource(R.drawable.ic_round_add_circle_outline_24)
-                contentDescription = getString(R.string.add_custom_list)
-                val attrs = context.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackgroundBorderless))
-                background = attrs.getDrawable(0)
-                attrs.recycle()
-                setOnClickListener { addCustomListItem("", container, isAnime) }
-            }, LinearLayout.LayoutParams(pad * 3, pad * 3))
-        }
+        val names = mutableStateListOf<String>()
         val current = if (isAnime) Anilist.animeCustomLists else Anilist.mangaCustomLists
-        current?.forEach { addCustomListItem(it, container, isAnime) }
+        current?.let { names.addAll(it) }
+        val saved = current.orEmpty()
+        val content = composeDialogView {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                names.forEachIndexed { index, name ->
+                    OutlinedTextField(
+                        value = name, onValueChange = { names[index] = it }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        trailingIcon = {
+                            IconButton(onClick = {
+                                val trimmed = names[index]
+                                if (trimmed.isNotEmpty() && saved.contains(trimmed)) {
+                                    customAlertDialog().apply {
+                                        setTitle(getString(R.string.delete_custom_list))
+                                        setMessage(getString(R.string.delete_custom_list_confirm, trimmed))
+                                        setPosButton(getString(R.string.delete)) {
+                                            deleteCustomList(trimmed, isAnime)
+                                            names.remove(trimmed)
+                                        }
+                                        setNegButton(getString(R.string.cancel))
+                                    }.show()
+                                } else {
+                                    names.removeAt(index)
+                                }
+                            }) { Icon(painterResource(R.drawable.ic_round_delete_24), null) }
+                        },
+                    )
+                }
+                IconButton(onClick = { names.add("") }, modifier = Modifier.padding(top = 4.dp)) {
+                    Icon(painterResource(R.drawable.ic_round_add_circle_outline_24), stringResource(R.string.add_custom_list))
+                }
+            }
+        }
         customAlertDialog().apply {
             setTitle(getString(if (isAnime) R.string.custom_anime_list else R.string.custom_manga_list))
             setCustomView(content)
-            setPosButton(getString(R.string.save)) { saveCustomLists(container, isAnime) }
+            setPosButton(getString(R.string.save)) { saveCustomLists(names.toList(), isAnime) }
             setNegButton(getString(R.string.cancel))
             show()
         }
-    }
-
-    private fun addCustomListItem(listName: String, container: LinearLayout, isAnime: Boolean) {
-        val item = layoutInflater.inflate(R.layout.item_custom_list, container, false)
-        val input = item.findViewById<TextInputLayout>(R.id.customListItem)
-        val editText = input.editText as? TextInputEditText
-        editText?.setText(listName)
-        input.setEndIconOnClickListener {
-            val name = editText?.text.toString()
-            val saved = if (isAnime) Anilist.animeCustomLists else Anilist.mangaCustomLists
-            if (name.isNotEmpty() && saved?.contains(name) == true) {
-                customAlertDialog().apply {
-                    setTitle(getString(R.string.delete_custom_list))
-                    setMessage(getString(R.string.delete_custom_list_confirm, name))
-                    setPosButton(getString(R.string.delete)) {
-                        deleteCustomList(name, isAnime)
-                        container.removeView(item)
-                    }
-                    setNegButton(getString(R.string.cancel))
-                }.show()
-            } else {
-                container.removeView(item)
-            }
-        }
-        container.addView(item)
     }
 
     private fun deleteCustomList(name: String, isAnime: Boolean) {
@@ -102,11 +102,8 @@ class AnilistSettingsActivity : SettingsScreenActivity() {
     }
 
     /** AniList takes both lists in one call; the side not being edited is sent unchanged. */
-    private fun saveCustomLists(container: LinearLayout, isAnime: Boolean) {
-        val edited = container.children
-            .mapNotNull { (it.findViewById<TextInputLayout>(R.id.customListItem).editText as? TextInputEditText)?.text?.toString() }
-            .filter { it.isNotEmpty() }
-            .toList()
+    private fun saveCustomLists(names: List<String>, isAnime: Boolean) {
+        val edited = names.filter { it.isNotEmpty() }
         val anime = if (isAnime) edited else Anilist.animeCustomLists.orEmpty()
         val manga = if (isAnime) Anilist.mangaCustomLists.orEmpty() else edited
         lifecycleScope.launch {
