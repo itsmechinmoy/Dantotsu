@@ -3,10 +3,11 @@ package ani.dantotsu.util
 import android.content.Context
 import android.content.res.Resources
 import android.view.LayoutInflater
+import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import androidx.core.content.ContextCompat
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ItemChipBinding
+import ani.dantotsu.suffixChip
 import ani.dantotsu.media.MediaNameAdapter
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
@@ -26,11 +27,7 @@ object PaginationChipHelper {
         var select: Chip? = null
         for (position in arr.indices) {
             val last = if (position + 1 == arr.size) names.size else limit * (position + 1)
-            val chip = ItemChipBinding.inflate(
-                LayoutInflater.from(context),
-                chipGroup,
-                false
-            ).root
+            val chip = suffixChip(context, ChipGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             chip.isCheckable = true
             
             fun selectedChip() {

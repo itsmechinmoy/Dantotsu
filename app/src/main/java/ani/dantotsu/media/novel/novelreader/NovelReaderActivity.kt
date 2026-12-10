@@ -618,12 +618,12 @@ class NovelReaderActivity : AppCompatActivity() {
         context: Context,
         private val items: List<String>,
         var selectedIndex: Int = 0
-    ) : NoPaddingArrayAdapter<String>(context, R.layout.item_dropdown, items) {
+    ) : NoPaddingArrayAdapter<String>(context, items) {
 
         override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
             val inflater = android.view.LayoutInflater.from(parent.context)
             val textView = convertView as? TextView
-                ?: inflater.inflate(R.layout.item_dropdown, parent, false) as TextView
+                ?: ani.dantotsu.dropdownItemView(parent.context)
 
             val isSelected = position == selectedIndex
             val original = items.getOrElse(position) { "" }

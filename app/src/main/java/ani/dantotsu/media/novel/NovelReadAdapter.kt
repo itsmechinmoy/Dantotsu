@@ -13,6 +13,7 @@ import androidx.core.content.ContextCompat.startActivity
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
+import ani.dantotsu.DropdownAdapter
 import ani.dantotsu.R
 import ani.dantotsu.media.SourceOptionsSpec
 import ani.dantotsu.media.SourceOptionsState
@@ -128,10 +129,7 @@ class NovelReadAdapter(
         }
         val displayNames = novelReadSources.names.filter { it != "Local" }
         binding.mediaSource.setAdapter(
-            ArrayAdapter(
-                fragment.requireContext(),
-                R.layout.item_dropdown,
-                displayNames
+            DropdownAdapter(fragment.requireContext(), displayNames
             )
         )
         updateLayoutForSource(binding, source)

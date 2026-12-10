@@ -463,7 +463,7 @@ class MangaReaderActivity : AppCompatActivity() {
 
     private fun setupChapterSelector() {
         binding.mangaReaderChapterSelect.adapter =
-            NoPaddingArrayAdapter(this, R.layout.item_dropdown, chaptersTitleArr)
+            NoPaddingArrayAdapter(this, chaptersTitleArr)
         binding.mangaReaderChapterSelect.setSelection(currentChapterIndex)
         binding.mangaReaderChapterSelect.onItemSelectedListener =
             object : AdapterView.OnItemSelectedListener {

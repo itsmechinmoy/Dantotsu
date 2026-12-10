@@ -1245,7 +1245,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         progressManager.episodeTitleArr = episodeTitleArr
         progressManager.currentEpisodeIndex = currentEpisodeIndex
 
-        episodeTitle.adapter = NoPaddingArrayAdapter(this, R.layout.item_dropdown, episodeTitleArr)
+        episodeTitle.adapter = NoPaddingArrayAdapter(this, episodeTitleArr)
         episodeTitle.setSelection(currentEpisodeIndex)
         episodeTitle.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p0: AdapterView<*>?, p1: View?, position: Int, p3: Long) {

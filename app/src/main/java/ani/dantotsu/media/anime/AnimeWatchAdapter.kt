@@ -5,6 +5,7 @@ import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import com.google.android.material.chip.ChipGroup
 import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.ImageButton
@@ -18,6 +19,7 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.FileUrl
+import ani.dantotsu.DropdownAdapter
 import ani.dantotsu.R
 import ani.dantotsu.currActivity
 import ani.dantotsu.currContext
@@ -26,7 +28,7 @@ import ani.dantotsu.media.SourceOptionsSpec
 import ani.dantotsu.media.SourceOptionsState
 import ani.dantotsu.media.StyleOption
 import ani.dantotsu.media.sourceOptionsView
-import ani.dantotsu.databinding.ItemChipBinding
+import ani.dantotsu.suffixChip
 import ani.dantotsu.databinding.ItemMediaSourceBinding
 import ani.dantotsu.displayTimer
 import ani.dantotsu.isOnline
@@ -90,10 +92,7 @@ class AnimeWatchAdapter(
         if (newIndex in 0 until watchSources.names.size) {
             val displayNames = watchSources.names.filter { it != "Local" }
             b.mediaSource.setAdapter(
-                ArrayAdapter(
-                    fragment.requireContext(),
-                    R.layout.item_dropdown,
-                    displayNames
+                DropdownAdapter(fragment.requireContext(), displayNames
                 )
             )
             b.mediaSource.setText(watchSources.names[newIndex], false)
@@ -199,10 +198,7 @@ class AnimeWatchAdapter(
 
         val displayNames = watchSources.names.filter { it != "Local" }
         binding.mediaSource.setAdapter(
-            ArrayAdapter(
-                fragment.requireContext(),
-                R.layout.item_dropdown,
-                displayNames
+            DropdownAdapter(fragment.requireContext(), displayNames
             )
         )
 
@@ -416,11 +412,7 @@ class AnimeWatchAdapter(
             for (position in arr.indices) {
                 val last = if (position + 1 == arr.size) names.size else limit * (position + 1)
                 val chip =
-                    ItemChipBinding.inflate(
-                        LayoutInflater.from(fragment.context),
-                        binding.mediaSourceChipGroup,
-                        false
-                    ).root
+                    suffixChip(fragment.requireContext(), ChipGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 chip.isCheckable = true
                 fun selected() {
                     chip.isChecked = true
@@ -683,10 +675,7 @@ class AnimeWatchAdapter(
                 if (languages.size > 1) {
                     binding?.mediaSourceLanguageContainer?.visibility = View.VISIBLE
                     binding?.mediaSourceLanguage?.setAdapter(
-                        ArrayAdapter(
-                            fragment.requireContext(),
-                            R.layout.item_dropdown,
-                            languages
+                        DropdownAdapter(fragment.requireContext(), languages
                         )
                     )
                     binding?.mediaSourceLanguage?.setText(
@@ -718,10 +707,7 @@ class AnimeWatchAdapter(
         val selectedText = determineActiveScanlatorLabel(allText)
 
         binding.mediaSourceScanlator.setText(selectedText, false)
-        val adapter = ArrayAdapter(
-            fragment.requireContext(),
-            R.layout.item_dropdown,
-            listOf(allText) + options
+        val adapter = DropdownAdapter(fragment.requireContext(), listOf(allText) + options
         )
         binding.mediaSourceScanlator.setAdapter(adapter)
         binding.mediaSourceScanlator.setOnItemClickListener { _, _, i, _ ->

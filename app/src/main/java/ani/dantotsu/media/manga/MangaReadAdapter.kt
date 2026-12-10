@@ -18,6 +18,7 @@ import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
+import ani.dantotsu.DropdownAdapter
 import ani.dantotsu.R
 import ani.dantotsu.currActivity
 import ani.dantotsu.currContext
@@ -169,10 +170,7 @@ class MangaReadAdapter(
         }
         val displayNames = mangaReadSources.names.filter { it != "Local" }
         binding.mediaSource.setAdapter(
-            ArrayAdapter(
-                fragment.requireContext(),
-                R.layout.item_dropdown,
-                displayNames
+            DropdownAdapter(fragment.requireContext(), displayNames
             )
         )
         binding.mediaSourceTitle.isSelected = true
@@ -492,10 +490,7 @@ class MangaReadAdapter(
                         parser.extension.sources.firstOrNull()?.lang ?: "Unknown"
                     )
                 }
-                val adapter = ArrayAdapter(
-                    fragment.requireContext(),
-                    R.layout.item_dropdown,
-                    parser.extension.sources.map { LanguageMapper.getLanguageName(it.lang) }
+                val adapter = DropdownAdapter(fragment.requireContext(), parser.extension.sources.map { LanguageMapper.getLanguageName(it.lang) }
                 )
                 val items = adapter.count
                 binding?.mediaSourceLanguageContainer?.isVisible = items > 1
@@ -523,10 +518,7 @@ class MangaReadAdapter(
             }
 
             binding.mediaSourceScanlator.setText(selectedText, false)
-            val adapter = ArrayAdapter(
-                fragment.requireContext(),
-                R.layout.item_dropdown,
-                dropdownItems
+            val adapter = DropdownAdapter(fragment.requireContext(), dropdownItems
             )
             binding.mediaSourceScanlator.setAdapter(adapter)
             binding.mediaSourceScanlator.setOnItemClickListener { _, _, i, _ ->

@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.FileUrl
+import ani.dantotsu.DropdownAdapter
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.FuzzyDate
@@ -453,10 +454,7 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
             }
 
             b.torrentFolderDropdown.setText(dropdownLabels[0], false)
-            val dropdownAdapter = ArrayAdapter(
-                requireContext(),
-                R.layout.item_dropdown,
-                dropdownLabels
+            val dropdownAdapter = DropdownAdapter(requireContext(), dropdownLabels
             )
             b.torrentFolderDropdown.setAdapter(dropdownAdapter)
 

@@ -21,7 +21,6 @@ import ani.dantotsu.App.Companion.context
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.AnilistSearch.SearchType
-import ani.dantotsu.databinding.ItemChipBinding
 import ani.dantotsu.databinding.ItemSearchHeaderBinding
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.others.imagesearch.ImageSearchActivity
@@ -229,19 +228,21 @@ class SearchAdapter(private val activity: SearchActivity, private val type: Sear
         RecyclerView.Adapter<SearchChipAdapter.SearchChipViewHolder>() {
         private var chips = activity.aniMangaResult.toChipList()
 
-        inner class SearchChipViewHolder(val binding: ItemChipBinding) :
-            RecyclerView.ViewHolder(binding.root)
+        inner class SearchChipViewHolder(val chip: com.google.android.material.chip.Chip) :
+            RecyclerView.ViewHolder(chip)
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SearchChipViewHolder {
-            val binding =
-                ItemChipBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            return SearchChipViewHolder(binding)
+            val chip = ani.dantotsu.suffixChip(
+                parent.context,
+                RecyclerView.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+            )
+            return SearchChipViewHolder(chip)
         }
 
 
         override fun onBindViewHolder(holder: SearchChipViewHolder, position: Int) {
             val chip = chips[position]
-            holder.binding.root.apply {
+            holder.chip.apply {
                 text = chip.text.replace("_", " ")
                 setOnClickListener {
                     activity.aniMangaResult.removeChip(chip)
