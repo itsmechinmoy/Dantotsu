@@ -1,74 +1,97 @@
 package ani.dantotsu.profile.activity
 
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.core.content.ContextCompat
-import ani.dantotsu.BottomSheetDialogFragment
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
-import ani.dantotsu.databinding.BottomSheetActivityFilterBinding
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.theme.PoppinsFamily
 
-class ActivityFilterBottomSheet : BottomSheetDialogFragment() {
-
-    private var _binding: BottomSheetActivityFilterBinding? = null
-    private val binding get() = _binding!!
+class ActivityFilterBottomSheet : ComposeBottomSheetFragment() {
 
     private var currentFilter: ActivityFilterType = ActivityFilterType.ALL
     private var onFilterApplied: ((ActivityFilterType) -> Unit)? = null
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetActivityFilterBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-
-        binding.filterChipGroup.check(getChipId(currentFilter))
-
-        binding.filterChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
-            val id = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
-
-            currentFilter = when (id) {
-                R.id.filterAll -> ActivityFilterType.ALL
-                R.id.filterText -> ActivityFilterType.TEXT
-                R.id.filterAnimeProgress -> ActivityFilterType.ANIME_PROGRESS
-                R.id.filterMangaProgress -> ActivityFilterType.MANGA_PROGRESS
-                R.id.filterAllProgress -> ActivityFilterType.ALL_PROGRESS
-                R.id.filterMessages -> ActivityFilterType.MESSAGES
-                R.id.filterPinned -> ActivityFilterType.PINNED
-                R.id.filterSubscribed -> ActivityFilterType.SUBSCRIBED
-                else -> return@setOnCheckedStateChangeListener
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    override fun Content() {
+        var selected by remember { mutableStateOf(currentFilter) }
+        val labels = listOf(
+            ActivityFilterType.ALL to R.string.all,
+            ActivityFilterType.TEXT to R.string.text,
+            ActivityFilterType.ANIME_PROGRESS to R.string.anime_progress,
+            ActivityFilterType.MANGA_PROGRESS to R.string.manga_progress,
+            ActivityFilterType.ALL_PROGRESS to R.string.all_progress,
+            ActivityFilterType.MESSAGES to R.string.messages,
+            ActivityFilterType.PINNED to R.string.pinned,
+            ActivityFilterType.SUBSCRIBED to R.string.subscribed_activities,
+        )
+        Column(Modifier.fillMaxWidth().padding(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 24.dp)) {
+            Text(
+                stringResource(R.string.filter_activity),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp),
+            )
+            Text(
+                stringResource(R.string.filter_activity_subtitle),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            HorizontalDivider(Modifier.padding(vertical = 16.dp))
+            Text(
+                stringResource(R.string.filter_by_type),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                labels.forEach { (type, label) ->
+                    FilterChip(
+                        selected = selected == type,
+                        onClick = { selected = type },
+                        label = { Text(stringResource(label)) },
+                    )
+                }
+            }
+            Button(
+                onClick = {
+                    onFilterApplied?.invoke(selected)
+                    dismiss()
+                },
+                modifier = Modifier.fillMaxWidth().padding(top = 24.dp).height(48.dp),
+            ) {
+                Text(
+                    stringResource(R.string.apply_filters),
+                    color = Color.White,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                )
             }
         }
-
-        binding.applyFiltersButton.setOnClickListener {
-            onFilterApplied?.invoke(currentFilter)
-            dismiss()
-        }
-    }
-
-    private fun getChipId(filter: ActivityFilterType): Int {
-        return when (filter) {
-            ActivityFilterType.ALL -> R.id.filterAll
-            ActivityFilterType.TEXT -> R.id.filterText
-            ActivityFilterType.ANIME_PROGRESS -> R.id.filterAnimeProgress
-            ActivityFilterType.MANGA_PROGRESS -> R.id.filterMangaProgress
-            ActivityFilterType.ALL_PROGRESS -> R.id.filterAllProgress
-            ActivityFilterType.MESSAGES -> R.id.filterMessages
-            ActivityFilterType.PINNED -> R.id.filterPinned
-            ActivityFilterType.SUBSCRIBED -> R.id.filterSubscribed
-        }
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
     }
 
     companion object {
