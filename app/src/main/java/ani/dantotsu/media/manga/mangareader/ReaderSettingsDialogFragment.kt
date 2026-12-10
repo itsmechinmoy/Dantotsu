@@ -1,32 +1,47 @@
 package ani.dantotsu.media.manga.mangareader
 
-import ani.dantotsu.util.orDefault
-import android.content.res.ColorStateList
-import android.graphics.Color
-import android.os.Bundle
-import android.view.LayoutInflater
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import android.view.View
-import android.view.ViewGroup
-import androidx.core.content.ContextCompat
-import ani.dantotsu.BottomSheetDialogFragment
+import androidx.fragment.app.FragmentActivity
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import ani.dantotsu.R
-import ani.dantotsu.databinding.BottomSheetCurrentReaderSettingsBinding
 import ani.dantotsu.media.manga.MangaCache
+import ani.dantotsu.media.manga.mangareader.webgpu.WebGpuManager
 import ani.dantotsu.settings.CurrentReaderSettings
 import ani.dantotsu.settings.CurrentReaderSettings.Directions
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.getThemeColor
-import com.google.android.material.slider.Slider
+import ani.dantotsu.ui.components.ChipChoiceLine
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.components.IconChoiceLine
+import ani.dantotsu.ui.components.InfoText
+import ani.dantotsu.ui.components.SectionLabel
+import ani.dantotsu.ui.components.SheetTabs
+import ani.dantotsu.ui.components.SheetTitleBar
+import ani.dantotsu.ui.components.SliderLine
+import ani.dantotsu.ui.components.SwitchLine
+import ani.dantotsu.util.orDefault
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import ani.dantotsu.media.manga.mangareader.webgpu.WebGpuManager
 
-import com.google.android.material.bottomsheet.BottomSheetBehavior
-
-class ReaderSettingsDialogFragment : BottomSheetDialogFragment() {
-    private var _binding: BottomSheetCurrentReaderSettingsBinding? = null
-    private val binding get() = _binding!!
+/** Live manga reader settings: every change is applied to the open reader straight away. */
+class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
 
     override fun onStart() {
         super.onStart()
@@ -40,513 +55,385 @@ class ReaderSettingsDialogFragment : BottomSheetDialogFragment() {
         }
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetCurrentReaderSettingsBinding.inflate(inflater, container, false)
-        return binding.root
+    private fun clearBitmaps() {
+        try { Injekt.get<MangaCache>().clearBitmaps() } catch (_: Exception) {}
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
+    @Composable
+    override fun Content() {
         val activity = requireActivity() as MangaReaderActivity
         val settings = activity.defaultSettings
-
         // Defensive null safety for settings deserialized from older versions
         settings.imageQuality = settings.imageQuality.orDefault(CurrentReaderSettings.ImageQuality.FAST)
         settings.layout = settings.layout.orDefault(CurrentReaderSettings.Layouts.CONTINUOUS)
-        settings.direction = settings.direction.orDefault(CurrentReaderSettings.Directions.TOP_TO_BOTTOM)
+        settings.direction = settings.direction.orDefault(Directions.TOP_TO_BOTTOM)
         settings.dualPageMode = settings.dualPageMode.orDefault(CurrentReaderSettings.DualPageModes.Automatic)
 
-        // Close button
-        binding.closeReaderSheet.setOnClickListener { dismiss() }
+        val layouts = stringArrayResource(R.array.manga_layouts)
+        val directions = stringArrayResource(R.array.manga_directions)
+        var tab by remember { mutableIntStateOf(0) }
+        var layout by remember { mutableIntStateOf(settings.layout.ordinal) }
 
-        // Subtitle indicator
-        binding.readerSheetSubtitle.text =
-            resources.getStringArray(R.array.manga_layouts)[settings.layout.ordinal]
-
-        // --- SEGMENTED TAB SWITCHING ---
-        val tabButtons = listOf(
-            binding.tabLayoutBtn,
-            binding.tabNavBtn,
-            binding.tabDisplayBtn,
-            binding.tabDataBtn
-        )
-        val tabContents = listOf(
-            binding.tabLayoutContent,
-            binding.tabNavContent,
-            binding.tabDisplayContent,
-            binding.tabDataContent
-        )
-
-        val primaryColor = requireContext().getThemeColor(androidx.appcompat.R.attr.colorPrimary)
-        val containerColor = requireContext().getThemeColor(com.google.android.material.R.attr.colorPrimaryContainer)
-        val unselectedColor = ContextCompat.getColor(requireContext(), R.color.grey_60)
-
-        fun selectTab(selectedIdx: Int) {
-            tabButtons.forEachIndexed { idx, btn ->
-                if (idx == selectedIdx) {
-                    btn.setBackgroundResource(R.drawable.badge_bg_rounded)
-                    btn.backgroundTintList = ColorStateList.valueOf(containerColor)
-                    btn.setTextColor(primaryColor)
-                } else {
-                    btn.setBackgroundColor(Color.TRANSPARENT)
-                    btn.setTextColor(unselectedColor)
+        Column(Modifier.fillMaxWidth()) {
+            SheetTitleBar(stringResource(R.string.reader_settings), layouts[layout]) { dismiss() }
+            SheetTabs(
+                listOf(
+                    stringResource(R.string.tab_layout), stringResource(R.string.tab_navigation),
+                    stringResource(R.string.tab_display), stringResource(R.string.tab_data_preload),
+                ),
+                tab,
+            ) { tab = it }
+            Column(Modifier.verticalScroll(rememberScrollState(), enabled = true).padding(bottom = 24.dp)) {
+                when (tab) {
+                    0 -> LayoutTab(activity, settings, layouts, directions, layout) { layout = it }
+                    1 -> NavigationTab(activity, settings)
+                    2 -> DisplayTab(activity, settings)
+                    else -> DataTab(activity, settings)
                 }
             }
-            tabContents.forEachIndexed { idx, layout ->
-                layout.visibility = if (idx == selectedIdx) View.VISIBLE else View.GONE
-            }
-            binding.readerSettingsScrollView.scrollTo(0, 0)
         }
-
-        tabButtons.forEachIndexed { idx, btn ->
-            btn.setOnClickListener { selectTab(idx) }
-        }
-
-        setupLayoutTab(activity, settings)
-        setupNavigationTab(activity, settings)
-        setupDisplayTab(activity, settings)
-        setupDataTab(activity, settings)
     }
 
-    private fun setupLayoutTab(activity: MangaReaderActivity, settings: CurrentReaderSettings) {
-        val layoutButtons = listOf(
-            binding.readerPaged,
-            binding.readerContinuousPaged,
-            binding.readerContinuous
-        )
+    @Composable
+    private fun LayoutTab(
+        activity: MangaReaderActivity,
+        settings: CurrentReaderSettings,
+        layouts: Array<String>,
+        directions: Array<String>,
+        layout: Int,
+        onLayout: (Int) -> Unit,
+    ) {
+        var direction by remember { mutableIntStateOf(settings.direction.ordinal) }
+        var dual by remember { mutableIntStateOf(settings.dualPageMode.ordinal) }
+        var sidePadding by remember { mutableFloatStateOf(settings.continuousSidePadding.toFloat()) }
+        var padding by remember { mutableStateOf(settings.padding) }
+        var crop by remember { mutableStateOf(settings.cropBorders) }
+        var wrap by remember { mutableStateOf(settings.wrapImages) }
 
-        binding.readerPadding.isEnabled = settings.layout.ordinal != 0
-        fun paddingAvailable(enable: Boolean) {
-            binding.readerPadding.isEnabled = enable
-        }
-
-        binding.readerLayoutText.text =
-            resources.getStringArray(R.array.manga_layouts)[settings.layout.ordinal]
-        var selectedLayoutBtn = layoutButtons[settings.layout.ordinal]
-        selectedLayoutBtn.alpha = 1f
-
-        layoutButtons.forEachIndexed { index, imageButton ->
-            imageButton.setOnClickListener {
-                selectedLayoutBtn.alpha = 0.33f
-                selectedLayoutBtn = imageButton
-                selectedLayoutBtn.alpha = 1f
-                settings.layout =
-                    CurrentReaderSettings.Layouts[index] ?: CurrentReaderSettings.Layouts.CONTINUOUS
-                val layoutText = resources.getStringArray(R.array.manga_layouts)[settings.layout.ordinal]
-                binding.readerLayoutText.text = layoutText
-                binding.readerSheetSubtitle.text = layoutText
+        IconChoiceLine(
+            stringResource(R.string.layout), layouts[layout],
+            listOf(R.drawable.ic_round_amp_stories_24, R.drawable.ic_round_view_array_24, R.drawable.ic_round_view_column_24),
+            layout,
+            { index ->
+                settings.layout = CurrentReaderSettings.Layouts[index] ?: CurrentReaderSettings.Layouts.CONTINUOUS
+                onLayout(settings.layout.ordinal)
                 activity.applySettings()
-                paddingAvailable(settings.layout.ordinal != 0)
-            }
-        }
-
-        binding.readerDirectionText.text =
-            resources.getStringArray(R.array.manga_directions)[settings.direction.ordinal]
-        binding.readerDirection.rotation = 90f * settings.direction.ordinal
-        binding.readerDirection.setOnClickListener {
-            settings.direction =
-                Directions[settings.direction.ordinal + 1] ?: Directions.TOP_TO_BOTTOM
-            binding.readerDirectionText.text =
-                resources.getStringArray(R.array.manga_directions)[settings.direction.ordinal]
-            binding.readerDirection.rotation = 90f * settings.direction.ordinal
-            activity.applySettings()
-        }
-
-        val dualList = listOf(
-            binding.readerDualNo,
-            binding.readerDualAuto,
-            binding.readerDualForce
+            },
+            descriptions = layouts.toList(),
         )
-
-        binding.readerDualPageText.text = settings.dualPageMode.toString()
-        var selectedDual = dualList[settings.dualPageMode.ordinal]
-        selectedDual.alpha = 1f
-
-        dualList.forEachIndexed { index, imageButton ->
-            imageButton.setOnClickListener {
-                selectedDual.alpha = 0.33f
-                selectedDual = imageButton
-                selectedDual.alpha = 1f
-                settings.dualPageMode = CurrentReaderSettings.DualPageModes[index]
-                    ?: CurrentReaderSettings.DualPageModes.Automatic
-                binding.readerDualPageText.text = settings.dualPageMode.toString()
+        // The direction button cycles through the four directions, as before.
+        IconChoiceLine(
+            stringResource(R.string.direction), directions[direction],
+            listOf(R.drawable.ic_round_swipe_up_alt_24), 0,
+            {
+                settings.direction = Directions[settings.direction.ordinal + 1] ?: Directions.TOP_TO_BOTTOM
+                direction = settings.direction.ordinal
                 activity.applySettings()
-            }
+            },
+        )
+        IconChoiceLine(
+            stringResource(R.string.dual_page), CurrentReaderSettings.DualPageModes[dual].toString(),
+            listOf(R.drawable.ic_round_close_24, R.drawable.ic_round_screen_rotation_24, R.drawable.ic_round_menu_book_24),
+            dual,
+            { index ->
+                settings.dualPageMode = CurrentReaderSettings.DualPageModes[index] ?: CurrentReaderSettings.DualPageModes.Automatic
+                dual = settings.dualPageMode.ordinal
+                activity.applySettings()
+            },
+        )
+        InfoText(stringResource(R.string.dual_page_info))
+        SliderLine(
+            stringResource(R.string.continuous_side_padding), "${sidePadding.toInt()}%", sidePadding, 0f, 25f, 1f,
+            onChange = {
+                sidePadding = it
+                val value = it.toInt()
+                settings.continuousSidePadding = value
+                PrefManager.setVal(PrefName.ContinuousSidePadding, value)
+                activity.applySidePadding(value)
+            },
+        )
+        SwitchLine(stringResource(R.string.spaced_pages), R.drawable.ic_round_space_bar_24, padding, enabled = layout != 0) {
+            padding = it; settings.padding = it; activity.applySettings()
         }
-
-        // Continuous Side Padding Slider
-        binding.readerContinuousPaddingSlider.value = settings.continuousSidePadding.toFloat()
-        binding.readerContinuousPaddingText.text = "${settings.continuousSidePadding}%"
-        binding.readerContinuousPaddingSlider.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) {
-                val paddingVal = value.toInt()
-                settings.continuousSidePadding = paddingVal
-                binding.readerContinuousPaddingText.text = "${paddingVal}%"
-                PrefManager.setVal(PrefName.ContinuousSidePadding, paddingVal)
-                activity.applySidePadding(paddingVal)
-            }
+        SwitchLine(stringResource(R.string.crop_borders), R.drawable.ic_round_auto_awesome_24, crop) {
+            crop = it; settings.cropBorders = it; activity.applySettings()
         }
-
-        binding.readerPadding.isChecked = settings.padding
-        binding.readerPadding.setOnCheckedChangeListener { _, isChecked ->
-            settings.padding = isChecked
-            activity.applySettings()
+        SwitchLine(stringResource(R.string.wrap_images), R.drawable.ic_round_fullscreen_24, wrap) {
+            wrap = it; settings.wrapImages = it; activity.applySettings()
         }
-
-        binding.readerCropBorders.isChecked = settings.cropBorders
-        binding.readerCropBorders.setOnCheckedChangeListener { _, isChecked ->
-            settings.cropBorders = isChecked
-            activity.applySettings()
-        }
-
-        binding.readerWrapImage.isChecked = settings.wrapImages
-        binding.readerWrapImage.setOnCheckedChangeListener { _, isChecked ->
-            settings.wrapImages = isChecked
-            activity.applySettings()
-        }
-
+        InfoText(stringResource(R.string.wrap_images_info))
     }
 
-    private fun setupNavigationTab(activity: MangaReaderActivity, settings: CurrentReaderSettings) {
-        binding.readerOneHandZoom.isChecked = settings.oneHandZoom
-        binding.readerOneHandZoom.setOnCheckedChangeListener { _, isChecked ->
-            settings.oneHandZoom = isChecked
-            PrefManager.setVal(PrefName.OneHandZoom, isChecked)
-            activity.applyOneHandZoom(isChecked)
-        }
+    @Composable
+    private fun NavigationTab(activity: MangaReaderActivity, settings: CurrentReaderSettings) {
+        var oneHand by remember { mutableStateOf(settings.oneHandZoom) }
+        var autoScroll by remember { mutableStateOf(settings.autoScroll) }
+        var speed by remember { mutableFloatStateOf(settings.autoScrollSpeed.toFloat()) }
+        var overscroll by remember { mutableStateOf(settings.overScrollMode) }
+        var volume by remember { mutableStateOf(settings.volumeButtons) }
+        var longClick by remember { mutableStateOf(settings.longClickImage) }
 
-        binding.readerAutoScroll.isChecked = settings.autoScroll
-        binding.readerAutoScroll.setOnCheckedChangeListener { _, isChecked ->
-            settings.autoScroll = isChecked
-            activity.updateAutoScrollState(isChecked)
+        SwitchLine(stringResource(R.string.one_hand_zoom), R.drawable.ic_round_touch_app_24, oneHand) {
+            oneHand = it
+            settings.oneHandZoom = it
+            PrefManager.setVal(PrefName.OneHandZoom, it)
+            activity.applyOneHandZoom(it)
         }
-
-        binding.readerAutoScrollSpeedSlider.value = settings.autoScrollSpeed.toFloat()
-        binding.readerAutoScrollSpeedText.text = "${settings.autoScrollSpeed}x"
-        binding.readerAutoScrollSpeedSlider.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) {
-                settings.autoScrollSpeed = value
-                binding.readerAutoScrollSpeedText.text = "${value.toInt()}x"
-                PrefManager.setVal(PrefName.AutoScrollSpeed, value)
-                activity.updateAutoScrollSpeed(value)
-            }
+        InfoText(stringResource(R.string.one_hand_zoom_info))
+        SwitchLine(stringResource(R.string.auto_scroll), R.drawable.ic_round_swipe_vertical_24, autoScroll) {
+            autoScroll = it
+            settings.autoScroll = it
+            activity.updateAutoScrollState(it)
         }
-
-        binding.readerOverscroll.isChecked = settings.overScrollMode
-        binding.readerOverscroll.setOnCheckedChangeListener { _, isChecked ->
-            settings.overScrollMode = isChecked
-            activity.applySettings()
+        SliderLine(
+            stringResource(R.string.auto_scroll_speed), "${speed.toInt()}x", speed, 1f, 10f, 1f,
+            onChange = {
+                speed = it
+                settings.autoScrollSpeed = it
+                PrefManager.setVal(PrefName.AutoScrollSpeed, it)
+                activity.updateAutoScrollSpeed(it)
+            },
+        )
+        SwitchLine(stringResource(R.string.over_scroll), R.drawable.ic_round_swipe_vertical_24, overscroll) {
+            overscroll = it; settings.overScrollMode = it; activity.applySettings()
         }
-
-        binding.readerVolumeButton.isChecked = settings.volumeButtons
-        binding.readerVolumeButton.setOnCheckedChangeListener { _, isChecked ->
-            settings.volumeButtons = isChecked
-            activity.applySettings()
+        SwitchLine(stringResource(R.string.volume_buttons), R.drawable.ic_round_touch_app_24, volume) {
+            volume = it; settings.volumeButtons = it; activity.applySettings()
         }
-
-        binding.readerLongClickImage.isChecked = settings.longClickImage
-        binding.readerLongClickImage.setOnCheckedChangeListener { _, isChecked ->
-            settings.longClickImage = isChecked
-            activity.applySettings()
+        SwitchLine(stringResource(R.string.image_long_clicking), R.drawable.ic_round_touch_app_24, longClick) {
+            longClick = it; settings.longClickImage = it; activity.applySettings()
         }
-
     }
 
-    private fun setupDisplayTab(activity: MangaReaderActivity, settings: CurrentReaderSettings) {
-        // Image Quality chips
-        val currentQuality = settings.imageQuality.orDefault(CurrentReaderSettings.ImageQuality.FAST)
-        when (currentQuality) {
-            CurrentReaderSettings.ImageQuality.FAST     -> binding.readerImageQualityFast.isChecked = true
-            CurrentReaderSettings.ImageQuality.BALANCED -> binding.readerImageQualityBalanced.isChecked = true
-            CurrentReaderSettings.ImageQuality.LANCZOS  -> binding.readerImageQualityLanczos.isChecked = true
-        }
-        binding.readerImageQualityGroup.setOnCheckedStateChangeListener { _, checkedIds ->
-            val quality = when (checkedIds.firstOrNull()) {
-                R.id.readerImageQualityBalanced -> CurrentReaderSettings.ImageQuality.BALANCED
-                R.id.readerImageQualityLanczos  -> CurrentReaderSettings.ImageQuality.LANCZOS
-                else                            -> CurrentReaderSettings.ImageQuality.FAST
-            }
-            settings.imageQuality = quality
-            PrefManager.setVal(PrefName.ImageQuality, quality.ordinal)
+    @Composable
+    private fun DisplayTab(activity: MangaReaderActivity, settings: CurrentReaderSettings) {
+        val context = LocalContext.current
+        var quality by remember { mutableIntStateOf(settings.imageQuality.ordinal) }
+        var background by remember { mutableIntStateOf(settings.backgroundColor.coerceIn(0, 3)) }
+        var filterMode by remember { mutableIntStateOf(settings.colorFilterMode) }
+        var brightness by remember { mutableFloatStateOf((settings.filterBrightness * 100f).coerceIn(-100f, 100f)) }
+        var contrast by remember { mutableFloatStateOf((settings.filterContrast * 100f).coerceIn(-100f, 100f)) }
+        var saturation by remember { mutableFloatStateOf((settings.filterSaturation * 100f).coerceIn(0f, 200f)) }
+        var temperature by remember { mutableFloatStateOf((settings.filterTemperature * 100f).coerceIn(-100f, 100f)) }
+        var rotationLock by remember { mutableIntStateOf(settings.defaultRotation.coerceIn(0, 2)) }
+        var eInk by remember { mutableStateOf(settings.eInkFlash) }
+        var trueColors by remember { mutableStateOf(settings.trueColors) }
+        val webGpuSupported = remember { WebGpuManager.isSupported(context) }
+        var webGpu by remember { mutableStateOf(webGpuSupported && settings.webGpuRenderer) }
+        var imageRotation by remember { mutableStateOf(settings.rotation) }
+        var keepOn by remember { mutableStateOf(settings.keepScreenOn) }
+        var hideScroll by remember { mutableStateOf(settings.hideScrollBar) }
+        var hideNumbers by remember { mutableStateOf(settings.hidePageNumbers) }
+        var horizontalBar by remember { mutableStateOf(settings.horizontalScrollBar) }
+
+        SectionLabel(stringResource(R.string.image_quality), R.drawable.ic_round_high_quality_24)
+        InfoText(stringResource(R.string.image_quality_info))
+        ChipChoiceLine(
+            "",
+            listOf(
+                stringResource(R.string.image_quality_fast), stringResource(R.string.image_quality_balanced),
+                stringResource(R.string.image_quality_lanczos),
+            ),
+            quality,
+        ) { index ->
+            quality = index
+            val value = CurrentReaderSettings.ImageQuality.entries[index]
+            settings.imageQuality = value
+            PrefManager.setVal(PrefName.ImageQuality, value.ordinal)
             activity.applySettings()
         }
-
-        // Background Color Chips (0: Auto, 1: Black, 2: Gray, 3: White)
-        when (settings.backgroundColor) {
-            0 -> binding.readerBgAuto.isChecked = true
-            1 -> binding.readerBgBlack.isChecked = true
-            2 -> binding.readerBgGray.isChecked = true
-            3 -> binding.readerBgWhite.isChecked = true
-            else -> binding.readerBgAuto.isChecked = true
+        ChipChoiceLine(
+            stringResource(R.string.reader_bg_color),
+            listOf(
+                stringResource(R.string.reader_bg_auto), stringResource(R.string.reader_bg_black),
+                stringResource(R.string.reader_bg_gray), stringResource(R.string.reader_bg_white),
+            ),
+            background,
+        ) {
+            background = it
+            settings.backgroundColor = it
+            PrefManager.setVal(PrefName.ReaderBackgroundColor, it)
+            activity.applyBackgroundColor(it)
         }
-
-        binding.readerBgAuto.setOnClickListener {
-            settings.backgroundColor = 0
-            PrefManager.setVal(PrefName.ReaderBackgroundColor, 0)
-            activity.applyBackgroundColor(0)
-        }
-        binding.readerBgBlack.setOnClickListener {
-            settings.backgroundColor = 1
-            PrefManager.setVal(PrefName.ReaderBackgroundColor, 1)
-            activity.applyBackgroundColor(1)
-        }
-        binding.readerBgGray.setOnClickListener {
-            settings.backgroundColor = 2
-            PrefManager.setVal(PrefName.ReaderBackgroundColor, 2)
-            activity.applyBackgroundColor(2)
-        }
-        binding.readerBgWhite.setOnClickListener {
-            settings.backgroundColor = 3
-            PrefManager.setVal(PrefName.ReaderBackgroundColor, 3)
-            activity.applyBackgroundColor(3)
-        }
-
-        // --- Color Filter Chips ---
-        when (settings.colorFilterMode) {
-            MangaColorFilterManager.MODE_GRAYSCALE -> binding.readerFilterGrayscale.isChecked = true
-            MangaColorFilterManager.MODE_INVERTED -> binding.readerFilterInverted.isChecked = true
-            MangaColorFilterManager.MODE_SEPIA -> binding.readerFilterSepia.isChecked = true
-            MangaColorFilterManager.MODE_CUSTOM -> binding.readerFilterCustom.isChecked = true
-            else -> binding.readerFilterDefault.isChecked = true
-        }
-
-        binding.readerCustomFilterContainer.visibility =
-            if (settings.colorFilterMode == MangaColorFilterManager.MODE_CUSTOM) View.VISIBLE else View.GONE
-
-        fun onFilterModeChanged(mode: Int) {
-            settings.colorFilterMode = mode
-            PrefManager.setVal(PrefName.ReaderColorFilterMode, mode)
-            binding.readerCustomFilterContainer.visibility =
-                if (mode == MangaColorFilterManager.MODE_CUSTOM) View.VISIBLE else View.GONE
+        val modes = listOf(
+            MangaColorFilterManager.MODE_DEFAULT, MangaColorFilterManager.MODE_GRAYSCALE,
+            MangaColorFilterManager.MODE_INVERTED, MangaColorFilterManager.MODE_SEPIA,
+            MangaColorFilterManager.MODE_CUSTOM,
+        )
+        ChipChoiceLine(
+            stringResource(R.string.color_filter),
+            listOf(
+                stringResource(R.string.filter_default), stringResource(R.string.filter_grayscale),
+                stringResource(R.string.filter_inverted), stringResource(R.string.filter_sepia),
+                stringResource(R.string.filter_custom),
+            ),
+            modes.indexOf(filterMode).coerceAtLeast(0),
+        ) { index ->
+            filterMode = modes[index]
+            settings.colorFilterMode = filterMode
+            PrefManager.setVal(PrefName.ReaderColorFilterMode, filterMode)
             activity.applyColorFilter()
         }
-
-        binding.readerFilterDefault.setOnClickListener { onFilterModeChanged(MangaColorFilterManager.MODE_DEFAULT) }
-        binding.readerFilterGrayscale.setOnClickListener { onFilterModeChanged(MangaColorFilterManager.MODE_GRAYSCALE) }
-        binding.readerFilterInverted.setOnClickListener { onFilterModeChanged(MangaColorFilterManager.MODE_INVERTED) }
-        binding.readerFilterSepia.setOnClickListener { onFilterModeChanged(MangaColorFilterManager.MODE_SEPIA) }
-        binding.readerFilterCustom.setOnClickListener { onFilterModeChanged(MangaColorFilterManager.MODE_CUSTOM) }
-
-        // Sliders
-        binding.readerFilterBrightnessSlider.value = (settings.filterBrightness * 100f).coerceIn(-100f, 100f)
-        binding.readerFilterContrastSlider.value = (settings.filterContrast * 100f).coerceIn(-100f, 100f)
-        binding.readerFilterSaturationSlider.value = (settings.filterSaturation * 100f).coerceIn(0f, 200f)
-        binding.readerFilterTemperatureSlider.value = (settings.filterTemperature * 100f).coerceIn(-100f, 100f)
-
-        binding.readerFilterBrightnessSlider.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) {
-                settings.filterBrightness = value / 100f
+        if (filterMode == MangaColorFilterManager.MODE_CUSTOM) {
+            SliderLine(stringResource(R.string.filter_brightness), brightness.toInt().toString(), brightness, -100f, 100f, 5f, {
+                brightness = it
+                settings.filterBrightness = it / 100f
                 PrefManager.setVal(PrefName.ReaderFilterBrightness, settings.filterBrightness)
                 activity.applyColorFilter()
-            }
-        }
-        binding.readerFilterContrastSlider.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) {
-                settings.filterContrast = value / 100f
+            })
+            SliderLine(stringResource(R.string.filter_contrast), contrast.toInt().toString(), contrast, -100f, 100f, 5f, {
+                contrast = it
+                settings.filterContrast = it / 100f
                 PrefManager.setVal(PrefName.ReaderFilterContrast, settings.filterContrast)
                 activity.applyColorFilter()
-            }
-        }
-        binding.readerFilterSaturationSlider.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) {
-                settings.filterSaturation = value / 100f
+            })
+            SliderLine(stringResource(R.string.filter_saturation), saturation.toInt().toString(), saturation, 0f, 200f, 5f, {
+                saturation = it
+                settings.filterSaturation = it / 100f
                 PrefManager.setVal(PrefName.ReaderFilterSaturation, settings.filterSaturation)
                 activity.applyColorFilter()
-            }
-        }
-        binding.readerFilterTemperatureSlider.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) {
-                settings.filterTemperature = value / 100f
+            })
+            SliderLine(stringResource(R.string.filter_temperature), temperature.toInt().toString(), temperature, -100f, 100f, 5f, {
+                temperature = it
+                settings.filterTemperature = it / 100f
                 PrefManager.setVal(PrefName.ReaderFilterTemperature, settings.filterTemperature)
                 activity.applyColorFilter()
-            }
+            })
         }
-
-        // Orientation Lock Chips (0: Free, 1: Portrait, 2: Landscape)
-        when (settings.defaultRotation) {
-            0 -> binding.readerRotationFree.isChecked = true
-            1 -> binding.readerRotationPortrait.isChecked = true
-            2 -> binding.readerRotationLandscape.isChecked = true
-            else -> binding.readerRotationFree.isChecked = true
+        ChipChoiceLine(
+            stringResource(R.string.screen_rotation),
+            listOf(
+                stringResource(R.string.rotation_free), stringResource(R.string.rotation_portrait),
+                stringResource(R.string.rotation_landscape),
+            ),
+            rotationLock,
+        ) {
+            rotationLock = it
+            settings.defaultRotation = it
+            PrefManager.setVal(PrefName.DefaultRotation, it)
+            activity.applyOrientationLock(it)
         }
-
-        binding.readerRotationFree.setOnClickListener {
-            settings.defaultRotation = 0
-            PrefManager.setVal(PrefName.DefaultRotation, 0)
-            activity.applyOrientationLock(0)
-        }
-        binding.readerRotationPortrait.setOnClickListener {
-            settings.defaultRotation = 1
-            PrefManager.setVal(PrefName.DefaultRotation, 1)
-            activity.applyOrientationLock(1)
-        }
-        binding.readerRotationLandscape.setOnClickListener {
-            settings.defaultRotation = 2
-            PrefManager.setVal(PrefName.DefaultRotation, 2)
-            activity.applyOrientationLock(2)
-        }
-
-        binding.readerEInkFlash.isChecked = settings.eInkFlash
-        binding.readerEInkFlash.setOnCheckedChangeListener { _, isChecked ->
-            settings.eInkFlash = isChecked
-            PrefManager.setVal(PrefName.EInkFlashPageChange, isChecked)
+        SwitchLine(stringResource(R.string.e_ink_flash), R.drawable.ic_round_refresh_24, eInk) {
+            eInk = it
+            settings.eInkFlash = it
+            PrefManager.setVal(PrefName.EInkFlashPageChange, it)
             activity.saveCurrentSettings()
         }
-
-        binding.readerTrueColors.isChecked = settings.trueColors
-        binding.readerTrueColors.setOnCheckedChangeListener { _, isChecked ->
-            settings.trueColors = isChecked
+        InfoText(stringResource(R.string.e_ink_flash_info))
+        SwitchLine(stringResource(R.string.true_colors), R.drawable.ic_round_high_quality_24, trueColors) {
+            trueColors = it; settings.trueColors = it; activity.applySettings()
+        }
+        InfoText(stringResource(R.string.true_colors_info))
+        SwitchLine(stringResource(R.string.use_webgpu_renderer), R.drawable.ic_round_high_quality_24, webGpu, enabled = webGpuSupported) {
+            webGpu = it
+            settings.webGpuRenderer = it
+            PrefManager.setVal(PrefName.WebGpuRenderer, it)
+            activity.saveCurrentSettings()
             activity.applySettings()
         }
-
-        val isWebGpuSupported = WebGpuManager.isSupported(requireContext())
-        if (!isWebGpuSupported) {
-            binding.readerWebGpuRenderer.isEnabled = false
-            binding.readerWebGpuRenderer.isChecked = false
-            binding.readerWebGpuRendererDesc.text = getString(R.string.use_webgpu_renderer_info) + " (Unsupported on this device/OS)"
-        } else {
-            binding.readerWebGpuRenderer.isChecked = settings.webGpuRenderer
-            binding.readerWebGpuRenderer.setOnCheckedChangeListener { _, isChecked ->
-                settings.webGpuRenderer = isChecked
-                PrefManager.setVal(PrefName.WebGpuRenderer, isChecked)
-                activity.saveCurrentSettings()
-                activity.applySettings()
-            }
+        InfoText(
+            stringResource(R.string.use_webgpu_renderer_info) +
+                if (webGpuSupported) "" else " (Unsupported on this device/OS)"
+        )
+        SwitchLine(stringResource(R.string.image_rotation), R.drawable.ic_round_screen_rotation_alt_24, imageRotation) {
+            imageRotation = it; settings.rotation = it; activity.applySettings()
         }
-
-        binding.readerImageRotation.isChecked = settings.rotation
-        binding.readerImageRotation.setOnCheckedChangeListener { _, isChecked ->
-            settings.rotation = isChecked
-            activity.applySettings()
+        SwitchLine(stringResource(R.string.keep_screen_on), R.drawable.ic_baseline_screen_lock_portrait_24, keepOn) {
+            keepOn = it; settings.keepScreenOn = it; activity.applySettings()
         }
-
-        binding.readerKeepScreenOn.isChecked = settings.keepScreenOn
-        binding.readerKeepScreenOn.setOnCheckedChangeListener { _, isChecked ->
-            settings.keepScreenOn = isChecked
-            activity.applySettings()
+        SwitchLine(stringResource(R.string.hide_scroll_bar), R.drawable.ic_round_no_scroll_bar, hideScroll) {
+            hideScroll = it; settings.hideScrollBar = it; activity.applySettings()
         }
-
-        binding.readerHideScrollBar.isChecked = settings.hideScrollBar
-        binding.readerHideScrollBar.setOnCheckedChangeListener { _, isChecked ->
-            settings.hideScrollBar = isChecked
-            activity.applySettings()
+        SwitchLine(stringResource(R.string.hide_page_numbers), R.drawable.ic_page_numbering, hideNumbers) {
+            hideNumbers = it; settings.hidePageNumbers = it; activity.applySettings()
         }
-
-        binding.readerHidePageNumbers.isChecked = settings.hidePageNumbers
-        binding.readerHidePageNumbers.setOnCheckedChangeListener { _, isChecked ->
-            settings.hidePageNumbers = isChecked
-            activity.applySettings()
+        SwitchLine(stringResource(R.string.horizontal_scroll_bar), R.drawable.ic_round_straighten_24, horizontalBar) {
+            horizontalBar = it; settings.horizontalScrollBar = it; activity.applySettings()
         }
-
-        binding.readerHorizontalScrollBar.isChecked = settings.horizontalScrollBar
-        binding.readerHorizontalScrollBar.setOnCheckedChangeListener { _, isChecked ->
-            settings.horizontalScrollBar = isChecked
-            activity.applySettings()
-        }
-
     }
 
-    private fun setupDataTab(activity: MangaReaderActivity, settings: CurrentReaderSettings) {
-        binding.readerPreloadSlider.value = settings.preloadAmount.toFloat()
-        binding.readerPreloadText.text = "${settings.preloadAmount} Pages"
-        binding.readerPreloadSlider.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) {
-                val amount = value.toInt()
+    @Composable
+    private fun DataTab(activity: MangaReaderActivity, settings: CurrentReaderSettings) {
+        var preload by remember { mutableFloatStateOf(settings.preloadAmount.toFloat()) }
+        var chapterTransition by remember { mutableStateOf(settings.alwaysShowChapterTransition) }
+        var mode by remember { mutableIntStateOf(settings.dataSaverMode) }
+        var quality by remember { mutableFloatStateOf(settings.dataSaverImageQuality.toFloat()) }
+        var ignoreJpeg by remember { mutableStateOf(settings.dataSaverIgnoreJpeg) }
+        var ignoreGif by remember { mutableStateOf(settings.dataSaverIgnoreGif) }
+        var formatJpeg by remember { mutableStateOf(settings.dataSaverImageFormatJpeg) }
+        val modeNames = listOf(
+            stringResource(R.string.disabled), stringResource(R.string.bandwidth_hero), stringResource(R.string.wsrv_nl),
+        )
+
+        SliderLine(
+            stringResource(R.string.preload_amount), "${preload.toInt()} Pages", preload, 1f, 10f, 1f,
+            onChange = {
+                preload = it
+                val amount = it.toInt()
                 settings.preloadAmount = amount
-                binding.readerPreloadText.text = "${amount} Pages"
                 PrefManager.setVal(PrefName.PagePreloadAmount, amount)
                 activity.updatePreloadAmount(amount)
-            }
-        }
-
-        binding.readerAlwaysShowChapterTransition.isChecked = settings.alwaysShowChapterTransition
-        binding.readerAlwaysShowChapterTransition.setOnCheckedChangeListener { _, isChecked ->
-            settings.alwaysShowChapterTransition = isChecked
-            PrefManager.setVal(PrefName.AlwaysShowChapterTransition, isChecked)
+            },
+        )
+        SwitchLine(stringResource(R.string.always_show_chapter_transition), R.drawable.ic_round_view_column_24, chapterTransition) {
+            chapterTransition = it
+            settings.alwaysShowChapterTransition = it
+            PrefManager.setVal(PrefName.AlwaysShowChapterTransition, it)
             activity.saveCurrentSettings()
         }
-
-        // Data Saver Modes
-        val dataSaverModes = listOf(
-            binding.dataSaverNone,
-            binding.dataSaverBandwidthHero,
-            binding.dataSaverWsrvNl
-        )
-        val dataSaverModeNames = arrayOf(
-            getString(R.string.disabled),
-            getString(R.string.bandwidth_hero),
-            getString(R.string.wsrv_nl)
-        )
-
-        binding.dataSaverModeText.text = dataSaverModeNames[settings.dataSaverMode]
-        dataSaverModes[settings.dataSaverMode].alpha = 1f
-
-        binding.dataSaverQualitySlider.value = settings.dataSaverImageQuality.toFloat()
-        binding.dataSaverIgnoreJpeg.isChecked = settings.dataSaverIgnoreJpeg
-        binding.dataSaverIgnoreGif.isChecked = settings.dataSaverIgnoreGif
-        binding.dataSaverImageFormat.isChecked = settings.dataSaverImageFormatJpeg
-
-        dataSaverModes.forEachIndexed { index, button ->
-            button.setOnClickListener {
-                dataSaverModes.forEach { it.alpha = 0.33f }
-                button.alpha = 1f
+        SectionLabel(stringResource(R.string.data_saver))
+        IconChoiceLine(
+            stringResource(R.string.data_saver_mode), modeNames[mode],
+            listOf(R.drawable.ic_round_close_24, R.drawable.ic_round_refresh_24, R.drawable.ic_round_photo_size_select_actual_24),
+            mode,
+            { index ->
+                mode = index
                 settings.dataSaverMode = index
-                binding.dataSaverModeText.text = dataSaverModeNames[index]
                 PrefManager.setVal(PrefName.DataSaverMode, index)
-                try { Injekt.get<MangaCache>().clearBitmaps() } catch (_: Exception) {}
+                clearBitmaps()
                 activity.applySettings()
-            }
-        }
-
-        binding.dataSaverQualitySlider.addOnChangeListener { _, value, fromUser ->
-            if (fromUser) {
-                binding.dataSaverQualityLabel.text = "${getString(R.string.data_saver_quality)} (${value.toInt()}%)"
-            }
-        }
-
-        binding.dataSaverQualitySlider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(slider: Slider) {}
-            override fun onStopTrackingTouch(slider: Slider) {
-                val q = slider.value.toInt()
+            },
+            descriptions = modeNames,
+        )
+        SliderLine(
+            "${stringResource(R.string.data_saver_quality)} (${quality.toInt()}%)", "", quality, 10f, 100f, 5f,
+            onChange = { quality = it },
+            onFinished = {
+                val q = quality.toInt()
                 settings.dataSaverImageQuality = q
                 PrefManager.setVal(PrefName.DataSaverImageQuality, q)
-                binding.dataSaverQualityLabel.text = "${getString(R.string.data_saver_quality)} ($q%)"
-                try { Injekt.get<MangaCache>().clearBitmaps() } catch (_: Exception) {}
+                clearBitmaps()
                 activity.applySettings()
-            }
-        })
-
-        binding.dataSaverIgnoreJpeg.setOnCheckedChangeListener { _, isChecked ->
-            settings.dataSaverIgnoreJpeg = isChecked
-            PrefManager.setVal(PrefName.DataSaverIgnoreJpeg, isChecked)
-            try { Injekt.get<MangaCache>().clearBitmaps() } catch (_: Exception) {}
+            },
+        )
+        SwitchLine(stringResource(R.string.data_saver_ignore_jpeg), R.drawable.ic_round_photo_size_select_actual_24, ignoreJpeg) {
+            ignoreJpeg = it
+            settings.dataSaverIgnoreJpeg = it
+            PrefManager.setVal(PrefName.DataSaverIgnoreJpeg, it)
+            clearBitmaps()
             activity.applySettings()
         }
-
-        binding.dataSaverIgnoreGif.setOnCheckedChangeListener { _, isChecked ->
-            settings.dataSaverIgnoreGif = isChecked
-            PrefManager.setVal(PrefName.DataSaverIgnoreGif, isChecked)
-            try { Injekt.get<MangaCache>().clearBitmaps() } catch (_: Exception) {}
+        SwitchLine(stringResource(R.string.data_saver_ignore_gif), R.drawable.ic_round_animation_24, ignoreGif) {
+            ignoreGif = it
+            settings.dataSaverIgnoreGif = it
+            PrefManager.setVal(PrefName.DataSaverIgnoreGif, it)
+            clearBitmaps()
             activity.applySettings()
         }
-
-        binding.dataSaverImageFormat.setOnCheckedChangeListener { _, isChecked ->
-            settings.dataSaverImageFormatJpeg = isChecked
-            PrefManager.setVal(PrefName.DataSaverImageFormatJpeg, isChecked)
-            try { Injekt.get<MangaCache>().clearBitmaps() } catch (_: Exception) {}
+        SwitchLine(stringResource(R.string.data_saver_image_format_jpeg), R.drawable.ic_round_photo_size_select_actual_24, formatJpeg) {
+            formatJpeg = it
+            settings.dataSaverImageFormatJpeg = it
+            PrefManager.setVal(PrefName.DataSaverImageFormatJpeg, it)
+            clearBitmaps()
             activity.applySettings()
         }
+        InfoText(stringResource(R.string.data_saver_image_format_info))
     }
 
     override fun onDestroyView() {
         (activity as? MangaReaderActivity)?.saveCurrentSettings()
-        _binding = null
         super.onDestroyView()
-        }
+    }
 
     companion object {
         fun newInstance() = ReaderSettingsDialogFragment()
