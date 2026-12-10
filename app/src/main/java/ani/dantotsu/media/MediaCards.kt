@@ -228,86 +228,97 @@ fun MediaCompactCard(
                     CoverImage(media, Modifier.size(width = 102.dp, height = 154.dp)) { cover = it }
                     if (!skeleton) {
                         ScoreBadge(media, Modifier.align(Alignment.BottomEnd))
-                        val unread = unreadCount(media)
-                        if (unread != null) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopStart)
-                                    .padding(6.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.primary)
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    unread, color = MaterialTheme.colorScheme.onPrimary,
-                                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp),
-                                )
-                            }
-                        }
+                        UnreadBadge(media, Modifier.align(Alignment.TopStart))
                     }
                 }
             }
             if (ongoing && !skeleton) OngoingDot(Modifier.align(Alignment.BottomStart))
         }
-        if (!skeleton && media.relation != null) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 4.dp).alpha(0.58f),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painterResource(if (media.anime != null) R.drawable.ic_round_movie_filter_24 else R.drawable.ic_round_import_contacts_24),
-                    null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp),
-                )
-                Text(
-                    "${media.relation}  ".uppercase(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = if (media.relation!!.contains("\n")) 2 else 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                    style = TextStyle(fontFamily = PoppinsFamily, fontStyle = FontStyle.Italic, fontSize = 12.sp),
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            }
-        }
+        if (!skeleton && media.relation != null) RelationRow(media)
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp)) {
-            if (skeleton) {
-                Box(Modifier.padding(vertical = 4.dp).size(width = 108.dp, height = 12.dp).clip(RoundedCornerShape(6.dp)).background(SkeletonColor))
-                Box(Modifier.padding(top = 2.dp).size(width = 54.dp, height = 8.dp).clip(RoundedCornerShape(6.dp)).background(SkeletonColor))
-            } else {
-                Text(
-                    media.userPreferredName,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp, lineHeight = 17.sp),
-                    modifier = Modifier.width(108.dp),
-                )
-                if (!fav) {
-                    Row {
-                        Text(
-                            (media.userProgress ?: "~").toString(),
-                            color = MaterialTheme.colorScheme.secondary,
-                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
-                        )
-                        Text(
-                            " | " + if (media.anime != null) cardAnimeCompact(media) else cardTotalChapters(media)?.toString().orEmpty().ifEmpty { "??" },
-                            color = MaterialTheme.colorScheme.onSurface,
-                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
-                            modifier = Modifier.alpha(0.58f),
-                        )
-                    }
-                }
-                if (showCalendarStreams) {
-                    AndroidView(
-                        factory = { ctx -> LinearLayout(ctx).apply { gravity = android.view.Gravity.CENTER } },
-                        update = { OfficialStreamsUi.bindCircularStreamLogos(it, media, maxIcons = 4, iconSizeDp = 20) },
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    )
-                }
-            }
+            if (skeleton) CompactSkeletonText() else CompactCardText(media, fav, showCalendarStreams)
         }
+    }
+}
+
+@Composable
+private fun UnreadBadge(media: Media, modifier: Modifier) {
+    val unread = unreadCount(media) ?: return
+    Box(
+        modifier
+            .padding(6.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.primary)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            unread, color = MaterialTheme.colorScheme.onPrimary,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp),
+        )
+    }
+}
+
+@Composable
+private fun RelationRow(media: Media) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 4.dp).alpha(0.58f),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painterResource(if (media.anime != null) R.drawable.ic_round_movie_filter_24 else R.drawable.ic_round_import_contacts_24),
+            null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp),
+        )
+        Text(
+            "${media.relation}  ".uppercase(),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = if (media.relation!!.contains('\n')) 2 else 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.End,
+            style = TextStyle(fontFamily = PoppinsFamily, fontStyle = FontStyle.Italic, fontSize = 12.sp),
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+    }
+}
+
+@Composable
+private fun CompactSkeletonText() {
+    Box(Modifier.padding(vertical = 4.dp).size(width = 108.dp, height = 12.dp).clip(RoundedCornerShape(6.dp)).background(SkeletonColor))
+    Box(Modifier.padding(top = 2.dp).size(width = 54.dp, height = 8.dp).clip(RoundedCornerShape(6.dp)).background(SkeletonColor))
+}
+
+@Composable
+private fun CompactCardText(media: Media, fav: Boolean, showCalendarStreams: Boolean) {
+    Text(
+        media.userPreferredName,
+        color = MaterialTheme.colorScheme.onSurface,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp, lineHeight = 17.sp),
+        modifier = Modifier.width(108.dp),
+    )
+    if (!fav) {
+        Row {
+            Text(
+                (media.userProgress ?: "~").toString(),
+                color = MaterialTheme.colorScheme.secondary,
+                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+            )
+            Text(
+                " | " + if (media.anime != null) cardAnimeCompact(media) else cardTotalChapters(media)?.toString().orEmpty().ifEmpty { "??" },
+                color = MaterialTheme.colorScheme.onSurface,
+                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                modifier = Modifier.alpha(0.58f),
+            )
+        }
+    }
+    if (showCalendarStreams) {
+        AndroidView(
+            factory = { ctx -> LinearLayout(ctx).apply { gravity = android.view.Gravity.CENTER } },
+            update = { OfficialStreamsUi.bindCircularStreamLogos(it, media, maxIcons = 4, iconSizeDp = 20) },
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        )
     }
 }
 
