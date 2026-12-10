@@ -15,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -44,7 +46,7 @@ fun GroupieList(
     header: (@Composable () -> Unit)? = null,
 ) {
     val loadMore by rememberUpdatedState(onLoadMore)
-    Column(modifier.fillMaxSize()) {
+    Column(modifier.fillMaxSize().nestedScroll(rememberNestedScrollInteropConnection())) {
         header?.invoke()
         Box(Modifier.weight(1f).fillMaxWidth()) {
             PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {

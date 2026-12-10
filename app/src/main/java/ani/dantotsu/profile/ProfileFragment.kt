@@ -5,241 +5,257 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.LayoutAnimationController
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.rememberNestedScrollInteropConnection
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.activityViewModels
-import androidx.lifecycle.LiveData
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.ProfileViewModel
 import ani.dantotsu.connections.anilist.api.Query
-import ani.dantotsu.databinding.FragmentProfileBinding
 import ani.dantotsu.media.Author
-import ani.dantotsu.media.AuthorAdapter
+import ani.dantotsu.media.AuthorActivity
 import ani.dantotsu.media.Character
-import ani.dantotsu.media.CharacterAdapter
+import ani.dantotsu.media.CharacterDetailsActivity
 import ani.dantotsu.media.Media
-import ani.dantotsu.media.MediaAdaptor
+import ani.dantotsu.media.MediaCompactCard
+import ani.dantotsu.media.PersonCard
+import ani.dantotsu.media.SectionTitle
 import ani.dantotsu.openOrCopyAnilistLink
-import ani.dantotsu.setBaseline
-import ani.dantotsu.setSlideIn
-import ani.dantotsu.setSlideUp
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.util.AniMarkdown.Companion.getFullAniHTML
 import eu.kanade.tachiyomi.util.system.getSerializableCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-
 class ProfileFragment : Fragment() {
-    private var _binding: FragmentProfileBinding? = null
-    val binding get() = _binding!!
     private val activity: ProfileActivity get() = requireActivity() as ProfileActivity
     private lateinit var user: Query.UserProfile
     private val favStaff = arrayListOf<Author>()
     private val favCharacter = arrayListOf<Character>()
+    private var favAnime by mutableStateOf<List<Media>?>(null)
+    private var favManga by mutableStateOf<List<Media>?>(null)
+    private var peopleLoaded by mutableStateOf(false)
+
+    val model: ProfileViewModel by activityViewModels()
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = FragmentProfileBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding?.profileUserBio?.apply {
-            stopLoading()
-            loadUrl("about:blank")
-            clearHistory()
-            removeAllViews()
-            destroy()
+        user = arguments?.getSerializableCompat<Query.UserProfile>("user") as Query.UserProfile
+        return ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { DantotsuTheme { ProfileContent() } }
         }
-        _binding?.profileFavAnimeRecyclerView?.adapter = null
-        _binding?.profileFavMangaRecyclerView?.adapter = null
-        _binding?.profileFavStaffRecycler?.adapter = null
-        _binding?.profileFavCharactersRecycler?.adapter = null
-        _binding = null
     }
 
-    val model: ProfileViewModel by activityViewModels()
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
-        binding.root.setBaseline(activity.navBarContainer)
-
-        user = arguments?.getSerializableCompat<Query.UserProfile>("user") as Query.UserProfile
-        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-            model.setData(user.id)
-        }
-        binding.profileUserBio.settings.javaScriptEnabled = true
-        binding.profileUserBio.settings.loadWithOverviewMode = true
-        binding.profileUserBio.settings.useWideViewPort = true
-        binding.profileUserBio.setInitialScale(1)
-        val styledHtml = getFullAniHTML(
-            user.about ?: "",
-            ContextCompat.getColor(activity, R.color.bg_opp),
-            isProfileBio = true,
-            profileColor = user.options?.profileColor
-        )
-        binding.profileUserBio.loadDataWithBaseURL(
-            null,
-            styledHtml,
-            "text/html; charset=utf-8",
-            "UTF-8",
-            null
-        )
-        binding.profileUserBio.setBackgroundColor(
-            ContextCompat.getColor(
-                activity,
-                android.R.color.transparent
-            )
-        )
-        binding.profileUserBio.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        binding.profileUserBio.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                binding.profileUserBio.setBackgroundColor(
-                    ContextCompat.getColor(
-                        activity,
-                        android.R.color.transparent
-                    )
-                )
-            }
-
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): Boolean {
-                openOrCopyAnilistLink(request?.url.toString())
-                return true
-            }
-        }
-
-        val isPrivateLocked = user.id != Anilist.userid &&
-            (user.isLocked || user.privacy == "PRIVATE" || (user.privacy == "FOLLOWER_REQUESTS" && !user.isFollowing))
-        binding.profilePrivateContainer.isVisible = isPrivateLocked
-        binding.userStatsContainer.isVisible = !isPrivateLocked
-        binding.userInfoContainer.isVisible = !isPrivateLocked && user.about != null
-
-        binding.statsEpisodesWatched.text = (user.statistics?.anime?.episodesWatched ?: 0).toString()
-        binding.statsDaysWatched.text =
-            ((user.statistics?.anime?.minutesWatched ?: 0) / (24 * 60)).toString()
-        binding.statsAnimeMeanScore.text = (user.statistics?.anime?.meanScore ?: 0f).toString()
-        binding.statsChaptersRead.text = (user.statistics?.manga?.chaptersRead ?: 0).toString()
-        binding.statsVolumeRead.text = (user.statistics?.manga?.volumesRead ?: 0).toString()
-        binding.statsMangaMeanScore.text = (user.statistics?.manga?.meanScore ?: 0f).toString()
-        if (isPrivateLocked) {
-            binding.profileFavAnimeContainer.visibility = View.GONE
-            binding.profileFavMangaContainer.visibility = View.GONE
-            binding.profileFavCharactersContainer.visibility = View.GONE
-            binding.profileFavStaffContainer.visibility = View.GONE
-            return
-        }
-        initRecyclerView(
-            model.getAnimeFav(),
-            binding.profileFavAnimeContainer,
-            binding.profileFavAnimeRecyclerView,
-            binding.profileFavAnimeProgressBar,
-            binding.profileFavAnime
-        )
-
-        initRecyclerView(
-            model.getMangaFav(),
-            binding.profileFavMangaContainer,
-            binding.profileFavMangaRecyclerView,
-            binding.profileFavMangaProgressBar,
-            binding.profileFavManga
-        )
-
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) { model.setData(user.id) }
+        if (isPrivateLocked()) return
+        model.getAnimeFav().observe(viewLifecycleOwner) { if (it != null) favAnime = it }
+        model.getMangaFav().observe(viewLifecycleOwner) { if (it != null) favManga = it }
+        favCharacter.clear()
+        favStaff.clear()
         user.favourites?.characters?.nodes?.forEach { i ->
             favCharacter.add(Character(i.id, i.name.full, i.image.large, i.image.large, "", i.isFavourite))
         }
-
         user.favourites?.staff?.nodes?.forEach { i ->
             favStaff.add(Author(i.id, i.name.full, i.image.large, "", isFav = i.isFavourite))
         }
-
-        setFavPeople()
+        peopleLoaded = true
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (_binding != null) {
-            binding.root.requestLayout()
-            binding.root.setBaseline(activity.navBarContainer)
+    private fun isPrivateLocked() = user.id != Anilist.userid &&
+        (user.isLocked || user.privacy == "PRIVATE" || (user.privacy == "FOLLOWER_REQUESTS" && !user.isFollowing))
+
+    @Composable
+    private fun StatRow(label: String, value: String) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+            Text(label, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f), fontSize = 14.sp)
+            Text(value, color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 
-    private fun setFavPeople() {
-        if (favStaff.isEmpty()) {
-            binding.profileFavStaffContainer.visibility = View.GONE
-        } else {
-            binding.profileFavStaffRecycler.adapter = AuthorAdapter(favStaff)
-            binding.profileFavStaffRecycler.layoutManager = LinearLayoutManager(
-                activity, LinearLayoutManager.HORIZONTAL, false
-            )
-            binding.profileFavStaffRecycler.layoutAnimation =
-                LayoutAnimationController(setSlideIn(), 0.25f)
-        }
-
-        if (favCharacter.isEmpty()) {
-            binding.profileFavCharactersContainer.visibility = View.GONE
-        } else {
-            binding.profileFavCharactersRecycler.adapter = CharacterAdapter(favCharacter)
-            binding.profileFavCharactersRecycler.layoutManager = LinearLayoutManager(
-                activity, LinearLayoutManager.HORIZONTAL, false
-            )
-            binding.profileFavCharactersRecycler.layoutAnimation =
-                LayoutAnimationController(setSlideIn(), 0.25f)
-        }
-    }
-
-    private fun initRecyclerView(
-        mode: LiveData<ArrayList<Media>>,
-        container: View,
-        recyclerView: RecyclerView,
-        progress: View,
-        title: View
-    ) {
-        container.visibility = View.VISIBLE
-        progress.visibility = View.VISIBLE
-        recyclerView.visibility = View.GONE
-        title.visibility = View.INVISIBLE
-
-        mode.observe(viewLifecycleOwner) {
-            recyclerView.visibility = View.GONE
-            if (it != null) {
-                if (it.isNotEmpty()) {
-                    val isOther = user.id != Anilist.userid
-                    recyclerView.adapter = MediaAdaptor(0, it, activity, fav = true, isOtherUser = isOther)
-                    recyclerView.layoutManager = LinearLayoutManager(
-                        activity,
-                        LinearLayoutManager.HORIZONTAL,
-                        false
-                    )
-                    recyclerView.visibility = View.VISIBLE
-                    recyclerView.layoutAnimation =
-                        LayoutAnimationController(setSlideIn(), 0.25f)
-
-                } else {
-                    container.visibility = View.GONE
+    @Composable
+    private fun ProfileContent() {
+        val locked = isPrivateLocked()
+        val isOther = user.id != Anilist.userid
+        LazyColumn(
+            Modifier.fillMaxSize().nestedScroll(rememberNestedScrollInteropConnection()),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            if (locked) {
+                item {
+                    Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            painterResource(R.drawable.ic_round_lock_24), null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp),
+                        )
+                        Text(
+                            stringResource(R.string.private_profile_title), color = MaterialTheme.colorScheme.onBackground,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                        Text(
+                            stringResource(R.string.private_profile_desc), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
                 }
-                title.visibility = View.VISIBLE
-                title.startAnimation(setSlideUp())
-                progress.visibility = View.GONE
+            } else {
+                item {
+                    SectionTitle(stringResource(R.string.stats))
+                    val anime = user.statistics?.anime
+                    val manga = user.statistics?.manga
+                    Column(Modifier.padding(horizontal = 8.dp)) {
+                        StatRow(stringResource(R.string.episodes_watched), (anime?.episodesWatched ?: 0).toString())
+                        StatRow(stringResource(R.string.days_watched), ((anime?.minutesWatched ?: 0) / (24 * 60)).toString())
+                        StatRow(stringResource(R.string.anime_mean_score), (anime?.meanScore ?: 0f).toString())
+                        StatRow(stringResource(R.string.chapters_read), (manga?.chaptersRead ?: 0).toString())
+                        StatRow(stringResource(R.string.volume_read), (manga?.volumesRead ?: 0).toString())
+                        StatRow(stringResource(R.string.manga_mean_score), (manga?.meanScore ?: 0f).toString())
+                    }
+                }
+                if (user.about != null) {
+                    item {
+                        SectionTitle(stringResource(R.string.about_me))
+                        BioWebView()
+                    }
+                }
+                favSection(R.string.fav_anime, favAnime, isOther)
+                favSection(R.string.fav_manga, favManga, isOther)
+                if (peopleLoaded && favCharacter.isNotEmpty()) {
+                    item {
+                        SectionTitle(stringResource(R.string.fav_character))
+                        LazyRow {
+                            items(favCharacter) { c ->
+                                PersonCard(c.image, c.name, "", CharacterDetailsActivity::class.java, "character", c)
+                            }
+                        }
+                    }
+                }
+                if (peopleLoaded && favStaff.isNotEmpty()) {
+                    item {
+                        SectionTitle(stringResource(R.string.fav_staff))
+                        LazyRow {
+                            items(favStaff) { a ->
+                                PersonCard(a.image, a.name, "", AuthorActivity::class.java, "author", a, copyName = false)
+                            }
+                        }
+                    }
+                }
             }
         }
+    }
+
+    private fun LazyListScope.favSection(title: Int, list: List<Media>?, isOther: Boolean) {
+        item {
+            if (list == null) {
+                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else if (list.isNotEmpty()) {
+                SectionTitle(stringResource(title))
+                LazyRow {
+                    items(list, key = { it.id }) { media ->
+                        MediaCompactCard(media, activity, fav = true, isOtherUser = isOther)
+                    }
+                }
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Composable
+    private fun BioWebView() {
+        val holder = remember { arrayOfNulls<WebView>(1) }
+        DisposableEffect(Unit) {
+            onDispose {
+                holder[0]?.apply {
+                    stopLoading()
+                    loadUrl("about:blank")
+                    clearHistory()
+                    removeAllViews()
+                    destroy()
+                }
+            }
+        }
+        AndroidView(
+            factory = { ctx ->
+                WebView(ctx).apply {
+                    holder[0] = this
+                    settings.javaScriptEnabled = true
+                    settings.loadWithOverviewMode = true
+                    settings.useWideViewPort = true
+                    setInitialScale(1)
+                    setBackgroundColor(ContextCompat.getColor(ctx, android.R.color.transparent))
+                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                    webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            super.onPageFinished(view, url)
+                            setBackgroundColor(ContextCompat.getColor(ctx, android.R.color.transparent))
+                        }
+
+                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                            openOrCopyAnilistLink(request?.url.toString())
+                            return true
+                        }
+                    }
+                    loadDataWithBaseURL(
+                        null,
+                        getFullAniHTML(
+                            user.about ?: "",
+                            ContextCompat.getColor(ctx, R.color.bg_opp),
+                            isProfileBio = true,
+                            profileColor = user.options?.profileColor
+                        ),
+                        "text/html; charset=utf-8", "UTF-8", null
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 
     companion object {
