@@ -164,101 +164,121 @@ class SettingsAccountActivity : SettingsScreenActivity() {
     @Composable
     internal fun AccountsCard() {
         @Suppress("UNUSED_VARIABLE") val version = accountsVersion
-        val context = this
         val anilistIn = Anilist.token != null
         Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 8.dp)) {
-            // AniList card with optional banner
-            Box(Modifier.padding(top = 16.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)) {
-                if (anilistIn && Anilist.bg != null) {
-                    NetworkImage(Anilist.bg, Modifier.matchParentSize())
-                    Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)))
-                }
-                Column(Modifier.padding(8.dp)) {
-                    val daysLeft = if (anilistIn) Anilist.getTokenExpiryDays() else null
-                    AccountLine(
-                        icon = R.drawable.ic_anilist,
-                        username = if (anilistIn) Anilist.username else null,
-                        actionLabel = stringResource(if (anilistIn) R.string.logout else R.string.login),
-                        onAction = {
-                            if (anilistIn) {
-                                Anilist.removeSavedToken()
-                                loggedOut()
-                            } else Anilist.loginIntent(context)
+            AnilistAccount(anilistIn)
+            MalAccount(anilistIn)
+            DiscordLine()
+            MangaBakaAccount()
+            ComickAccount()
+        }
+    }
+
+    @Composable
+    private fun AnilistAccount(anilistIn: Boolean) {
+        val context = this
+        Box(Modifier.padding(top = 16.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)) {
+            if (anilistIn && Anilist.bg != null) {
+                NetworkImage(Anilist.bg, Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)))
+            }
+            Column(Modifier.padding(8.dp)) {
+                val daysLeft = if (anilistIn) Anilist.getTokenExpiryDays() else null
+                AccountLine(
+                    icon = R.drawable.ic_anilist,
+                    username = if (anilistIn) Anilist.username else null,
+                    actionLabel = stringResource(if (anilistIn) R.string.logout else R.string.login),
+                    onAction = {
+                        if (anilistIn) {
+                            Anilist.removeSavedToken()
+                            loggedOut()
+                        } else Anilist.loginIntent(context)
+                    },
+                    avatar = if (anilistIn) Anilist.avatar else null,
+                    onAvatarClick = if (anilistIn) { {
+                        openLinkInBrowser(getString(R.string.anilist_link, PrefManager.getVal<String>(PrefName.AnilistUserName)))
+                    } } else null,
+                    note = null,
+                )
+                if (daysLeft != null) {
+                    Text(
+                        when {
+                            daysLeft <= 0 -> "Reconnect Now"
+                            daysLeft == 1L -> "Reconnect in 1 day"
+                            else -> "Reconnect in $daysLeft days"
                         },
-                        avatar = if (anilistIn) Anilist.avatar else null,
-                        onAvatarClick = if (anilistIn) { {
-                            openLinkInBrowser(getString(R.string.anilist_link, PrefManager.getVal<String>(PrefName.AnilistUserName)))
-                        } } else null,
-                        note = null,
+                        color = MaterialTheme.colorScheme.primary, fontSize = 12.sp,
+                        modifier = Modifier.padding(start = 47.dp).clickable { Anilist.loginIntent(context) },
                     )
-                    if (daysLeft != null) {
-                        Text(
-                            when {
-                                daysLeft <= 0 -> "Reconnect Now"
-                                daysLeft == 1L -> "Reconnect in 1 day"
-                                else -> "Reconnect in $daysLeft days"
-                            },
-                            color = MaterialTheme.colorScheme.primary, fontSize = 12.sp,
-                            modifier = Modifier.padding(start = 47.dp).clickable { Anilist.loginIntent(context) },
-                        )
-                    }
                 }
             }
-
-            // MyAnimeList
-            val malIn = MAL.token != null
-            AccountLine(
-                icon = R.drawable.ic_myanimelist,
-                username = if (anilistIn && malIn) MAL.username else null,
-                actionLabel = if (!anilistIn) "" else stringResource(if (malIn) R.string.logout else R.string.login),
-                onAction = {
-                    if (malIn) {
-                        MAL.removeSavedToken()
-                        loggedOut()
-                    } else MAL.loginIntent(context)
-                },
-                avatar = if (anilistIn && malIn) MAL.avatar else null,
-                onAvatarClick = if (anilistIn && malIn) { { openLinkInBrowser(getString(R.string.myanilist_link, MAL.username)) } } else null,
-                note = if (!anilistIn) stringResource(R.string.login_with_anilist) else null,
-                trailing = {
-                    Icon(
-                        painterResource(R.drawable.ic_round_help_24), null, tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable { showHelp() }.padding(16.dp),
-                    )
-                },
-            )
-
-            DiscordLine()
-
-            val bakaIn = MangaBaka.token != null
-            AccountLine(
-                icon = R.drawable.ic_mangabaka,
-                username = if (bakaIn) MangaBaka.username else null,
-                actionLabel = stringResource(if (bakaIn) R.string.logout else R.string.login),
-                onAction = {
-                    if (bakaIn) {
-                        MangaBaka.removeSavedToken()
-                        loggedOut()
-                    } else MangaBaka.loginIntent(context)
-                },
-                avatar = if (bakaIn) MangaBaka.avatar else null,
-            )
-
-            val comickIn = Comick.token != null
-            AccountLine(
-                icon = R.drawable.ic_comick,
-                username = if (comickIn) Comick.username else null,
-                actionLabel = stringResource(if (comickIn) R.string.logout else R.string.login),
-                onAction = {
-                    if (comickIn) {
-                        Comick.removeSavedToken()
-                        loggedOut()
-                    } else Comick.loginIntent(context)
-                },
-                avatar = if (comickIn) Comick.avatar else null,
-                onAvatarClick = if (comickIn) { { openLinkInBrowser(getString(R.string.comick_link, Comick.username)) } } else null,
-            )
         }
+
+    }
+
+    @Composable
+    private fun MalAccount(anilistIn: Boolean) {
+        val context = this
+        val malIn = MAL.token != null
+        AccountLine(
+            icon = R.drawable.ic_myanimelist,
+            username = if (anilistIn && malIn) MAL.username else null,
+            actionLabel = if (!anilistIn) "" else stringResource(if (malIn) R.string.logout else R.string.login),
+            onAction = {
+                if (malIn) {
+                    MAL.removeSavedToken()
+                    loggedOut()
+                } else MAL.loginIntent(context)
+            },
+            avatar = if (anilistIn && malIn) MAL.avatar else null,
+            onAvatarClick = if (anilistIn && malIn) { { openLinkInBrowser(getString(R.string.myanilist_link, MAL.username)) } } else null,
+            note = if (!anilistIn) stringResource(R.string.login_with_anilist) else null,
+            trailing = {
+                Icon(
+                    painterResource(R.drawable.ic_round_help_24), null, tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.clickable { showHelp() }.padding(16.dp),
+                )
+            },
+        )
+
+    }
+
+    @Composable
+    private fun MangaBakaAccount() {
+        val context = this
+        val bakaIn = MangaBaka.token != null
+        AccountLine(
+            icon = R.drawable.ic_mangabaka,
+            username = if (bakaIn) MangaBaka.username else null,
+            actionLabel = stringResource(if (bakaIn) R.string.logout else R.string.login),
+            onAction = {
+                if (bakaIn) {
+                    MangaBaka.removeSavedToken()
+                    loggedOut()
+                } else MangaBaka.loginIntent(context)
+            },
+            avatar = if (bakaIn) MangaBaka.avatar else null,
+        )
+
+    }
+
+    @Composable
+    private fun ComickAccount() {
+        val context = this
+        val comickIn = Comick.token != null
+        AccountLine(
+            icon = R.drawable.ic_comick,
+            username = if (comickIn) Comick.username else null,
+            actionLabel = stringResource(if (comickIn) R.string.logout else R.string.login),
+            onAction = {
+                if (comickIn) {
+                    Comick.removeSavedToken()
+                    loggedOut()
+                } else Comick.loginIntent(context)
+            },
+            avatar = if (comickIn) Comick.avatar else null,
+            onAvatarClick = if (comickIn) { { openLinkInBrowser(getString(R.string.comick_link, Comick.username)) } } else null,
+        )
     }
 
     @Composable
