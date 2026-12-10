@@ -23,6 +23,8 @@ class SearchAdapter(private val activity: SearchActivity, private val type: Sear
             Anilist.sortBy[4] -> R.drawable.ic_round_filter_list_24
             Anilist.sortBy[5] -> R.drawable.ic_round_filter_list_24_reverse
             Anilist.sortBy[6] -> R.drawable.ic_round_assist_walker_24
+            Anilist.sortBy[7] -> R.drawable.ic_round_favorite_24
+            Anilist.sortBy[8] -> R.drawable.ic_round_history_24
             else -> R.drawable.ic_round_filter_alt_24
         }
     }

@@ -121,7 +121,7 @@ class SearchHeaderUi(val historyList: RecyclerView) {
     }
 }
 
-private val sortLabels = listOf("Score", "Popular", "Trending", "New Releases", "A-Z", "Z-A", "Pure pain")
+private val sortLabels = listOf("Score", "Popular", "Trending", "New Releases", "A-Z", "Z-A", "Pure pain", "Favourites", "Recently Updated")
 
 @Composable
 fun SearchHeader(ui: SearchHeaderUi) {
