@@ -24,7 +24,6 @@ import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.FuzzyDate
 import ani.dantotsu.currActivity
 import ani.dantotsu.databinding.BottomSheetDirectTorrentBinding
-import ani.dantotsu.databinding.ItemTorrentFileBinding
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.Selected
@@ -664,35 +663,24 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
     class TorrentFileAdapter(
         private val files: List<FileStat>,
         private val onFileClick: (FileStat) -> Unit
-    ) : RecyclerView.Adapter<TorrentFileAdapter.FileViewHolder>() {
+    ) : RecyclerView.Adapter<ani.dantotsu.ui.components.ComposeItemHolder>() {
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): FileViewHolder {
-            val inflater = LayoutInflater.from(parent.context)
-            return FileViewHolder(ItemTorrentFileBinding.inflate(inflater, parent, false))
-        }
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            ani.dantotsu.ui.components.ComposeItemHolder.create(parent, matchWidth = true)
 
-        override fun onBindViewHolder(holder: FileViewHolder, position: Int) {
-            holder.bind(files[position], position, onFileClick)
+        override fun onBindViewHolder(holder: ani.dantotsu.ui.components.ComposeItemHolder, position: Int) {
+            val fileStat = files[position]
+            val rawName = fileStat.path.replace('\\', '/').substringAfterLast('/')
+            val epNum = ani.dantotsu.parsers.TorrentAnimeParser.episodeNumberFromFileName(rawName)?.let {
+                if (it % 1 == 0f) String.format(Locale.US, "%02d", it.toInt()) else it.toString()
+            } ?: String.format(Locale.US, "%02d", position + 1)
+            val size = formatFileSize(fileStat.length)
+            holder.show { TorrentFileCard(epNum, rawName, size) { onFileClick(fileStat) } }
         }
 
         override fun getItemCount(): Int = files.size
-
-        class FileViewHolder(private val binding: ItemTorrentFileBinding) :
-            RecyclerView.ViewHolder(binding.root) {
-
-            fun bind(fileStat: FileStat, position: Int, onClick: (FileStat) -> Unit) {
-                val rawName = fileStat.path.replace('\\', '/').substringAfterLast('/')
-                val epNum = ani.dantotsu.parsers.TorrentAnimeParser.episodeNumberFromFileName(rawName)?.let {
-                    if (it % 1 == 0f) String.format(Locale.US, "%02d", it.toInt()) else it.toString()
-                } ?: String.format(Locale.US, "%02d", position + 1)
-
-                binding.fileEpisodeBadge.text = epNum
-                binding.fileNameText.text = rawName
-                binding.fileSizeText.text = formatFileSize(fileStat.length)
-                binding.torrentFileCard.setOnClickListener { onClick(fileStat) }
-            }
-        }
     }
+
     private fun setupActionButtons() {
         // Link AniList Anime button (supports global or per-season linking)
         binding.torrentLinkAnilistButton.setOnClickListener {
