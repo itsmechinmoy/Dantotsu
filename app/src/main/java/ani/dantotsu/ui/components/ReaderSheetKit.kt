@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -184,6 +186,71 @@ fun ChipChoiceLine(title: String, labels: List<String>, selected: Int, onSelect:
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             labels.forEachIndexed { index, label ->
                 FilterChip(selected = index == selected, onClick = { onSelect(index) }, label = { Text(label) })
+            }
+        }
+    }
+}
+
+/** A number with minus and plus buttons; typing a value commits when the field loses focus. */
+@Composable
+fun StepperLine(
+    label: String,
+    value: String,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    onCommit: (String) -> Unit,
+) {
+    var text by remember(value) { mutableStateOf(value) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp), modifier = Modifier.weight(1f))
+        Icon(
+            painterResource(R.drawable.ic_minus), null, tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onMinus).padding(10.dp),
+        )
+        androidx.compose.foundation.text.BasicTextField(
+            value = text,
+            onValueChange = { text = it },
+            singleLine = true,
+            textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
+            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+            modifier = Modifier
+                .width(72.dp)
+                .onFocusChanged { if (!it.isFocused && text != value) onCommit(text) }
+                .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(8.dp))
+                .padding(vertical = 8.dp),
+        )
+        Icon(
+            painterResource(R.drawable.ic_add), null, tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onPlus).padding(10.dp),
+        )
+    }
+}
+
+/** A label with the current choice; tapping opens a menu of [options]. */
+@Composable
+fun DropdownLine(label: String, options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp), modifier = Modifier.weight(1f))
+        Box {
+            Text(
+                selected,
+                color = MaterialTheme.colorScheme.primary,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .clickable { open = true }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+            androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEach { option ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(option) },
+                        onClick = { open = false; onSelect(option) },
+                    )
+                }
             }
         }
     }
