@@ -2,57 +2,73 @@ package ani.dantotsu.home
 
 import android.content.Context
 import android.content.Intent
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import ani.dantotsu.BottomSheetDialogFragment
+import ani.dantotsu.R
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.components.SheetSurface
+import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.connections.anilist.AnilistSearch.SearchType
 import ani.dantotsu.connections.anilist.AnilistSearch.SearchType.Companion.toAnilistString
-import ani.dantotsu.databinding.BottomSheetSearchBinding
 import ani.dantotsu.media.SearchActivity
 
-class SearchBottomSheet : BottomSheetDialogFragment() {
-    private var _binding: BottomSheetSearchBinding? = null
-    private val binding get() = _binding!!
+/** Pick what to search: anime, manga, users, characters, staff or studios. */
+class SearchBottomSheet : ComposeBottomSheetFragment() {
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetSearchBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-
-        binding.animeSearch.setOnClickListener {
-            startActivity(requireContext(), SearchType.ANIME)
-            dismiss()
-        }
-        binding.mangaSearch.setOnClickListener {
-            startActivity(requireContext(), SearchType.MANGA)
-            dismiss()
-        }
-
-        binding.characterSearch.setOnClickListener {
-            startActivity(requireContext(), SearchType.CHARACTER)
-            dismiss()
-        }
-        binding.staffSearch.setOnClickListener {
-            startActivity(requireContext(), SearchType.STAFF)
-            dismiss()
-        }
-        binding.studioSearch.setOnClickListener {
-            startActivity(requireContext(), SearchType.STUDIO)
-            dismiss()
-        }
-        binding.userSearch.setOnClickListener {
-            startActivity(requireContext(), SearchType.USER)
-            dismiss()
+    @Composable
+    override fun Content() {
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val entries = listOf(
+            R.string.anime to SearchType.ANIME,
+            R.string.manga to SearchType.MANGA,
+            R.string.users to SearchType.USER,
+            R.string.characters to SearchType.CHARACTER,
+            R.string.staff to SearchType.STAFF,
+            R.string.studios to SearchType.STUDIO,
+        )
+        SheetSurface(handle = false) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text(
+                    stringResource(R.string.search),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                entries.forEach { (label, type) ->
+                    TextButton(
+                        onClick = {
+                            startActivity(context, type)
+                            dismiss()
+                        },
+                        shape = RectangleShape,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).height(48.dp),
+                    ) {
+                        Text(
+                            stringResource(label),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -62,11 +78,6 @@ class SearchBottomSheet : BottomSheetDialogFragment() {
             Intent(context, SearchActivity::class.java).putExtra("type", type.toAnilistString()),
             null
         )
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
     }
 
     companion object {
