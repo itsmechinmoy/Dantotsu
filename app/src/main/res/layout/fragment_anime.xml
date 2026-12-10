@@ -20,8 +20,7 @@
             android:clipToPadding="false"
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
-            tools:itemCount="1"
-            tools:listitem="@layout/item_anime_page" />
+            tools:itemCount="1" />
     </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
     <androidx.cardview.widget.CardView

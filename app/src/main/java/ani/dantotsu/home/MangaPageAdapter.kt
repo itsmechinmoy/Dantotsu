@@ -1,276 +1,136 @@
 package ani.dantotsu.home
 
 import android.content.Intent
-import android.view.HapticFeedbackConstants
-import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.view.animation.LayoutAnimationController
-import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
-import androidx.core.view.updatePadding
 import androidx.lifecycle.MutableLiveData
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
-import ani.dantotsu.MediaPageTransformer
 import ani.dantotsu.R
 import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.connections.mal.MAL
-import ani.dantotsu.databinding.ItemMangaPageBinding
-import ani.dantotsu.databinding.LayoutTrendingBinding
 import ani.dantotsu.getAppString
-import ani.dantotsu.getThemeColor
-import ani.dantotsu.loadImage
 import ani.dantotsu.media.GenreActivity
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.MediaAdaptor
-import ani.dantotsu.media.MediaListViewActivity
 import ani.dantotsu.media.SearchActivity
-import ani.dantotsu.openLinkInCustomTab
-import ani.dantotsu.profile.ProfileActivity
 import ani.dantotsu.px
-import ani.dantotsu.setSafeOnClickListener
-import ani.dantotsu.setSlideIn
-import ani.dantotsu.setSlideUp
-import ani.dantotsu.settings.SettingsDialogFragment
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.statusBarHeight
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.textfield.TextInputLayout
+import ani.dantotsu.ui.components.ComposeItemHolder
 
 class MangaPageAdapter(
     private val isNovel: Boolean = false
-) : RecyclerView.Adapter<MangaPageAdapter.MangaPageViewHolder>() {
+) : RecyclerView.Adapter<ComposeItemHolder>() {
     val ready = MutableLiveData(false)
-    lateinit var binding: ItemMangaPageBinding
-    private lateinit var trendingBinding: LayoutTrendingBinding
-    var trendingViewPager: ViewPager2? = null
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): MangaPageViewHolder {
-        val binding =
-            ItemMangaPageBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return MangaPageViewHolder(binding)
+    private val header = HomeHeaderState()
+    private var readyState by mutableStateOf(false)
+    private val trendingManga = HomeRow(getAppString(R.string.trending_manga)).also { it.gone = isNovel }
+    private val trendingManhwa = HomeRow(getAppString(R.string.trending_manhwa)).also { it.gone = isNovel }
+    private val novel = HomeRow(getAppString(R.string.trending_novel)).also {
+        it.gone = !isNovel && MediaServiceType.current() == MediaServiceType.MANGABAKA
     }
+    private val topRated = HomeRow(getAppString(R.string.top_rated))
+    private val mostFav = HomeRow(getAppString(if (isNovel) R.string.latest_releases else R.string.most_favourite))
+    private var popularVisible by mutableStateOf(false)
 
-    override fun onBindViewHolder(holder: MangaPageViewHolder, position: Int) {
-        binding = holder.binding
-        trendingBinding = LayoutTrendingBinding.bind(binding.root)
-        trendingViewPager = trendingBinding.trendingViewPager
-
-        val textInputLayout = holder.itemView.findViewById<TextInputLayout>(R.id.searchBar)
-        val currentColor = textInputLayout.boxBackgroundColor
-        val semiTransparentColor = (currentColor and 0x00FFFFFF) or 0xA8000000.toInt()
-        textInputLayout.boxBackgroundColor = semiTransparentColor
-        val materialCardView =
-            holder.itemView.findViewById<MaterialCardView>(R.id.userAvatarContainer)
-        materialCardView.setCardBackgroundColor(semiTransparentColor)
-        val color = binding.root.context.getThemeColor(android.R.attr.windowBackground)
-        textInputLayout.boxBackgroundColor = (color and 0x00FFFFFF) or 0x28000000
-        materialCardView.setCardBackgroundColor((color and 0x00FFFFFF) or 0x28000000)
-
-        trendingBinding.titleContainer.updatePadding(top = statusBarHeight)
-
-        if (PrefManager.getVal(PrefName.SmallView)) trendingBinding.trendingContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = (-108f).px
-        }
-
-        updateAvatar()
-        HomePageAdapterHelper.updateTrendingNotificationCount(trendingBinding)
-        trendingBinding.searchBar.hint = binding.root.context.getString(R.string.search)
-        trendingBinding.searchBarText.setOnClickListener {
-            val context = binding.root.context
-            if (PrefManager.getVal(PrefName.AniMangaSearchDirect) && HomePageAdapterHelper.isCurrentServiceLoggedIn()) {
-                ContextCompat.startActivity(
-                    context,
-                    Intent(context, SearchActivity::class.java).putExtra("type", "MANGA"),
-                    null
-                )
-            } else {
-                SearchBottomSheet.newInstance().show(
-                    (context as AppCompatActivity).supportFragmentManager,
-                    "search"
-                )
-            }
-        }
-
-        trendingBinding.userAvatar.setSafeOnClickListener {
-            val dialogFragment =
-                SettingsDialogFragment.newInstance(SettingsDialogFragment.Companion.PageType.MANGA)
-            dialogFragment.show((it.context as AppCompatActivity).supportFragmentManager, "dialog")
-        }
-        trendingBinding.userAvatar.setOnLongClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            HomePageAdapterHelper.openCurrentServiceProfile(view.context)
-            false
-        }
-
-        trendingBinding.searchBar.setEndIconOnClickListener {
-            trendingBinding.searchBarText.performClick()
-        }
-
-        binding.mangaGenreImage.loadImage("https://s4.anilist.co/file/anilistcdn/media/manga/banner/105778-wk5qQ7zAaTGl.jpg")
-        binding.mangaTopScoreImage.loadImage("https://s4.anilist.co/file/anilistcdn/media/manga/banner/30002-3TuoSMl20fUX.jpg")
-
-        binding.mangaGenre.setOnClickListener {
-            ContextCompat.startActivity(
-                it.context,
-                Intent(it.context, GenreActivity::class.java).putExtra("type", "MANGA"),
-                null
-            )
-        }
-        binding.mangaTopScore.setOnClickListener {
-            ContextCompat.startActivity(
-                it.context,
-                Intent(it.context, SearchActivity::class.java)
-                    .putExtra("type", "MANGA")
-                    .apply { if (isNovel) putExtra("format", "NOVEL") }
-                    .putExtra("sortBy", Anilist.sortBy[0])
-                    .putExtra("search", true),
-                null
-            )
-        }
-
-        if (isNovel) {
-            (binding.mangaTrendingManga.parent as? View)?.visibility = View.GONE
-            (binding.mangaTrendingMangaRecyclerView.parent as? View)?.visibility = View.GONE
-            (binding.mangaTrendingManhwa.parent as? View)?.visibility = View.GONE
-            (binding.mangaTrendingManhwaRecyclerView.parent as? View)?.visibility = View.GONE
-            binding.mangaMostFav.setText(R.string.latest_releases)
-            (binding.mangaPopular.getChildAt(0) as? android.widget.TextView)?.setText(R.string.popular_novels)
-        } else if (MediaServiceType.current() == MediaServiceType.MANGABAKA) {
-            // MangaBaka exposes Novels on its own bottom-nav tab.
-            (binding.mangaNovel.parent as? View)?.visibility = View.GONE
-            (binding.mangaNovelRecyclerView.parent as? View)?.visibility = View.GONE
-        }
-
-        binding.mangaIncludeList.isVisible = HomePageAdapterHelper.isCurrentServiceLoggedIn()
-
-        binding.mangaIncludeList.isChecked = PrefManager.getVal(PrefName.PopularMangaList)
-
-        binding.mangaIncludeList.setOnCheckedChangeListener { _, isChecked ->
-            onIncludeListClick.invoke(isChecked)
-
-            PrefManager.setVal(PrefName.PopularMangaList, isChecked)
-        }
-        if (ready.value == false)
-            ready.postValue(true)
-    }
+    val trendingViewPager: ViewPager2? get() = header.viewPager
 
     lateinit var onIncludeListClick: ((Boolean) -> Unit)
 
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ComposeItemHolder =
+        ComposeItemHolder.create(parent, matchWidth = true).also {
+            (it.itemView.layoutParams as ViewGroup.MarginLayoutParams).apply {
+                marginStart = (-16f).px
+                marginEnd = (-16f).px
+            }
+        }
+
+    override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
+        holder.show {
+            val context = LocalContext.current
+            Column(Modifier.fillMaxWidth()) {
+                TrendingHeader(header, isAnime = false, ready = readyState)
+                Column(Modifier.padding(horizontal = 24.dp)) {
+                    WideBannerCard(
+                        stringResource(R.string.genres),
+                        "https://s4.anilist.co/file/anilistcdn/media/manga/banner/105778-wk5qQ7zAaTGl.jpg",
+                    ) {
+                        ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "MANGA"), null)
+                    }
+                    WideBannerCard(
+                        stringResource(R.string.top_score),
+                        "https://s4.anilist.co/file/anilistcdn/media/manga/banner/30002-3TuoSMl20fUX.jpg",
+                        Modifier.padding(bottom = 8.dp),
+                    ) {
+                        ContextCompat.startActivity(
+                            context,
+                            Intent(context, SearchActivity::class.java)
+                                .putExtra("type", "MANGA")
+                                .apply { if (isNovel) putExtra("format", "NOVEL") }
+                                .putExtra("sortBy", Anilist.sortBy[0])
+                                .putExtra("search", true),
+                            null
+                        )
+                    }
+                }
+                HomeRowSection(trendingManga)
+                HomeRowSection(trendingManhwa)
+                HomeRowSection(novel)
+                HomeRowSection(topRated)
+                HomeRowSection(mostFav)
+                PopularHeader(
+                    stringResource(if (isNovel) R.string.popular_novels else R.string.popular_manga),
+                    PrefManager.getVal(PrefName.PopularMangaList), popularVisible,
+                ) {
+                    onIncludeListClick.invoke(it)
+                    PrefManager.setVal(PrefName.PopularMangaList, it)
+                }
+            }
+        }
+        if (ready.value == false) {
+            readyState = true
+            ready.postValue(true)
+        }
+    }
+
     override fun getItemCount(): Int = 1
 
-    fun updateHeight() {
-        trendingViewPager!!.updateLayoutParams { height += statusBarHeight }
-    }
+    fun updateHeight() {}
 
     fun updateTrending(adaptor: MediaAdaptor) {
-        trendingBinding.trendingProgressBar.visibility = View.GONE
-        trendingBinding.trendingViewPager.setupTrending(adaptor)
-
-        trendingBinding.trendingViewPager.layoutAnimation =
-            LayoutAnimationController(setSlideIn(), 0.25f)
-        trendingBinding.titleContainer.startAnimation(setSlideUp())
-        binding.mangaListContainer.layoutAnimation =
-            LayoutAnimationController(setSlideIn(), 0.25f)
-
+        header.trendingAdapter = adaptor
     }
 
-    fun updateTrendingManga(adaptor: MediaAdaptor, media: MutableList<Media>) {
-        binding.apply {
-            init(
-                adaptor,
-                mangaTrendingMangaRecyclerView,
-                mangaTrendingMangaProgressBar,
-                mangaTrendingManga,
-                mangaTrendingMangaMore,
-                getAppString(R.string.trending_manga),
-                media
-            )
-        }
-    }
+    fun updateTrendingManga(adaptor: MediaAdaptor, media: MutableList<Media>) = trendingManga.load(adaptor, media)
 
-    fun updateTrendingManhwa(adaptor: MediaAdaptor, media: MutableList<Media>) {
-        binding.apply {
-            init(
-                adaptor,
-                mangaTrendingManhwaRecyclerView,
-                mangaTrendingManhwaProgressBar,
-                mangaTrendingManhwa,
-                mangaTrendingManhwaMore,
-                getAppString(R.string.trending_manhwa),
-                media
-            )
-        }
-    }
+    fun updateTrendingManhwa(adaptor: MediaAdaptor, media: MutableList<Media>) = trendingManhwa.load(adaptor, media)
 
-    fun updateNovel(adaptor: MediaAdaptor, media: MutableList<Media>) {
-        binding.apply {
-            init(
-                adaptor,
-                mangaNovelRecyclerView,
-                mangaNovelProgressBar,
-                mangaNovel,
-                mangaNovelMore,
-                getAppString(R.string.trending_novel),
-                media
-            )
-        }
-    }
+    fun updateNovel(adaptor: MediaAdaptor, media: MutableList<Media>) = novel.load(adaptor, media)
 
-    fun updateTopRated(adaptor: MediaAdaptor, media: MutableList<Media>) {
-        binding.apply {
-            init(
-                adaptor,
-                mangaTopRatedRecyclerView,
-                mangaTopRatedProgressBar,
-                mangaTopRated,
-                mangaTopRatedMore,
-                getAppString(R.string.top_rated),
-                media
-            )
-        }
-    }
+    fun updateTopRated(adaptor: MediaAdaptor, media: MutableList<Media>) = topRated.load(adaptor, media)
 
     fun updateMostFav(adaptor: MediaAdaptor, media: MutableList<Media>) {
-        binding.apply {
-            init(
-                adaptor,
-                mangaMostFavRecyclerView,
-                mangaMostFavProgressBar,
-                mangaMostFav,
-                mangaMostFavMore,
-                getAppString(if (isNovel) R.string.latest_releases else R.string.most_favourite),
-                media
-            )
-            mangaPopular.visibility = View.VISIBLE
-            mangaPopular.startAnimation(setSlideUp())
-        }
+        mostFav.load(adaptor, media)
+        popularVisible = true
     }
 
-    fun init(
-        adaptor: MediaAdaptor,
-        recyclerView: RecyclerView,
-        progress: View,
-        title: View,
-        more: View,
-        string: String,
-        media: MutableList<Media>
-    ) = HomePageAdapterHelper.initMediaRow(adaptor, recyclerView, progress, title, more, string, media)
-
-    fun updateAvatar() = HomePageAdapterHelper.updateTrendingAvatar(trendingBinding, ready.value == true)
+    fun updateAvatar() {
+        readyState = ready.value == true
+        header.avatarTick++
+    }
 
     fun updateNotificationCount() {
-        if (this::binding.isInitialized) {
-            HomePageAdapterHelper.updateTrendingNotificationCount(trendingBinding)
-        }
+        header.notificationTick++
     }
-
-    inner class MangaPageViewHolder(val binding: ItemMangaPageBinding) :
-        RecyclerView.ViewHolder(binding.root)
 }
