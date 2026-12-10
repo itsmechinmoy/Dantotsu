@@ -376,47 +376,8 @@ private fun SettingRow(
                     .heightIn(min = 36.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (row.icon != null) {
-                    Icon(
-                        painterResource(row.icon),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .padding(end = 16.dp)
-                            .size(24.dp)
-                            .alpha(contentAlpha),
-                    )
-                } else if (iconSlot) {
-                    Spacer(Modifier.width(24.dp + 16.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        row.titleText(context).toString(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
-                        modifier = Modifier.alpha(contentAlpha),
-                    )
-                    val summary: CharSequence? = if (override != null) {
-                        override?.text
-                    } else {
-                        // Sliders and steppers show their value on the right; the second line keeps the summary.
-                        val value = when (kind) {
-                            is Kind.Slider, is Kind.Stepper -> null
-                            else -> kind.value(context)
-                        }
-                        value ?: row.summaryText?.invoke() ?: row.summary?.let(context::getString)
-                    }
-                    if (!summary.isNullOrBlank()) {
-                        Text(
-                            summary.toString(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
-                            modifier = Modifier
-                                .padding(top = 2.dp)
-                                .alpha(contentAlpha),
-                        )
-                    }
-                }
+                RowIcon(row, iconSlot, contentAlpha)
+                RowTitle(row, kind, context, override, contentAlpha, Modifier.weight(1f))
 
                 when (kind) {
                     is Kind.Stepper -> StepperControls(kind, host, enabled, stepValue) { stepValue = it }
@@ -429,27 +390,7 @@ private fun SettingRow(
                         modifier = Modifier.padding(start = 8.dp),
                     )
                 }
-                when (kind) {
-                    is Kind.Switch -> Switch(
-                        checked = checked,
-                        onCheckedChange = null,
-                        enabled = enabled,
-                        modifier = Modifier.padding(start = 16.dp),
-                    )
-                    is Kind.Action -> if (kind.opensScreen) {
-                        Icon(
-                            painterResource(R.drawable.ic_round_arrow_back_ios_new_24),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .padding(start = 16.dp)
-                                .size(24.dp)
-                                .rotate(180f)
-                                .alpha(contentAlpha),
-                        )
-                    }
-                    else -> Unit
-                }
+                RowAccessory(kind, checked, enabled, contentAlpha)
             }
 
             when (kind) {
@@ -469,6 +410,81 @@ private fun SettingRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun RowIcon(row: Row, iconSlot: Boolean, contentAlpha: Float) {
+    if (row.icon != null) {
+        Icon(
+            painterResource(row.icon),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .padding(end = 16.dp)
+                .size(24.dp)
+                .alpha(contentAlpha),
+        )
+    } else if (iconSlot) {
+        Spacer(Modifier.width(24.dp + 16.dp))
+    }
+}
+
+@Composable
+private fun RowTitle(row: Row, kind: Kind, context: android.content.Context, override: SummaryOverride?, contentAlpha: Float, modifier: Modifier) {
+    Column(modifier) {
+        Text(
+            row.titleText(context).toString(),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+            modifier = Modifier.alpha(contentAlpha),
+        )
+        val summary = rowSummary(row, kind, context, override)
+        if (!summary.isNullOrBlank()) {
+            Text(
+                summary.toString(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                modifier = Modifier
+                    .padding(top = 2.dp)
+                    .alpha(contentAlpha),
+            )
+        }
+    }
+}
+
+private fun rowSummary(row: Row, kind: Kind, context: android.content.Context, override: SummaryOverride?): CharSequence? {
+    if (override != null) return override.text
+    // Sliders and steppers show their value on the right; the second line keeps the summary.
+    val value = when (kind) {
+        is Kind.Slider, is Kind.Stepper -> null
+        else -> kind.value(context)
+    }
+    return value ?: row.summaryText?.invoke() ?: row.summary?.let(context::getString)
+}
+
+@Composable
+private fun RowAccessory(kind: Kind, checked: Boolean, enabled: Boolean, contentAlpha: Float) {
+    when (kind) {
+        is Kind.Switch -> Switch(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            modifier = Modifier.padding(start = 16.dp),
+        )
+        is Kind.Action -> if (kind.opensScreen) {
+            Icon(
+                painterResource(R.drawable.ic_round_arrow_back_ios_new_24),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(start = 16.dp)
+                    .size(24.dp)
+                    .rotate(180f)
+                    .alpha(contentAlpha),
+            )
+        }
+        else -> Unit
     }
 }
 

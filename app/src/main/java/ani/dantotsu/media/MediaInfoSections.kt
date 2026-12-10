@@ -284,67 +284,11 @@ fun ThemesSection(media: Media, nowPlaying: NowPlaying?, actions: ThemeActions) 
         else -> null
     }
     Column(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-        Row(Modifier.padding(start = 32.dp, end = 24.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.themes), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-            )
-            Icon(
-                painterResource(R.drawable.ic_round_audiotrack_24), null,
-                tint = if (audioOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.alpha(if (audioOnly) 1f else 0.65f).size(36.dp).clickable { audioOnly = actions.toggleAudioOnly() }.padding(6.dp),
-            )
-            if (externalUrl != null) {
-                Icon(
-                    painterResource(R.drawable.ic_open_24), null, tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(36.dp).clickable { actions.openUrl(externalUrl) }.padding(6.dp),
-                )
-            }
-        }
-        if (nowPlaying != null) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(painterResource(R.drawable.ic_round_audiotrack_24), null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
-                Text(
-                    nowPlaying.title, color = MaterialTheme.colorScheme.onSecondaryContainer, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                )
-                Icon(
-                    painterResource(if (nowPlaying.playing) R.drawable.ic_round_pause_24 else R.drawable.ic_round_play_arrow_24), null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(36.dp).clickable(onClick = actions.togglePause).padding(6.dp),
-                )
-                if (nowPlaying.hasVideo) Icon(
-                    painterResource(R.drawable.ic_round_play_circle_24), null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(36.dp).clickable(onClick = actions.openNowPlayingVideo).padding(6.dp),
-                )
-                Icon(
-                    painterResource(R.drawable.ic_round_close_24), null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(36.dp).clickable(onClick = actions.stop).padding(6.dp),
-                )
-            }
-        }
+        ThemesHeader(audioOnly, externalUrl, actions) { audioOnly = it }
+        if (nowPlaying != null) NowPlayingBar(nowPlaying, actions)
         val shown = if (expanded || tracks.size <= 6) tracks else tracks.take(6)
         listOf(R.string.opening to shown.filter { it.type != "ED" }, R.string.ending to shown.filter { it.type == "ED" }).forEach { (titleRes, list) ->
-            if (list.isEmpty()) return@forEach
-            Text(
-                stringResource(titleRes), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
-                modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 8.dp),
-            )
-            list.forEach { track ->
-                ThemeSongRow(
-                    track = track,
-                    onPlay = { actions.launchTrack(track, selected[track.slug], PrefManager.getVal(PrefName.AnimeThemesAudioOnly)) },
-                    onSelect = { vid, audio ->
-                        selected[track.slug] = vid
-                        actions.launchTrack(track, vid, audio)
-                    },
-                    onYoutube = { actions.searchYoutube(track) },
-                    selected = selected[track.slug],
-                )
-            }
+            ThemeGroup(titleRes, list, selected, actions)
         }
         if (tracks.size > 6) {
             Text(
@@ -353,6 +297,72 @@ fun ThemesSection(media: Media, nowPlaying: NowPlaying?, actions: ThemeActions) 
                 modifier = Modifier.align(Alignment.CenterHorizontally).clickable { expanded = !expanded }.padding(8.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun ThemesHeader(audioOnly: Boolean, externalUrl: String?, actions: ThemeActions, onAudioOnly: (Boolean) -> Unit) {
+    Row(Modifier.padding(start = 32.dp, end = 24.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.themes), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+        )
+        Icon(
+            painterResource(R.drawable.ic_round_audiotrack_24), null,
+            tint = if (audioOnly) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.alpha(if (audioOnly) 1f else 0.65f).size(36.dp).clickable { onAudioOnly(actions.toggleAudioOnly()) }.padding(6.dp),
+        )
+        if (externalUrl != null) {
+            Icon(
+                painterResource(R.drawable.ic_open_24), null, tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(36.dp).clickable { actions.openUrl(externalUrl) }.padding(6.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingBar(nowPlaying: NowPlaying, actions: ThemeActions) {
+    val tint = MaterialTheme.colorScheme.onSecondaryContainer
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_round_audiotrack_24), null, tint = tint, modifier = Modifier.size(20.dp))
+        Text(
+            nowPlaying.title, color = tint, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+        )
+        NowPlayingButton(if (nowPlaying.playing) R.drawable.ic_round_pause_24 else R.drawable.ic_round_play_arrow_24, tint, actions.togglePause)
+        if (nowPlaying.hasVideo) NowPlayingButton(R.drawable.ic_round_play_circle_24, tint, actions.openNowPlayingVideo)
+        NowPlayingButton(R.drawable.ic_round_close_24, tint, actions.stop)
+    }
+}
+
+@Composable
+private fun NowPlayingButton(icon: Int, tint: androidx.compose.ui.graphics.Color, onClick: () -> Unit) {
+    Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(36.dp).clickable(onClick = onClick).padding(6.dp))
+}
+
+@Composable
+private fun ThemeGroup(titleRes: Int, list: List<AnimeThemeTrack>, selected: MutableMap<String, AnimeThemeVideo>, actions: ThemeActions) {
+    if (list.isEmpty()) return
+    Text(
+        stringResource(titleRes), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+        modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 8.dp),
+    )
+    list.forEach { track ->
+        ThemeSongRow(
+            track = track,
+            onPlay = { actions.launchTrack(track, selected[track.slug], PrefManager.getVal(PrefName.AnimeThemesAudioOnly)) },
+            onSelect = { vid, audio ->
+                selected[track.slug] = vid
+                actions.launchTrack(track, vid, audio)
+            },
+            onYoutube = { actions.searchYoutube(track) },
+            selected = selected[track.slug],
+        )
     }
 }
 
