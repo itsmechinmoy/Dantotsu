@@ -176,62 +176,64 @@ class SettingsAccountActivity : SettingsScreenActivity() {
 
     @Composable
     private fun AnilistAccount(anilistIn: Boolean) {
-        val context = this
         Box(Modifier.padding(top = 16.dp, bottom = 8.dp).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)) {
-            if (anilistIn && Anilist.bg != null) {
-                NetworkImage(Anilist.bg, Modifier.matchParentSize())
-                Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)))
-            }
+            if (anilistIn) AnilistBanner()
             Column(Modifier.padding(8.dp)) {
-                val daysLeft = if (anilistIn) Anilist.getTokenExpiryDays() else null
                 AccountLine(
                     icon = R.drawable.ic_anilist,
                     username = if (anilistIn) Anilist.username else null,
                     actionLabel = stringResource(if (anilistIn) R.string.logout else R.string.login),
-                    onAction = {
-                        if (anilistIn) {
-                            Anilist.removeSavedToken()
-                            loggedOut()
-                        } else Anilist.loginIntent(context)
-                    },
+                    onAction = { if (anilistIn) logOutAnilist() else Anilist.loginIntent(this@SettingsAccountActivity) },
                     avatar = if (anilistIn) Anilist.avatar else null,
-                    onAvatarClick = if (anilistIn) { {
-                        openLinkInBrowser(getString(R.string.anilist_link, PrefManager.getVal<String>(PrefName.AnilistUserName)))
-                    } } else null,
+                    onAvatarClick = if (anilistIn) anilistProfileClick() else null,
                     note = null,
                 )
-                if (daysLeft != null) {
-                    Text(
-                        when {
-                            daysLeft <= 0 -> "Reconnect Now"
-                            daysLeft == 1L -> "Reconnect in 1 day"
-                            else -> "Reconnect in $daysLeft days"
-                        },
-                        color = MaterialTheme.colorScheme.primary, fontSize = 12.sp,
-                        modifier = Modifier.padding(start = 47.dp).clickable { Anilist.loginIntent(context) },
-                    )
-                }
+                if (anilistIn) ReconnectNote()
             }
         }
+    }
 
+    @Composable
+    private fun androidx.compose.foundation.layout.BoxScope.AnilistBanner() {
+        if (Anilist.bg == null) return
+        NetworkImage(Anilist.bg, Modifier.matchParentSize())
+        Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.surface.copy(alpha = 0.75f)))
+    }
+
+    @Composable
+    private fun ReconnectNote() {
+        val daysLeft = Anilist.getTokenExpiryDays() ?: return
+        Text(
+            when {
+                daysLeft <= 0 -> "Reconnect Now"
+                daysLeft == 1L -> "Reconnect in 1 day"
+                else -> "Reconnect in $daysLeft days"
+            },
+            color = MaterialTheme.colorScheme.primary, fontSize = 12.sp,
+            modifier = Modifier.padding(start = 47.dp).clickable { Anilist.loginIntent(this@SettingsAccountActivity) },
+        )
+    }
+
+    private fun logOutAnilist() {
+        Anilist.removeSavedToken()
+        loggedOut()
+    }
+
+    private fun anilistProfileClick(): () -> Unit = {
+        openLinkInBrowser(getString(R.string.anilist_link, PrefManager.getVal<String>(PrefName.AnilistUserName)))
     }
 
     @Composable
     private fun MalAccount(anilistIn: Boolean) {
-        val context = this
         val malIn = MAL.token != null
+        val linked = anilistIn && malIn
         AccountLine(
             icon = R.drawable.ic_myanimelist,
-            username = if (anilistIn && malIn) MAL.username else null,
-            actionLabel = if (!anilistIn) "" else stringResource(if (malIn) R.string.logout else R.string.login),
-            onAction = {
-                if (malIn) {
-                    MAL.removeSavedToken()
-                    loggedOut()
-                } else MAL.loginIntent(context)
-            },
-            avatar = if (anilistIn && malIn) MAL.avatar else null,
-            onAvatarClick = if (anilistIn && malIn) { { openLinkInBrowser(getString(R.string.myanilist_link, MAL.username)) } } else null,
+            username = if (linked) MAL.username else null,
+            actionLabel = malActionLabel(anilistIn, malIn),
+            onAction = { if (malIn) logOutMal() else MAL.loginIntent(this@SettingsAccountActivity) },
+            avatar = if (linked) MAL.avatar else null,
+            onAvatarClick = if (linked) malProfileClick() else null,
             note = if (!anilistIn) stringResource(R.string.login_with_anilist) else null,
             trailing = {
                 Icon(
@@ -240,8 +242,18 @@ class SettingsAccountActivity : SettingsScreenActivity() {
                 )
             },
         )
-
     }
+
+    @Composable
+    private fun malActionLabel(anilistIn: Boolean, malIn: Boolean): String =
+        if (!anilistIn) "" else stringResource(if (malIn) R.string.logout else R.string.login)
+
+    private fun logOutMal() {
+        MAL.removeSavedToken()
+        loggedOut()
+    }
+
+    private fun malProfileClick(): () -> Unit = { openLinkInBrowser(getString(R.string.myanilist_link, MAL.username)) }
 
     @Composable
     private fun MangaBakaAccount() {

@@ -685,7 +685,7 @@ class MediaInfoFragment : Fragment() {
 
     @Composable
     private fun QuelSections(m: Media) {
-        if ((m.sequel != null || m.prequel != null)) {
+        if (m.sequel != null || m.prequel != null) {
             QuelRow(
                 m.prequel?.let { p -> Triple(getString(R.string.prequel), p.banner ?: p.cover, { openMedia(p) }) },
                 m.sequel?.let { s -> Triple(getString(R.string.sequel), s.banner ?: s.cover, { openMedia(s) }) },

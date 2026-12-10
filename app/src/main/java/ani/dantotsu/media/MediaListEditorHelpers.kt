@@ -36,3 +36,14 @@ internal suspend fun deleteListEntry(media: Media, scope: CoroutineScope, onDele
         snackString(getAppString(R.string.no_list_id))
     })
 }
+
+/** Episode/chapter count the progress is capped at; null while a manga is still releasing. */
+internal fun listTotal(media: Media): Int? {
+    val maxEpisodes = media.anime?.totalEpisodes
+    val maxChapters = media.manga?.totalChapters
+    return when {
+        maxEpisodes != null -> maxEpisodes
+        maxChapters != null && media.status?.equals("RELEASING", ignoreCase = true) != true -> maxChapters
+        else -> null
+    }
+}

@@ -93,34 +93,18 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
     @Composable
     private fun Editor(media: Media) {
         val statuses = remember { resources.getStringArray(R.array.status) }
-        val statusStrings = remember {
-            if (media.manga == null) resources.getStringArray(R.array.status_anime)
-            else resources.getStringArray(R.array.status_manga)
-        }
-        val total = remember {
-            val maxEpisodes = media.anime?.totalEpisodes
-            val maxChapters = media.manga?.totalChapters
-            when {
-                maxEpisodes != null -> maxEpisodes
-                maxChapters != null && media.status?.equals("RELEASING", ignoreCase = true) != true -> maxChapters
-                else -> null
-            }
-        }
+        val statusStrings = remember { statusLabels(resources, media) }
+        val total = remember { listTotal(media) }
         val volumeTotal = remember { media.manga?.totalVolumes }
         val rescue = remember { PrefManager.getVal<Boolean>(PrefName.RescueMode) }
         val nonAnilist = remember { MediaServiceType.current() != MediaServiceType.ANILIST }
         val removeList = remember { PrefManager.getCustomVal<Set<String>>("removeList", emptySet()) }
         val start = remember { DatePickerFragment(requireActivity(), media.userStartedAt) }
         val end = remember { DatePickerFragment(requireActivity(), media.userCompletedAt) }
-        var status by remember {
-            mutableStateOf(
-                if (media.userStatus != null) statusStrings[statuses.indexOf(media.userStatus).coerceAtLeast(0)]
-                else statusStrings[0]
-            )
-        }
+        var status by remember { mutableStateOf(initialStatus(media, statuses, statusStrings)) }
         var progress by remember { mutableStateOf(media.userProgress?.toString() ?: "") }
         var volumes by remember { mutableStateOf(media.userProgressVolumes?.toString() ?: "") }
-        var score by remember { mutableStateOf(if (media.userScore != 0) (media.userScore / 10.0).toString() else "") }
+        var score by remember { mutableStateOf(initialScore(media)) }
         var startText by remember { mutableStateOf(media.userStartedAt.toStringOrEmpty()) }
         var endText by remember { mutableStateOf(media.userCompletedAt.toStringOrEmpty()) }
         var rewatch by remember { mutableStateOf(media.userRepeat.toString()) }
@@ -158,13 +142,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(32.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                stringResource(R.string.list_editor),
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-                modifier = Modifier.fillMaxWidth(),
-            )
+            EditorTitle()
             DropdownLine(stringResource(R.string.status), statusStrings.toList(), status) { picked ->
                 val i = statusStrings.indexOf(picked)
                 status = picked
@@ -179,15 +157,9 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                     endBackupDate?.let { endText = it.toStringOrEmpty(); end.date = it }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                LabeledField(
-                    value = progress,
-                    onValueChange = { v -> if (acceptsCount(v, total)) progress = v },
-                    label = stringResource(R.string.progress) + " / ${total ?: '?'}",
-                    keyboardType = KeyboardType.Number,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedButton(onClick = {
+            ProgressRow(
+                progress, total, { progress = it },
+                onPlus = {
                     if (status == statusStrings[0]) status = statusStrings[1]
                     val init = progress.toIntOrNull() ?: 0
                     if (init < maxLimit) progress = "${init + 1}"
@@ -195,12 +167,12 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                         status = statusStrings[2]
                         onComplete()
                     }
-                }) { Text("+1") }
-                OutlinedButton(onClick = {
+                },
+                onMinus = {
                     val init = progress.toIntOrNull() ?: 0
                     if (init > 0) progress = "${init - 1}"
-                }) { Text("-1") }
-            }
+                },
+            )
             if (media.manga != null) {
                 LabeledField(
                     value = volumes,
@@ -210,13 +182,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            LabeledField(
-                value = score,
-                onValueChange = { v -> if (acceptsScore(v)) score = v },
-                label = stringResource(R.string.score),
-                keyboardType = KeyboardType.Decimal,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            ScoreField(score) { score = it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 DateField(stringResource(R.string.started_at), startText, Modifier.weight(1f)) {
                     tryWith(false) { if (!start.dialog.isShowing) start.dialog.show() }
@@ -237,31 +203,23 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                     hide, { hide = it; hideChanged = true }, custom, !rescue && !nonAnilist,
                 )
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        scope.launch { deleteListEntry(media, scope) { dismissAllowingStateLoss() } }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text(stringResource(R.string.delete)) }
-                Button(
-                    onClick = {
-                        scope.launch {
-                            executeSaveMedia(media, statuses, statusStrings, Form(status, progress, volumes, score, rewatch, notes), start.date, end.date)
-                            if (hideChanged) {
-                                PrefManager.setCustomVal(
-                                    "removeList",
-                                    if (hide) removeList.plus(media.id.toString()) else removeList.minus(media.id.toString())
-                                )
-                            }
-                            Refresh.all()
-                            snackString(getString(R.string.list_updated))
-                            dismissAllowingStateLoss()
+            DeleteSaveRow(
+                onDelete = { scope.launch { deleteListEntry(media, scope) { dismissAllowingStateLoss() } } },
+                onSave = {
+                    scope.launch {
+                        executeSaveMedia(media, statuses, statusStrings, Form(status, progress, volumes, score, rewatch, notes), start.date, end.date)
+                        if (hideChanged) {
+                            PrefManager.setCustomVal(
+                                "removeList",
+                                if (hide) removeList.plus(media.id.toString()) else removeList.minus(media.id.toString())
+                            )
                         }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text(stringResource(R.string.save)) }
-            }
+                        Refresh.all()
+                        snackString(getString(R.string.list_updated))
+                        dismissAllowingStateLoss()
+                    }
+                },
+            )
         }
     }
 

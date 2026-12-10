@@ -71,21 +71,13 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
     @Composable
     override fun Content() {
         val statuses = remember { resources.getStringArray(R.array.status) }
-        val statusStrings = remember {
-            if (media.manga == null) resources.getStringArray(R.array.status_anime)
-            else resources.getStringArray(R.array.status_manga)
-        }
+        val statusStrings = remember { statusLabels(resources, media) }
         val total = remember { media.anime?.totalEpisodes ?: media.manga?.totalChapters }
         val rescue = remember { PrefManager.getVal<Boolean>(PrefName.RescueMode) }
         val removeList = remember { PrefManager.getCustomVal<Set<String>>("removeList", emptySet()) }
-        var status by remember {
-            mutableStateOf(
-                if (media.userStatus != null) statusStrings[statuses.indexOf(media.userStatus).coerceAtLeast(0)]
-                else statusStrings[0]
-            )
-        }
+        var status by remember { mutableStateOf(initialStatus(media, statuses, statusStrings)) }
         var progress by remember { mutableStateOf(media.userProgress?.toString() ?: "") }
-        var score by remember { mutableStateOf(if (media.userScore != 0) (media.userScore / 10.0).toString() else "") }
+        var score by remember { mutableStateOf(initialScore(media)) }
         var private by remember { mutableStateOf(media.isListPrivate) }
         var hide by remember { mutableStateOf(media.id.toString() in removeList) }
         var hideChanged by remember { mutableStateOf(false) }
@@ -97,69 +89,43 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(
-                    stringResource(R.string.list_editor),
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    style = androidx.compose.ui.text.TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 20.sp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                EditorTitle()
                 DropdownLine(stringResource(R.string.status), statusStrings.toList(), status) { status = it }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LabeledField(
-                        value = progress,
-                        onValueChange = { v -> if (acceptsCount(v, total)) progress = v },
-                        label = stringResource(R.string.progress) + " / ${total ?: '?'}",
-                        keyboardType = KeyboardType.Number,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OutlinedButton(onClick = {
+                ProgressRow(
+                    progress, total, { progress = it },
+                    onPlus = {
                         if (status == statusStrings[0]) status = statusStrings[1]
                         val init = progress.toIntOrNull() ?: 0
                         if (init < maxLimit) progress = "${init + 1}"
                         if (init + 1 == maxLimit) status = statusStrings[2]
-                    }) { Text("+1") }
-                    OutlinedButton(onClick = {
+                    },
+                    onMinus = {
                         val init = progress.toIntOrNull() ?: 0
                         if (init > 0) progress = "${init - 1}"
-                    }) { Text("-1") }
-                }
-                LabeledField(
-                    value = score,
-                    onValueChange = { v -> if (acceptsScore(v)) score = v },
-                    label = stringResource(R.string.score),
-                    keyboardType = KeyboardType.Decimal,
-                    modifier = Modifier.fillMaxWidth(),
+                    },
                 )
+                ScoreField(score) { score = it }
                 if (!rescue) {
                     SwitchLine(stringResource(R.string.list_private), null, private) { private = it; media.isListPrivate = it }
                 }
                 SwitchLine(stringResource(R.string.hide_in_home_screen), null, hide) { hide = it; hideChanged = true }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedButton(
-                        onClick = {
-                            scope.launch { deleteListEntry(media, scope) { dismissAllowingStateLoss() } }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) { Text(stringResource(R.string.delete)) }
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                executeSave(statuses, statusStrings, progress, score, status)
-                                if (hideChanged) {
-                                    PrefManager.setCustomVal(
-                                        "removeList",
-                                        if (hide) removeList.plus(media.id.toString()) else removeList.minus(media.id.toString())
-                                    )
-                                }
-                                Refresh.all()
-                                snackString(getString(R.string.list_updated))
-                                dismissAllowingStateLoss()
+                DeleteSaveRow(
+                    onDelete = { scope.launch { deleteListEntry(media, scope) { dismissAllowingStateLoss() } } },
+                    onSave = {
+                        scope.launch {
+                            executeSave(statuses, statusStrings, progress, score, status)
+                            if (hideChanged) {
+                                PrefManager.setCustomVal(
+                                    "removeList",
+                                    if (hide) removeList.plus(media.id.toString()) else removeList.minus(media.id.toString())
+                                )
                             }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) { Text(stringResource(R.string.save)) }
-                }
+                            Refresh.all()
+                            snackString(getString(R.string.list_updated))
+                            dismissAllowingStateLoss()
+                        }
+                    },
+                )
             }
         }
     }
