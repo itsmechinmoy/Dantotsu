@@ -21,13 +21,12 @@ import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
+import ani.dantotsu.ui.components.ComposeItemHolder
 import androidx.viewpager2.widget.ViewPager2
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import ani.dantotsu.R
 import ani.dantotsu.blurImage
-import ani.dantotsu.databinding.ItemMediaCompactBinding
-import ani.dantotsu.databinding.ItemMediaLargeBinding
 import ani.dantotsu.databinding.ItemMediaPageBinding
 import ani.dantotsu.databinding.ItemMediaPageSmallBinding
 import ani.dantotsu.loadImage
@@ -54,21 +53,8 @@ class MediaAdaptor(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return when (type) {
-            0 -> MediaViewHolder(
-                ItemMediaCompactBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
-
-            1 -> MediaLargeViewHolder(
-                ItemMediaLargeBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
+            0 -> ComposeItemHolder.create(parent, matchWidth = matchParent)
+            1 -> ComposeItemHolder.create(parent, matchWidth = true)
 
             2 -> MediaPageViewHolder(
                 ItemMediaPageBinding.inflate(
@@ -94,150 +80,22 @@ class MediaAdaptor(
     @SuppressLint("ClickableViewAccessibility")
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (type) {
-            0 -> bindCompactViewHolder(holder as MediaViewHolder, position)
-            1 -> bindLargeViewHolder(holder as MediaLargeViewHolder, position)
+            0, 1 -> bindComposeViewHolder(holder as ComposeItemHolder, position)
             2 -> bindPageViewHolder(holder as MediaPageViewHolder, position)
             3 -> bindPageSmallViewHolder(holder as MediaPageSmallViewHolder, position)
         }
     }
 
-    private fun bindCompactViewHolder(holder: MediaViewHolder, position: Int) {
-        val b = holder.binding
-        setAnimation(activity, b.root)
+    private fun bindComposeViewHolder(holder: ComposeItemHolder, position: Int) {
         val media = mediaList?.getOrNull(position) ?: return
-        val density = activity.resources.displayMetrics.density
-        if (media.id < 0) {
-            bindCompactSkeleton(b, density)
-        } else {
-            bindCompactContent(b, media, density)
-        }
-        b.itemCompactProgressContainer.visibility = if (fav) View.GONE else View.VISIBLE
-    }
-
-    private fun bindCompactSkeleton(b: ItemMediaCompactBinding, density: Float) {
-        b.itemCompactTitle.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            width = (108 * density).toInt()
-            height = (12 * density).toInt()
-            bottomMargin = (4 * density).toInt()
-            topMargin = (4 * density).toInt()
-        }
-        b.itemCompactTitle.background = ContextCompat.getDrawable(b.root.context, R.drawable.skeleton_text_placeholder)
-        b.itemCompactTitle.text = ""
-
-        b.itemCompactProgressContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            width = (54 * density).toInt()
-            height = (8 * density).toInt()
-            topMargin = (2 * density).toInt()
-        }
-        b.itemCompactProgressContainer.background = ContextCompat.getDrawable(b.root.context, R.drawable.skeleton_stats_placeholder)
-        b.itemCompactUserProgress.text = ""
-        b.itemCompactTotal.text = ""
-        b.itemCompactScoreBG.isVisible = false
-        b.itemCompactOngoing.isVisible = false
-        b.itemCompactType.isVisible = false
-        b.itemCompactImage.setImageResource(R.drawable.skeleton_cover_placeholder)
-        b.itemCompactUnreadBadge.isVisible = false
-    }
-
-    private fun bindCompactContent(b: ItemMediaCompactBinding, media: Media, density: Float) {
-        b.itemCompactTitle.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            width = (108 * density).toInt()
-            height = ViewGroup.LayoutParams.WRAP_CONTENT
-            bottomMargin = 0
-            topMargin = 0
-        }
-        b.itemCompactTitle.background = null
-
-        b.itemCompactProgressContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            width = ViewGroup.LayoutParams.MATCH_PARENT
-            height = ViewGroup.LayoutParams.WRAP_CONTENT
-            topMargin = 0
-        }
-        b.itemCompactProgressContainer.background = null
-        b.itemCompactScoreBG.isVisible = true
-        b.itemCompactImage.loadMediaCover(media)
-        b.itemCompactOngoing.isVisible =
-            media.status == b.root.context.getString(R.string.status_releasing)
-        b.itemCompactTitle.text = media.userPreferredName
-        b.itemCompactScore.text = formatScore(media)
-        b.itemCompactScoreBG.background = ContextCompat.getDrawable(
-            b.root.context,
-            getScoreBackgroundRes(media)
-        )
-        b.itemCompactUserProgress.text = (media.userProgress ?: "~").toString()
-        bindCompactRelation(b, media)
-        bindCompactMediaTotal(b, media)
-        bindCompactUnreadBadge(b, media)
-        if (showCalendarStreams) {
-            OfficialStreamsUi.bindCircularStreamLogos(b.itemCompactStreamsRow, media, maxIcons = 4, iconSizeDp = 20)
-        } else {
-            b.itemCompactStreamsRow.isVisible = false
-        }
-    }
-
-    private fun bindCompactRelation(b: ItemMediaCompactBinding, media: Media) {
-        if (media.relation != null) {
-            b.itemCompactRelation.text = "${media.relation}  "
-            b.itemCompactType.visibility = View.VISIBLE
-
-            if (media.relation!!.contains("\n")) {
-                b.itemCompactRelation.apply {
-                    isSingleLine = false
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.START
-
-                    includeFontPadding = false
-                    setLineSpacing(0f, 0.9f)
-                }
+        holder.show {
+            if (type == 0) {
+                MediaCompactCard(media, activity, fav = fav, isOtherUser = isOtherUser, showCalendarStreams = showCalendarStreams)
             } else {
-                b.itemCompactRelation.isSingleLine = true
-                b.itemCompactRelation.maxLines = 1
+                MediaLargeCard(media, activity, isOtherUser = isOtherUser)
             }
-        } else {
-            b.itemCompactType.visibility = View.GONE
         }
-    }
-
-    private fun bindCompactMediaTotal(b: ItemMediaCompactBinding, media: Media) {
-        if (media.anime != null) {
-            if (media.relation != null) {
-                b.itemCompactTypeImage.setImageDrawable(
-                    AppCompatResources.getDrawable(
-                        activity,
-                        R.drawable.ic_round_movie_filter_24
-                    )
-                )
-            }
-            b.itemCompactTotal.text = " | " + formatAnimeEpisodesForCompact(media)
-        } else if (media.manga != null) {
-            if (media.relation != null) {
-                b.itemCompactTypeImage.setImageDrawable(
-                    AppCompatResources.getDrawable(
-                        activity,
-                        R.drawable.ic_round_import_contacts_24
-                    )
-                )
-            }
-            b.itemCompactTotal.text = " | " + formatMangaChapters(media)
-        }
-    }
-
-    private fun bindLargeViewHolder(holder: MediaLargeViewHolder, position: Int) {
-        val b = holder.binding
-        setAnimation(activity, b.root)
-        val media = mediaList?.getOrNull(position) ?: return
-        b.itemCompactImage.loadMediaCover(media)
-        blurImage(b.itemCompactBanner, media.banner ?: media.cover)
-        b.itemCompactOngoing.isVisible =
-            media.status == b.root.context.getString(R.string.status_releasing)
-        b.itemCompactTitle.text = media.userPreferredName
-        b.itemCompactScore.text = formatScore(media)
-        b.itemCompactScoreBG.background = ContextCompat.getDrawable(
-            b.root.context,
-            getScoreBackgroundRes(media)
-        )
-        bindMediaTotals(b.root.context, media, b.itemTotal, b.itemCompactTotal)
-        handleInfiniteScroll(position)
+        if (type == 1) handleInfiniteScroll(position)
     }
 
     private fun bindPageViewHolder(holder: MediaPageViewHolder, position: Int) {
@@ -317,17 +175,6 @@ class MediaAdaptor(
         }
     }
 
-    private fun formatAnimeEpisodesForCompact(media: Media): String {
-        val anime = media.anime
-            ?: return (resolveTotalMangaChapters(media) ?: "~").toString()
-        val total = (anime.totalEpisodes ?: "~").toString()
-        return if (anime.nextAiringEpisode != null) {
-            "${anime.nextAiringEpisode} | $total"
-        } else {
-            total
-        }
-    }
-
     private fun formatAnimeEpisodes(media: Media): String {
         val anime = media.anime ?: return "??"
         val total = (anime.totalEpisodes ?: "??").toString()
@@ -396,29 +243,6 @@ class MediaAdaptor(
                 val count = mediaList.size - start
                 notifyItemRangeInserted(start, count)
             }
-        }
-    }
-
-    private fun bindCompactUnreadBadge(
-        b: ItemMediaCompactBinding,
-        media: Media
-    ) {
-        if (media.cameFromContinue && PrefManager.getVal<Boolean>(PrefName.ShowUnreadCount)) {
-            val total = if (media.anime != null) {
-                media.anime.nextAiringEpisode ?: media.anime.totalEpisodes
-            } else if (media.manga != null) {
-                resolveTotalMangaChapters(media)
-            } else null
-            val progress = media.userProgress ?: 0
-            if (total != null && total > progress) {
-                val diff = total - progress
-                b.itemCompactUnreadText.text = if (diff > 99) "99+" else diff.toString()
-                b.itemCompactUnreadBadge.isVisible = true
-            } else {
-                b.itemCompactUnreadBadge.isVisible = false
-            }
-        } else {
-            b.itemCompactUnreadBadge.isVisible = false
         }
     }
 
@@ -578,51 +402,6 @@ class MediaAdaptor(
         media?.let {
             val index = mediaList?.indexOf(it) ?: -1
             clicked(index, null)
-        }
-    }
-
-    inner class MediaViewHolder(val binding: ItemMediaCompactBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        init {
-            if (matchParent) itemView.updateLayoutParams { width = -1 }
-            itemView.setSafeOnClickListener {
-                val currentAdapter = bindingAdapter as? MediaAdaptor ?: this@MediaAdaptor
-                val pos = bindingAdapterPosition
-                if (pos == RecyclerView.NO_POSITION) return@setSafeOnClickListener
-                val media = currentAdapter.mediaList?.getOrNull(pos)
-                if (media == null || media.id < 0) return@setSafeOnClickListener
-                currentAdapter.clicked(
-                    pos,
-                    binding.itemCompactImage,
-                    resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
-                )
-            }
-            itemView.setOnLongClickListener {
-                val currentAdapter = bindingAdapter as? MediaAdaptor ?: this@MediaAdaptor
-                currentAdapter.longClicked(bindingAdapterPosition)
-            }
-        }
-    }
-
-    inner class MediaLargeViewHolder(val binding: ItemMediaLargeBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        init {
-            itemView.setSafeOnClickListener {
-                val currentAdapter = bindingAdapter as? MediaAdaptor ?: this@MediaAdaptor
-                val pos = bindingAdapterPosition
-                if (pos == RecyclerView.NO_POSITION) return@setSafeOnClickListener
-                val media = currentAdapter.mediaList?.getOrNull(pos)
-                if (media == null || media.id < 0) return@setSafeOnClickListener
-                currentAdapter.clicked(
-                    pos,
-                    binding.itemCompactImage,
-                    resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
-                )
-            }
-            itemView.setOnLongClickListener {
-                val currentAdapter = bindingAdapter as? MediaAdaptor ?: this@MediaAdaptor
-                currentAdapter.longClicked(bindingAdapterPosition)
-            }
         }
     }
 
