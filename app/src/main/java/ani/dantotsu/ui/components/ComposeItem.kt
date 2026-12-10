@@ -14,12 +14,12 @@ class ComposeItemHolder private constructor(private val view: ComposeView) : Rec
     }
 
     companion object {
-        fun create(parent: ViewGroup, matchWidth: Boolean = true): ComposeItemHolder {
+        fun create(parent: ViewGroup, matchWidth: Boolean = true, matchHeight: Boolean = false): ComposeItemHolder {
             val view = ComposeView(parent.context).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
                 layoutParams = RecyclerView.LayoutParams(
                     if (matchWidth) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    if (matchHeight) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
                 )
             }
             return ComposeItemHolder(view)

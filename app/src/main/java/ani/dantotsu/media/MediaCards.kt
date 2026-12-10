@@ -147,7 +147,7 @@ fun openMediaListEditor(activity: FragmentActivity, media: Media): Boolean {
 private val SkeletonColor = Color(0xFF2A2C36)
 
 @Composable
-private fun ScoreBadge(media: Media, modifier: Modifier = Modifier) {
+internal fun ScoreBadge(media: Media, modifier: Modifier = Modifier) {
     val bg = if (media.userScore != 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
     Row(
         modifier
@@ -167,7 +167,7 @@ private fun ScoreBadge(media: Media, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun OngoingDot(modifier: Modifier = Modifier) {
+internal fun OngoingDot(modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(16.dp)
@@ -179,7 +179,7 @@ private fun OngoingDot(modifier: Modifier = Modifier) {
 
 /** The media cover as an ImageView (needed for the shared-element transition), reporting itself to [onView]. */
 @Composable
-private fun CoverImage(media: Media, modifier: Modifier, onView: (ImageView) -> Unit) {
+internal fun CoverImage(media: Media, modifier: Modifier, onView: (ImageView) -> Unit) {
     AndroidView(
         factory = { ctx ->
             ImageView(ctx).apply {
