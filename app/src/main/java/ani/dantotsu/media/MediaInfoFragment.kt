@@ -481,56 +481,71 @@ class MediaInfoFragment : Fragment() {
         }
     }
 
-    @OptIn(ExperimentalFoundationApi::class)
     @Composable
     private fun MainInfo(m: Media) {
-        val offline = offlineMode
-        val context = LocalContext.current
         Column(Modifier.padding(horizontal = 32.dp, vertical = 8.dp)) {
-            val airing = m.anime
-            if (airing != null) CountdownIfAiring(m)
+            if (m.anime != null) CountdownIfAiring(m)
             InfoRow(stringResource(R.string.mean_score), (m.meanScore?.let { (it / 10.0).toString() } ?: "??") + " " + stringResource(R.string.score_suffix))
             InfoRow(stringResource(R.string.status_title), m.status ?: "")
-            InfoRow(
-                stringResource(if (m.anime != null) R.string.total_eps else R.string.total_chaps),
-                if (m.anime != null) {
-                    val a = m.anime
-                    if (a.nextAiringEpisode != null) "${a.nextAiringEpisode} | ${a.totalEpisodes ?: "~"}" else (a.totalEpisodes ?: "~").toString()
-                } else (m.manga?.totalChapters ?: "~").toString()
-            )
-            subDub.value?.let { (sub, dub) ->
-                if (sub > 0 || dub > 0) {
-                    InfoRow(
-                        stringResource(R.string.sub_dub_label),
-                        listOfNotNull(sub.takeIf { it > 0 }?.let { "SUB $it" }, dub.takeIf { it > 0 }?.let { "DUB $it" }).joinToString("  |  ")
-                    )
-                }
-            }
+            InfoRow(stringResource(if (m.anime != null) R.string.total_eps else R.string.total_chaps), totalCount(m))
+            SubDubRow()
             m.anime?.let { InfoRow(stringResource(R.string.ep_duration), formatEpisodeDuration(it.episodeDuration)) }
             InfoRow(stringResource(R.string.format), m.format ?: "")
             InfoRow(stringResource(R.string.source), m.source ?: "")
-            m.anime?.mainStudio?.let { studio ->
-                InfoRow(stringResource(R.string.main_studio), studio.name, onClick = {
-                    ContextCompat.startActivity(requireActivity(), Intent(requireContext(), StudioActivity::class.java).putExtra("studio", studio as Serializable), null)
-                })
-            }
-            val author = m.anime?.author ?: m.manga?.author
-            if (author != null) {
-                InfoRow(stringResource(R.string.author), author.name ?: "", onClick = if (m.anime != null || !offline) { {
-                    ContextCompat.startActivity(requireActivity(), Intent(requireContext(), AuthorActivity::class.java).putExtra("author", author as Serializable), null)
-                } } else null)
-            }
+            PeopleRows(m)
             m.anime?.let { InfoRow(stringResource(R.string.season), "${it.season ?: "??"} ${it.seasonYear ?: "??"}") }
             InfoRow(stringResource(R.string.start_date), m.startDate?.toString() ?: "??")
             InfoRow(stringResource(R.string.end_date), m.endDate?.toString() ?: "??")
             InfoRow(stringResource(R.string.popularity), m.popularity.toString())
             InfoRow(stringResource(R.string.favourites), m.favourites.toString())
-            if (m.name != null) InfoRow(stringResource(R.string.name_romaji), m.nameRomaji, onLongClick = { copyToClipboard(m.nameRomaji) })
-            InfoRow(stringResource(R.string.name), m.name ?: m.nameRomaji, onLongClick = { copyToClipboard(m.name ?: m.nameRomaji) })
+            NameRows(m)
         }
         prediction.value?.let { Detail(stringResource(R.string.next_chapter_prediction), it) }
         adaptation.value?.let { Detail(stringResource(R.string.anime_adaptation), it) }
+        Description(m)
+    }
 
+    private fun totalCount(m: Media): String {
+        val a = m.anime ?: return (m.manga?.totalChapters ?: "~").toString()
+        return if (a.nextAiringEpisode != null) "${a.nextAiringEpisode} | ${a.totalEpisodes ?: "~"}" else (a.totalEpisodes ?: "~").toString()
+    }
+
+    @Composable
+    private fun SubDubRow() {
+        val (sub, dub) = subDub.value ?: return
+        if (sub <= 0 && dub <= 0) return
+        InfoRow(
+            stringResource(R.string.sub_dub_label),
+            listOfNotNull(sub.takeIf { it > 0 }?.let { "SUB $it" }, dub.takeIf { it > 0 }?.let { "DUB $it" }).joinToString("  |  ")
+        )
+    }
+
+    @Composable
+    private fun PeopleRows(m: Media) {
+        m.anime?.mainStudio?.let { studio ->
+            InfoRow(stringResource(R.string.main_studio), studio.name, onClick = {
+                ContextCompat.startActivity(requireActivity(), Intent(requireContext(), StudioActivity::class.java).putExtra("studio", studio as Serializable), null)
+            })
+        }
+        val author = m.anime?.author ?: m.manga?.author ?: return
+        val open = m.anime != null || !offlineMode
+        val onClick: (() -> Unit)? = if (open) { { openAuthor(author) } } else null
+        InfoRow(stringResource(R.string.author), author.name ?: "", onClick = onClick)
+    }
+
+    private fun openAuthor(author: Author) {
+        ContextCompat.startActivity(requireActivity(), Intent(requireContext(), AuthorActivity::class.java).putExtra("author", author as Serializable), null)
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun NameRows(m: Media) {
+        if (m.name != null) InfoRow(stringResource(R.string.name_romaji), m.nameRomaji, onLongClick = { copyToClipboard(m.nameRomaji) })
+        InfoRow(stringResource(R.string.name), m.name ?: m.nameRomaji, onLongClick = { copyToClipboard(m.name ?: m.nameRomaji) })
+    }
+
+    @Composable
+    private fun Description(m: Media) {
         val html = (m.description ?: "null").replace("\\n", "<br>").replace("\\\"", "\"")
         val text = if (html == "null") AnnotatedString(stringResource(R.string.no_description_available)) else AnnotatedString.fromHtml(html)
         var expanded by remember(m.id) { mutableStateOf(false) }
@@ -564,6 +579,20 @@ class MediaInfoFragment : Fragment() {
         val offline = offlineMode
         val context = LocalContext.current
         Spacer(Modifier.height(8.dp))
+        SynonymsSection(m)
+        if (!offline) UsersSection(m)
+        MediaAndThemes(m)
+        GenresSection(m)
+        if (m.tags.isNotEmpty() && !offline) TagsSection(m, context)
+        RankingAndLinks(m)
+        if (!offline) QuelSections(m)
+        ReviewsSection(m)
+        if (!offline) RecyclerSections(m)
+    }
+
+    @Composable
+    private fun SynonymsSection(m: Media) {
+        val offline = offlineMode
         if (m.manga != null && !offline && m.synonyms.isNotEmpty()) {
             ChipSection(
                 stringResource(R.string.synonyms),
@@ -572,7 +601,11 @@ class MediaInfoFragment : Fragment() {
         } else if (m.manga != null && m.synonyms.isNotEmpty()) {
             ChipSection(stringResource(R.string.synonyms), m.synonyms.map { s -> InfoChip(s, onLongClick = { copyToClipboard(s) }) })
         }
-        if (!offline && !m.users.isNullOrEmpty()) {
+    }
+
+    @Composable
+    private fun UsersSection(m: Media) {
+        if (!m.users.isNullOrEmpty()) {
             val users = remember(m.id, m.userStatus, m.userScore, m.userProgress) {
                 val list: ArrayList<User> = ArrayList(m.users ?: arrayListOf())
                 val uid = Anilist.userid
@@ -588,10 +621,19 @@ class MediaInfoFragment : Fragment() {
             }
             TitledRecycler(null, users) { MediaSocialAdapter(users, type, requireActivity()) }
         }
+    }
+
+    @Composable
+    private fun MediaAndThemes(m: Media) {
+        val offline = offlineMode
         val trailer = m.trailer
         if (trailer != null && !offline) TrailerSection(trailer, remember { MediaWebChromeClient() })
         if (m.anime != null && !offline) ThemesSection(m, nowPlaying.value, remember(m.id) { themeActions(m) })
+    }
 
+    @Composable
+    private fun GenresSection(m: Media) {
+        val context = LocalContext.current
         if (m.genres.isNotEmpty()) {
             val cols = (LocalConfiguration.current.screenWidthDp / 156f).toInt().coerceAtLeast(1)
             Column(Modifier.padding(horizontal = 24.dp)) {
@@ -606,9 +648,11 @@ class MediaInfoFragment : Fragment() {
                 if (!genresDone.value) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(8.dp).size(24.dp))
             }
         }
+    }
 
-        if (m.tags.isNotEmpty() && !offline) TagsSection(m, context)
-
+    @Composable
+    private fun RankingAndLinks(m: Media) {
+        val offline = offlineMode
         val rankings = m.rankings
         if (!rankings.isNullOrEmpty() && !offline) {
             ChipSection("Rankings", rankings.map { rank ->
@@ -637,14 +681,17 @@ class MediaInfoFragment : Fragment() {
                 })
             })
         }
+    }
 
-        if (!offline && (m.sequel != null || m.prequel != null)) {
+    @Composable
+    private fun QuelSections(m: Media) {
+        if ((m.sequel != null || m.prequel != null)) {
             QuelRow(
                 m.prequel?.let { p -> Triple(getString(R.string.prequel), p.banner ?: p.cover, { openMedia(p) }) },
                 m.sequel?.let { s -> Triple(getString(R.string.sequel), s.banner ?: s.cover, { openMedia(s) }) },
             )
         }
-        if (!offline) {
+        run {
             if (m.anime != null) {
                 val watchImage = m.banner ?: m.cover
                 QuelRow(
@@ -658,7 +705,10 @@ class MediaInfoFragment : Fragment() {
                 )
             }
         }
+    }
 
+    @Composable
+    private fun ReviewsSection(m: Media) {
         if (!m.review.isNullOrEmpty()) {
             val backdrop = m.banner ?: m.cover
             VerticalCards(stringResource(R.string.reviews), onMore = {
@@ -667,8 +717,11 @@ class MediaInfoFragment : Fragment() {
                 m.review!!.take(5).forEach { ReviewCard(it, backdrop) }
             }
         }
+    }
 
-        if (!offline) {
+    @Composable
+    private fun RecyclerSections(m: Media) {
+        run {
             if (!m.relations.isNullOrEmpty()) TitledRecycler(stringResource(R.string.relations), m.relations) { MediaAdaptor(0, m.relations!!, requireActivity()) }
             if (!m.characters.isNullOrEmpty()) TitledRecycler(stringResource(R.string.characters), m.characters) { CharacterAdapter(m.characters!!) }
             if (!m.staff.isNullOrEmpty()) TitledRecycler(stringResource(R.string.staff), m.staff) { AuthorAdapter(m.staff!!) }
@@ -684,32 +737,37 @@ class MediaInfoFragment : Fragment() {
     @Composable
     private fun TagsSection(m: Media, context: Context) {
         val hide = remember { PrefManager.getVal<Boolean>(PrefName.HideSpoilerTags) }
-        val hasSpoilers = m.tagsIsSpoiler.any { it }
-        val revealed = remember(m.id) { mutableStateMapOf<Int, Boolean>() }
-        var all by remember(m.id) { mutableStateOf(false) }
-        val chips = m.tags.indices.map { i ->
-            val spoiler = m.tagsIsSpoiler.getOrNull(i) == true
-            val shown = !hide || !spoiler || revealed[i] == true || all
-            InfoChip(
-                text = if (shown) m.tags[i] else getString(R.string.spoiler_tag_placeholder),
-                icon = if (shown) null else R.drawable.format_spoiler_24,
-                alpha = if (shown) 1f else 0.75f,
-                onClick = {
-                    if (!shown) revealed[i] = true else launchTagSearchIntent(context, m.tags[i], m.isAdult)
-                },
-                onLongClick = {
-                    if (spoiler && shown && hide) { revealed[i] = false; all = false } else copyToClipboard(m.tags[i])
-                },
-            )
-        }
+        val spoilerState = remember(m.id) { SpoilerTagState() }
+        val canHide = hide && m.tagsIsSpoiler.any { it }
         ChipSection(
-            stringResource(R.string.tags), chips,
-            titleIcon = if (hasSpoilers && hide) R.drawable.format_spoiler_24 else null,
-            onTitleClick = if (hasSpoilers && hide) { {
-                all = !all
-                revealed.clear()
-                Toast.makeText(context, if (all) R.string.show_spoilers else R.string.hide_spoilers, Toast.LENGTH_SHORT).show()
-            } } else null,
+            stringResource(R.string.tags), m.tags.indices.map { tagChip(m, it, hide, spoilerState, context) },
+            titleIcon = if (canHide) R.drawable.format_spoiler_24 else null,
+            onTitleClick = if (canHide) { { spoilerState.toggleAll(context) } } else null,
+        )
+    }
+
+    private class SpoilerTagState {
+        val revealed = mutableStateMapOf<Int, Boolean>()
+        var all by mutableStateOf(false)
+
+        fun toggleAll(context: Context) {
+            all = !all
+            revealed.clear()
+            Toast.makeText(context, if (all) R.string.show_spoilers else R.string.hide_spoilers, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun tagChip(m: Media, i: Int, hide: Boolean, state: SpoilerTagState, context: Context): InfoChip {
+        val spoiler = m.tagsIsSpoiler.getOrNull(i) == true
+        val shown = !hide || !spoiler || state.revealed[i] == true || state.all
+        return InfoChip(
+            text = if (shown) m.tags[i] else getString(R.string.spoiler_tag_placeholder),
+            icon = if (shown) null else R.drawable.format_spoiler_24,
+            alpha = if (shown) 1f else 0.75f,
+            onClick = { if (!shown) state.revealed[i] = true else launchTagSearchIntent(context, m.tags[i], m.isAdult) },
+            onLongClick = {
+                if (spoiler && shown && hide) { state.revealed[i] = false; state.all = false } else copyToClipboard(m.tags[i])
+            },
         )
     }
 }
