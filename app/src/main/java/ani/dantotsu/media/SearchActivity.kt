@@ -178,7 +178,7 @@ class SearchActivity : AppCompatActivity() {
                         model.aniMangaSearchResults.results.addAll(newResults)
                         mediaAdaptor.notifyItemRangeInserted(prev, newResults.size)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.loading = it.hasNextPage
                     }
                 }
             }
@@ -197,7 +197,7 @@ class SearchActivity : AppCompatActivity() {
                         model.characterSearchResults.results.addAll(newResults)
                         characterAdaptor.notifyItemRangeInserted(prev, newResults.size)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.loading = it.hasNextPage
                     }
                 }
             }
@@ -216,7 +216,7 @@ class SearchActivity : AppCompatActivity() {
                         model.studioSearchResults.results.addAll(newResults)
                         studioAdaptor.notifyItemRangeInserted(prev, newResults.size)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.loading = it.hasNextPage
                     }
                 }
             }
@@ -235,7 +235,7 @@ class SearchActivity : AppCompatActivity() {
                         model.staffSearchResults.results.addAll(newResults)
                         staffAdaptor.notifyItemRangeInserted(prev, newResults.size)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.loading = it.hasNextPage
                     }
                 }
             }
@@ -254,7 +254,7 @@ class SearchActivity : AppCompatActivity() {
                         model.userSearchResults.results.addAll(newResults)
                         usersAdapter.notifyItemRangeInserted(prev, newResults.size)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.loading = it.hasNextPage
                     }
                 }
             }
@@ -295,7 +295,7 @@ class SearchActivity : AppCompatActivity() {
                 model.userSearchResults.results.clear()
             }
         }
-        progressAdapter.bar?.visibility = View.GONE
+        progressAdapter.loading = false
     }
 
     private var searchJob: Job? = null
@@ -329,7 +329,7 @@ class SearchActivity : AppCompatActivity() {
             }
         }
 
-        progressAdapter.bar?.visibility = View.VISIBLE
+        progressAdapter.loading = true
 
         searchJob?.cancel()
         searchJob = scope.launch(Dispatchers.IO) {

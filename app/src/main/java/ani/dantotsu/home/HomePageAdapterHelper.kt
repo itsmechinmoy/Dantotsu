@@ -94,12 +94,12 @@ object HomePageAdapterHelper {
         aniMangaSearchResults.hasNextPage = it.hasNextPage
         aniMangaSearchResults.page = it.page
         if (it.hasNextPage) {
-            progressAdaptor.bar?.visibility = View.VISIBLE
+            progressAdaptor.loading = true
         } else {
             if (!PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
                 snackStringFn(joblessMessage)
             }
-            progressAdaptor.bar?.visibility = View.GONE
+            progressAdaptor.loading = false
         }
     }
 
