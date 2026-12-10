@@ -10,7 +10,6 @@ import android.view.ViewGroup
 import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ItemImageBinding
 import ani.dantotsu.media.manga.MangaChapter
 import ani.dantotsu.settings.CurrentReaderSettings
 import ani.dantotsu.settings.CurrentReaderSettings.Directions.LEFT_TO_RIGHT
@@ -77,12 +76,11 @@ open class ImageAdapter(
             }
             TransitionViewHolder(view, ui)
         } else {
-            val binding = ItemImageBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            ImageViewHolder(binding)
+            ImageViewHolder(readerPageView(parent.context))
         }
     }
 
-    inner class ImageViewHolder(binding: ItemImageBinding) : RecyclerView.ViewHolder(binding.root)
+    inner class ImageViewHolder(view: View) : RecyclerView.ViewHolder(view)
 
     open suspend fun loadBitmap(position: Int, parent: View): Bitmap? {
         val pageItem = items.getOrNull(position) as? ReaderItem.Page ?: return null

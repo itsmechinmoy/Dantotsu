@@ -17,4 +17,7 @@
     <item name="tabsFragmentContainer" type="id" />
     <item name="navbar" type="id" />
     <item name="itemCompactBanner" type="id" />
+    <item name="imgProgImageNoGestures" type="id" />
+    <item name="imgProgProgress" type="id" />
+    <item name="imgProgCover" type="id" />
 </resources>
