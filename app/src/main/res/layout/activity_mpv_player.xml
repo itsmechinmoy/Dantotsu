@@ -10,9 +10,8 @@
         android:layout_height="match_parent"
         android:gravity="center" />
 
-    <include
+    <androidx.compose.ui.platform.ComposeView
         android:id="@+id/castScreenView"
-        layout="@layout/layout_cast_screen"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:visibility="gone" />

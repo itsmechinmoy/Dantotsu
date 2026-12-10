@@ -972,7 +972,7 @@ class MpvPlayerActivity : AppCompatActivity() {
     private fun setupCastIntegration() {
         castScreenView = CastScreenView(
             activity = this,
-            binding = binding.castScreenView,
+            view = binding.castScreenView,
             castManager = castManager,
             onPlayPauseClick = {
                 castManager.togglePlayPause()
