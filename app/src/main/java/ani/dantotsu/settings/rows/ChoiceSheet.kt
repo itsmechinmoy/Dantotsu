@@ -272,16 +272,9 @@ object ChoiceSheet {
     @Composable
     private fun OptionRow(item: Item.Option, chosen: Boolean, first: Boolean, last: Boolean, onClick: () -> Unit) {
         val option = item.option
-        val shape = RoundedCornerShape(
-            topStart = if (first) 20.dp else 4.dp,
-            topEnd = if (first) 20.dp else 4.dp,
-            bottomStart = if (last) 20.dp else 4.dp,
-            bottomEnd = if (last) 20.dp else 4.dp,
-        )
+        val shape = optionShape(first, last)
         val colors = MaterialTheme.colorScheme
         val fill = if (chosen) colors.secondaryContainer else colors.surfaceVariant
-        val labelColor = if (chosen) colors.onSecondaryContainer else colors.onSurface
-        val alpha = if (option.enabled) 1f else DISABLED_ALPHA
         Row(
             Modifier
                 .fillMaxWidth()
@@ -294,23 +287,33 @@ object ChoiceSheet {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             RadioButton(selected = chosen, onClick = null, enabled = option.enabled, modifier = Modifier.padding(8.dp))
-            Column(Modifier.weight(1f).padding(start = 0.dp)) {
+            OptionText(option, chosen, Modifier.weight(1f))
+        }
+    }
+    private fun optionShape(first: Boolean, last: Boolean): RoundedCornerShape {
+        val top = if (first) 20.dp else 4.dp
+        val bottom = if (last) 20.dp else 4.dp
+        return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    }
+
+    @Composable
+    private fun OptionText(option: ChoiceOption, chosen: Boolean, modifier: Modifier) {
+        val colors = MaterialTheme.colorScheme
+        val alpha = if (option.enabled) 1f else DISABLED_ALPHA
+        Column(modifier) {
+            Text(
+                option.label.toString(),
+                color = if (chosen) colors.onSecondaryContainer else colors.onSurface,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                modifier = Modifier.alpha(alpha),
+            )
+            if (!option.detail.isNullOrBlank()) {
                 Text(
-                    option.label.toString(),
-                    color = labelColor,
-                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
-                    modifier = Modifier.alpha(alpha),
+                    option.detail.toString(),
+                    color = colors.onSurfaceVariant,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                    modifier = Modifier.padding(top = 2.dp).alpha(alpha),
                 )
-                if (!option.detail.isNullOrBlank()) {
-                    Text(
-                        option.detail.toString(),
-                        color = colors.onSurfaceVariant,
-                        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
-                        modifier = Modifier
-                            .padding(top = 2.dp)
-                            .alpha(alpha),
-                    )
-                }
             }
         }
     }

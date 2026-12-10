@@ -68,14 +68,7 @@ class MediaContentBottomSheet : ComposeBottomSheetFragment() {
 
         LaunchedEffect(Unit) {
             if (watchOrder != null || news != null || media == null) return@LaunchedEffect
-            if (mode == MODE_WATCH_ORDER) {
-                watchOrder = withContext(Dispatchers.IO) { model.getWatchOrder(media) }.takeIf { it.isNotEmpty() }
-            } else {
-                val isAnime = media.anime != null || media.format in listOf("TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC")
-                news = withContext(Dispatchers.IO) {
-                    if (isAnime) model.getAnimeNews(media) else model.getMangaNovelNews(media)
-                }.takeIf { it.isNotEmpty() }
-            }
+            if (mode == MODE_WATCH_ORDER) watchOrder = loadWatchOrder(media) else news = loadNews(media)
             loading = false
         }
 
@@ -85,49 +78,66 @@ class MediaContentBottomSheet : ComposeBottomSheetFragment() {
             loading = loading,
             emptyText = if (empty) getString(if (mode == MODE_WATCH_ORDER) R.string.no_watch_order_found else R.string.no_news_found) else null,
         ) {
-            val state = rememberLazyListState()
-            watchOrder?.let { items ->
-                LaunchedEffect(items) {
-                    val currentIndex = items.indexOfFirst { it.isCurrent }
-                    if (currentIndex != -1) state.scrollToItem(currentIndex)
-                }
-                LazyColumn(state = state) {
-                    items(items.size) { i ->
-                        WatchOrderCard(items[i], media) {
-                            val item = items[i]
-                            if (item.isCurrent) {
-                                dismissAllowingStateLoss()
-                            } else {
-                                val anilistId = item.anilistId.toIntOrNull()
-                                if (anilistId != null && anilistId != 0) {
-                                    context.startActivity(Intent(context, MediaDetailsActivity::class.java).putExtra("mediaId", anilistId))
-                                } else {
-                                    context.startActivity(
-                                        Intent(context, SearchActivity::class.java)
-                                            .putExtra("type", "ANIME").putExtra("query", item.name).putExtra("search", true)
-                                    )
-                                }
-                                dismissAllowingStateLoss()
-                            }
-                        }
-                    }
-                }
+            watchOrder?.let { WatchOrderList(it, media) }
+            news?.let { NewsList(it) }
+        }
+    }
+
+    private suspend fun loadWatchOrder(media: Media) =
+        withContext(Dispatchers.IO) { model.getWatchOrder(media) }.takeIf { it.isNotEmpty() }
+
+    private suspend fun loadNews(media: Media): List<MediaDetailsViewModel.NewsItem>? {
+        val isAnime = media.anime != null || media.format in listOf("TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA", "MUSIC")
+        return withContext(Dispatchers.IO) {
+            if (isAnime) model.getAnimeNews(media) else model.getMangaNovelNews(media)
+        }.takeIf { it.isNotEmpty() }
+    }
+
+    @Composable
+    private fun WatchOrderList(items: List<MediaDetailsViewModel.WatchOrderItem>, media: Media?) {
+        val context = LocalContext.current
+        val state = rememberLazyListState()
+        LaunchedEffect(items) {
+            val currentIndex = items.indexOfFirst { it.isCurrent }
+            if (currentIndex != -1) state.scrollToItem(currentIndex)
+        }
+        LazyColumn(state = state) {
+            items(items.size) { i ->
+                WatchOrderCard(items[i], media) { openWatchOrderItem(context, items[i]) }
             }
-            news?.let { items ->
-                LazyColumn {
-                    items(items.size) { i ->
-                        val item = items[i]
-                        val timeAgo = item.date?.let { formatTimeAgo(it.time) }
-                        val readArticle = getString(R.string.read_article)
-                        InfoRow(
-                            R.drawable.ic_round_notifications_active_24,
-                            Parser.unescapeEntities(item.title, false),
-                            if (timeAgo != null) "$timeAgo • $readArticle" else readArticle,
-                        ) {
-                            if (item.url.isNotEmpty()) {
-                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
-                            }
-                        }
+        }
+    }
+
+    private fun openWatchOrderItem(context: android.content.Context, item: MediaDetailsViewModel.WatchOrderItem) {
+        if (!item.isCurrent) {
+            val anilistId = item.anilistId.toIntOrNull()
+            if (anilistId != null && anilistId != 0) {
+                context.startActivity(Intent(context, MediaDetailsActivity::class.java).putExtra("mediaId", anilistId))
+            } else {
+                context.startActivity(
+                    Intent(context, SearchActivity::class.java)
+                        .putExtra("type", "ANIME").putExtra("query", item.name).putExtra("search", true)
+                )
+            }
+        }
+        dismissAllowingStateLoss()
+    }
+
+    @Composable
+    private fun NewsList(items: List<MediaDetailsViewModel.NewsItem>) {
+        val context = LocalContext.current
+        val readArticle = getString(R.string.read_article)
+        LazyColumn {
+            items(items.size) { i ->
+                val item = items[i]
+                val timeAgo = item.date?.let { formatTimeAgo(it.time) }
+                InfoRow(
+                    R.drawable.ic_round_notifications_active_24,
+                    Parser.unescapeEntities(item.title, false),
+                    if (timeAgo != null) "$timeAgo • $readArticle" else readArticle,
+                ) {
+                    if (item.url.isNotEmpty()) {
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
                     }
                 }
             }
