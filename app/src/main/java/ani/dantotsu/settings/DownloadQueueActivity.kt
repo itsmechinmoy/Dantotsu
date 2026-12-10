@@ -1,26 +1,51 @@
 package ani.dantotsu.settings
 
-import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.widget.TextView
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.updateLayoutParams
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.ListAdapter
-import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ActivityDownloadQueueBinding
-import ani.dantotsu.databinding.ItemDownloadQueueBinding
 import ani.dantotsu.download.DownloadsManager
-import ani.dantotsu.download.DownloadedType
-import ani.dantotsu.download.findValidName
 import ani.dantotsu.download.anime.AnimeDownloaderService
 import ani.dantotsu.download.anime.AnimeServiceDataSingleton
 import ani.dantotsu.download.manga.MangaDownloaderService
@@ -28,15 +53,15 @@ import ani.dantotsu.download.manga.MangaServiceDataSingleton
 import ani.dantotsu.download.novel.NovelDownloaderService
 import ani.dantotsu.download.novel.NovelServiceDataSingleton
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
-import ani.dantotsu.settings.saving.PrefManager
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.media.MediaType
+import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.components.ScreenTopBar
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.util.SizeFormatter
 import ani.dantotsu.util.customAlertDialog
-import ani.dantotsu.loadImage
-import com.google.android.material.tabs.TabLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -48,56 +73,190 @@ import uy.kohesive.injekt.api.get
 
 class DownloadQueueActivity : AppCompatActivity() {
 
-    private lateinit var binding: ActivityDownloadQueueBinding
-    private lateinit var adapter: DownloadsAdapter
     private var updateJob: Job? = null
-    private var selectedTabPosition = 0 // 0: Anime, 1: Manga, 2: Novel
+    private var selectedTabPosition by mutableStateOf(0) // 0: Anime, 1: Manga, 2: Novel
     private val folderSizeCache = mutableMapOf<String, Long>()
     private val coverPathCache = mutableMapOf<String, String?>()
+    private var items by mutableStateOf<List<DownloadsListItem>>(emptyList())
+    private var statusText by mutableStateOf("")
+    private var tabCounts by mutableStateOf(listOf(0, 0, 0))
+    private var autoDelete by mutableStateOf(PrefManager.getCustomVal("auto_delete_downloads", false))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
-        binding = ActivityDownloadQueueBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
         initActivity(this)
-        binding.downloadQueueContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
-        }
-
-        binding.downloadQueueBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
-
-        binding.autoDeleteSwitch.isChecked = PrefManager.getCustomVal("auto_delete_downloads", false)
-        binding.autoDeleteSwitch.setOnCheckedChangeListener { _, isChecked ->
-            PrefManager.setCustomVal("auto_delete_downloads", isChecked)
-        }
-
-        adapter = DownloadsAdapter(
-            coverPathCache = coverPathCache,
-            onCancelQueueClick = { item -> cancelTask(item) },
-            onDeleteMediaClick = { title, type -> showDeleteMediaDialog(title, type) }
-        )
-
-        binding.downloadQueueRecyclerView.layoutManager = LinearLayoutManager(this)
-        binding.downloadQueueRecyclerView.adapter = adapter
-
-        binding.downloadQueueClear.setOnClickListener {
-            customAlertDialog().apply {
-                setTitle(R.string.clear_queue)
-                setMessage(R.string.clear_queue_confirm)
-                setPosButton(R.string.yes) {
-                    clearAllQueues()
+        setContent {
+            DantotsuTheme {
+                Column(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()
+                ) {
+                    ScreenTopBar(stringResource(R.string.download_queue), onBack = { onBackPressedDispatcher.onBackPressed() }) {
+                        Icon(
+                            painterResource(R.drawable.ic_round_delete_24), null,
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(40.dp).clickable {
+                                customAlertDialog().apply {
+                                    setTitle(R.string.clear_queue)
+                                    setMessage(R.string.clear_queue_confirm)
+                                    setPosButton(R.string.yes) { clearAllQueues() }
+                                    setNegButton(R.string.no)
+                                    show()
+                                }
+                            }.padding(8.dp),
+                        )
+                    }
+                    Text(
+                        statusText, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    ) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(R.string.auto_delete_downloads), color = MaterialTheme.colorScheme.onSurface,
+                                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                                )
+                                Text(
+                                    stringResource(R.string.auto_delete_downloads_desc), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp),
+                                )
+                            }
+                            Switch(autoDelete, onCheckedChange = {
+                                autoDelete = it
+                                PrefManager.setCustomVal("auto_delete_downloads", it)
+                            })
+                        }
+                    }
+                    PrimaryTabRow(selectedTabIndex = selectedTabPosition, containerColor = MaterialTheme.colorScheme.background) {
+                        listOf("Anime", "Manga", "Novel").forEachIndexed { i, name ->
+                            Tab(
+                                selected = selectedTabPosition == i,
+                                onClick = {
+                                    selectedTabPosition = i
+                                    folderSizeCache.clear()
+                                    coverPathCache.clear()
+                                    updateDownloadedMediaSizes(getSelectedMediaType())
+                                    startUpdating()
+                                },
+                                text = {
+                                    Text(
+                                        if (tabCounts[i] > 0) "$name (${tabCounts[i]})" else name,
+                                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+                                    )
+                                },
+                            )
+                        }
+                    }
+                    if (items.isEmpty()) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                stringResource(R.string.download_not_found), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                            )
+                        }
+                    } else {
+                        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(items, key = { it.key() }) { DownloadRow(it) }
+                        }
+                    }
                 }
-                setNegButton(R.string.no)
-                show()
             }
         }
+    }
 
-        setupTabLayout()
+    private fun DownloadsListItem.key(): String = when (this) {
+        is DownloadsListItem.Header -> "h:$title"
+        is DownloadsListItem.QueueItemWrapper -> "q:${queueItem.type}:${queueItem.uniqueId}"
+        is DownloadsListItem.DownloadedMediaItem -> "m:$type:$title"
+    }
+
+    @Composable
+    private fun DownloadRow(item: DownloadsListItem) {
+        if (item is DownloadsListItem.Header) {
+            Text(
+                item.title, color = MaterialTheme.colorScheme.primary,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            )
+            return
+        }
+        val title: String
+        val subtitle: String
+        val progress: Int?
+        val showProgress: Boolean
+        val actionIcon: Int
+        val onAction: () -> Unit
+        when (item) {
+            is DownloadsListItem.QueueItemWrapper -> {
+                title = item.queueItem.title
+                subtitle = "${item.queueItem.subTitle} • ${item.queueItem.type}"
+                progress = item.progress
+                showProgress = item.queueItem.isActive
+                actionIcon = R.drawable.ic_circle_cancel
+                onAction = { cancelTask(item.queueItem) }
+            }
+            is DownloadsListItem.DownloadedMediaItem -> {
+                title = item.title
+                val unit = when (item.type) {
+                    MediaType.ANIME -> if (item.count == 1) "episode" else "episodes"
+                    else -> if (item.count == 1) "chapter" else "chapters"
+                }
+                subtitle = "${item.count} $unit • ${SizeFormatter.formatBytes(item.sizeBytes)}"
+                progress = null
+                showProgress = false
+                actionIcon = R.drawable.ic_round_delete_24
+                onAction = { showDeleteMediaDialog(item.title, item.type) }
+            }
+            else -> return
+        }
+        val cover = coverPathCache[title]
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        ) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (cover != null) {
+                    NetworkImage(cover, Modifier.size(width = 60.dp, height = 84.dp).clip(RoundedCornerShape(12.dp)))
+                    Box(Modifier.size(12.dp))
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                    )
+                    Text(
+                        subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp),
+                    )
+                    if (showProgress) {
+                        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (progress != null) {
+                                LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.weight(1f))
+                            } else {
+                                LinearProgressIndicator(Modifier.weight(1f))
+                            }
+                            Text(
+                                "${progress ?: 0}%", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp),
+                                modifier = Modifier.padding(start = 8.dp),
+                            )
+                        }
+                    }
+                }
+                Icon(
+                    painterResource(actionIcon), null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(40.dp).clickable(onClick = onAction).padding(8.dp),
+                )
+            }
+        }
     }
 
     override fun onResume() {
@@ -113,25 +272,6 @@ class DownloadQueueActivity : AppCompatActivity() {
         stopUpdating()
     }
 
-    private fun setupTabLayout() {
-        val tabLayout = binding.downloadQueueTabLayout
-        tabLayout.addTab(tabLayout.newTab().setText("Anime"))
-        tabLayout.addTab(tabLayout.newTab().setText("Manga"))
-        tabLayout.addTab(tabLayout.newTab().setText("Novel"))
-
-        tabLayout.addOnTabSelectedListener(object : TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: TabLayout.Tab) {
-                selectedTabPosition = tab.position
-                folderSizeCache.clear()
-                coverPathCache.clear()
-                updateDownloadedMediaSizes(getSelectedMediaType())
-                startUpdating()
-            }
-            override fun onTabUnselected(tab: TabLayout.Tab) {}
-            override fun onTabReselected(tab: TabLayout.Tab) {}
-        })
-    }
-
     private fun getSelectedMediaType(): MediaType {
         return when (selectedTabPosition) {
             0 -> MediaType.ANIME
@@ -145,36 +285,20 @@ class DownloadQueueActivity : AppCompatActivity() {
         updateJob = lifecycleScope.launch {
             while (isActive) {
                 refreshUI()
-
-                // Update tab titles with active queue count and prevent flickering
-                val tabLayout = binding.downloadQueueTabLayout
-                val animeCount = AnimeServiceDataSingleton.currentTasks.size + AnimeServiceDataSingleton.downloadQueue.size
-                val mangaCount = MangaServiceDataSingleton.currentTasks.size + MangaServiceDataSingleton.downloadQueue.size
-                val novelCount = NovelServiceDataSingleton.currentTasks.size + NovelServiceDataSingleton.downloadQueue.size
-
-                val tab0 = tabLayout.getTabAt(0)
-                val text0 = if (animeCount > 0) "Anime ($animeCount)" else "Anime"
-                if (tab0?.text != text0) tab0?.text = text0
-
-                val tab1 = tabLayout.getTabAt(1)
-                val text1 = if (mangaCount > 0) "Manga ($mangaCount)" else "Manga"
-                if (tab1?.text != text1) tab1?.text = text1
-
-                val tab2 = tabLayout.getTabAt(2)
-                val text2 = if (novelCount > 0) "Novel ($novelCount)" else "Novel"
-                if (tab2?.text != text2) tab2?.text = text2
-
-                // Update status text
+                tabCounts = listOf(
+                    AnimeServiceDataSingleton.currentTasks.size + AnimeServiceDataSingleton.downloadQueue.size,
+                    MangaServiceDataSingleton.currentTasks.size + MangaServiceDataSingleton.downloadQueue.size,
+                    NovelServiceDataSingleton.currentTasks.size + NovelServiceDataSingleton.downloadQueue.size,
+                )
                 val currentType = getSelectedMediaType()
                 val currentTypeActiveList = getActiveQueueTasks(currentType)
                 val activeCount = currentTypeActiveList.count { it.isActive }
                 val queuedCount = currentTypeActiveList.size - activeCount
-                binding.downloadQueueStatus.text = if (currentTypeActiveList.isNotEmpty() || getDownloadedMediaCount(currentType) > 0) {
+                statusText = if (currentTypeActiveList.isNotEmpty() || getDownloadedMediaCount(currentType) > 0) {
                     "Downloading: $activeCount • Queued: $queuedCount"
                 } else {
                     getString(R.string.download_queue_desc)
                 }
-
                 delay(1000)
             }
         }
@@ -186,12 +310,7 @@ class DownloadQueueActivity : AppCompatActivity() {
     }
 
     private fun refreshUI() {
-        val currentType = getSelectedMediaType()
-        val newItems = getDownloadsListItems(currentType)
-        adapter.submitList(newItems)
-
-        binding.downloadQueueEmptyState.visibility = if (newItems.isEmpty()) View.VISIBLE else View.GONE
-        binding.downloadQueueRecyclerView.visibility = if (newItems.isEmpty()) View.GONE else View.VISIBLE
+        items = getDownloadsListItems(getSelectedMediaType())
     }
 
     private fun getDownloadedMediaCount(type: MediaType): Int {
@@ -451,139 +570,4 @@ sealed class DownloadsListItem {
         val count: Int,
         val sizeBytes: Long
     ) : DownloadsListItem()
-}
-
-class DownloadsDiffCallback : DiffUtil.ItemCallback<DownloadsListItem>() {
-    override fun areItemsTheSame(oldItem: DownloadsListItem, newItem: DownloadsListItem): Boolean {
-        return when {
-            oldItem is DownloadsListItem.Header && newItem is DownloadsListItem.Header -> oldItem.title == newItem.title
-            oldItem is DownloadsListItem.QueueItemWrapper && newItem is DownloadsListItem.QueueItemWrapper ->
-                oldItem.queueItem.type == newItem.queueItem.type && oldItem.queueItem.uniqueId == newItem.queueItem.uniqueId
-            oldItem is DownloadsListItem.DownloadedMediaItem && newItem is DownloadsListItem.DownloadedMediaItem ->
-                oldItem.title == newItem.title && oldItem.type == newItem.type
-            else -> false
-        }
-    }
-
-    override fun areContentsTheSame(oldItem: DownloadsListItem, newItem: DownloadsListItem): Boolean {
-        return oldItem == newItem
-    }
-}
-
-class DownloadsAdapter(
-    private val coverPathCache: Map<String, String?>,
-    private val onCancelQueueClick: (QueueItem) -> Unit,
-    private val onDeleteMediaClick: (String, MediaType) -> Unit
-) : ListAdapter<DownloadsListItem, RecyclerView.ViewHolder>(DownloadsDiffCallback()) {
-
-    companion object {
-        private const val TYPE_HEADER = 0
-        private const val TYPE_QUEUE = 1
-        private const val TYPE_MEDIA = 2
-    }
-
-    override fun getItemViewType(position: Int): Int {
-        return when (getItem(position)) {
-            is DownloadsListItem.Header -> TYPE_HEADER
-            is DownloadsListItem.QueueItemWrapper -> TYPE_QUEUE
-            is DownloadsListItem.DownloadedMediaItem -> TYPE_MEDIA
-        }
-    }
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        val inflater = LayoutInflater.from(parent.context)
-        return when (viewType) {
-            TYPE_HEADER -> {
-                val view = inflater.inflate(R.layout.item_downloads_header, parent, false)
-                HeaderViewHolder(view)
-            }
-            TYPE_QUEUE -> {
-                val binding = ItemDownloadQueueBinding.inflate(inflater, parent, false)
-                QueueViewHolder(binding)
-            }
-            else -> {
-                val binding = ItemDownloadQueueBinding.inflate(inflater, parent, false)
-                MediaViewHolder(binding)
-            }
-        }
-    }
-
-    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-        val item = getItem(position)
-        when (holder) {
-            is HeaderViewHolder -> {
-                val header = item as DownloadsListItem.Header
-                (holder.itemView as TextView).text = header.title
-            }
-            is QueueViewHolder -> {
-                val wrapper = item as DownloadsListItem.QueueItemWrapper
-                val queueItem = wrapper.queueItem
-                holder.binding.itemDownloadTitle.text = queueItem.title
-                holder.binding.itemDownloadSubtitle.text = "${queueItem.subTitle} • ${queueItem.type}"
-
-                val progress = wrapper.progress
-
-                // Load cover image
-                val coverPath = coverPathCache[queueItem.title]
-                if (coverPath != null) {
-                    holder.binding.itemDownloadImage.loadImage(coverPath)
-                    holder.binding.itemDownloadImageCard.visibility = View.VISIBLE
-                } else {
-                    holder.binding.itemDownloadImageCard.visibility = View.GONE
-                }
-
-                holder.binding.itemDownloadCancel.setImageResource(R.drawable.ic_circle_cancel)
-
-                if (queueItem.isActive) {
-                    holder.binding.itemDownloadProgressLayout.visibility = View.VISIBLE
-                    if (progress != null) {
-                        holder.binding.itemDownloadProgressBar.isIndeterminate = false
-                        holder.binding.itemDownloadProgressBar.progress = progress
-                        holder.binding.itemDownloadProgressText.text = "$progress%"
-                    } else {
-                        holder.binding.itemDownloadProgressBar.isIndeterminate = true
-                        holder.binding.itemDownloadProgressText.text = "0%"
-                    }
-                } else {
-                    holder.binding.itemDownloadProgressLayout.visibility = View.GONE
-                }
-
-                holder.binding.itemDownloadCancel.setOnClickListener {
-                    onCancelQueueClick(queueItem)
-                }
-            }
-            is MediaViewHolder -> {
-                val media = item as DownloadsListItem.DownloadedMediaItem
-                holder.binding.itemDownloadTitle.text = media.title
-
-                val countUnit = when (media.type) {
-                    MediaType.ANIME -> if (media.count == 1) "episode" else "episodes"
-                    else -> if (media.count == 1) "chapter" else "chapters"
-                }
-                val countText = "${media.count} $countUnit"
-                val sizeStr = SizeFormatter.formatBytes(media.sizeBytes)
-                holder.binding.itemDownloadSubtitle.text = "$countText • $sizeStr"
-
-                // Load cover image
-                val coverPath = coverPathCache[media.title]
-                if (coverPath != null) {
-                    holder.binding.itemDownloadImage.loadImage(coverPath)
-                    holder.binding.itemDownloadImageCard.visibility = View.VISIBLE
-                } else {
-                    holder.binding.itemDownloadImageCard.visibility = View.GONE
-                }
-
-                holder.binding.itemDownloadCancel.setImageResource(R.drawable.ic_round_delete_24)
-                holder.binding.itemDownloadCancel.setOnClickListener {
-                    onDeleteMediaClick(media.title, media.type)
-                }
-
-                holder.binding.itemDownloadProgressLayout.visibility = View.GONE
-            }
-        }
-    }
-
-    class HeaderViewHolder(view: View) : RecyclerView.ViewHolder(view)
-    class QueueViewHolder(val binding: ItemDownloadQueueBinding) : RecyclerView.ViewHolder(binding.root)
-    class MediaViewHolder(val binding: ItemDownloadQueueBinding) : RecyclerView.ViewHolder(binding.root)
 }
