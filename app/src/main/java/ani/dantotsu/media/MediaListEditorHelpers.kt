@@ -30,7 +30,7 @@ internal suspend fun deleteListEntry(media: Media, scope: CoroutineScope, onDele
         onDeleted()
     }, onError = { e ->
         withContext(Dispatchers.Main) {
-            snackString(getAppString(R.string.delete_fail_reason, e.message))
+            snackString(ani.dantotsu.currContext()?.getString(R.string.delete_fail_reason, e.message))
         }
     }, onNotFound = {
         snackString(getAppString(R.string.no_list_id))
