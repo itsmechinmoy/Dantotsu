@@ -1,5 +1,38 @@
 package ani.dantotsu.media.novel
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
+import ani.dantotsu.media.anime.ChapterListCard
+import ani.dantotsu.media.anime.DownloadUi
+import ani.dantotsu.media.anime.EpisodeCardState
+import ani.dantotsu.media.anime.EpisodeCompactCard
+import ani.dantotsu.ui.components.ComposeItemHolder
+import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.theme.PoppinsFamily
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -10,9 +43,6 @@ import kotlinx.coroutines.launch
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ItemChapterListBinding
-import ani.dantotsu.databinding.ItemEpisodeCompactBinding
-import ani.dantotsu.databinding.ItemNovelResponseBinding
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.loadImage
 import ani.dantotsu.parsers.ShowResponse
@@ -31,231 +61,82 @@ class NovelResponseAdapter(
     // 0 = List, 1 = Compact, 2 = Cover (default)
     private var type: Int = 2
 
-    inner class CoverViewHolder(val binding: ItemNovelResponseBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        @Suppress("ComplexMethod", "LongMethod")
-        fun bind(novel: ShowResponse, position: Int) {
-            setAnimation(fragment.requireContext(), binding.root)
-            binding.itemMediaImage.loadImage(novel.coverUrl, 400, 0)
-
-            val color = fragment.requireContext()
-                .getThemeColor(com.google.android.material.R.attr.colorOnBackground)
-            binding.itemEpisodeTitle.text = novel.name
-            binding.itemEpisodeFiller.text =
-                if (fragment.media.format == "LOCAL" || fragment.media.format == "LOCAL_NOVEL") {
-                    ""
-                } else if (downloadedCheckCallback.downloadedCheck(novel)) {
-                    "Downloaded"
-                } else {
-                    novel.extra?.get("0") ?: ""
-                }
-            if (binding.itemEpisodeFiller.text.contains("Downloading")) {
-                binding.itemEpisodeFiller.setTextColor(
-                    ContextCompat.getColor(fragment.requireContext(), android.R.color.holo_blue_light)
-                )
-            } else if (binding.itemEpisodeFiller.text.contains("Downloaded")) {
-                binding.itemEpisodeFiller.setTextColor(
-                    ContextCompat.getColor(fragment.requireContext(), android.R.color.holo_green_light)
-                )
-            } else {
-                binding.itemEpisodeFiller.setTextColor(color)
+    private fun showMultiDeleteDialog(context: android.content.Context, position: Int) {
+        context.customAlertDialog().apply {
+            setTitle("Multi Chapter Deleter")
+            setMessage("Enter the number of chapters to delete")
+            val input = android.widget.NumberPicker(ani.dantotsu.currContext()).apply {
+                minValue = 1
+                maxValue = itemCount - position
+                value = 1
             }
-            binding.itemEpisodeDesc2.text = novel.extra?.get("1") ?: ""
-            val desc = novel.extra?.get("2")
-            binding.itemEpisodeDesc.isVisible = !desc.isNullOrBlank()
-            binding.itemEpisodeDesc.text = desc ?: ""
-
-            setupClickListeners(binding.root, novel)
+            setCustomView(input)
+            setPosButton(R.string.ok) {
+                context.customAlertDialog().apply {
+                    setTitle("Delete Chapters")
+                    setMessage("Are you sure you want to delete the next ${input.value} chapters?")
+                    setPosButton(R.string.yes) { deleteNChaptersFrom(position, input.value) }
+                    setNegButton(R.string.no)
+                }.show()
+            }
+            setNegButton(R.string.cancel)
+            show()
         }
     }
 
-    inner class ListViewHolder(val binding: ItemChapterListBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        
-        private val activeCoroutines = mutableSetOf<String>()
-
-        fun bind(novel: ShowResponse, position: Int) {
-            binding.itemChapterNumber.text = novel.name
-            updateDownloadButtonState(novel)
-            binding.itemDownload.setOnClickListener { handleSingleDownloadClick(novel, it) }
-            binding.itemDownload.setOnLongClickListener { handleMultiChapterLongClick(it) }
-            bindChapterExtra(novel)
-            binding.itemEpisodeViewed.visibility = View.GONE
-            setupClickListeners(binding.root, novel)
-        }
-
-        private fun updateDownloadButtonState(novel: ShowResponse) {
-            if (fragment.media.format == "LOCAL" || fragment.media.format == "LOCAL_NOVEL") {
-                binding.itemDownload.visibility = View.GONE
-                return
+    private fun showMultiDownloadDialog(context: android.content.Context, position: Int) {
+        context.customAlertDialog().apply {
+            setTitle("Multi Chapter Downloader")
+            setMessage("Enter the number of chapters to download")
+            val input = android.widget.NumberPicker(ani.dantotsu.currContext()).apply {
+                minValue = 1
+                maxValue = itemCount - position
+                value = 1
             }
-            binding.itemDownload.visibility = View.VISIBLE
-            if (activeDownloads.contains(novel.link)) {
-                binding.itemDownload.setImageResource(R.drawable.ic_sync)
-                startOrContinueRotation(novel.link) {
-                    binding.itemDownload.rotation = 0f
-                }
-            } else if (downloadedCheckCallback.downloadedCheck(novel) || downloadedChapters.contains(novel.link)) {
-                binding.itemDownload.setImageResource(R.drawable.ic_round_delete_24)
-                binding.itemDownload.rotation = 0f
-            } else {
-                binding.itemDownload.setImageResource(R.drawable.ic_download_24)
-                binding.itemDownload.rotation = 0f
-            }
+            setCustomView(input)
+            setPosButton("OK") { downloadNChaptersFrom(position, input.value) }
+            setNegButton("Cancel")
+            show()
         }
+    }
 
-        private fun handleSingleDownloadClick(novel: ShowResponse, view: View) {
-            if (activeDownloads.contains(novel.link)) return
-            if (downloadedCheckCallback.downloadedCheck(novel) || downloadedChapters.contains(novel.link)) {
-                view.context.customAlertDialog().apply {
-                    setTitle("Delete Chapter")
-                    setMessage("Are you sure you want to delete ${novel.name}?")
-                    setPosButton(R.string.delete) {
-                        fragment.deleteDownload(novel)
-                        deleteDownload(novel.link)
-                    }
-                    setNegButton(R.string.cancel)
-                    show()
-                }
-            } else {
-                downloadTriggerCallback.downloadTrigger(
-                    ani.dantotsu.media.novel.NovelDownloadPackage(
-                        novel.link,
-                        novel.coverUrl.url,
-                        novel.name,
-                        novel.link
-                    )
-                )
-            }
-        }
+    private fun isLocal() = fragment.media.format == "LOCAL" || fragment.media.format == "LOCAL_NOVEL"
 
-        private fun handleMultiChapterLongClick(view: View): Boolean {
-            if (bindingAdapterPosition !in 0 until list.size) return true
-            val currentNovel = list[bindingAdapterPosition]
-            val isDownloadedOrActive = activeDownloads.contains(currentNovel.link) ||
-                    downloadedCheckCallback.downloadedCheck(currentNovel) ||
-                    downloadedChapters.contains(currentNovel.link)
+    private fun isDownloadedNovel(novel: ShowResponse) =
+        downloadedCheckCallback.downloadedCheck(novel) || downloadedChapters.contains(novel.link)
 
-            if (isDownloadedOrActive) {
-                showMultiDeleteDialog(view, bindingAdapterPosition)
-            } else {
-                showMultiDownloadDialog(view, bindingAdapterPosition)
-            }
-            return true
-        }
-
-        private fun showMultiDeleteDialog(view: View, position: Int) {
-            view.context.customAlertDialog().apply {
-                setTitle("Multi Chapter Deleter")
-                setMessage("Enter the number of chapters to delete")
-                val input = android.widget.NumberPicker(ani.dantotsu.currContext()).apply {
-                    minValue = 1
-                    maxValue = itemCount - position
-                    value = 1
-                }
-                setCustomView(input)
-                setPosButton(R.string.ok) {
-                    binding.root.context.customAlertDialog().apply {
-                        setTitle("Delete Chapters")
-                        setMessage("Are you sure you want to delete the next ${input.value} chapters?")
-                        setPosButton(R.string.yes) {
-                            deleteNChaptersFrom(position, input.value)
-                        }
-                        setNegButton(R.string.no)
-                    }.show()
+    private fun singleDownloadClick(context: android.content.Context, novel: ShowResponse) {
+        if (activeDownloads.contains(novel.link)) return
+        if (isDownloadedNovel(novel)) {
+            context.customAlertDialog().apply {
+                setTitle("Delete Chapter")
+                setMessage("Are you sure you want to delete ${novel.name}?")
+                setPosButton(R.string.delete) {
+                    fragment.deleteDownload(novel)
+                    deleteDownload(novel.link)
                 }
                 setNegButton(R.string.cancel)
                 show()
             }
-        }
-
-        private fun showMultiDownloadDialog(view: View, position: Int) {
-            view.context.customAlertDialog().apply {
-                setTitle("Multi Chapter Downloader")
-                setMessage("Enter the number of chapters to download")
-                val input = android.widget.NumberPicker(ani.dantotsu.currContext()).apply {
-                    minValue = 1
-                    maxValue = itemCount - position
-                    value = 1
-                }
-                setCustomView(input)
-                setPosButton("OK") {
-                    downloadNChaptersFrom(position, input.value)
-                }
-                setNegButton("Cancel")
-                show()
-            }
-        }
-
-        private fun bindChapterExtra(novel: ShowResponse) {
-            val releaseTime = novel.extra?.get("releaseTime")
-            val sourceName = novel.extra?.get("sourceName")
-            val hasReleaseTime = !releaseTime.isNullOrBlank()
-            val hasSourceName = !sourceName.isNullOrBlank()
-
-            if (hasReleaseTime || hasSourceName) {
-                binding.itemChapterDateLayout.visibility = View.VISIBLE
-                binding.itemChapterDate.visibility = if (hasReleaseTime) View.VISIBLE else View.GONE
-                if (hasReleaseTime) binding.itemChapterDate.text = releaseTime
-
-                binding.itemChapterScan.visibility = if (hasSourceName) View.VISIBLE else View.GONE
-                if (hasSourceName) binding.itemChapterScan.text = sourceName
-
-                binding.itemChapterDateDivider.visibility =
-                    if (hasReleaseTime && hasSourceName) View.VISIBLE else View.GONE
-            } else {
-                binding.itemChapterDateLayout.visibility = View.GONE
-            }
-        }
-
-        private fun startOrContinueRotation(link: String, resetRotation: () -> Unit) {
-            if (!activeCoroutines.contains(link)) {
-                val scope = fragment.lifecycle.coroutineScope
-                scope.launch {
-                    activeCoroutines.add(link)
-                    while (activeDownloads.contains(link)) {
-                        binding.itemDownload.animate().rotationBy(360f).setDuration(1000)
-                            .setInterpolator(android.view.animation.LinearInterpolator()).start()
-                        delay(1000)
-                    }
-                    activeCoroutines.remove(link)
-                    resetRotation()
-                }
-            }
-        }
-    }
-
-    inner class CompactViewHolder(val binding: ItemEpisodeCompactBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        @Suppress("ComplexMethod", "LongMethod")
-        fun bind(novel: ShowResponse, position: Int) {
-            val chapterNumStr = novel.extra?.get("chapterNumber") ?: novel.name
-            val parsedNumber = ani.dantotsu.media.MediaNameAdapter.findChapterNumber(chapterNumStr)
-            
-            val label = if (parsedNumber != null) {
-                if (parsedNumber == parsedNumber.toLong().toFloat()) parsedNumber.toLong().toString()
-                else parsedNumber.toString()
-            } else {
-                (position + 1).toString()
-            }
-            binding.itemEpisodeNumber.text = label
-            setupClickListeners(binding.root, novel)
-        }
-    }
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-        return when (viewType) {
-            0 -> ListViewHolder(
-                ItemChapterListBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            )
-            1 -> CompactViewHolder(
-                ItemEpisodeCompactBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            )
-            else -> CoverViewHolder(
-                ItemNovelResponseBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        } else {
+            downloadTriggerCallback.downloadTrigger(
+                ani.dantotsu.media.novel.NovelDownloadPackage(novel.link, novel.coverUrl.url, novel.name, novel.link)
             )
         }
     }
+
+    private fun multiLongClick(context: android.content.Context, position: Int) {
+        if (position !in 0 until list.size) return
+        val current = list[position]
+        if (activeDownloads.contains(current.link) || isDownloadedNovel(current)) {
+            showMultiDeleteDialog(context, position)
+        } else {
+            showMultiDownloadDialog(context, position)
+        }
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
+        ComposeItemHolder.create(parent, matchWidth = true)
 
     override fun getItemViewType(position: Int): Int = type
 
@@ -263,21 +144,11 @@ class NovelResponseAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val novel = list[position]
-
-        when (holder) {
-            is CoverViewHolder -> holder.bind(novel, position)
-            is ListViewHolder -> holder.bind(novel, position)
-            is CompactViewHolder -> holder.bind(novel, position)
-        }
-    }
-
-    private fun setupClickListeners(root: View, novel: ShowResponse) {
-        root.setOnClickListener {
-            fragment.onNovelClick(novel)
-        }
-
-        root.setOnLongClickListener {
-            it.context.customAlertDialog().apply {
+        val h = holder as ComposeItemHolder
+        val context = fragment.requireContext()
+        val click = { fragment.onNovelClick(novel) }
+        val deleteDialog = {
+            context.customAlertDialog().apply {
                 setTitle("Delete ${novel.name}?")
                 setMessage("Are you sure you want to delete ${novel.name}?")
                 setPosButton(R.string.yes) {
@@ -288,7 +159,39 @@ class NovelResponseAdapter(
                 setNegButton(R.string.no)
                 show()
             }
-            true
+            Unit
+        }
+        h.show {
+            when (type) {
+                0 -> {
+                    val download = when {
+                        isLocal() -> DownloadUi.HIDDEN
+                        activeDownloads.contains(novel.link) -> DownloadUi.RUNNING
+                        isDownloadedNovel(novel) -> DownloadUi.DONE
+                        else -> DownloadUi.IDLE
+                    }
+                    ChapterListCard(
+                        number = novel.name, status = null,
+                        date = novel.extra?.get("releaseTime"), scanlator = novel.extra?.get("sourceName")?.takeIf { it.isNotBlank() },
+                        viewed = false, download = download,
+                        onClick = click, onLongClick = deleteDialog,
+                        onDownloadClick = { singleDownloadClick(context, novel) },
+                        onDownloadLongClick = { multiLongClick(context, h.bindingAdapterPosition) },
+                    )
+                }
+                1 -> {
+                    val chapterNumStr = novel.extra?.get("chapterNumber") ?: novel.name
+                    val parsed = ani.dantotsu.media.MediaNameAdapter.findChapterNumber(chapterNumStr)
+                    val label = if (parsed != null) {
+                        if (parsed == parsed.toLong().toFloat()) parsed.toLong().toString() else parsed.toString()
+                    } else (position + 1).toString()
+                    EpisodeCompactCard(EpisodeCardState(number = label, title = "", thumbnail = null), click, deleteDialog)
+                }
+                else -> {
+                    val status = if (isLocal()) "" else if (downloadedCheckCallback.downloadedCheck(novel)) "Downloaded" else novel.extra?.get("0") ?: ""
+                    NovelCoverCard(novel, status, novel.extra?.get("1") ?: "", novel.extra?.get("2"), click, deleteDialog)
+                }
+            }
         }
     }
 
@@ -414,3 +317,34 @@ data class NovelDownloadPackage(
     val novelName: String,
     val originalLink: String
 )
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun NovelCoverCard(
+    novel: ShowResponse, status: String, secondary: String, desc: String?,
+    onClick: () -> Unit, onLongClick: () -> Unit,
+) {
+    val statusColor = when {
+        status.contains("Downloading") -> Color(0xFF33B5E5)
+        status.contains("Downloaded") -> Color(0xFF99CC00)
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    var expanded by remember(novel.link) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = Dp(8f), vertical = Dp(4f)).clip(RoundedCornerShape(Dp(16f)))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(Dp(8f)),
+    ) {
+        NetworkImage(novel.coverUrl.url, Modifier.size(width = Dp(82f), height = Dp(120f)).clip(RoundedCornerShape(Dp(12f))))
+        Column(Modifier.weight(1f).padding(start = Dp(10f))) {
+            Text(novel.name, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp))
+            if (status.isNotEmpty()) Text(status, color = statusColor, fontSize = 11.sp)
+            if (secondary.isNotEmpty()) Text(secondary, color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, modifier = Modifier.alpha(0.58f))
+            if (!desc.isNullOrBlank()) Text(
+                desc, color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp,
+                maxLines = if (expanded) 100 else 3, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.alpha(0.7f).clickable { expanded = !expanded },
+            )
+        }
+    }
+}
