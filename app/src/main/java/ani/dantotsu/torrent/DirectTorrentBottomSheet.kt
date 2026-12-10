@@ -24,7 +24,7 @@ import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.FuzzyDate
 import ani.dantotsu.currActivity
-import ani.dantotsu.databinding.BottomSheetDirectTorrentBinding
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.Selected
@@ -54,10 +54,9 @@ import uy.kohesive.injekt.api.get
 import java.util.Locale
 import kotlin.math.abs
 
-class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
+class DirectTorrentBottomSheet : ComposeBottomSheetFragment() {
 
-    private var _binding: BottomSheetDirectTorrentBinding? = null
-    private val binding get() = _binding!!
+    private val ui = TorrentSheetUi()
 
     private var initialUrl: String? = null
     private var defaultLinkedMedia: Media? = null
@@ -67,7 +66,7 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
     private var loadedTorrent: Torrent? = null
     private val folderFilesMap = mutableMapOf<String, MutableList<FileStat>>()
     private val currentFileList = mutableListOf<FileStat>()
-    private var torrentAdapter: TorrentFileAdapter? = null
+    private val torrentAdapter = TorrentFileAdapter(currentFileList) { clickedStat -> onFileClicked(clickedStat) }
     private var searchJob: Job? = null
     var onTorrentSelected: ((String) -> Unit)? = null
 
@@ -106,33 +105,13 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
         }
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetDirectTorrentBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
-        // Setup File RecyclerView
-        torrentAdapter = TorrentFileAdapter(currentFileList) { clickedStat ->
-            onFileClicked(clickedStat)
-        }
-        binding.torrentFilesRecyclerView.layoutManager = LinearLayoutManager(requireContext())
-        binding.torrentFilesRecyclerView.adapter = torrentAdapter
-
-        // Setup Linked Media UI
         updateLinkedMediaUi()
-
-        setupActionButtons()
 
         // Auto-load if initial URL was supplied, otherwise check clipboard
         if (!initialUrl.isNullOrBlank()) {
-            binding.torrentInputEditText.setText(initialUrl)
+            ui.input = initialUrl!!
             loadTorrent(initialUrl!!)
         } else {
             checkClipboardForTorrent()
@@ -150,7 +129,7 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
             if (text.startsWith("magnet:?xt=", ignoreCase = true) ||
                 (text.startsWith("http", ignoreCase = true) && text.contains(".torrent", ignoreCase = true))
             ) {
-                binding.torrentInputEditText.setText(text)
+                ui.input = text
                 snackString(getString(R.string.torrent_pasted_clipboard))
             }
         }
@@ -159,7 +138,6 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
     // ── AniList Link Header UI ─────────────────────────────────────────────
 
     private fun updateLinkedMediaUi() {
-        val b = _binding ?: return
         val selectedFolder = currentSelectedFolderKey
         val isSpecificFolder = selectedFolder != "__ALL__" && selectedFolder.isNotBlank()
 
@@ -167,50 +145,43 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
 
         if (isSpecificFolder) {
             if (folderMedia != null) {
-                b.torrentLinkedMediaCover.isVisible = true
-                b.torrentLinkedMediaCover.loadImage(folderMedia.cover ?: folderMedia.banner ?: "")
-                b.torrentLinkedMediaTitle.text = folderMedia.userPreferredName
-                b.torrentLinkedMediaSubtitle.isVisible = true
+                ui.coverUrl = folderMedia.cover ?: folderMedia.banner ?: ""
+                ui.linkTitle = folderMedia.userPreferredName
                 val epCount = folderMedia.anime?.totalEpisodes?.let { "$it eps" } ?: ""
                 val fmt = folderMedia.format ?: ""
-                b.torrentLinkedMediaSubtitle.text = listOf(selectedFolder, fmt, epCount).filter { it.isNotBlank() }.joinToString(" • ")
-                b.torrentLinkAnilistButton.text = getString(R.string.torrent_unlink_season_button)
+                ui.linkSubtitle = listOf(selectedFolder, fmt, epCount).filter { it.isNotBlank() }.joinToString(" • ")
+                ui.linkButton = getString(R.string.torrent_unlink_season_button)
             } else if (defaultLinkedMedia != null) {
-                b.torrentLinkedMediaCover.isVisible = true
-                b.torrentLinkedMediaCover.loadImage(defaultLinkedMedia!!.cover ?: defaultLinkedMedia!!.banner ?: "")
-                b.torrentLinkedMediaTitle.text = "${defaultLinkedMedia!!.userPreferredName} (Global)"
-                b.torrentLinkedMediaSubtitle.isVisible = true
-                b.torrentLinkedMediaSubtitle.text = "$selectedFolder • Click Link to set specific season"
-                b.torrentLinkAnilistButton.text = getString(R.string.torrent_link_season_button)
+                ui.coverUrl = defaultLinkedMedia!!.cover ?: defaultLinkedMedia!!.banner ?: ""
+                ui.linkTitle = "${defaultLinkedMedia!!.userPreferredName} (Global)"
+                ui.linkSubtitle = "$selectedFolder • Click Link to set specific season"
+                ui.linkButton = getString(R.string.torrent_link_season_button)
             } else {
-                b.torrentLinkedMediaCover.isVisible = false
-                b.torrentLinkedMediaTitle.text = getString(R.string.torrent_link_season_hint, selectedFolder)
-                b.torrentLinkedMediaSubtitle.isVisible = false
-                b.torrentLinkAnilistButton.text = getString(R.string.torrent_link_season_button)
+                ui.coverUrl = null
+                ui.linkTitle = getString(R.string.torrent_link_season_hint, selectedFolder)
+                ui.linkSubtitle = null
+                ui.linkButton = getString(R.string.torrent_link_season_button)
             }
         } else {
             // __ALL__ selected
             if (defaultLinkedMedia != null) {
-                b.torrentLinkedMediaCover.isVisible = true
-                b.torrentLinkedMediaCover.loadImage(defaultLinkedMedia!!.cover ?: defaultLinkedMedia!!.banner ?: "")
-                b.torrentLinkedMediaTitle.text = defaultLinkedMedia!!.userPreferredName
-                b.torrentLinkedMediaSubtitle.isVisible = true
+                ui.coverUrl = defaultLinkedMedia!!.cover ?: defaultLinkedMedia!!.banner ?: ""
+                ui.linkTitle = defaultLinkedMedia!!.userPreferredName
                 val epCount = defaultLinkedMedia!!.anime?.totalEpisodes?.let { "$it eps" } ?: ""
                 val fmt = defaultLinkedMedia!!.format ?: ""
                 val seasonOverrides = if (folderLinkedMediaMap.isNotEmpty()) " (${folderLinkedMediaMap.size} seasons configured)" else ""
-                b.torrentLinkedMediaSubtitle.text = listOf(fmt, epCount).filter { it.isNotBlank() }.joinToString(" • ") + seasonOverrides
-                b.torrentLinkAnilistButton.text = getString(R.string.torrent_unlink_all_button)
+                ui.linkSubtitle = listOf(fmt, epCount).filter { it.isNotBlank() }.joinToString(" • ") + seasonOverrides
+                ui.linkButton = getString(R.string.torrent_unlink_all_button)
             } else if (folderLinkedMediaMap.isNotEmpty()) {
-                b.torrentLinkedMediaCover.isVisible = false
-                b.torrentLinkedMediaTitle.text = getString(R.string.torrent_seasons_linked, folderLinkedMediaMap.size)
-                b.torrentLinkedMediaSubtitle.isVisible = true
-                b.torrentLinkedMediaSubtitle.text = getString(R.string.torrent_select_season_to_link)
-                b.torrentLinkAnilistButton.text = getString(R.string.torrent_unlink_all_button)
+                ui.coverUrl = null
+                ui.linkTitle = getString(R.string.torrent_seasons_linked, folderLinkedMediaMap.size)
+                ui.linkSubtitle = getString(R.string.torrent_select_season_to_link)
+                ui.linkButton = getString(R.string.torrent_unlink_all_button)
             } else {
-                b.torrentLinkedMediaCover.isVisible = false
-                b.torrentLinkedMediaTitle.text = getString(R.string.torrent_link_anilist_hint)
-                b.torrentLinkedMediaSubtitle.isVisible = false
-                b.torrentLinkAnilistButton.text = getString(R.string.torrent_link_button)
+                ui.coverUrl = null
+                ui.linkTitle = getString(R.string.torrent_link_anilist_hint)
+                ui.linkSubtitle = null
+                ui.linkButton = getString(R.string.torrent_link_button)
             }
         }
     }
@@ -341,7 +312,7 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
                 tmpFile.outputStream().use { output -> input.copyTo(output) }
             }
             val fileUrl = "file://${tmpFile.absolutePath}"
-            binding.torrentInputEditText.setText(fileUrl)
+            ui.input = fileUrl
             if (onTorrentSelected != null) {
                 onTorrentSelected?.invoke(fileUrl)
                 dismiss()
@@ -358,11 +329,9 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
 
     private fun loadTorrent(url: String) {
         val torrentManager = Injekt.get<TorrentServerManager>()
-        val b = _binding ?: return
-        b.torrentProgressBar.isVisible = true
-        b.torrentStatusText.isVisible = true
-        b.torrentStatusText.text = getString(R.string.loading)
-        b.torrentInfoContainer.isVisible = false
+        ui.progress = true
+        ui.status = getString(R.string.loading)
+        ui.info = false
 
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             try {
@@ -379,12 +348,12 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
                 parseTorrentFolders(torrent)
 
                 withContext(Dispatchers.Main) {
-                    val bm = _binding ?: return@withContext
-                    bm.torrentProgressBar.isVisible = false
-                    bm.torrentStatusText.isVisible = false
-                    bm.torrentInfoContainer.isVisible = true
-                    bm.torrentNameText.text = torrent.name ?: torrent.title
-                    bm.torrentSizeText.text =
+                    if (!isAdded) return@withContext
+                    ui.progress = false
+                    ui.status = null
+                    ui.info = true
+                    ui.torrentName = torrent.name ?: torrent.title
+                    ui.torrentSize =
                         "Total Size: ${formatFileSize(torrent.torrent_size ?: 0L)} • ${torrent.file_stats?.size ?: 0} Files"
 
                     setupFolderDropdown()
@@ -392,10 +361,9 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
             } catch (e: Exception) {
                 Logger.log("DirectTorrentBottomSheet error: ${e.message}")
                 withContext(Dispatchers.Main) {
-                    val bm = _binding ?: return@withContext
-                    bm.torrentProgressBar.isVisible = false
-                    bm.torrentStatusText.isVisible = true
-                    bm.torrentStatusText.text = "Error: ${e.message}"
+                    if (!isAdded) return@withContext
+                    ui.progress = false
+                    ui.status = "Error: ${e.message}"
                 }
             }
         }
@@ -422,11 +390,10 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun setupFolderDropdown() {
-        val b = _binding ?: return
         val folderKeys = folderFilesMap.keys.toList()
 
         if (folderKeys.size > 1) {
-            b.torrentFolderDropdownContainer.visibility = View.VISIBLE
+            ui.folderVisible = true
 
             val hasSeasonKeyword = folderKeys.any {
                 it.contains("season", ignoreCase = true) ||
@@ -435,7 +402,7 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
             }
 
             val dropdownHint = if (hasSeasonKeyword) getString(R.string.season) else getString(R.string.torrent_folder_hint)
-            b.torrentFolderDropdownContainer.hint = dropdownHint
+            ui.folderHint = dropdownHint
 
             val allText = if (hasSeasonKeyword) getString(R.string.all_seasons) else getString(R.string.torrent_folder_all)
             val dropdownLabels = mutableListOf<String>()
@@ -453,13 +420,11 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
                 dropdownKeys.add(folder)
             }
 
-            b.torrentFolderDropdown.setText(dropdownLabels[0], false)
-            val dropdownAdapter = DropdownAdapter(requireContext(), dropdownLabels
-            )
-            b.torrentFolderDropdown.setAdapter(dropdownAdapter)
-
-            b.torrentFolderDropdown.setOnItemClickListener { _, _, position, _ ->
+            ui.folderSelected = dropdownLabels[0]
+            ui.folderLabels = dropdownLabels
+            ui.onFolderPick = { position ->
                 val selectedKey = dropdownKeys.getOrNull(position) ?: "__ALL__"
+                ui.folderSelected = dropdownLabels.getOrElse(position) { dropdownLabels[0] }
                 currentSelectedFolderKey = selectedKey
                 displayFilesForFolder(selectedKey)
                 updateLinkedMediaUi()
@@ -470,7 +435,7 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
             displayFilesForFolder("__ALL__")
             updateLinkedMediaUi()
         } else {
-            b.torrentFolderDropdownContainer.visibility = View.GONE
+            ui.folderVisible = false
             val singleKey = folderKeys.firstOrNull() ?: ""
             currentSelectedFolderKey = singleKey
             displayFilesForFolder(singleKey)
@@ -487,7 +452,7 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
         } else {
             folderFilesMap[folderKey]?.let { currentFileList.addAll(it.sortedBy { f -> f.path }) }
         }
-        torrentAdapter?.notifyDataSetChanged()
+        torrentAdapter.notifyDataSetChanged()
     }
 
     // ── File Clicked: build episode map and launch ExoPlayer ───────────────
@@ -499,10 +464,8 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
         val currentAct = activity ?: currActivity() ?: return
 
         val cleanTitle = clickedFileStat.path.replace('\\', '/').substringAfterLast('/')
-        val b = _binding ?: return
-        b.torrentProgressBar.isVisible = true
-        b.torrentStatusText.isVisible = true
-        b.torrentStatusText.text = "Pre-buffering $cleanTitle..."
+        ui.progress = true
+        ui.status = "Pre-buffering $cleanTitle..."
 
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             try {
@@ -580,9 +543,9 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
                 val media = buildStreamingMedia(torrent, cleanTitle, clickedFolder, clickedEpNumber, allEpisodesMap)
 
                 withContext(Dispatchers.Main) {
-                    val bm = _binding ?: return@withContext
-                    bm.torrentProgressBar.isVisible = false
-                    bm.torrentStatusText.isVisible = false
+                    if (!isAdded) return@withContext
+                    ui.progress = false
+                    ui.status = null
                     MpvPlayerActivity.media = media
                     MpvPlayerActivity.initialized = true
                     startActivity(Intent(currentAct, MpvPlayerActivity::class.java))
@@ -591,10 +554,9 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
             } catch (e: Exception) {
                 Logger.log("Failed to start torrent stream: ${e.message}")
                 withContext(Dispatchers.Main) {
-                    val bm = _binding ?: return@withContext
-                    bm.torrentProgressBar.isVisible = false
-                    bm.torrentStatusText.isVisible = true
-                    bm.torrentStatusText.text = "Error streaming file: ${e.message}"
+                    if (!isAdded) return@withContext
+                    ui.progress = false
+                    ui.status = "Error streaming file: ${e.message}"
                     toast("Error streaming file: ${e.message}")
                 }
             }
@@ -604,9 +566,6 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
     override fun onDestroyView() {
         super.onDestroyView()
         searchJob?.cancel()
-        _binding?.torrentFilesRecyclerView?.adapter = null
-        torrentAdapter = null
-        _binding = null
     }
 
     companion object {
@@ -679,68 +638,60 @@ class DirectTorrentBottomSheet : BottomSheetDialogFragment() {
         override fun getItemCount(): Int = files.size
     }
 
-    private fun setupActionButtons() {
-        // Link AniList Anime button (supports global or per-season linking)
-        binding.torrentLinkAnilistButton.setOnClickListener {
-            val selectedFolder = currentSelectedFolderKey
-            val isSpecificFolder = selectedFolder != "__ALL__" && selectedFolder.isNotBlank()
+    /** Link / unlink the AniList entry (globally, or for the selected season folder). */
+    private fun onLinkClicked() {
+        val selectedFolder = currentSelectedFolderKey
+        val isSpecificFolder = selectedFolder != "__ALL__" && selectedFolder.isNotBlank()
 
-            if (isSpecificFolder) {
-                if (folderLinkedMediaMap.containsKey(selectedFolder)) {
-                    folderLinkedMediaMap.remove(selectedFolder)
-                    updateLinkedMediaUi()
-                    toast(getString(R.string.torrent_unlinked))
-                } else {
-                    showAniListSearchDialog(selectedFolder)
-                }
+        if (isSpecificFolder) {
+            if (folderLinkedMediaMap.containsKey(selectedFolder)) {
+                folderLinkedMediaMap.remove(selectedFolder)
+                updateLinkedMediaUi()
+                toast(getString(R.string.torrent_unlinked))
             } else {
-                if (defaultLinkedMedia != null || folderLinkedMediaMap.isNotEmpty()) {
-                    defaultLinkedMedia = null
-                    folderLinkedMediaMap.clear()
-                    updateLinkedMediaUi()
-                    toast(getString(R.string.torrent_unlinked))
-                } else {
-                    showAniListSearchDialog("__ALL__")
-                }
+                showAniListSearchDialog(selectedFolder)
             }
-        }
-
-        // Load Button
-        binding.torrentLoadButton.setOnClickListener {
-            val text = binding.torrentInputEditText.text?.toString()?.trim() ?: ""
-            if (text.isNotBlank()) {
-                if (onTorrentSelected != null) {
-                    onTorrentSelected?.invoke(text)
-                    dismiss()
-                    return@setOnClickListener
-                }
-                loadTorrent(text)
+        } else {
+            if (defaultLinkedMedia != null || folderLinkedMediaMap.isNotEmpty()) {
+                defaultLinkedMedia = null
+                folderLinkedMediaMap.clear()
+                updateLinkedMediaUi()
+                toast(getString(R.string.torrent_unlinked))
             } else {
-                toast(getString(R.string.torrent_enter_url_or_magnet))
+                showAniListSearchDialog("__ALL__")
             }
         }
+    }
 
-        // File Picker Button
-        binding.torrentFilePickerButton.setOnClickListener {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-                putExtra(
-                    Intent.EXTRA_MIME_TYPES,
-                    arrayOf("application/x-bittorrent", "application/octet-stream")
-                )
-            }
-            filePickerLauncher.launch(intent)
+    private fun onLoadClicked() {
+        val text = ui.input.trim()
+        if (text.isBlank()) {
+            toast(getString(R.string.torrent_enter_url_or_magnet))
+            return
         }
-
-        // IME Done
-        binding.torrentInputEditText.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
-                binding.torrentLoadButton.performClick()
-                true
-            } else false
+        if (onTorrentSelected != null) {
+            onTorrentSelected?.invoke(text)
+            dismiss()
+            return
         }
+        loadTorrent(text)
+    }
 
+    private fun onPickFileClicked() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf("application/x-bittorrent", "application/octet-stream")
+            )
+        }
+        filePickerLauncher.launch(intent)
+    }
+
+    @androidx.compose.runtime.Composable
+    override fun Content() {
+        TorrentSheetContent(ui, torrentAdapter, ::onLinkClicked, ::onLoadClicked, ::onPickFileClicked)
     }
 
     private fun buildStreamingMedia(
