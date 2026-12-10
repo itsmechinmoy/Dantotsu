@@ -16,7 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.bottomsheet.BottomSheetBehavior
-import ani.dantotsu.BottomSheetDialogFragment
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.R
 import ani.dantotsu.connections.subtitles.OpenSubRestItem
 import ani.dantotsu.connections.subtitles.OpenSubtitlesRestApi
@@ -26,8 +26,6 @@ import ani.dantotsu.connections.subtitles.SubSourceSub
 import ani.dantotsu.connections.subtitles.SubSourceSubtitles
 import ani.dantotsu.connections.subtitles.WyzieSub
 import ani.dantotsu.connections.subtitles.WyzieSubtitles
-import ani.dantotsu.databinding.BottomSheetSubtitlesBinding
-import ani.dantotsu.databinding.ItemSubtitleCardBinding
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.media.EpisodeMapper
 import ani.dantotsu.media.MediaDetailsViewModel
@@ -46,7 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-class SubtitleDialogFragment : BottomSheetDialogFragment() {
+class SubtitleDialogFragment : ComposeBottomSheetFragment() {
 
     // Models for subtitle list items
     object NoneSubtitleOption
@@ -55,8 +53,7 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
     data class EmbeddedSubtitleTrack(val track: SubtitleTrack, val flatIndex: Int = 0)
     enum class TabType { SERVER, ONLINE, LOCAL }
 
-    private var _binding: BottomSheetSubtitlesBinding? = null
-    private val binding get() = _binding!!
+    private val ui = SubtitleSheetUi()
     val model: MediaDetailsViewModel by activityViewModels()
 
     private lateinit var episode: Episode
@@ -139,13 +136,9 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         return matchCodes.any { lower.contains(it) }
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetSubtitlesBinding.inflate(inflater, container, false)
-        return binding.root
+    @androidx.compose.runtime.Composable
+    override fun Content() {
+        SubtitleSheet(ui)
     }
 
     override fun onStart() {
@@ -163,20 +156,14 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        setupRecyclerViews()
+        ui.translateText = getString(R.string.translate_subtitle)
         setupTabNavigation()
         setupOnlineSearchControls()
         setupLocalControls()
         setupSyncControls()
         setupTranslateButton()
 
-        binding.closeSubtitlesSheet.setOnClickListener {
-            dismiss()
-        }
-
-        binding.quickSearchOnlineBtn.setOnClickListener {
-            switchTab(1)
-        }
+        ui.onClose = { dismiss() }
 
         model.getMedia().observe(viewLifecycleOwner) { media ->
             val anime = media?.anime ?: return@observe
@@ -193,8 +180,8 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
 
             // Pre-fill search input
             val animeTitleText = media.userPreferredName
-            if (binding.onlineSearchEditText.text.isNullOrBlank()) {
-                binding.onlineSearchEditText.setText("$animeTitleText Episode $actualEpisodeNum")
+            if (ui.query.isBlank()) {
+                ui.query = "$animeTitleText Episode $actualEpisodeNum"
             }
 
             updateActiveSubtitleBadge()
@@ -229,95 +216,22 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         }
     }
 
-    private fun setupRecyclerViews() {
-        binding.serverSubtitlesRecycler.layoutManager = LinearLayoutManager(requireContext())
-        binding.onlineSubtitlesRecycler.layoutManager = LinearLayoutManager(requireContext())
-        binding.localSubtitlesRecycler.layoutManager = LinearLayoutManager(requireContext())
-    }
-
     private fun setupTabNavigation() {
-        binding.tabSubtitlesBtn.setOnClickListener { switchTab(0) }
-        binding.tabOnlineBtn.setOnClickListener { switchTab(1) }
-        binding.tabLocalBtn.setOnClickListener { switchTab(2) }
-        binding.tabSyncBtn.setOnClickListener { switchTab(3) }
-        updateTabStyles()
+        ui.onTab = { switchTab(it) }
     }
 
     private fun switchTab(tabIndex: Int) {
         currentTab = tabIndex
-        updateTabStyles()
-
-        binding.tabSubtitlesLayout.isVisible = currentTab == 0
-        binding.tabOnlineLayout.isVisible = currentTab == 1
-        binding.tabLocalLayout.isVisible = currentTab == 2
-        binding.tabSyncLayout.isVisible = currentTab == 3
+        ui.tab = tabIndex
 
         if (currentTab == 1 && currentOnlineResults.isEmpty()) {
             performOnlineSearch()
         }
     }
 
-    private fun updateTabStyles() {
-        val primaryColor = PrefManager.getVal<Int>(PrefName.PrimaryColor)
-        val selectedBgColor = ColorUtils.setAlphaComponent(primaryColor, 40)
-        val unselectedTextColor = try {
-            val themeColor = requireContext().getThemeColor(com.google.android.material.R.attr.colorOnSurfaceVariant)
-            if (themeColor != 0) themeColor else ContextCompat.getColor(requireContext(), R.color.grey_60)
-        } catch (_: Exception) {
-            ContextCompat.getColor(requireContext(), R.color.grey_60)
-        }
-
-        // Subtitles Tab
-        if (currentTab == 0) {
-            binding.tabSubtitlesBtn.setBackgroundResource(R.drawable.badge_bg_rounded)
-            binding.tabSubtitlesBtn.backgroundTintList = ColorStateList.valueOf(selectedBgColor)
-            binding.tabSubtitlesBtn.setTextColor(primaryColor)
-        } else {
-            binding.tabSubtitlesBtn.setBackgroundResource(android.R.color.transparent)
-            binding.tabSubtitlesBtn.backgroundTintList = null
-            binding.tabSubtitlesBtn.setTextColor(unselectedTextColor)
-        }
-
-        // Online Tab
-        if (currentTab == 1) {
-            binding.tabOnlineBtn.setBackgroundResource(R.drawable.badge_bg_rounded)
-            binding.tabOnlineBtn.backgroundTintList = ColorStateList.valueOf(selectedBgColor)
-            binding.tabOnlineBtn.setTextColor(primaryColor)
-        } else {
-            binding.tabOnlineBtn.setBackgroundResource(android.R.color.transparent)
-            binding.tabOnlineBtn.backgroundTintList = null
-            binding.tabOnlineBtn.setTextColor(unselectedTextColor)
-        }
-
-        // Local Tab
-        if (currentTab == 2) {
-            binding.tabLocalBtn.setBackgroundResource(R.drawable.badge_bg_rounded)
-            binding.tabLocalBtn.backgroundTintList = ColorStateList.valueOf(selectedBgColor)
-            binding.tabLocalBtn.setTextColor(primaryColor)
-        } else {
-            binding.tabLocalBtn.setBackgroundResource(android.R.color.transparent)
-            binding.tabLocalBtn.backgroundTintList = null
-            binding.tabLocalBtn.setTextColor(unselectedTextColor)
-        }
-
-        // Sync Tab
-        if (currentTab == 3) {
-            binding.tabSyncBtn.setBackgroundResource(R.drawable.badge_bg_rounded)
-            binding.tabSyncBtn.backgroundTintList = ColorStateList.valueOf(selectedBgColor)
-            binding.tabSyncBtn.setTextColor(primaryColor)
-        } else {
-            binding.tabSyncBtn.setBackgroundResource(android.R.color.transparent)
-            binding.tabSyncBtn.backgroundTintList = null
-            binding.tabSyncBtn.setTextColor(unselectedTextColor)
-        }
-    }
-
     private fun setupOnlineSearchControls() {
-        binding.onlineSearchActionBtn.setOnClickListener {
-            performOnlineSearch()
-        }
-
-        binding.onlineRefreshBtn.setOnClickListener {
+        ui.onSearch = { performOnlineSearch() }
+        ui.onRefresh = {
             val media = model.getMedia().value
             if (media != null && ::episode.isInitialized) {
                 val episodeId = "${media.id}-${episode.number}"
@@ -329,72 +243,20 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
                 performOnlineSearch()
             }
         }
-
-        binding.onlineSearchEditText.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_SEARCH) {
-                performOnlineSearch()
-                true
-            } else false
-        }
-
-        // Provider chips
-        binding.chipProviderAll.setOnClickListener {
-            selectedProviderFilter = "All"
-            uncheckOtherProviderChips(binding.chipProviderAll.id)
+        ui.onProvider = { provider ->
+            selectedProviderFilter = provider
+            ui.provider = provider
             filterAndDisplayOnlineResults()
         }
-        binding.chipProviderWyzie.setOnClickListener {
-            selectedProviderFilter = "Wyzie"
-            uncheckOtherProviderChips(binding.chipProviderWyzie.id)
+        ui.onLanguage = { lang ->
+            ui.language = if (ui.language == lang) "All" else lang
+            selectedLanguageFilter = ui.language
             filterAndDisplayOnlineResults()
-        }
-        binding.chipProviderStremio.setOnClickListener {
-            selectedProviderFilter = "OpenSubtitles"
-            uncheckOtherProviderChips(binding.chipProviderStremio.id)
-            filterAndDisplayOnlineResults()
-        }
-        binding.chipProviderSubSource.setOnClickListener {
-            selectedProviderFilter = "SubSource"
-            uncheckOtherProviderChips(binding.chipProviderSubSource.id)
-            filterAndDisplayOnlineResults()
-        }
-
-        // Language filter chips
-        setupLanguageChips()
-    }
-
-    private fun uncheckOtherProviderChips(selectedId: Int) {
-        binding.chipProviderAll.isChecked = selectedId == binding.chipProviderAll.id
-        binding.chipProviderWyzie.isChecked = selectedId == binding.chipProviderWyzie.id
-        binding.chipProviderStremio.isChecked = selectedId == binding.chipProviderStremio.id
-        binding.chipProviderSubSource.isChecked = selectedId == binding.chipProviderSubSource.id
-    }
-
-    private fun setupLanguageChips() {
-        val langChips = listOf(
-            Pair(binding.chipLangEng, "English"),
-            Pair(binding.chipLangSpa, "Spanish"),
-            Pair(binding.chipLangFre, "French"),
-            Pair(binding.chipLangGer, "German"),
-            Pair(binding.chipLangPor, "Portuguese"),
-            Pair(binding.chipLangAra, "Arabic")
-        )
-
-        for ((chip, lang) in langChips) {
-            chip.setOnCheckedChangeListener { _, isChecked ->
-                if (isChecked) {
-                    langChips.filter { it.first.id != chip.id }.forEach { it.first.isChecked = false }
-                    selectedLanguageFilter = lang
-                } else {
-                    selectedLanguageFilter = "All"
-                }
-                filterAndDisplayOnlineResults()
-            }
         }
     }
 
     private fun setupLocalControls() {
-        binding.importLocalSubCard.setOnClickListener {
+        ui.onImport = {
             (requireActivity() as? MpvPlayerActivity)?.requestLocalSubtitle()
             dismiss()
         }
@@ -435,7 +297,7 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
             else -> getString(R.string.active_sub_prefix, "${mapLanguageCode(savedLang)} [Server]")
         }
 
-        binding.activeSubBadge.text = badgeText
+        ui.activeBadge = badgeText
     }
 
     private fun resolveActiveExternalSubtitle(mediaId: Int, mpvActivity: MpvPlayerActivity?, savedLang: String?): Any? {
@@ -503,15 +365,15 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         items.addAll(collectOtherServerSubtitles())
 
         val hasAnySubtitles = items.size > 1
-        binding.noServerSubsBanner.isVisible = !hasAnySubtitles
-        binding.serverSubtitlesRecycler.adapter = SubtitleAdapter(items, TabType.SERVER)
+        ui.noServerBanner = !hasAnySubtitles
+        ui.serverCards = buildCards(items, TabType.SERVER)
 
         if (!episode.allStreams) {
             val sourceIndex = media.selected?.sourceIndex ?: 0
             lifecycleScope.launch(Dispatchers.IO) {
                 model.loadEpisodeVideos(episode, sourceIndex, post = false)
                 withContext(Dispatchers.Main) {
-                    if (_binding != null && isAdded && currentTab == 0) {
+                    if (view != null && isAdded && currentTab == 0) {
                         loadSubtitlesTab(episodeId)
                     }
                 }
@@ -521,8 +383,8 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
 
     private fun loadLocalTab(episodeId: String) {
         val localSubs = model.getLocalSubtitles(episodeId)
-        binding.noLocalSubsBanner.isVisible = localSubs.isEmpty()
-        binding.localSubtitlesRecycler.adapter = SubtitleAdapter(localSubs, TabType.LOCAL)
+        ui.noLocalBanner = localSubs.isEmpty()
+        ui.localCards = buildCards(localSubs, TabType.LOCAL)
     }
 
     private fun resolveTargetEpisodeNumber(queryText: String): Int {
@@ -584,11 +446,11 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         searchJob?.cancel()
         val media = model.getMedia().value ?: return
 
-        binding.onlineLoadingLayout.isVisible = true
-        binding.noOnlineSubsBanner.isVisible = false
-        binding.onlineSubtitlesRecycler.isVisible = false
+        ui.onlineLoading = true
+        ui.noOnlineBanner = false
+        ui.onlineCards = emptyList()
 
-        val queryText = binding.onlineSearchEditText.text?.toString()?.trim() ?: ""
+        val queryText = ui.query.trim()
 
         searchJob = viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             try {
@@ -612,7 +474,7 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
                 }
 
                 withContext(Dispatchers.Main) {
-                    binding.onlineLoadingLayout.isVisible = false
+                    ui.onlineLoading = false
                     currentOnlineResults = onlineSubs
                     model.saveFetchedSubtitles("${media.id}-${targetEpisodeNum}", onlineSubs)
                     filterAndDisplayOnlineResults()
@@ -620,7 +482,7 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
             } catch (e: Exception) {
                 e.printStackTrace()
                 withContext(Dispatchers.Main) {
-                    binding.onlineLoadingLayout.isVisible = false
+                    ui.onlineLoading = false
                     filterAndDisplayOnlineResults()
                 }
             }
@@ -654,7 +516,7 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         }
 
         // Text Search Filter if user entered custom text
-        val queryText = binding.onlineSearchEditText.text?.toString()?.trim() ?: ""
+        val queryText = ui.query.trim()
         if (queryText.isNotEmpty() && !queryText.startsWith(model.getMedia().value?.userPreferredName ?: "", ignoreCase = true)) {
             filtered = filtered.filter { item ->
                 when (item) {
@@ -672,9 +534,8 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
             }
         }
 
-        binding.noOnlineSubsBanner.isVisible = filtered.isEmpty()
-        binding.onlineSubtitlesRecycler.isVisible = filtered.isNotEmpty()
-        binding.onlineSubtitlesRecycler.adapter = SubtitleAdapter(filtered, TabType.ONLINE)
+        ui.noOnlineBanner = filtered.isEmpty()
+        ui.onlineCards = buildCards(filtered, TabType.ONLINE)
     }
 
     // ==========================================
@@ -685,7 +546,7 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
 
     private fun setupTranslateButton() {
         val manager = (activity as? MpvPlayerActivity)?.subtitleManager
-        binding.translateSubtitleBtn.setOnClickListener {
+        ui.onTranslate = {
             val langs = ani.dantotsu.media.anime.player.SubtitleTranslator.languages
             val saved = PrefManager.getVal<String>(PrefName.SubtitleTranslateLang)
             com.google.android.material.dialog.MaterialAlertDialogBuilder(requireContext())
@@ -694,19 +555,15 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
                     val (code, name) = langs[which]
                     PrefManager.setVal(PrefName.SubtitleTranslateLang, code)
                     dialog.dismiss()
-                    binding.translateSubtitleBtn.isEnabled = false
+                    ui.translateEnabled = false
                     manager?.translateActiveSubtitle(
                         code, name,
                         onProgress = { p ->
-                            binding.translateSubtitleBtn.post {
-                                _binding?.translateSubtitleBtn?.text = getString(R.string.translating_subtitle, (p * 100).toInt())
-                            }
+                            ui.translateText = getString(R.string.translating_subtitle, (p * 100).toInt())
                         },
                         onFinished = {
-                            _binding?.translateSubtitleBtn?.apply {
-                                isEnabled = true
-                                setText(R.string.translate_subtitle)
-                            }
+                            ui.translateEnabled = true
+                            ui.translateText = getString(R.string.translate_subtitle)
                         }
                     )
                 }
@@ -718,97 +575,37 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
     private fun setupSyncControls() {
         val subtitleManager = (activity as? MpvPlayerActivity)?.subtitleManager
 
+        fun formatDelay(delay: Long): String {
+            val seconds = delay / 1000.0
+            return if (delay >= 0) String.format(Locale.ROOT, "+%.1fs", seconds) else String.format(Locale.ROOT, "%.1fs", seconds)
+        }
+
+        fun kindOf(delay: Long) = when {
+            delay == 0L -> DelayKind.IN_SYNC
+            delay > 0 -> DelayKind.DELAYED
+            else -> DelayKind.EARLIER
+        }
+
         fun updateSubDelayDisplay() {
             val delay = subtitleManager?.subtitleDelayMs ?: 0L
-            val seconds = delay / 1000.0
-            val formatted = if (delay >= 0) String.format(Locale.ROOT, "+%.1fs", seconds) else String.format(Locale.ROOT, "%.1fs", seconds)
-            binding.subDelayValueText.text = formatted
-            when {
-                delay == 0L -> {
-                    binding.subDelayStatusBadge.text = getString(R.string.sync_in_sync)
-                    binding.subDelayStatusBadge.backgroundTintList = ColorStateList.valueOf(requireContext().getThemeColor(androidx.appcompat.R.attr.colorPrimary))
-                }
-                delay > 0 -> {
-                    binding.subDelayStatusBadge.text = getString(R.string.sync_delayed)
-                    binding.subDelayStatusBadge.backgroundTintList = ColorStateList.valueOf(requireContext().getThemeColor(com.google.android.material.R.attr.colorTertiary))
-                }
-                else -> {
-                    binding.subDelayStatusBadge.text = getString(R.string.sync_earlier)
-                    binding.subDelayStatusBadge.backgroundTintList = ColorStateList.valueOf(requireContext().getThemeColor(com.google.android.material.R.attr.colorSecondary))
-                }
-            }
+            ui.subDelayText = formatDelay(delay)
+            ui.subDelayKind = kindOf(delay)
         }
 
         fun updateAudioDelayDisplay() {
             val delay = subtitleManager?.audioDelayMs ?: 0L
-            val seconds = delay / 1000.0
-            val formatted = if (delay >= 0) String.format(Locale.ROOT, "+%.1fs", seconds) else String.format(Locale.ROOT, "%.1fs", seconds)
-            binding.audioDelayValueText.text = formatted
-            when {
-                delay == 0L -> {
-                    binding.audioDelayStatusBadge.text = getString(R.string.sync_in_sync)
-                    binding.audioDelayStatusBadge.backgroundTintList = ColorStateList.valueOf(requireContext().getThemeColor(androidx.appcompat.R.attr.colorPrimary))
-                }
-                delay > 0 -> {
-                    binding.audioDelayStatusBadge.text = getString(R.string.sync_delayed)
-                    binding.audioDelayStatusBadge.backgroundTintList = ColorStateList.valueOf(requireContext().getThemeColor(com.google.android.material.R.attr.colorTertiary))
-                }
-                else -> {
-                    binding.audioDelayStatusBadge.text = getString(R.string.sync_earlier)
-                    binding.audioDelayStatusBadge.backgroundTintList = ColorStateList.valueOf(requireContext().getThemeColor(com.google.android.material.R.attr.colorSecondary))
-                }
-            }
+            ui.audioDelayText = formatDelay(delay)
+            ui.audioDelayKind = kindOf(delay)
         }
 
-        // Subtitle Delay chips
-        binding.subDelayMinus500.setOnClickListener {
+        ui.onSubDelay = { delta ->
             val current = subtitleManager?.subtitleDelayMs ?: 0L
-            subtitleManager?.setSubtitleDelay(current - 500L)
+            subtitleManager?.setSubtitleDelay(if (delta == null) 0L else current + delta)
             updateSubDelayDisplay()
         }
-        binding.subDelayMinus100.setOnClickListener {
-            val current = subtitleManager?.subtitleDelayMs ?: 0L
-            subtitleManager?.setSubtitleDelay(current - 100L)
-            updateSubDelayDisplay()
-        }
-        binding.subDelayReset.setOnClickListener {
-            subtitleManager?.setSubtitleDelay(0L)
-            updateSubDelayDisplay()
-        }
-        binding.subDelayPlus100.setOnClickListener {
-            val current = subtitleManager?.subtitleDelayMs ?: 0L
-            subtitleManager?.setSubtitleDelay(current + 100L)
-            updateSubDelayDisplay()
-        }
-        binding.subDelayPlus500.setOnClickListener {
-            val current = subtitleManager?.subtitleDelayMs ?: 0L
-            subtitleManager?.setSubtitleDelay(current + 500L)
-            updateSubDelayDisplay()
-        }
-
-        // Audio Delay chips
-        binding.audioDelayMinus500.setOnClickListener {
+        ui.onAudioDelay = { delta ->
             val current = subtitleManager?.audioDelayMs ?: 0L
-            subtitleManager?.setAudioDelay(current - 500L)
-            updateAudioDelayDisplay()
-        }
-        binding.audioDelayMinus100.setOnClickListener {
-            val current = subtitleManager?.audioDelayMs ?: 0L
-            subtitleManager?.setAudioDelay(current - 100L)
-            updateAudioDelayDisplay()
-        }
-        binding.audioDelayReset.setOnClickListener {
-            subtitleManager?.setAudioDelay(0L)
-            updateAudioDelayDisplay()
-        }
-        binding.audioDelayPlus100.setOnClickListener {
-            val current = subtitleManager?.audioDelayMs ?: 0L
-            subtitleManager?.setAudioDelay(current + 100L)
-            updateAudioDelayDisplay()
-        }
-        binding.audioDelayPlus500.setOnClickListener {
-            val current = subtitleManager?.audioDelayMs ?: 0L
-            subtitleManager?.setAudioDelay(current + 500L)
+            subtitleManager?.setAudioDelay(if (delta == null) 0L else current + delta)
             updateAudioDelayDisplay()
         }
 
@@ -829,24 +626,24 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
                 subtitleManager?.setSubtitleDelay(offset)
                 updateSubDelayDisplay()
                 val offsetStr = if (offset >= 0) "+${offset}ms" else "${offset}ms"
-                binding.syncHelperStatusText.text = "Audio: ${formatTime(a)} | Sub: ${formatTime(s)}\nCalculated offset: $offsetStr (Applied!)"
+                ui.syncStatus = "Audio: ${formatTime(a)} | Sub: ${formatTime(s)}\nCalculated offset: $offsetStr (Applied!)"
                 toast(getString(R.string.sync_applied_toast, offsetStr))
                 audioCapturedTime = null
                 subCapturedTime = null
             }
         }
 
-        binding.syncHearingAudioBtn.setOnClickListener {
+        ui.onHearingAudio = {
             val currentPos = (activity as? MpvPlayerActivity)?.playerView?.mpvView?.currentPosition?.value ?: 0L
             audioCapturedTime = currentPos
-            binding.syncHelperStatusText.text = getString(R.string.sync_audio_captured, formatTime(currentPos))
+            ui.syncStatus = getString(R.string.sync_audio_captured, formatTime(currentPos))
             checkAndCalculateSync()
         }
 
-        binding.syncSeenSubtitleBtn.setOnClickListener {
+        ui.onSeenSubtitle = {
             val currentPos = (activity as? MpvPlayerActivity)?.playerView?.mpvView?.currentPosition?.value ?: 0L
             subCapturedTime = currentPos
-            binding.syncHelperStatusText.text = getString(R.string.sync_sub_captured, formatTime(currentPos))
+            ui.syncStatus = getString(R.string.sync_sub_captured, formatTime(currentPos))
             checkAndCalculateSync()
         }
 
@@ -858,58 +655,35 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
     // RECYCLER VIEW ADAPTER
     // ==========================================
 
-        private data class SubtitleBindContext(
-            val highlightColor: Int,
-            val borderSelectedColor: Int,
-            val normalBorderColor: Int,
-            val mpvActivity: MpvPlayerActivity?,
-            val mediaId: Int,
-            val effectiveOnlineId: String?,
-            val savedLang: String?
-        )
-    inner class SubtitleAdapter(
-        private val items: List<Any>,
-        private val tabType: TabType
-    ) : RecyclerView.Adapter<SubtitleAdapter.SubtitleViewHolder>() {
+        private class CardDraft {
+        var icon: Int = R.drawable.ic_round_subtitles_24
+        var title: String = ""
+        var details: String = ""
+        var badge: String? = null
+        var selected: Boolean = false
+        var deletable: Boolean = false
+        var onDelete: () -> Unit = {}
+        var onClick: () -> Unit = {}
 
-        inner class SubtitleViewHolder(val binding: ItemSubtitleCardBinding) :
-            RecyclerView.ViewHolder(binding.root)
+        fun build() = SubtitleCard(icon, title, details, badge, selected, deletable, onDelete, onClick)
+    }
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SubtitleViewHolder {
-            val binding = ItemSubtitleCardBinding.inflate(
-                LayoutInflater.from(parent.context),
-                parent,
-                false
-            )
-            return SubtitleViewHolder(binding)
-        }
+    private data class SubtitleBindContext(
+        val mpvActivity: MpvPlayerActivity?,
+        val mediaId: Int,
+        val effectiveOnlineId: String?,
+        val savedLang: String?
+    )
 
+    private fun buildCards(items: List<Any>, tabType: TabType): List<SubtitleCard> {
+        val builder = CardBuilder(tabType)
+        val ctx = builder.buildBindContext()
+        return items.map { builder.build(it, ctx) }
+    }
 
-        private fun resetItemBinding(itemBinding: ItemSubtitleCardBinding, normalBorderColor: Int) {
-            itemBinding.formatBadge.isVisible = false
-            itemBinding.hiBadge.isVisible = false
-            itemBinding.deleteButton.isVisible = false
-            itemBinding.selectedCheckmark.isVisible = false
-            itemBinding.subtitleCardRoot.setCardBackgroundColor(Color.TRANSPARENT)
-            itemBinding.subtitleCardRoot.strokeColor = normalBorderColor
-        }
+    private inner class CardBuilder(private val tabType: TabType) {
 
-        private fun applySelectedStyling(itemBinding: ItemSubtitleCardBinding, highlightColor: Int, borderSelectedColor: Int) {
-            itemBinding.subtitleCardRoot.setCardBackgroundColor(highlightColor)
-            itemBinding.subtitleCardRoot.strokeColor = borderSelectedColor
-            itemBinding.selectedCheckmark.isVisible = true
-        }
-
-        private fun buildBindContext(): SubtitleBindContext {
-            val primaryColor = PrefManager.getVal<Int>(PrefName.PrimaryColor)
-            val highlightColor = ColorUtils.setAlphaComponent(primaryColor, 35)
-            val borderSelectedColor = ColorUtils.setAlphaComponent(primaryColor, 180)
-            val normalBorderColor = try {
-                val themeColor = requireContext().getThemeColor(com.google.android.material.R.attr.colorSurfaceVariant)
-                if (themeColor != 0) themeColor else ContextCompat.getColor(requireContext(), R.color.grey_20)
-            } catch (_: Exception) {
-                ContextCompat.getColor(requireContext(), R.color.grey_20)
-            }
+        fun buildBindContext(): SubtitleBindContext {
             val mpvActivity = activity as? MpvPlayerActivity
             val subManager = mpvActivity?.subtitleManager
             val isOnlineActive = subManager?.activeSubtitleId != null &&
@@ -924,9 +698,6 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
             val savedLang: String? = PrefManager.getNullableCustomVal("subLang_${mediaId}", null, String::class.java)
 
             return SubtitleBindContext(
-                highlightColor = highlightColor,
-                borderSelectedColor = borderSelectedColor,
-                normalBorderColor = normalBorderColor,
                 mpvActivity = mpvActivity,
                 mediaId = mediaId,
                 effectiveOnlineId = effectiveOnlineId,
@@ -934,17 +705,17 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
             )
         }
 
-        private fun bindNoneOption(itemBinding: ItemSubtitleCardBinding, ctx: SubtitleBindContext) {
-            itemBinding.subtitleIcon.setImageResource(R.drawable.ic_round_subtitles_off_24)
-            itemBinding.subtitleTitle.text = getString(R.string.subtitles_off)
-            itemBinding.subtitleDetails.text = getString(R.string.subtitles_off_desc)
+        private fun bindNoneOption(card: CardDraft, ctx: SubtitleBindContext) {
+            card.icon = (R.drawable.ic_round_subtitles_off_24)
+            card.title = getString(R.string.subtitles_off)
+            card.details = getString(R.string.subtitles_off_desc)
 
             val isSelected = ctx.effectiveOnlineId == null && (ctx.savedLang == "None" || (ctx.savedLang == null && (episode.selectedSubtitle == null || episode.selectedSubtitle == -1)))
             if (isSelected) {
-                applySelectedStyling(itemBinding, ctx.highlightColor, ctx.borderSelectedColor)
+                card.selected = true
             }
 
-            itemBinding.subtitleCardRoot.setOnClickListener {
+            card.onClick = {
                 episode.selectedSubtitle = null
                 model.setEpisode(episode, "Subtitle")
                 PrefManager.setCustomVal("subLang_${ctx.mediaId}", "None")
@@ -956,43 +727,41 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         }
 
         @SuppressLint("SetTextI18n")
-        private fun bindActiveOnline(item: ActiveOnlineSubtitle, itemBinding: ItemSubtitleCardBinding, ctx: SubtitleBindContext) {
-            itemBinding.subtitleIcon.setImageResource(R.drawable.ic_globe_24)
-            itemBinding.subtitleTitle.text = item.title
-            itemBinding.subtitleDetails.text = "${item.provider} • Active Online Subtitle"
+        private fun bindActiveOnline(item: ActiveOnlineSubtitle, card: CardDraft, ctx: SubtitleBindContext) {
+            card.icon = (R.drawable.ic_globe_24)
+            card.title = item.title
+            card.details = "${item.provider} • Active Online Subtitle"
 
             val ext = item.format ?: "SRT"
-            itemBinding.formatBadge.text = ext
-            itemBinding.formatBadge.isVisible = true
+            card.badge = ext
 
             if (ctx.effectiveOnlineId != null) {
-                applySelectedStyling(itemBinding, ctx.highlightColor, ctx.borderSelectedColor)
+                card.selected = true
             }
 
-            itemBinding.subtitleCardRoot.setOnClickListener {
+            card.onClick = {
                 updateActiveSubtitleBadge()
                 dismiss()
             }
         }
 
-        private fun bindLocalSubtitle(item: Subtitle, itemBinding: ItemSubtitleCardBinding, ctx: SubtitleBindContext) {
+        private fun bindLocalSubtitle(item: Subtitle, card: CardDraft, ctx: SubtitleBindContext) {
             val fileName = item.language.removePrefix("[Local]").trim()
-            itemBinding.subtitleIcon.setImageResource(R.drawable.ic_round_folder_24)
-            itemBinding.subtitleTitle.text = fileName
-            itemBinding.subtitleDetails.text = "Local Storage Subtitle"
+            card.icon = (R.drawable.ic_round_folder_24)
+            card.title = fileName
+            card.details = "Local Storage Subtitle"
 
             val ext = fileName.substringAfterLast('.', "").uppercase(Locale.ROOT)
             if (ext.isNotBlank()) {
-                itemBinding.formatBadge.text = ext
-                itemBinding.formatBadge.isVisible = true
+                card.badge = ext
             }
             val isSelected = ctx.effectiveOnlineId == null && (ctx.savedLang == item.language || (ctx.savedLang?.startsWith("[Local]") == true && ctx.savedLang.contains(fileName)))
             if (isSelected) {
-                applySelectedStyling(itemBinding, ctx.highlightColor, ctx.borderSelectedColor)
+                card.selected = true
             }
 
-            itemBinding.deleteButton.isVisible = tabType == TabType.LOCAL
-            itemBinding.deleteButton.setOnClickListener {
+            card.deletable = tabType == TabType.LOCAL
+            card.onDelete = {
                 val epId = "${ctx.mediaId}-${episode.number}"
                 model.removeLocalSubtitle(epId, item)
                 loadLocalTab(epId)
@@ -1002,7 +771,7 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
                 }
             }
 
-            itemBinding.subtitleCardRoot.setOnClickListener {
+            card.onClick = {
                 episode.selectedSubtitle = null
                 PrefManager.setCustomVal("subLang_${ctx.mediaId}", item.language)
                 ctx.mpvActivity?.subtitleManager?.clearOnlineSubtitle(ctx.mediaId, episode.number)
@@ -1015,12 +784,12 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         }
 
         @SuppressLint("SetTextI18n")
-        private fun bindServerSubtitle(item: Subtitle, itemBinding: ItemSubtitleCardBinding, ctx: SubtitleBindContext) {
+        private fun bindServerSubtitle(item: Subtitle, card: CardDraft, ctx: SubtitleBindContext) {
             val langName = mapLanguageCode(item.language)
-            itemBinding.subtitleIcon.setImageResource(R.drawable.ic_round_subtitles_24)
-            itemBinding.subtitleTitle.text = langName
+            card.icon = (R.drawable.ic_round_subtitles_24)
+            card.title = langName
             val currentServerName = episode.selectedExtractor ?: getString(R.string.current_server_subs)
-            itemBinding.subtitleDetails.text = "$currentServerName • ${item.language}"
+            card.details = "$currentServerName • ${item.language}"
 
             val formatTag = when (item.type) {
                 SubtitleType.ASS -> "ASS"
@@ -1029,8 +798,7 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
                 else -> null
             }
             if (formatTag != null) {
-                itemBinding.formatBadge.text = formatTag
-                itemBinding.formatBadge.isVisible = true
+                card.badge = formatTag
             }
 
             val currentExtractor = episode.extractors?.find { it.server.name == episode.selectedExtractor }
@@ -1042,10 +810,10 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
                 ?: 0
             val isSelected = ctx.effectiveOnlineId == null && ctx.savedLang == item.language && sel == subIndex
             if (isSelected) {
-                applySelectedStyling(itemBinding, ctx.highlightColor, ctx.borderSelectedColor)
+                card.selected = true
             }
 
-            itemBinding.subtitleCardRoot.setOnClickListener {
+            card.onClick = {
                 val curExt = episode.extractors?.find { it.server.name == episode.selectedExtractor }
                 val subIdx = curExt?.subtitles?.indexOf(item) ?: -1
                 episode.selectedSubtitle = subIdx
@@ -1067,19 +835,19 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         }
 
         @SuppressLint("SetTextI18n")
-        private fun bindOtherServer(item: OtherServerSubtitle, itemBinding: ItemSubtitleCardBinding, ctx: SubtitleBindContext) {
+        private fun bindOtherServer(item: OtherServerSubtitle, card: CardDraft, ctx: SubtitleBindContext) {
             val langName = mapLanguageCode(item.subtitle.language)
-            itemBinding.subtitleIcon.setImageResource(R.drawable.ic_round_subtitles_24)
-            itemBinding.subtitleTitle.text = "$langName${item.suffix} [${item.serverName}]"
-            itemBinding.subtitleDetails.text = "${item.serverName} • ${item.subtitle.language}${item.suffix}"
+            card.icon = (R.drawable.ic_round_subtitles_24)
+            card.title = "$langName${item.suffix} [${item.serverName}]"
+            card.details = "${item.serverName} • ${item.subtitle.language}${item.suffix}"
 
             val uniqueKey = "${item.subtitle.language}${item.suffix} [${item.serverName}]"
             val isSelected = ctx.effectiveOnlineId == null && ctx.savedLang == uniqueKey
             if (isSelected) {
-                applySelectedStyling(itemBinding, ctx.highlightColor, ctx.borderSelectedColor)
+                card.selected = true
             }
 
-            itemBinding.subtitleCardRoot.setOnClickListener {
+            card.onClick = {
                 episode.selectedSubtitle = null
                 PrefManager.setCustomVal("subLang_${ctx.mediaId}", uniqueKey)
                 ctx.mpvActivity?.subtitleManager?.clearOnlineSubtitle(ctx.mediaId, episode.number)
@@ -1090,7 +858,7 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         }
 
         @SuppressLint("SetTextI18n")
-        private fun bindEmbeddedTrack(item: EmbeddedSubtitleTrack, itemBinding: ItemSubtitleCardBinding, ctx: SubtitleBindContext) {
+        private fun bindEmbeddedTrack(item: EmbeddedSubtitleTrack, card: CardDraft, ctx: SubtitleBindContext) {
             val langName = item.track.language?.let { mapLanguageCode(it) } ?: "Stream Track ${item.flatIndex + 1}"
             val rawName = item.track.name
             val accurateName = when {
@@ -1099,18 +867,18 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
                 else -> "$langName (${rawName.replaceFirstChar { it.uppercase() }})"
             }
 
-            itemBinding.subtitleIcon.setImageResource(R.drawable.ic_round_subtitles_24)
-            itemBinding.subtitleTitle.text = accurateName
-            itemBinding.subtitleDetails.text = "${getString(R.string.embedded_stream_subs)} • ${rawName.ifBlank { "Track ${item.flatIndex + 1}" }}"
+            card.icon = (R.drawable.ic_round_subtitles_24)
+            card.title = accurateName
+            card.details = "${getString(R.string.embedded_stream_subs)} • ${rawName.ifBlank { "Track ${item.flatIndex + 1}" }}"
 
             val uniqueKey = "Embedded:$accurateName"
             val isTrackMatched = if (ctx.savedLang != null) ctx.savedLang == uniqueKey else item.track.isSelected
             val isSelected = ctx.effectiveOnlineId == null && isTrackMatched
             if (isSelected) {
-                applySelectedStyling(itemBinding, ctx.highlightColor, ctx.borderSelectedColor)
+                card.selected = true
             }
 
-            itemBinding.subtitleCardRoot.setOnClickListener {
+            card.onClick = {
                 episode.selectedSubtitle = null
                 PrefManager.setCustomVal("subLang_${ctx.mediaId}", uniqueKey)
                 ctx.mpvActivity?.subtitleManager?.clearOnlineSubtitle(ctx.mediaId, episode.number)
@@ -1121,24 +889,23 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         }
 
         @SuppressLint("SetTextI18n")
-        private fun bindWyzieSub(item: WyzieSub, itemBinding: ItemSubtitleCardBinding, ctx: SubtitleBindContext) {
+        private fun bindWyzieSub(item: WyzieSub, card: CardDraft, ctx: SubtitleBindContext) {
             val langName = mapLanguageCode(item.language)
             val displayTitle = item.displayLabel.ifBlank { langName }
-            itemBinding.subtitleIcon.setImageResource(R.drawable.ic_globe_24)
-            itemBinding.subtitleTitle.text = displayTitle
+            card.icon = (R.drawable.ic_globe_24)
+            card.title = displayTitle
 
             val seInfo = currentSeasonEpisode?.let { "S${it.season}.E${it.episode}" } ?: ""
-            itemBinding.subtitleDetails.text = "Wyzie • ${if (seInfo.isNotEmpty()) "$seInfo • " else ""}$langName"
+            card.details = "Wyzie • ${if (seInfo.isNotEmpty()) "$seInfo • " else ""}$langName"
 
-            itemBinding.formatBadge.text = item.format.uppercase(Locale.ROOT)
-            itemBinding.formatBadge.isVisible = true
+            card.badge = item.format.uppercase(Locale.ROOT)
 
             val isSelected = ctx.effectiveOnlineId != null && ctx.effectiveOnlineId == item.url
             if (isSelected) {
-                applySelectedStyling(itemBinding, ctx.highlightColor, ctx.borderSelectedColor)
+                card.selected = true
             }
 
-            itemBinding.subtitleCardRoot.setOnClickListener {
+            card.onClick = {
                 val mpvActivity = requireActivity() as? MpvPlayerActivity
                 if (mpvActivity != null) {
                     episode.selectedSubtitle = -1
@@ -1150,21 +917,20 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         }
 
         @SuppressLint("SetTextI18n")
-        private fun bindSubSourceSub(item: SubSourceSub, itemBinding: ItemSubtitleCardBinding, ctx: SubtitleBindContext) {
+        private fun bindSubSourceSub(item: SubSourceSub, card: CardDraft, ctx: SubtitleBindContext) {
             val langName = mapLanguageCode(item.lang)
             val releaseTitle = item.releaseName.ifBlank { langName }
-            itemBinding.subtitleIcon.setImageResource(R.drawable.ic_globe_24)
-            itemBinding.subtitleTitle.text = releaseTitle
-            itemBinding.subtitleDetails.text = "SubSource • $langName"
-            itemBinding.formatBadge.text = "SRT"
-            itemBinding.formatBadge.isVisible = true
+            card.icon = (R.drawable.ic_globe_24)
+            card.title = releaseTitle
+            card.details = "SubSource • $langName"
+            card.badge = "SRT"
 
             val isSelected = ctx.effectiveOnlineId != null && ctx.effectiveOnlineId == item.id
             if (isSelected) {
-                applySelectedStyling(itemBinding, ctx.highlightColor, ctx.borderSelectedColor)
+                card.selected = true
             }
 
-            itemBinding.subtitleCardRoot.setOnClickListener {
+            card.onClick = {
                 val mpvActivity = requireActivity() as? MpvPlayerActivity
                 if (mpvActivity != null) {
                     episode.selectedSubtitle = -1
@@ -1176,25 +942,24 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         }
 
         @SuppressLint("SetTextI18n")
-        private fun bindOpenSubRest(item: OpenSubRestItem, itemBinding: ItemSubtitleCardBinding, ctx: SubtitleBindContext) {
+        private fun bindOpenSubRest(item: OpenSubRestItem, card: CardDraft, ctx: SubtitleBindContext) {
             val langName = mapLanguageCode(item.language)
             val displayTitle = item.fileName.ifBlank { langName }
-            itemBinding.subtitleIcon.setImageResource(R.drawable.ic_globe_24)
-            itemBinding.subtitleTitle.text = displayTitle
-            itemBinding.subtitleDetails.text = "OpenSubtitles • $langName"
+            card.icon = (R.drawable.ic_globe_24)
+            card.title = displayTitle
+            card.details = "OpenSubtitles • $langName"
 
             val ext = item.fileName.substringAfterLast('.', "").uppercase(Locale.ROOT)
             if (ext.isNotBlank()) {
-                itemBinding.formatBadge.text = ext
-                itemBinding.formatBadge.isVisible = true
+                card.badge = ext
             }
 
             val isSelected = ctx.effectiveOnlineId != null && ctx.effectiveOnlineId == item.fileId.toString()
             if (isSelected) {
-                applySelectedStyling(itemBinding, ctx.highlightColor, ctx.borderSelectedColor)
+                card.selected = true
             }
 
-            itemBinding.subtitleCardRoot.setOnClickListener {
+            card.onClick = {
                 val mpvActivity = requireActivity() as? MpvPlayerActivity
                 if (mpvActivity != null) {
                     episode.selectedSubtitle = -1
@@ -1206,20 +971,20 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
         }
 
         @SuppressLint("SetTextI18n")
-        private fun bindStremioSub(item: StremioSub, itemBinding: ItemSubtitleCardBinding, ctx: SubtitleBindContext) {
+        private fun bindStremioSub(item: StremioSub, card: CardDraft, ctx: SubtitleBindContext) {
             val langName = mapLanguageCode(item.lang)
-            itemBinding.subtitleIcon.setImageResource(R.drawable.ic_globe_24)
-            itemBinding.subtitleTitle.text = langName
+            card.icon = (R.drawable.ic_globe_24)
+            card.title = langName
 
             val seInfo = currentSeasonEpisode?.let { "S${it.season}.E${it.episode}" } ?: ""
-            itemBinding.subtitleDetails.text = "OpenSubtitles • ${if (seInfo.isNotEmpty()) "$seInfo • " else ""}${item.lang}"
+            card.details = "OpenSubtitles • ${if (seInfo.isNotEmpty()) "$seInfo • " else ""}${item.lang}"
 
             val isSelected = ctx.effectiveOnlineId != null && (ctx.effectiveOnlineId == item.id || ctx.effectiveOnlineId == item.url)
             if (isSelected) {
-                applySelectedStyling(itemBinding, ctx.highlightColor, ctx.borderSelectedColor)
+                card.selected = true
             }
 
-            itemBinding.subtitleCardRoot.setOnClickListener {
+            card.onClick = {
                 val mpvActivity = requireActivity() as? MpvPlayerActivity
                 if (mpvActivity != null) {
                     episode.selectedSubtitle = -1
@@ -1230,35 +995,29 @@ class SubtitleDialogFragment : BottomSheetDialogFragment() {
             }
         }
 
-        override fun onBindViewHolder(holder: SubtitleViewHolder, position: Int) {
-            val itemBinding = holder.binding
-            val item = items[position]
-            val ctx = buildBindContext()
-
-            resetItemBinding(itemBinding, ctx.normalBorderColor)
-
+        fun build(item: Any, ctx: SubtitleBindContext): SubtitleCard {
+            val card = CardDraft()
             when (item) {
-                is NoneSubtitleOption -> bindNoneOption(itemBinding, ctx)
-                is ActiveOnlineSubtitle -> bindActiveOnline(item, itemBinding, ctx)
+                is NoneSubtitleOption -> bindNoneOption(card, ctx)
+                is ActiveOnlineSubtitle -> bindActiveOnline(item, card, ctx)
                 is Subtitle -> if (item.language.startsWith("[Local]")) {
-                    bindLocalSubtitle(item, itemBinding, ctx)
+                    bindLocalSubtitle(item, card, ctx)
                 } else {
-                    bindServerSubtitle(item, itemBinding, ctx)
+                    bindServerSubtitle(item, card, ctx)
                 }
-                is OtherServerSubtitle -> bindOtherServer(item, itemBinding, ctx)
-                is EmbeddedSubtitleTrack -> bindEmbeddedTrack(item, itemBinding, ctx)
-                is WyzieSub -> bindWyzieSub(item, itemBinding, ctx)
-                is SubSourceSub -> bindSubSourceSub(item, itemBinding, ctx)
-                is OpenSubRestItem -> bindOpenSubRest(item, itemBinding, ctx)
-                is StremioSub -> bindStremioSub(item, itemBinding, ctx)
+                is OtherServerSubtitle -> bindOtherServer(item, card, ctx)
+                is EmbeddedSubtitleTrack -> bindEmbeddedTrack(item, card, ctx)
+                is WyzieSub -> bindWyzieSub(item, card, ctx)
+                is SubSourceSub -> bindSubSourceSub(item, card, ctx)
+                is OpenSubRestItem -> bindOpenSubRest(item, card, ctx)
+                is StremioSub -> bindStremioSub(item, card, ctx)
             }
+            return card.build()
         }
-        override fun getItemCount(): Int = items.size
     }
 
     override fun onDestroyView() {
         searchJob?.cancel()
-        _binding = null
-        super.onDestroyView()
+                super.onDestroyView()
     }
 }
