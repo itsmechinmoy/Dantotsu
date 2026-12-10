@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import ani.dantotsu.ui.components.ComposeItemHolder
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
@@ -171,7 +172,7 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         private val onUninstallClicked: (NovelExtension) -> Unit,
         private val onUpdateClicked: (NovelExtension) -> Unit,
         val skipIcons: Boolean
-    ) : ListAdapter<NovelExtension, NovelExtensionsAdapter.ViewHolder>(
+    ) : ListAdapter<NovelExtension, ComposeItemHolder>(
         DIFF_CALLBACK_INSTALLED
     ) {
 
@@ -186,51 +187,38 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
             NovelSources.performReorderNovelSources()
         }
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_extension, parent, false)
-            Logger.log("onCreateViewHolder: $view")
-            return ViewHolder(view)
-        }
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ComposeItemHolder =
+            ComposeItemHolder.create(parent)
 
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
             val extension = getItem(position)
-            holder.extensionNameTextView.text = extension.name
-
+            var versionText = ""
+            var iconUrl: String? = null
+            var hasUpdate = false
             when (extension) {
                 is NovelExtension.JsPlugin -> {
                     val lang = LanguageMapper.getLanguageName(extension.plugin.lang)
                     val repo = ani.dantotsu.parsers.ExtensionRepoMetaHelper.getInstalledRepo(extension.pkgName)?.let { ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(it) }
                     val repoBadge = if (!repo.isNullOrBlank()) "@$repo" else ""
-                    holder.extensionVersionTextView.text = listOf(lang, extension.versionName, repoBadge).filter { it.isNotBlank() }.joinToString(" ")
-                    if (!skipIcons) {
-                        Glide.with(holder.itemView.context)
-                            .load(extension.iconUrl)
-                            .into(holder.extensionIconImageView)
-                    }
-                    holder.updateView.isVisible = extension.hasUpdate
+                    versionText = listOf(lang, extension.versionName, repoBadge).filter { it.isNotBlank() }.joinToString(" ")
+                    iconUrl = extension.iconUrl
+                    hasUpdate = extension.hasUpdate
                 }
                 is NovelExtension.Tsundoku -> {
                     val lang = LanguageMapper.getLanguageName(extension.ext.lang)
-                    holder.extensionVersionTextView.text = listOf(lang, extension.versionName).filter { it.isNotBlank() }.joinToString(" ")
-                    if (!skipIcons) {
-                        Glide.with(holder.itemView.context)
-                            .load(extension.iconUrl)
-                            .into(holder.extensionIconImageView)
-                    }
-                    holder.updateView.isVisible = extension.hasUpdate
+                    versionText = listOf(lang, extension.versionName).filter { it.isNotBlank() }.joinToString(" ")
+                    iconUrl = extension.iconUrl
+                    hasUpdate = extension.hasUpdate
                 }
                 else -> {}
             }
-
-            holder.deleteView.setOnClickListener {
-                onUninstallClicked(extension)
-            }
-            holder.updateView.setOnClickListener {
-                onUpdateClicked(extension)
-            }
-            holder.settingsImageView.setOnClickListener {
-                onSettingsClicked(extension)
+            holder.show {
+                InstalledExtensionRow(
+                    name = extension.name, version = versionText, iconUrl = iconUrl, iconDrawable = null,
+                    showIcon = !skipIcons, hasUpdate = hasUpdate,
+                    onUpdate = { onUpdateClicked(extension) }, onDelete = { onUninstallClicked(extension) },
+                    onSettings = { onSettingsClicked(extension) },
+                )
             }
         }
 
@@ -243,16 +231,6 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
             }
             if (filteredList != currentList)
                 submitList(filteredList)
-        }
-
-        inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-            val extensionNameTextView: TextView = view.findViewById(R.id.extensionNameTextView)
-            val extensionVersionTextView: TextView =
-                view.findViewById(R.id.extensionVersionTextView)
-            val settingsImageView: ImageView = view.findViewById(R.id.settingsImageView)
-            val extensionIconImageView: ImageView = view.findViewById(R.id.extensionIconImageView)
-            val deleteView: ImageView = view.findViewById(R.id.deleteTextView)
-            val updateView: ImageView = view.findViewById(R.id.updateTextView)
         }
 
         companion object {
