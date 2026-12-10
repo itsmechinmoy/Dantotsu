@@ -66,7 +66,6 @@ import ani.dantotsu.connections.discord.RPCManager
 import ani.dantotsu.connections.discord.RPC
 import ani.dantotsu.connections.updateProgress
 import ani.dantotsu.currContext
-import ani.dantotsu.databinding.ActivityMangaReaderBinding
 import ani.dantotsu.dp
 import ani.dantotsu.hideSystemBarsExtendView
 import ani.dantotsu.isOnline
@@ -138,7 +137,7 @@ class MangaReaderActivity : AppCompatActivity() {
     private val pageSliderHandler = Handler(Looper.getMainLooper())
     private var pageSliderRunnable: Runnable? = null
 
-    private lateinit var binding: ActivityMangaReaderBinding
+    private lateinit var binding: MangaReaderViews
     private val model: MediaDetailsViewModel by viewModels()
     private val scope = lifecycleScope
 
@@ -263,7 +262,7 @@ class MangaReaderActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
-        binding = ActivityMangaReaderBinding.inflate(layoutInflater)
+        binding = MangaReaderViews(this)
         setContentView(binding.root)
         binding.mangaReaderBack.setOnClickListener {
             onBackPressedDispatcher.onBackPressed()

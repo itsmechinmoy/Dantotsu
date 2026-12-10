@@ -61,6 +61,13 @@ class OutlineTextView : AppCompatTextView {
             TypedValue.COMPLEX_UNIT_DIP, this, Resources.getSystem().displayMetrics
         )
 
+    /** Sets the outline drawn around the text; [widthDp] is in dp. */
+    fun setOutline(color: Int, widthDp: Float) {
+        strokeColor = color
+        setStrokeWidth(widthDp)
+        invalidate()
+    }
+
     private fun setStrokeWidth(width: Float) {
         strokeWidth = width.toPx
     }
