@@ -9,6 +9,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -145,3 +151,46 @@ fun InfoRow(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
 
 private fun Modifier.clip10(): Modifier = this.then(Modifier.clip(RoundedCornerShape(10.dp)))
 private fun Modifier.background10(color: Color): Modifier = this.then(Modifier.background(color))
+
+/** A sheet with a bold title, a rounded search field with a trailing search button and a results area. */
+@Composable
+fun SearchSheet(
+    title: String,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    loading: Boolean,
+    content: @Composable () -> Unit,
+) {
+    SheetSurface {
+        Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            Text(
+                title, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+            )
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                placeholder = { Text(stringResource(R.string.search)) },
+                trailingIcon = {
+                    Icon(
+                        painterResource(R.drawable.ic_round_search_24), null,
+                        modifier = Modifier.clickable { onSearch() },
+                    )
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+            )
+            if (loading) {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else {
+                content()
+            }
+        }
+    }
+}
