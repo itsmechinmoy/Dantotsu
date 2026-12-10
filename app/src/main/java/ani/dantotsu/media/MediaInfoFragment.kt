@@ -1385,9 +1385,18 @@ class MediaInfoFragment : Fragment() {
             parent,
             false
         ).apply {
-            val adapter = GroupieAdapter()
             val backdrop = media.banner ?: media.cover
-            media.review!!.take(5).forEach { adapter.add(ReviewAdapter(it, backdrop)) }
+            val reviews = media.review!!.take(5)
+            val adapter = object : androidx.recyclerview.widget.RecyclerView.Adapter<ani.dantotsu.ui.components.ComposeItemHolder>() {
+                override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+                    ani.dantotsu.ui.components.ComposeItemHolder.create(parent)
+
+                override fun onBindViewHolder(holder: ani.dantotsu.ui.components.ComposeItemHolder, position: Int) {
+                    holder.show { ReviewCard(reviews[position], backdrop) }
+                }
+
+                override fun getItemCount() = reviews.size
+            }
             itemTitle.setText(R.string.reviews)
             itemRecycler.adapter = adapter
             itemRecycler.layoutManager = LinearLayoutManager(requireContext())
