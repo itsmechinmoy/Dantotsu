@@ -153,8 +153,7 @@
             android:paddingEnd="8dp"
             android:requiresFadingEdge="horizontal"
             app:layoutManager="androidx.recyclerview.widget.LinearLayoutManager"
-            app:spanCount="6"
-            tools:listitem="@layout/item_chip" />
+            app:spanCount="6" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/searchFilter"
