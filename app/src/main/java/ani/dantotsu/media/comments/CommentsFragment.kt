@@ -26,7 +26,8 @@ import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.comments.Comment
 import ani.dantotsu.connections.comments.CommentResponse
 import ani.dantotsu.connections.comments.CommentsAPI
-import ani.dantotsu.databinding.DialogEdittextBinding
+import ani.dantotsu.util.TextBoxState
+import ani.dantotsu.util.textBoxView
 import ani.dantotsu.databinding.FragmentCommentsBinding
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.MediaNameAdapter
@@ -294,11 +295,12 @@ class CommentsFragment : Fragment() {
     private fun setupFilterButtons() {
         binding.commentFilter.setOnClickListener {
             activity.customAlertDialog().apply {
-                val customView = DialogEdittextBinding.inflate(layoutInflater)
+                val box = TextBoxState()
+                val customView = activity.textBoxView(box, "e.g. 1", singleLine = true, numberMaxLength = 4)
                 setTitle("Enter a chapter/episode number tag")
-                setCustomView(customView.root)
+                setCustomView(customView)
                 setPosButton("OK") {
-                    val text = customView.dialogEditText.text.toString()
+                    val text = box.text
                     filterTag = text.toIntOrNull()
                     updateCurrentProgressButton()
                     lifecycleScope.launch {
@@ -469,11 +471,12 @@ class CommentsFragment : Fragment() {
 
             activity.binding.commentLabel.setOnClickListener {
                 activity.customAlertDialog().apply {
-                    val customView = DialogEdittextBinding.inflate(layoutInflater)
+                    val box = TextBoxState()
+                val customView = activity.textBoxView(box, "e.g. 1", singleLine = true, numberMaxLength = 4)
                     setTitle("Enter a chapter/episode number tag")
-                    setCustomView(customView.root)
+                    setCustomView(customView)
                     setPosButton("OK") {
-                        val text = customView.dialogEditText.text.toString()
+                        val text = box.text
                         tag = text.toIntOrNull()
                         val iconRes = if (tag == null) R.drawable.ic_label_off_24 else R.drawable.ic_label_24
                         activity.binding.commentLabel.background = ResourcesCompat.getDrawable(resources, iconRes, null)
@@ -791,16 +794,17 @@ class CommentsFragment : Fragment() {
         val (label, total) = resolveTagLabelAndTotal()
         val defaultProgress = userProgress ?: 0
         activity.customAlertDialog().apply {
-            val customView = DialogEdittextBinding.inflate(layoutInflater)
-            if (defaultProgress > 0) {
-                customView.dialogEditText.setText(defaultProgress.toString())
-            }
-            customView.dialogEditText.hint =
-                total?.takeIf { it > 0 }?.let { "1–$it" } ?: "$label number"
+            val box = TextBoxState(if (defaultProgress > 0) defaultProgress.toString() else "")
+            val customView = activity.textBoxView(
+                box,
+                total?.takeIf { it > 0 }?.let { "1–$it" } ?: "$label number",
+                singleLine = true,
+                numberMaxLength = 4,
+            )
             setTitle("Tag $label (optional)")
-            setCustomView(customView.root)
+            setCustomView(customView)
             setPosButton("Send") {
-                val entered = customView.dialogEditText.text.toString().toIntOrNull()
+                val entered = box.text.toIntOrNull()
                 applyCommentTag(entered, total, label)
                 processComment()
             }

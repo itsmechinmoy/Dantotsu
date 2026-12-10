@@ -60,6 +60,7 @@ fun Context.textBoxView(
     subtitle: String? = null,
     singleLine: Boolean = false,
     password: Boolean = false,
+    numberMaxLength: Int? = null,
     onDone: (() -> Unit)? = null,
 ): View = composeDialogView {
     Column(Modifier.fillMaxWidth().padding(16.dp)) {
@@ -72,11 +73,16 @@ fun Context.textBoxView(
         }
         OutlinedTextField(
             value = state.text,
-            onValueChange = { state.text = it },
+            onValueChange = { v ->
+                if (numberMaxLength == null || (v.length <= numberMaxLength && v.all { it.isDigit() })) state.text = v
+            },
             label = { Text(hint) },
             singleLine = singleLine,
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardOptions = KeyboardOptions(
+                imeAction = ImeAction.Done,
+                keyboardType = if (numberMaxLength != null) androidx.compose.ui.text.input.KeyboardType.Number else androidx.compose.ui.text.input.KeyboardType.Text,
+            ),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone?.invoke() }),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         )
