@@ -23,7 +23,7 @@ data class ProfileState(
 )
 
 /** Loads a profile by id or username and handles the follow / unfollow / cancel-request actions. */
-class ProfileViewModel : ViewModel() {
+class UserProfileViewModel : ViewModel() {
     private var started = false
     private val _state = MutableStateFlow(ProfileState())
     val state: StateFlow<ProfileState> = _state.asStateFlow()

@@ -86,7 +86,7 @@ import nl.joery.animatedbottombar.AnimatedBottomBar
 
 class ProfileActivity : AppCompatActivity() {
     private var selected by mutableIntStateOf(0)
-    private val viewModel: ProfileViewModel by viewModels()
+    private val viewModel: UserProfileViewModel by viewModels()
 
     /** The bottom tab bar; profile fragments read it to keep their content above it. */
     lateinit var navBar: AnimatedBottomBar
