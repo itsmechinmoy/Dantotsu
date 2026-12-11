@@ -21,7 +21,7 @@ abstract class ComposeGroupieItem : Item<GroupieViewHolder>() {
     override fun bind(viewHolder: GroupieViewHolder, position: Int) {
         (viewHolder.itemView as ComposeView).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { DantotsuTheme { Content() } }
+            setContent { DantotsuTheme { this@ComposeGroupieItem.Content() } }
         }
     }
 }
