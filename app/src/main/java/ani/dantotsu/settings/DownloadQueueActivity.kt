@@ -4,6 +4,7 @@ import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -74,14 +75,7 @@ import uy.kohesive.injekt.api.get
 
 class DownloadQueueActivity : AppCompatActivity() {
 
-    private var updateJob: Job? = null
-    private var selectedTabPosition by mutableStateOf(0) // 0: Anime, 1: Manga, 2: Novel
-    private val folderSizeCache = mutableMapOf<String, Long>()
-    private val coverPathCache = mutableMapOf<String, String?>()
-    private var items by mutableStateOf<List<DownloadsListItem>>(emptyList())
-    private var statusText by mutableStateOf("")
-    private var tabCounts by mutableStateOf(listOf(0, 0, 0))
-    private var autoDelete by mutableStateOf(PrefManager.getCustomVal("auto_delete_downloads", false))
+    private val viewModel: DownloadQueueViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,7 +94,7 @@ class DownloadQueueActivity : AppCompatActivity() {
                                 customAlertDialog().apply {
                                     setTitle(R.string.clear_queue)
                                     setMessage(R.string.clear_queue_confirm)
-                                    setPosButton(R.string.yes) { clearAllQueues() }
+                                    setPosButton(R.string.yes) { viewModel.clearAllQueues() }
                                     setNegButton(R.string.no)
                                     show()
                                 }
@@ -108,7 +102,7 @@ class DownloadQueueActivity : AppCompatActivity() {
                         )
                     }
                     Text(
-                        statusText, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        viewModel.statusText, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
@@ -128,33 +122,24 @@ class DownloadQueueActivity : AppCompatActivity() {
                                     style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp),
                                 )
                             }
-                            Switch(autoDelete, onCheckedChange = {
-                                autoDelete = it
-                                PrefManager.setCustomVal("auto_delete_downloads", it)
-                            })
+                            Switch(viewModel.autoDelete, onCheckedChange = viewModel::updateAutoDelete)
                         }
                     }
-                    PrimaryTabRow(selectedTabIndex = selectedTabPosition, containerColor = MaterialTheme.colorScheme.background) {
+                    PrimaryTabRow(selectedTabIndex = viewModel.selectedTabPosition, containerColor = MaterialTheme.colorScheme.background) {
                         listOf("Anime", "Manga", "Novel").forEachIndexed { i, name ->
                             Tab(
-                                selected = selectedTabPosition == i,
-                                onClick = {
-                                    selectedTabPosition = i
-                                    folderSizeCache.clear()
-                                    coverPathCache.clear()
-                                    updateDownloadedMediaSizes(getSelectedMediaType())
-                                    startUpdating()
-                                },
+                                selected = viewModel.selectedTabPosition == i,
+                                onClick = { viewModel.selectTab(i) },
                                 text = {
                                     Text(
-                                        if (tabCounts[i] > 0) "$name (${tabCounts[i]})" else name,
+                                        if (viewModel.tabCounts[i] > 0) "$name (${viewModel.tabCounts[i]})" else name,
                                         style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
                                     )
                                 },
                             )
                         }
                     }
-                    if (items.isEmpty()) {
+                    if (viewModel.items.isEmpty()) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
                                 stringResource(R.string.download_not_found), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -164,7 +149,7 @@ class DownloadQueueActivity : AppCompatActivity() {
                         }
                     } else {
                         LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(items, key = { it.key() }) { DownloadRow(it) }
+                            items(viewModel.items, key = { it.key() }) { DownloadRow(it) }
                         }
                     }
                 }
@@ -201,7 +186,7 @@ class DownloadQueueActivity : AppCompatActivity() {
                 progress = item.progress
                 showProgress = item.queueItem.isActive
                 actionIcon = R.drawable.ic_circle_cancel
-                onAction = { cancelTask(item.queueItem) }
+                onAction = { viewModel.cancelTask(item.queueItem) }
             }
             is DownloadsListItem.DownloadedMediaItem -> {
                 title = item.title
@@ -217,7 +202,7 @@ class DownloadQueueActivity : AppCompatActivity() {
             }
             else -> return
         }
-        val cover = coverPathCache[title]
+        val cover = viewModel.coverPathCache[title]
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
@@ -262,220 +247,12 @@ class DownloadQueueActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        folderSizeCache.clear()
-        coverPathCache.clear()
-        updateDownloadedMediaSizes(getSelectedMediaType())
-        startUpdating()
+        viewModel.onScreenVisible()
     }
 
     override fun onPause() {
         super.onPause()
-        stopUpdating()
-    }
-
-    private fun getSelectedMediaType(): MediaType {
-        return when (selectedTabPosition) {
-            0 -> MediaType.ANIME
-            1 -> MediaType.MANGA
-            else -> MediaType.NOVEL
-        }
-    }
-
-    private fun startUpdating() {
-        stopUpdating()
-        updateJob = lifecycleScope.launch {
-            while (isActive) {
-                refreshUI()
-                tabCounts = listOf(
-                    AnimeServiceDataSingleton.currentTasks.size + AnimeServiceDataSingleton.downloadQueue.size,
-                    MangaServiceDataSingleton.currentTasks.size + MangaServiceDataSingleton.downloadQueue.size,
-                    NovelServiceDataSingleton.currentTasks.size + NovelServiceDataSingleton.downloadQueue.size,
-                )
-                val currentType = getSelectedMediaType()
-                val currentTypeActiveList = getActiveQueueTasks(currentType)
-                val activeCount = currentTypeActiveList.count { it.isActive }
-                val queuedCount = currentTypeActiveList.size - activeCount
-                statusText = if (currentTypeActiveList.isNotEmpty() || getDownloadedMediaCount(currentType) > 0) {
-                    "Downloading: $activeCount • Queued: $queuedCount"
-                } else {
-                    getString(R.string.download_queue_desc)
-                }
-                delay(1000)
-            }
-        }
-    }
-
-    private fun stopUpdating() {
-        updateJob?.cancel()
-        updateJob = null
-    }
-
-    private fun refreshUI() {
-        items = getDownloadsListItems(getSelectedMediaType())
-    }
-
-    private fun getDownloadedMediaCount(type: MediaType): Int {
-        val downloadsManager = Injekt.get<DownloadsManager>()
-        return when (type) {
-            MediaType.ANIME -> downloadsManager.animeDownloadedTypes.groupBy { it.titleName }.size
-            MediaType.MANGA -> downloadsManager.mangaDownloadedTypes.groupBy { it.titleName }.size
-            MediaType.NOVEL -> downloadsManager.novelDownloadedTypes.groupBy { it.titleName }.size
-        }
-    }
-
-    private fun getActiveQueueTasks(type: MediaType): List<QueueItem> {
-        val activeList = when (type) {
-            MediaType.ANIME -> AnimeServiceDataSingleton.currentTasks.toList().map { QueueItem.Anime(it, true) }
-            MediaType.MANGA -> MangaServiceDataSingleton.currentTasks.toList().map { QueueItem.Manga(it, true) }
-            MediaType.NOVEL -> NovelServiceDataSingleton.currentTasks.toList().map { QueueItem.Novel(it, true) }
-        }
-        val queuedList = when (type) {
-            MediaType.ANIME -> AnimeServiceDataSingleton.downloadQueue.toList().map { QueueItem.Anime(it, false) }
-            MediaType.MANGA -> MangaServiceDataSingleton.downloadQueue.toList().map { QueueItem.Manga(it, false) }
-            MediaType.NOVEL -> NovelServiceDataSingleton.downloadQueue.toList().map { QueueItem.Novel(it, false) }
-        }
-
-        val queueItems = mutableListOf<QueueItem>()
-        queueItems.addAll(activeList)
-        for (item in queuedList) {
-            if (!queueItems.any { it.uniqueId == item.uniqueId }) {
-                queueItems.add(item)
-            }
-        }
-        return queueItems
-    }
-
-    private fun getDownloadsListItems(type: MediaType): List<DownloadsListItem> {
-        val listItems = mutableListOf<DownloadsListItem>()
-
-        // 1. Active Queue Tasks
-        val queueItems = getActiveQueueTasks(type)
-        if (queueItems.isNotEmpty()) {
-            listItems.add(DownloadsListItem.Header(getString(R.string.download_queue_header)))
-            listItems.addAll(queueItems.map { item ->
-                val progress = when (item) {
-                    is QueueItem.Anime -> AnimeServiceDataSingleton.progress[item.uniqueId]
-                    is QueueItem.Manga -> MangaServiceDataSingleton.progress[item.uniqueId]
-                    is QueueItem.Novel -> NovelServiceDataSingleton.progress[item.uniqueId]
-                }
-                DownloadsListItem.QueueItemWrapper(item, progress)
-            })
-        }
-
-        // 2. Downloaded Media Items (CRUD & Insights)
-        val downloadsManager = Injekt.get<DownloadsManager>()
-        val downloadedTypes = when (type) {
-            MediaType.ANIME -> downloadsManager.animeDownloadedTypes
-            MediaType.MANGA -> downloadsManager.mangaDownloadedTypes
-            MediaType.NOVEL -> downloadsManager.novelDownloadedTypes
-        }
-        val grouped = downloadedTypes.groupBy { it.titleName }
-        val mediaItems = grouped.map { (title, list) ->
-            val sizeBytes = folderSizeCache[title] ?: 0L
-            DownloadsListItem.DownloadedMediaItem(
-                title = title,
-                type = type,
-                count = list.size,
-                sizeBytes = sizeBytes
-            )
-        }.sortedBy { it.title }
-
-        if (mediaItems.isNotEmpty()) {
-            val totalSizeBytes = mediaItems.sumOf { it.sizeBytes }
-            val totalTitles = mediaItems.size
-            val totalStr = SizeFormatter.formatBytes(totalSizeBytes)
-            val headerTitle = getString(R.string.download_insights_header) + " ($totalStr • $totalTitles titles)"
-            listItems.add(DownloadsListItem.Header(headerTitle))
-            listItems.addAll(mediaItems)
-        }
-
-        return listItems
-    }
-
-    private fun updateDownloadedMediaSizes(type: MediaType) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val downloadsManager = Injekt.get<DownloadsManager>()
-            val downloadedTypes = when (type) {
-                MediaType.ANIME -> downloadsManager.animeDownloadedTypes
-                MediaType.MANGA -> downloadsManager.mangaDownloadedTypes
-                MediaType.NOVEL -> downloadsManager.novelDownloadedTypes
-            }
-            cacheDownloadedTitles(type, downloadedTypes)
-            cacheActiveQueueCovers(type)
-
-            withContext(Dispatchers.Main) {
-                refreshUI()
-            }
-        }
-    }
-
-    private fun resolveCoverPath(folder: DocumentFile?, title: String): String? {
-        val coverFile = folder?.findFile("cover.jpg")
-        return if (coverFile != null && coverFile.exists()) {
-            coverFile.uri.toString()
-        } else {
-            val cachedCover = PrefManager.getCustomVal<String>("local_cover_${title}", "")
-            if (cachedCover.isNotEmpty() && cachedCover != "null") cachedCover else null
-        }
-    }
-
-    private fun cacheDownloadedTitles(type: MediaType, downloadedTypes: List<ani.dantotsu.download.DownloadedType>) {
-        val titles = downloadedTypes.map { it.titleName }.distinct()
-        for (title in titles) {
-            val folder = DownloadsManager.getSubDirectory(this@DownloadQueueActivity, type, false, title, null)
-            val size = getFolderSize(folder)
-            folderSizeCache[title] = size
-            coverPathCache[title] = resolveCoverPath(folder, title)
-        }
-    }
-
-    private fun cacheActiveQueueCovers(type: MediaType) {
-        val activeQueue = getActiveQueueTasks(type)
-        for (item in activeQueue) {
-            val itemType = item.mediaType
-            val itemTitle = item.title
-            if (!coverPathCache.containsKey(itemTitle)) {
-                val folder = DownloadsManager.getSubDirectory(this@DownloadQueueActivity, itemType, false, itemTitle, null)
-                coverPathCache[itemTitle] = resolveCoverPath(folder, itemTitle)
-            }
-        }
-    }
-
-    private fun getFolderSize(directory: DocumentFile?): Long {
-        if (directory == null || !directory.exists()) return 0L
-        var size = 0L
-        for (file in directory.listFiles()) {
-            if (file.isDirectory) {
-                size += getFolderSize(file)
-            } else {
-                size += file.length()
-            }
-        }
-        return size
-    }
-
-    private fun cancelTask(item: QueueItem) {
-        when (item) {
-            is QueueItem.Anime -> {
-                val intent = Intent(AnimeDownloaderService.ACTION_CANCEL_DOWNLOAD).apply {
-                    putExtra(AnimeDownloaderService.EXTRA_TASK_NAME, item.uniqueId)
-                }
-                sendBroadcast(intent)
-            }
-            is QueueItem.Manga -> {
-                val intent = Intent(MangaDownloaderService.ACTION_CANCEL_DOWNLOAD).apply {
-                    putExtra(MangaDownloaderService.EXTRA_CHAPTER, item.uniqueId)
-                }
-                sendBroadcast(intent)
-            }
-            is QueueItem.Novel -> {
-                val intent = Intent(NovelDownloaderService.ACTION_CANCEL_DOWNLOAD).apply {
-                    putExtra(NovelDownloaderService.EXTRA_CHAPTER, item.uniqueId)
-                }
-                sendBroadcast(intent)
-            }
-        }
-        startUpdating()
+        viewModel.stopUpdating()
     }
 
     private fun showDeleteMediaDialog(title: String, type: MediaType) {
@@ -483,49 +260,11 @@ class DownloadQueueActivity : AppCompatActivity() {
             setTitle("Delete Downloads")
             setMessage(getString(R.string.clear_media_confirm, title))
             setPosButton(R.string.yes) {
-                val downloadsManager = Injekt.get<DownloadsManager>()
-                downloadsManager.removeMedia(title, type)
-                folderSizeCache.remove(title)
-                updateDownloadedMediaSizes(getSelectedMediaType())
-                startUpdating()
+                viewModel.deleteMedia(title, type)
             }
             setNegButton(R.string.no)
             show()
         }
-    }
-
-    private fun clearAllQueues() {
-        // Clear Queues
-        AnimeServiceDataSingleton.downloadQueue.clear()
-        MangaServiceDataSingleton.downloadQueue.clear()
-        NovelServiceDataSingleton.downloadQueue.clear()
-
-        // Cancel running tasks
-        val animeActive = AnimeServiceDataSingleton.currentTasks.toList()
-        for (task in animeActive) {
-            val intent = Intent(AnimeDownloaderService.ACTION_CANCEL_DOWNLOAD).apply {
-                putExtra(AnimeDownloaderService.EXTRA_TASK_NAME, task.getTaskName())
-            }
-            sendBroadcast(intent)
-        }
-
-        val mangaActive = MangaServiceDataSingleton.currentTasks.toList()
-        for (task in mangaActive) {
-            val intent = Intent(MangaDownloaderService.ACTION_CANCEL_DOWNLOAD).apply {
-                putExtra(MangaDownloaderService.EXTRA_CHAPTER, task.chapter)
-            }
-            sendBroadcast(intent)
-        }
-
-        val novelActive = NovelServiceDataSingleton.currentTasks.toList()
-        for (task in novelActive) {
-            val intent = Intent(NovelDownloaderService.ACTION_CANCEL_DOWNLOAD).apply {
-                putExtra(NovelDownloaderService.EXTRA_CHAPTER, task.chapter)
-            }
-            sendBroadcast(intent)
-        }
-
-        startUpdating()
     }
 }
 
