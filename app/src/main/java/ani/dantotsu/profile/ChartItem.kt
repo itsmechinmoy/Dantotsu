@@ -38,7 +38,16 @@ class ChartItem(
     val title: String,
     val aaOptions: AAOptions,
     val activity: ProfileActivity
-)
+) {
+    /** True once the chart's page has loaded and been sized; survives the card leaving composition. */
+    var loaded by mutableStateOf(false)
+
+    /**
+     * The chart's WebView, kept so scrolling a card away and back reuses the rendered chart instead of
+     * building and reloading a new one (which flashed blank).
+     */
+    var chartView: AAChartView? = null
+}
 
 /** The statistics chart list: one titled chart card per [ChartItem]. */
 class ChartListAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
@@ -68,8 +77,7 @@ class ChartListAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
 
 @Composable
 private fun ChartCard(item: ChartItem) {
-    var loaded by remember(item) { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().alpha(if (loaded) 1f else 0f)) {
+    Column(Modifier.fillMaxWidth().alpha(if (item.loaded) 1f else 0f)) {
         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(
                 item.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp,
@@ -86,26 +94,47 @@ private fun ChartCard(item: ChartItem) {
         Card(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
             AndroidView(
                 factory = { ctx ->
-                    AAChartView(ctx).apply {
-                        clipToPadding = true
-                        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-                        callBack = object : AAChartView.AAChartViewCallBack {
-                            override fun chartViewDidFinishLoad(aaChartView: AAChartView) {
-                                loaded = true
-                            }
+                    item.chartView?.also { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+                        ?: AAChartView(ctx).apply {
+                            clipToPadding = true
+                            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                            callBack = object : AAChartView.AAChartViewCallBack {
+                                override fun chartViewDidFinishLoad(aaChartView: AAChartView) {
+                                    aaChartView.fillChartContainer()
+                                    item.loaded = true
+                                }
 
-                            override fun chartViewMoveOverEventMessage(
-                                aaChartView: AAChartView,
-                                messageModel: AAMoveOverEventMessageModel
-                            ) {
+                                override fun chartViewMoveOverEventMessage(
+                                    aaChartView: AAChartView,
+                                    messageModel: AAMoveOverEventMessageModel
+                                ) {
+                                }
                             }
+                            reload()
+                            aa_drawChartWithChartOptions(item.aaOptions)
+                            item.chartView = this
                         }
-                        reload()
-                        aa_drawChartWithChartOptions(item.aaOptions)
-                    }
                 },
                 modifier = Modifier.fillMaxWidth().height(350.dp),
             )
         }
     }
+}
+
+/**
+ * The library sizes `#container` with `height: 100%`, which collapses to 0 in the current WebView so the
+ * chart is built but clipped away. Pin the container to the viewport size in pixels (vh/% also resolve to 0 here) and reflow the chart.
+ */
+fun AAChartView.fillChartContainer() {
+    val js = """
+        (function() {
+            var c = document.getElementById('container');
+            if (!c) return;
+            c.style.width = window.innerWidth + 'px';
+            c.style.height = window.innerHeight + 'px';
+            if (typeof aaGlobalChart !== 'undefined' && aaGlobalChart) aaGlobalChart.reflow();
+        })();
+    """.trimIndent()
+    evaluateJavascript(js, null)
+    postDelayed({ evaluateJavascript(js, null) }, 400)
 }

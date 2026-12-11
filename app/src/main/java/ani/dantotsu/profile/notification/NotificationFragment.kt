@@ -39,7 +39,7 @@ class NotificationFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View = ComposeView(requireContext()).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        viewModel.start(type, requireArguments().getInt("id"))
+        viewModel.start(type, requireArguments().getInt("id")) { countResetCallback?.invoke(type, true) }
         setContent {
             DantotsuTheme {
                 val state by viewModel.state.collectAsState()

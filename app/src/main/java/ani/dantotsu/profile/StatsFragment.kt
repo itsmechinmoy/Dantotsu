@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
+import androidx.compose.ui.draw.clipToBounds
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -70,6 +71,8 @@ class StatsFragment :
             }
         }
         recycler = androidx.recyclerview.widget.RecyclerView(requireContext()).apply {
+            clipChildren = true
+            clipToPadding = true
             adapter = this@StatsFragment.adapter
             recycledViewPool.setMaxRecycledViews(0, 0)
             isNestedScrollingEnabled = true
@@ -137,7 +140,7 @@ class StatsFragment :
                     }
                 }
             }
-            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f).fillMaxWidth()) {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 androidx.compose.ui.viewinterop.AndroidView({ recycler }, androidx.compose.ui.Modifier.fillMaxSize())
                 if (loading) androidx.compose.material3.CircularProgressIndicator(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.Center))
             }

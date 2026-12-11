@@ -42,14 +42,14 @@ class NotificationViewModel : ViewModel() {
     val items: StateFlow<List<Notification>> = _items.asStateFlow()
 
     /** Starts loading the first page; later calls (e.g. after a rotation) are ignored. */
-    fun start(type: NotificationType, id: Int) {
+    fun start(type: NotificationType, id: Int, onCountReset: () -> Unit = {}) {
         if (started) return
         started = true
         this.type = type
         this.notificationId = id
         viewModelScope.launch {
             loadPage()
-            resetCountIfNeeded()
+            if (resetCountIfNeeded()) onCountReset()
             _state.update { it.copy(loading = false) }
         }
     }

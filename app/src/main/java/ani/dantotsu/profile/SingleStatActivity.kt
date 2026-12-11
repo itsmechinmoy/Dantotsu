@@ -36,6 +36,17 @@ class SingleStatActivity : AppCompatActivity() {
                     factory = { ctx ->
                         AAChartView(ctx).apply {
                             setBackgroundColor(ctx.getThemeColor(android.R.attr.windowBackground))
+                            callBack = object : AAChartView.AAChartViewCallBack {
+                                override fun chartViewDidFinishLoad(aaChartView: AAChartView) {
+                                    aaChartView.fillChartContainer()
+                                }
+
+                                override fun chartViewMoveOverEventMessage(
+                                    aaChartView: AAChartView,
+                                    messageModel: com.github.aachartmodel.aainfographics.aachartcreator.AAMoveOverEventMessageModel
+                                ) {
+                                }
+                            }
                             aa_drawChartWithChartOptions(chartOptions)
                         }
                     },
