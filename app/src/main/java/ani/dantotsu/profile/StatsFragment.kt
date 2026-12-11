@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
@@ -44,12 +45,12 @@ class StatsFragment :
     private var typeLabel by androidx.compose.runtime.mutableStateOf(MediaType.ANIME.name)
     private var statTypeLabel by androidx.compose.runtime.mutableStateOf(StatType.COUNT.name)
     private var adapter: ChartListAdapter = ChartListAdapter()
-    private var stats: MutableList<Query.StatisticsUser?> = mutableListOf()
+    private val viewModel: StatsViewModel by viewModels()
+    private val stats: MutableList<Query.StatisticsUser?> get() = viewModel.stats
     private var type: MediaType = MediaType.ANIME
     private var statType: StatType = StatType.COUNT
     private lateinit var user: Query.UserProfile
     private val activity: ProfileActivity get() = requireActivity() as ProfileActivity
-    private var loadedFirstTime = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -57,6 +58,17 @@ class StatsFragment :
         savedInstanceState: Bundle?
     ): View {
         user = arguments?.getSerializableCompat<Query.UserProfile>("user") as Query.UserProfile
+        viewLifecycleOwnerLiveData.observe(this) { owner ->
+            owner?.lifecycleScope?.launch {
+                viewModel.version.collect { v ->
+                    if (v == 0) return@collect
+                    showFilters = true
+                    loadStats(type == MediaType.ANIME)
+                    loading = false
+                    if (::recycler.isInitialized) recycler.visibility = View.VISIBLE
+                }
+            }
+        }
         recycler = androidx.recyclerview.widget.RecyclerView(requireContext()).apply {
             adapter = this@StatsFragment.adapter
             recycledViewPool.setMaxRecycledViews(0, 0)
@@ -133,26 +145,11 @@ class StatsFragment :
     }
 
     private fun onCompare(isChecked: Boolean) {
-        if (isChecked) {
-            lifecycleScope.launch {
-                if (Anilist.userid != null) {
-                    loading = true
-                    recycler.visibility = View.GONE
-                    val userStats = Anilist.query.getUserStatistics(Anilist.userid!!)?.data?.user
-                    if (userStats != null) {
-                        stats.add(userStats)
-                        withContext(Dispatchers.Main) {
-                            loadStats(type == MediaType.ANIME)
-                            loading = false
-                            recycler.visibility = View.VISIBLE
-                        }
-                    }
-                }
-            }
-        } else {
-            stats.removeAll(stats.filter { it?.id == Anilist.userid }.toSet())
-            loadStats(type == MediaType.ANIME)
+        if (isChecked && Anilist.userid != null) {
+            loading = true
+            recycler.visibility = View.GONE
         }
+        viewModel.setCompare(isChecked)
     }
 
     override fun onPause() {
@@ -164,20 +161,10 @@ class StatsFragment :
         super.onResume()
         if (!::recycler.isInitialized) return
         recycler.visibility = View.VISIBLE
-        if (!loadedFirstTime) {
-            viewLifecycleOwner.lifecycleScope.launch {
-                stats.clear()
-                stats.add(Anilist.query.getUserStatistics(user.id)?.data?.user)
-                withContext(Dispatchers.Main) {
-                    if (view == null) return@withContext
-                    showFilters = true
-                    loadStats(type == MediaType.ANIME)
-                    loading = false
-                }
-            }
-            loadedFirstTime = true
-        } else {
+        if (viewModel.loaded) {
             loadStats(type == MediaType.ANIME)
+        } else {
+            viewModel.load(user.id)
         }
     }
 
