@@ -180,9 +180,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupTopOverlayIcons() {
-        val bottomNavBar = findViewById<AnimatedBottomBar>(R.id.navbar)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            val backgroundDrawable = bottomNavBar.background as GradientDrawable
+        // The bar lives in the Compose host and isn't attached yet at this point, so use the view we built.
+        val bottomNavBar = binding.navbar
+        val backgroundDrawable = bottomNavBar.background as? GradientDrawable
+        if (backgroundDrawable != null) {
             val currentColor = backgroundDrawable.color?.defaultColor ?: 0
             val semiTransparentColor = (currentColor and 0x00FFFFFF) or 0xF9000000.toInt()
             backgroundDrawable.setColor(semiTransparentColor)
