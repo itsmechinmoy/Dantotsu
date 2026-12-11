@@ -380,14 +380,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         isFavSyncRunning = true
         scope.launch {
             try {
-                val favType = if (media.anime != null) {
-                    ani.dantotsu.connections.anilist.AnilistMutations.FavType.ANIME
-                } else {
-                    ani.dantotsu.connections.anilist.AnilistMutations.FavType.MANGA
-                }
-                val isUserFav = withContext(Dispatchers.IO) {
-                    Anilist.query.isUserFav(favType, media.id)
-                }
+                val isUserFav = model.isUserFavourite(media)
                 if (isUserFav) {
                     media.isFav = true
                     if (!favButton.clicked) favButton.clicked()
