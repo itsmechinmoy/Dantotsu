@@ -29,6 +29,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +57,9 @@ import ani.dantotsu.R
 import ani.dantotsu.blurImage
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.User
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ani.dantotsu.initActivity
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -64,36 +69,31 @@ import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.components.ScreenTopBar
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 class FollowActivity : AppCompatActivity() {
-    private var users by mutableStateOf<List<User>?>(null)
-    private var loading by mutableStateOf(true)
-    private val layoutType = mutableIntStateOf(0)
+    private val viewModel: FollowViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        layoutType.intValue = PrefManager.getVal<Int>(PrefName.FollowerLayout)
         val title = intent.getStringExtra("title")
         val userID = intent.getIntExtra("userId", 0)
+        viewModel.load(title, userID)
 
         setContent {
             DantotsuTheme {
+                val users by viewModel.users.collectAsState()
+                val loading by viewModel.loading.collectAsState()
+                val layout by viewModel.layout.collectAsState()
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
                     ScreenTopBar(title ?: "", onBack = { onBackPressedDispatcher.onBackPressed() }) {
-                        LayoutToggle(layoutType.intValue) {
-                            layoutType.intValue = it
-                            PrefManager.setVal(PrefName.FollowerLayout, it)
-                        }
+                        LayoutToggle(layout, viewModel::setLayout)
                     }
                     Box(Modifier.fillMaxSize()) {
                         val list = users
                         if (list != null) {
-                            if (layoutType.intValue == 1) {
+                            if (layout == 1) {
                                 LazyVerticalGrid(
                                     columns = GridCells.Adaptive(120.dp),
                                     modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
@@ -110,17 +110,6 @@ class FollowActivity : AppCompatActivity() {
                     }
                 }
             }
-        }
-
-        lifecycleScope.launch {
-            users = withContext(Dispatchers.IO) {
-                when (title) {
-                    "Following" -> Anilist.query.userFollowing(userID)
-                    "Followers" -> Anilist.query.userFollowers(userID)
-                    else -> null
-                }
-            }
-            loading = false
         }
     }
 
