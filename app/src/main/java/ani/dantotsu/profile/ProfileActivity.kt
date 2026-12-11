@@ -31,6 +31,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -84,10 +86,7 @@ import nl.joery.animatedbottombar.AnimatedBottomBar
 
 class ProfileActivity : AppCompatActivity() {
     private var selected by mutableIntStateOf(0)
-    private var user by mutableStateOf<Query.UserProfile?>(null)
-    private var followerCount by mutableIntStateOf(0)
-    private var followingCount by mutableIntStateOf(0)
-    private var followLabel by mutableStateOf("")
+    private val viewModel: ProfileViewModel by viewModels()
 
     /** The bottom tab bar; profile fragments read it to keep their content above it. */
     lateinit var navBar: AnimatedBottomBar
@@ -103,7 +102,8 @@ class ProfileActivity : AppCompatActivity() {
         setupNavBarTabs()
         setContent {
             DantotsuTheme {
-                val profile = user
+                val profileState by viewModel.state.collectAsState()
+                val profile = profileState.user
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     if (profile == null) {
                         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -116,7 +116,13 @@ class ProfileActivity : AppCompatActivity() {
                 }
             }
         }
-        loadUserProfile()
+        viewModel.load(
+            intent.getIntExtra("userId", -1),
+            intent.getStringExtra("username") ?: "",
+        ) {
+            toast("User not found")
+            finish()
+        }
     }
 
     private fun setupNavBarTabs() {
@@ -134,68 +140,6 @@ class ProfileActivity : AppCompatActivity() {
             })
         }
         navBarContainer = FrameLayout(this).apply { addView(navBar) }
-    }
-
-    private fun loadUserProfile() {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val userid = intent.getIntExtra("userId", -1)
-            val username = intent.getStringExtra("username") ?: ""
-            val respond = when {
-                userid > 0 -> Anilist.query.getUserProfile(userid)
-                    ?: username.takeIf { it.isNotBlank() }?.let { Anilist.query.getUserProfile(it) }
-                username.isNotBlank() -> Anilist.query.getUserProfile(username)
-                else -> null
-            }
-            val loaded = respond?.data?.user
-            if (loaded == null) {
-                toast("User not found")
-                finish()
-                return@launch
-            }
-            withContext(Dispatchers.Main) {
-                followerCount = respond.data.followerPage?.pageInfo?.total ?: 0
-                followingCount = respond.data.followingPage?.pageInfo?.total ?: 0
-                followLabel = followText(loaded)
-                user = loaded
-            }
-        }
-    }
-
-    private fun followText(user: Query.UserProfile): String = getString(
-        when {
-            user.isFollowing && user.isFollower -> R.string.mutual
-            user.isFollowing -> R.string.unfollow
-            user.isFollowRequested -> R.string.requested_follow
-            user.isFollower -> R.string.follows_you
-            user.privacy == "FOLLOWER_REQUESTS" || user.isLocked -> R.string.request_to_follow
-            else -> R.string.follow
-        }
-    )
-
-    private fun onFollowClick(user: Query.UserProfile) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            if (user.isFollowRequested) {
-                val cancelled = Anilist.mutation.cancelFollowRequest(user.id)
-                if (cancelled != null) {
-                    withContext(Dispatchers.Main) {
-                        snackString(R.string.success)
-                        user.isFollowing = cancelled.isFollowing
-                        user.isFollowRequested = cancelled.isFollowRequested
-                        followLabel = followText(user)
-                    }
-                }
-            } else {
-                val res = Anilist.mutation.toggleFollow(user.id)
-                if (res?.data?.toggleFollow != null) {
-                    withContext(Dispatchers.Main) {
-                        snackString(R.string.success)
-                        user.isFollowing = res.data.toggleFollow.isFollowing
-                        user.isFollowRequested = res.data.toggleFollow.isFollowRequested
-                        followLabel = followText(user)
-                    }
-                }
-            }
-        }
     }
 
     @Composable
@@ -246,6 +190,7 @@ class ProfileActivity : AppCompatActivity() {
 
     @Composable
     private fun ProfileHeader(user: Query.UserProfile) {
+        val profileState by viewModel.state.collectAsState()
         val context = this
         var menuOpen by rememberSaveable { mutableStateOf(false) }
         Column(Modifier.fillMaxWidth()) {
@@ -303,7 +248,7 @@ class ProfileActivity : AppCompatActivity() {
                         modifier = Modifier.padding(top = 10.dp).clickable { copyToClipboard(user.name, true) },
                     )
                     if (user.id != Anilist.userid && Anilist.userid != null) {
-                        Button(onClick = { onFollowClick(user) }, modifier = Modifier.padding(top = 4.dp)) { Text(followLabel) }
+                        Button(onClick = { viewModel.onFollowClick(user) }, modifier = Modifier.padding(top = 4.dp)) { Text(stringResource(profileState.followLabel)) }
                     }
                 }
             }
@@ -312,14 +257,14 @@ class ProfileActivity : AppCompatActivity() {
                 modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp).offset28(),
             ) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Counter(followerCount, stringResource(R.string.followers), Modifier.weight(1f)) {
+                    Counter(profileState.followerCount, stringResource(R.string.followers), Modifier.weight(1f)) {
                         ContextCompat.startActivity(
                             context,
                             Intent(context, FollowActivity::class.java).putExtra("title", getString(R.string.followers)).putExtra("userId", user.id),
                             null
                         )
                     }
-                    Counter(followingCount, stringResource(R.string.following), Modifier.weight(1f)) {
+                    Counter(profileState.followingCount, stringResource(R.string.following), Modifier.weight(1f)) {
                         ContextCompat.startActivity(
                             context,
                             Intent(context, FollowActivity::class.java).putExtra("title", "Following").putExtra("userId", user.id),
