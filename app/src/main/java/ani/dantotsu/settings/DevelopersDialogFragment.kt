@@ -24,6 +24,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.collectAsState
+import androidx.fragment.app.viewModels
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,19 +48,12 @@ import ani.dantotsu.ui.theme.PoppinsFamily
 
 /** Lists the project's contributors from GitHub. */
 class DevelopersDialogFragment : ComposeBottomSheetFragment() {
+    private val viewModel: DevelopersViewModel by viewModels()
 
     @Composable
     override fun Content() {
-        var developers by remember { mutableStateOf<List<Developer>?>(null) }
-        var failed by rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
-            try {
-                developers = Contributors().getContributors().toList()
-            } catch (e: Exception) {
-                e.printStackTrace()
-                failed = true
-            }
-        }
+        val developers by viewModel.developers.collectAsState()
+        val failed by viewModel.failed.collectAsState()
         PeopleSheet(R.string.devs, developers, loading = developers == null && !failed)
     }
 }
