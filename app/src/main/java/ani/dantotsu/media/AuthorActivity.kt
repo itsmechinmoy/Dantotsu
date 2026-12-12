@@ -96,7 +96,7 @@ class AuthorActivity : AppCompatActivity() {
                             }
                         }
                         a.yearMedia?.forEach { (year, medias) ->
-                            item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("$year (${medias.size})") }
+                            item(span = { GridItemSpan(maxLineSpan) }) { YearTitle("$year (${medias.size})") }
                             mediaCards(medias, this@AuthorActivity)
                         }
                     }

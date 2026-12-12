@@ -214,6 +214,16 @@ fun MarkdownText(markwon: Markwon, markdown: String, modifier: Modifier = Modifi
     )
 }
 
+/** item_title: the centred year heading above a studio's or staff member's works. */
+@Composable
+fun YearTitle(text: String) {
+    Text(
+        text, color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,
+        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+        modifier = Modifier.fillMaxWidth().padding(32.dp),
+    )
+}
+
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(

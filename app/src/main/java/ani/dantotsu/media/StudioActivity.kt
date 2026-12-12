@@ -120,12 +120,7 @@ class StudioActivity : AppCompatActivity() {
                                 map.keys.forEach { year ->
                                     val medias = map[year] ?: return@forEach
                                     item(key = "title-$year", span = { GridItemSpan(maxLineSpan) }) {
-                                        Text(
-                                            "$year (${medias.size})",
-                                            color = MaterialTheme.colorScheme.onBackground,
-                                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                                            modifier = Modifier.padding(start = 32.dp, top = 16.dp, bottom = 8.dp),
-                                        )
+                                        YearTitle("$year (${medias.size})")
                                     }
                                     items(medias, key = { "$year-${it.id}" }) { media ->
                                         MediaCompactCard(media, this@StudioActivity)
@@ -151,7 +146,7 @@ class StudioActivity : AppCompatActivity() {
                             Modifier.size(32.dp).clip(CircleShape).background(navBg).clickable { onBackPressedDispatcher.onBackPressed() },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(painterResource(R.drawable.ic_round_close_24), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(24.dp))
+                            Icon(painterResource(R.drawable.ic_round_close_24), null, tint = colorResource(R.color.bg_opp), modifier = Modifier.size(24.dp))
                         }
                     }
                 }

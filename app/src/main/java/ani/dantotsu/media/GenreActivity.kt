@@ -94,7 +94,7 @@ class GenreActivity : AppCompatActivity() {
                         modifier = Modifier.fillMaxWidth().padding(start = 32.dp, top = 16.dp, end = 32.dp),
                     )
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(156.dp),
+                        columns = GridCells.Fixed((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 156).coerceAtLeast(1)),
                         modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
                     ) {
                         items(genres, key = { it.first }) { (name, image) ->
