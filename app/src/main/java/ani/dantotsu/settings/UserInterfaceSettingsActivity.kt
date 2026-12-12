@@ -1,5 +1,18 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.components.SwitchLine
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.initActivity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.rotate
+import androidx.compose.runtime.Composable
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.clickable
+import androidx.activity.compose.setContent
+import android.os.Bundle
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -36,7 +49,6 @@ import ani.dantotsu.settings.rows.Kind
 import ani.dantotsu.settings.rows.Row
 import ani.dantotsu.settings.rows.Section
 import ani.dantotsu.settings.rows.SettingsScreen
-import ani.dantotsu.settings.rows.SettingsScreenActivity
 import ani.dantotsu.settings.rows.actionRow
 import ani.dantotsu.settings.rows.sliderRow
 import ani.dantotsu.settings.rows.switchRow
@@ -45,8 +57,86 @@ import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.util.customAlertDialog
 import com.google.android.material.materialswitch.MaterialSwitch
 
-class UserInterfaceSettingsActivity : SettingsScreenActivity() {
-    override val screen get() = UserInterfaceScreen
+class UserInterfaceSettingsActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        ThemeManager(this).applyTheme()
+        initActivity(this)
+        setContent { DantotsuTheme { InterfaceSettingsPage(this) } }
+    }
+}
+
+/** activity_user_interface_settings. */
+@Composable
+private fun InterfaceSettingsPage(activity: AppCompatActivity) {
+    BespokeSettingsPage(
+        R.string.ui_settings, R.string.immersive_mode_info, R.drawable.ic_round_auto_awesome_24,
+        { activity.onBackPressedDispatcher.onBackPressed() },
+    ) {
+        val restart = { _: Boolean -> activity.restartApp() }
+        SectionTitle(stringResource(R.string.app))
+        Toggle(PrefName.ImmersiveMode, R.string.immersive_mode, R.drawable.ic_round_fullscreen_24, restart)
+        var hideDot by remember { mutableStateOf(!PrefManager.getVal<Boolean>(PrefName.ShowNotificationRedDot)) }
+        SwitchLine(stringResource(R.string.hide_notification_dot), R.drawable.ic_round_notifications_active_24, hideDot, height = 64) {
+            hideDot = it
+            PrefManager.setVal(PrefName.ShowNotificationRedDot, !it)
+        }
+        HorizontalDivider(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+        Row(
+            Modifier.fillMaxWidth().height(64.dp).clickable { UserInterfaceScreen.showHomeLayoutDialog(activity) }.padding(horizontal = 32.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_round_playlist_add_24), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+            Text(
+                stringResource(R.string.home_layout_show), color = MaterialTheme.colorScheme.onBackground,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                modifier = Modifier.weight(1f).padding(start = 16.dp),
+            )
+            Icon(
+                painterResource(R.drawable.ic_round_arrow_back_ios_new_24), null, tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(24.dp).rotate(180f),
+            )
+        }
+        HorizontalDivider(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
+        Toggle(PrefName.SmallView, R.string.small_view, R.drawable.ic_round_art_track_24, restart)
+        Toggle(PrefName.CarouselClearLogo, R.string.carousel_clearlogo, R.drawable.ic_round_auto_awesome_24, restart)
+        Toggle(PrefName.HideSpoilerTags, R.string.hide_spoiler_tags, R.drawable.format_spoiler_24)
+        Toggle(PrefName.ShowUnreadCount, R.string.show_unread_count, R.drawable.format_list_numbered_24)
+
+        SectionTitle(stringResource(R.string.animations))
+        Toggle(PrefName.BannerAnimations, R.string.banner_animations, R.drawable.ic_round_photo_size_select_actual_24, restart)
+        Toggle(PrefName.TrailerBanner, R.string.trailer_banner, R.drawable.ic_round_play_circle_24)
+        Toggle(PrefName.LayoutAnimations, R.string.layout_animations, R.drawable.ic_round_animation_24, restart)
+        Toggle(PrefName.TrendingScroller, R.string.trending_scroller, R.drawable.trail_length_short)
+        IconLabel(stringResource(R.string.animation_speed), R.drawable.ic_round_slow_motion_video_24)
+        SettingsSlider(UserInterfaceScreen.speedPosition(), 0f, 2f, 0.25f) {
+            UserInterfaceScreen.setSpeed(it)
+            activity.restartApp()
+        }
+
+        SectionTitle(stringResource(R.string.blur))
+        Toggle(PrefName.BlurBanners, R.string.blur_banners, R.drawable.blur_on, restart)
+        IconLabel(stringResource(R.string.radius), R.drawable.adjust)
+        SettingsSlider(PrefManager.getVal(PrefName.BlurRadius), 1f, 10f, 1f) {
+            PrefManager.setVal(PrefName.BlurRadius, it)
+            activity.restartApp()
+        }
+        IconLabel(stringResource(R.string.sampling), R.drawable.stacks)
+        SettingsSlider(PrefManager.getVal(PrefName.BlurSampling), 1f, 10f, 1f) {
+            PrefManager.setVal(PrefName.BlurSampling, it)
+            activity.restartApp()
+        }
+    }
+}
+
+@Composable
+private fun Toggle(key: PrefName, title: Int, icon: Int, onChange: (Boolean) -> Unit = {}) {
+    var checked by remember { mutableStateOf(PrefManager.getVal<Boolean>(key)) }
+    SwitchLine(stringResource(title), icon, checked, height = 64) {
+        checked = it
+        PrefManager.setVal(key, it)
+        onChange(it)
+    }
 }
 
 /** Layout, animation and blur options of the app's own screens. */
@@ -60,6 +150,10 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
         0.75f to 1.25f, 0.5f to 1.5f, 0.25f to 1.75f, 0f to 0f,
     )
     private val speedPositions = speeds.map { it.value to it.key }.toMap()
+
+    fun speedPosition(): Float = speedPositions[PrefManager.getVal<Float>(PrefName.AnimationSpeed)] ?: 1f
+
+    fun setSpeed(position: Float) = PrefManager.setVal(PrefName.AnimationSpeed, speeds[position] ?: 1f)
 
     override fun sections() = listOf(
         Section(R.string.app, listOf(
@@ -116,7 +210,7 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
     )
 
     /** Pick which home sections show, and drag them into order. */
-    private fun showHomeLayoutDialog(activity: AppCompatActivity) {
+    fun showHomeLayoutDialog(activity: AppCompatActivity) {
         val service = ani.dantotsu.connections.MediaServiceType.current()
         val hasFixed = HomeLayoutPrefs.hasFixedFirst(service)
         val currentVisibility = HomeLayoutPrefs.show(service).toMutableList()

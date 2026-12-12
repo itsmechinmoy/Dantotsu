@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.VisualTransformation
@@ -162,9 +163,16 @@ fun SwitchLine(text: String, icon: Int?, checked: Boolean, enabled: Boolean = tr
     ) {
         icon?.let { Icon(painterResource(it), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 16.dp).size(24.dp)) }
         Text(text, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled, colors = switchColors())
     }
 }
+
+/** `button_switch_track`: the old switches had a background-coloured thumb when on and an accent one when off. */
+@Composable
+fun switchColors() = SwitchDefaults.colors(
+    checkedThumbColor = MaterialTheme.colorScheme.background,
+    uncheckedThumbColor = MaterialTheme.colorScheme.primary,
+)
 
 /** A labelled value (shown on the right) over a slider; [onChange] fires while dragging, [onFinished] on release. */
 @Composable
@@ -210,6 +218,7 @@ fun IconChoiceLine(
     tint: Color = MaterialTheme.colorScheme.onSurface,
     valueStyle: TextStyle = poppins(14),
     valueColor: Color = MaterialTheme.colorScheme.secondary,
+    iconRotation: Float = 0f,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current, vertical = 8.dp),
@@ -232,7 +241,7 @@ fun IconChoiceLine(
                     painterResource(icon), descriptions.getOrNull(index),
                     tint = tint,
                     modifier = Modifier
-                        .graphicsLayer(scaleX = if (icon == R.drawable.ic_round_amp_stories_24) -1f else 1f)
+                        .graphicsLayer(scaleX = if (icon == R.drawable.ic_round_amp_stories_24) -1f else 1f, rotationZ = iconRotation)
                         .alpha(if (icons.size == 1 || index == selected) 1f else 0.33f),
                 )
             }

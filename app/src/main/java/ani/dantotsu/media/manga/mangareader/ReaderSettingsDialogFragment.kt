@@ -146,6 +146,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                 direction = settings.direction.ordinal
                 activity.applySettings()
             },
+            iconRotation = 90f * direction,
         )
         IconChoiceLine(
             stringResource(R.string.dual_page), CurrentReaderSettings.DualPageModes[dual].toString(),
