@@ -1,5 +1,7 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -84,6 +86,10 @@ fun SheetSurface(handle: Boolean = true, content: @Composable () -> Unit) {
         content()
     }
 }
+
+/** The background androidx CardView gave itself; the old cards that set no colour used it. */
+@Composable
+fun cardViewColor(): Color = if (MaterialTheme.colorScheme.background.luminance() > 0.5f) Color.White else Color(0xFF424242)
 
 /** A remote or local image loaded with the app's Glide setup (headers, proxy URL, caching). */
 @Composable

@@ -1,5 +1,7 @@
 package ani.dantotsu.settings
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import ani.dantotsu.ui.components.cardViewColor
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.background
@@ -70,7 +72,7 @@ internal fun PeopleSheet(title: Int, people: List<Developer>?, loading: Boolean)
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .padding(top = 14.dp),
+                .wrapContentHeight(Alignment.Bottom),
         )
         Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), contentAlignment = Alignment.Center) {
             if (loading) {
@@ -91,7 +93,7 @@ private fun DeveloperCard(dev: Developer) {
             .fillMaxWidth()
             .padding(MaterialTheme.padding.small)
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(cardViewColor())
             .clickable { openLinkInBrowser(dev.url) }
             .padding(MaterialTheme.padding.medium),
     ) {

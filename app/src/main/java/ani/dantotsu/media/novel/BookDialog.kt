@@ -1,5 +1,6 @@
 package ani.dantotsu.media.novel
 
+import ani.dantotsu.ui.components.cardViewColor
 import ani.dantotsu.ui.theme.padding
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
@@ -164,7 +165,7 @@ class BookDialog : ComposeBottomSheetFragment() {
                 )
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    color = cardViewColor(),
                     modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
                 ) {
                     Column {

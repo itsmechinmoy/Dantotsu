@@ -1,5 +1,8 @@
 package ani.dantotsu.profile.activity
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -75,6 +78,9 @@ class ActivityFilterBottomSheet : ComposeBottomSheetFragment() {
                         selected = selected == type,
                         onClick = { selected = type },
                         label = { Text(stringResource(label)) },
+                        leadingIcon = if (selected == type) {
+                            { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp)) }
+                        } else null,
                     )
                 }
             }

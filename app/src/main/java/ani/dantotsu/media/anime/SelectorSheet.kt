@@ -1,7 +1,6 @@
 package ani.dantotsu.media.anime
 
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.Color
+import ani.dantotsu.ui.components.cardViewColor
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.heightIn
@@ -137,8 +136,7 @@ fun UrlCard(
     onDownload: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    // androidx CardView's own default background, which item_url and item_stream both used
-    val card = if (colors.background.luminance() > 0.5f) Color.White else Color(0xFF424242)
+    val card = cardViewColor()
     val poppins = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp)
     Row(
         Modifier.fillMaxWidth().padding(top = 1.dp).shadow(2.dp).background(card)

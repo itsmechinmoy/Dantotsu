@@ -1,5 +1,6 @@
 package ani.dantotsu.torrent
 
+import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Stable
 import ani.dantotsu.ui.theme.padding
@@ -104,7 +105,7 @@ internal fun TorrentSheetContent(
                         this.adapter = adapter
                     }
                 },
-                modifier = Modifier.fillMaxWidth().height(320.dp).padding(10.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(320.dp),
             )
         }
     }
@@ -134,11 +135,11 @@ private fun LinkRow(ui: TorrentSheetUi, onLink: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth().padding(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
     ) {
         Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             ui.coverUrl?.let { NetworkImage(it, Modifier.size(width = 40.dp, height = 56.dp)) }
-            Column(Modifier.weight(1f).padding(10.dp)) {
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text(
                     ui.linkTitle, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -147,7 +148,7 @@ private fun LinkRow(ui: TorrentSheetUi, onLink: () -> Unit) {
                     Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 }
             }
-            Button(onClick = onLink, modifier = Modifier.padding(MaterialTheme.padding.small)) { Text(ui.linkButton, fontSize = 12.sp) }
+            OutlinedButton(onClick = onLink, modifier = Modifier.padding(start = 8.dp)) { Text(ui.linkButton, fontSize = 12.sp) }
         }
     }
 }
@@ -158,15 +159,18 @@ private fun LoadStatus(ui: TorrentSheetUi) {
         Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     }
     ui.status?.let {
-        Text(it, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(MaterialTheme.padding.small))
+        Text(
+            it, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        )
     }
     if (ui.info) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             Text(
                 ui.torrentName, color = MaterialTheme.colorScheme.onSurface,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
             )
-            Text(ui.torrentSize, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, modifier = Modifier.padding(2.dp))
+            Text(ui.torrentSize, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp).alpha(0.7f))
         }
     }
 }
@@ -174,13 +178,16 @@ private fun LoadStatus(ui: TorrentSheetUi) {
 @Composable
 private fun FolderDropdown(ui: TorrentSheetUi) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().padding(10.dp)) {
+    Box(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         OutlinedTextField(
             value = ui.folderSelected, onValueChange = {}, readOnly = true, singleLine = true,
             label = { Text(ui.folderHint) }, modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(28.dp),
+            leadingIcon = { Icon(painterResource(R.drawable.ic_round_folder_24), null) },
+            trailingIcon = { Icon(painterResource(R.drawable.ic_round_arrow_drop_down_24), null) },
+            textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            shape = RoundedCornerShape(8.dp),
         )
-        Box(Modifier.matchParentSize().clip(RoundedCornerShape(28.dp)).clickable { open = true })
+        Box(Modifier.matchParentSize().clip(RoundedCornerShape(8.dp)).clickable { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             ui.folderLabels.forEachIndexed { i, label ->
                 DropdownMenuItem(text = { Text(label) }, onClick = { open = false; ui.onFolderPick(i) })

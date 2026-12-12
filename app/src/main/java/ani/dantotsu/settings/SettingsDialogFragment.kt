@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import androidx.compose.foundation.border
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.view.View
@@ -171,6 +172,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
         Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium)) {
             Box(
                 Modifier.padding(MaterialTheme.padding.extraSmall).size(52.dp).clip(CircleShape).background(card)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                     .clickable { openActiveServiceProfile(service) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -251,7 +253,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                 modifier = Modifier.weight(1f),
             )
-            toggle?.let { Switch(checked = it, onCheckedChange = null) }
+            toggle?.let { Switch(checked = it, onCheckedChange = null, colors = ani.dantotsu.ui.components.switchColors()) }
         }
         if (bottomGap) Box(Modifier.height(16.dp))
     }
