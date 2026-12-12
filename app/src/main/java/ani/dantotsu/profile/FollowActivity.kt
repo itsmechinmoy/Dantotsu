@@ -1,5 +1,7 @@
 package ani.dantotsu.profile
 
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.layout.offset
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.os.Bundle
@@ -120,7 +122,8 @@ class FollowActivity : AppCompatActivity() {
 
 @Composable
 private fun LayoutToggle(selected: Int, onSelect: (Int) -> Unit) {
-    Surface(shape = RoundedCornerShape(16.dp), color = colorResource(R.color.nav_bg_inv)) {
+    // old toolbar: the grid card sat at marginEnd 46 and the list card at 8, so they overlap by 10dp
+    Surface(shape = RoundedCornerShape(16.dp), color = colorResource(R.color.nav_bg_inv), modifier = Modifier.offset(x = 10.dp)) {
         androidx.compose.foundation.layout.Row {
             Icon(
                 painterResource(R.drawable.ic_round_grid_view_24), null,
@@ -129,11 +132,11 @@ private fun LayoutToggle(selected: Int, onSelect: (Int) -> Unit) {
             )
         }
     }
-    Surface(shape = RoundedCornerShape(16.dp), color = colorResource(R.color.nav_bg_inv), modifier = Modifier.padding(start = 4.dp)) {
+    Surface(shape = RoundedCornerShape(16.dp), color = colorResource(R.color.nav_bg_inv)) {
         Icon(
             painterResource(R.drawable.ic_round_view_list_24), null,
             tint = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.size(48.dp).padding(12.dp).alpha(if (selected == 0) 1f else 0.33f).clickable { onSelect(0) },
+            modifier = Modifier.size(48.dp).padding(12.dp).scale(scaleX = -1f, scaleY = 1f).alpha(if (selected == 0) 1f else 0.33f).clickable { onSelect(0) },
         )
     }
 }
