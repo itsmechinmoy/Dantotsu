@@ -1,5 +1,16 @@
 package ani.dantotsu.together
 
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.statusBarsPadding
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.os.Bundle
@@ -45,7 +56,6 @@ import ani.dantotsu.copyToClipboard
 import ani.dantotsu.media.anime.MpvPlayerActivity
 import ani.dantotsu.snackString
 import ani.dantotsu.themes.ThemeManager
-import ani.dantotsu.ui.components.ScreenTopBar
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
 
@@ -70,17 +80,13 @@ class WatchRoomActivity : AppCompatActivity() {
         setContent {
             DantotsuTheme {
                 val st by WatchRoomManager.state.collectAsState()
-                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
-                    ScreenTopBar(stringResource(R.string.watch_rooms), onBack = { finish() }) { StatusBadge(st) }
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
+                    Header(st)
                     Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.medium),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text(
-                            if (st.isConnected) "${st.server} · ${st.username}" else st.errorMessage ?: mediaTitle ?: st.server,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
-                        )
                         val activeOrConnecting = st.isConnected || st.status == WatchRoomStatus.CONNECTING
                         if (!activeOrConnecting) SetupCard() else ActiveCard(st)
                         if (st.isConnected && st.sharedStream != null) StreamCard(st)
@@ -119,6 +125,28 @@ class WatchRoomActivity : AppCompatActivity() {
         chatInput = ""
     }
 
+    /** Back button, title over the server line, and the connection badge. */
+    @Composable
+    private fun Header(st: WatchRoomState) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { finish() }, modifier = Modifier.size(44.dp)) {
+                Icon(painterResource(R.drawable.ic_round_arrow_back_ios_new_24), null, tint = MaterialTheme.colorScheme.onBackground)
+            }
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Text(
+                    stringResource(R.string.watch_rooms), color = MaterialTheme.colorScheme.onBackground,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 19.sp),
+                )
+                Text(
+                    if (st.isConnected) "${st.server} · ${st.username}" else st.errorMessage ?: mediaTitle ?: st.server,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.alpha(0.72f),
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp),
+                )
+            }
+            StatusBadge(st)
+        }
+    }
+
     @Composable
     private fun StatusBadge(st: WatchRoomState) {
         val scheme = MaterialTheme.colorScheme
@@ -131,51 +159,53 @@ class WatchRoomActivity : AppCompatActivity() {
         Text(
             label, color = fg,
             style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp),
-            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.clip(RoundedCornerShape(16.dp)).background(bg).padding(horizontal = 12.dp, vertical = 5.dp),
         )
     }
 
     @Composable
-    private fun RoomCard(content: @Composable () -> Unit) {
+    private fun RoomCard(container: Color? = null, content: @Composable () -> Unit) {
         Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = container ?: MaterialTheme.colorScheme.surfaceContainer),
             modifier = Modifier.fillMaxWidth(),
-        ) { Column(Modifier.padding(MaterialTheme.padding.medium), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() } }
+        ) { Column(Modifier.padding(16.dp)) { content() } }
     }
 
     @Composable
-    private fun CardTitle(text: String) = Text(
-        text, color = MaterialTheme.colorScheme.onSurface,
-        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-    )
-
-    @Composable
-    private fun Body(text: String) = Text(
-        text, color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
+    private fun Line(
+        text: String, size: Int, bold: Boolean = false, color: Color = MaterialTheme.colorScheme.onSurface,
+        modifier: Modifier = Modifier,
+    ) = Text(
+        text, color = color, modifier = modifier,
+        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal, fontSize = size.sp),
     )
 
     @Composable
     private fun SetupCard() = RoomCard {
-        CardTitle("Create or Join WatchRoom")
-        Body("Sync playback & chat with friends (Syncplay & Dartotsu compatible)")
-        OutlinedTextField(username, { username = it }, label = { Text("Display Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Line("Create or Join WatchRoom", 16, bold = true)
+        Line("Sync playback & chat with friends (Syncplay & Dartotsu compatible)", 12, modifier = Modifier.padding(top = 2.dp).alpha(0.75f))
+        OutlinedTextField(username, { username = it }, label = { Text("Display Name") }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
         OutlinedTextField(
             server, { server = it }, label = { Text("Syncplay Server (default syncplay.pl:8999)") },
-            singleLine = true, modifier = Modifier.fillMaxWidth(),
+            singleLine = true, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         )
-        OutlinedTextField(roomInput, { roomInput = it }, label = { Text("Room Code or Invite Link") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { roomInput = WatchRoomManager.generateRandomRoomName() }) { Text("Random") }
-            Button(onClick = {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(roomInput, { roomInput = it }, label = { Text("Room Code or Invite Link") }, singleLine = true, modifier = Modifier.weight(1f))
+            FilledTonalButton(
+                onClick = { roomInput = WatchRoomManager.generateRandomRoomName() },
+                modifier = Modifier.padding(start = 8.dp).height(52.dp),
+            ) { Text("Random") }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(modifier = Modifier.weight(1f), onClick = {
                 val invite = TogetherLink.parse(roomInput)
                 val targetRoom = invite?.room ?: roomInput.ifBlank { WatchRoomManager.generateRandomRoomName() }
                 val targetServer = invite?.server ?: server
                 roomInput = targetRoom
                 WatchRoomManager.createRoom(targetRoom, targetServer, username)
-            }) { Text("Create Room") }
-            FilledTonalButton(onClick = {
+            }) { Text("Create Room", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) }
+            FilledTonalButton(modifier = Modifier.weight(1f), onClick = {
                 val raw = roomInput.trim()
                 val invite = TogetherLink.parse(raw)
                 val targetRoom = invite?.room ?: raw
@@ -184,25 +214,30 @@ class WatchRoomActivity : AppCompatActivity() {
                 } else {
                     WatchRoomManager.joinRoom(targetRoom, invite?.server ?: server, username)
                 }
-            }) { Text("Join Room") }
+            }) { Text("Join Room", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) }
         }
     }
 
     @Composable
     private fun ActiveCard(st: WatchRoomState) = RoomCard {
-        CardTitle("Room: ${st.room}")
-        Body(buildString {
-            append(if (st.isHost) "Host" else "Guest")
-            if (st.rttMs > 0) append(" · Ping ${st.rttMs}ms")
-        })
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Line("Room: ${st.room}", 17, bold = true)
+                Line(
+                    buildString {
+                        append(if (st.isHost) "Host" else "Guest")
+                        if (st.rttMs > 0) append(" · Ping ${st.rttMs}ms")
+                    },
+                    12, modifier = Modifier.alpha(0.75f),
+                )
+            }
             FilledTonalButton(onClick = { WatchRoomManager.toggleReady() }) { Text(if (st.isReady) "Ready ✓" else "Not Ready") }
-            OutlinedButton(onClick = {
-                if (st.inviteUrl.isNotBlank()) copyToClipboard(st.inviteUrl, toast = true)
-            }) { Text("Copy Invite") }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = {
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                if (st.inviteUrl.isNotBlank()) copyToClipboard(st.inviteUrl, toast = true)
+            }) { Text("Copy Invite", maxLines = 1) }
+            OutlinedButton(modifier = Modifier.weight(1f), onClick = {
                 if (st.inviteUrl.isNotBlank()) {
                     val share = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
@@ -211,52 +246,76 @@ class WatchRoomActivity : AppCompatActivity() {
                     startActivity(Intent.createChooser(share, getString(R.string.watch_rooms)))
                 }
             }) { Text("Share") }
-            OutlinedButton(onClick = { WatchRoomManager.leaveRoom() }) { Text("Leave") }
+            Button(
+                onClick = { WatchRoomManager.leaveRoom() },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+            ) { Text("Leave") }
         }
     }
 
     @Composable
     private fun StreamCard(st: WatchRoomState) {
         val shared = st.sharedStream ?: return
-        RoomCard {
-            CardTitle("Shared Stream")
-            Body(buildString {
-                append(shared.mediaTitle.ifBlank { "Shared Video" })
-                if (shared.episodeLabel.isNotBlank()) append(" — ${shared.episodeLabel}")
-            })
-            Body("Shared by ${shared.sharedBy ?: "Room"}")
-            Button(onClick = { MpvPlayerActivity.launchTogetherStream(this@WatchRoomActivity, shared) }) {
-                Text("Watch Shared Stream")
+        val on = MaterialTheme.colorScheme.onSecondaryContainer
+        RoomCard(MaterialTheme.colorScheme.secondaryContainer) {
+            Line("Shared Stream", 14, bold = true, color = on)
+            Line(
+                buildString {
+                    append(shared.mediaTitle.ifBlank { "Shared Video" })
+                    if (shared.episodeLabel.isNotBlank()) append(" — ${shared.episodeLabel}")
+                },
+                16, bold = true, color = on, modifier = Modifier.padding(top = 4.dp),
+            )
+            Line("Shared by ${shared.sharedBy ?: "Room"}", 12, color = on, modifier = Modifier.alpha(0.8f))
+            Button(
+                onClick = { MpvPlayerActivity.launchTogetherStream(this@WatchRoomActivity, shared) },
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            ) {
+                Icon(painterResource(R.drawable.ic_round_play_arrow_24), null, modifier = Modifier.size(18.dp))
+                Text("Watch Shared Stream", fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
             }
         }
     }
 
     @Composable
     private fun MembersCard(st: WatchRoomState) = RoomCard {
-        CardTitle("Participants")
-        if (st.participants.isEmpty()) {
-            Body("• ${st.username} (You)")
-        } else {
-            st.participants.forEach { Body(formatParticipantLine(it, st.username)) }
+        Line("Participants", 15, bold = true)
+        Column(Modifier.padding(top = 8.dp)) {
+            if (st.participants.isEmpty()) {
+                Line("• ${st.username} (You)", 13)
+            } else {
+                st.participants.forEach { Line(formatParticipantLine(it, st.username), 13) }
+            }
         }
     }
 
     @Composable
     private fun ChatCard(st: WatchRoomState) = RoomCard {
-        CardTitle("Room Chat")
-        Body(
+        Line("Room Chat", 15, bold = true)
+        Line(
             st.messages.takeLast(30).joinToString("\n") { msg ->
                 if (msg.isSystem) "[System] ${msg.text}" else "${msg.sender}: ${msg.text}"
-            }.ifBlank { "No messages yet." }
+            }.ifBlank { "No messages yet." },
+            13, modifier = Modifier.padding(top = 8.dp).heightIn(min = 110.dp),
         )
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(
-                chatInput, { chatInput = it }, placeholder = { Text("Message room...") }, singleLine = true,
+                chatInput, { chatInput = it }, label = { Text("Message room...") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { submitChat() }),
                 modifier = Modifier.weight(1f),
             )
-            Button(onClick = { submitChat() }) { Text("Send") }
+            IconButton(
+                onClick = { submitChat() },
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                ),
+                modifier = Modifier.padding(start = 8.dp).size(46.dp),
+            ) { Icon(painterResource(R.drawable.ic_round_send_24), stringResource(R.string.send)) }
         }
     }
 
