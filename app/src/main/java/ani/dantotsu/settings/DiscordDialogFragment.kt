@@ -147,7 +147,7 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
     @Composable
     private fun ToggleRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
         Row(
-            Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 24.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

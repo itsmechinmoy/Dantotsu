@@ -1,5 +1,9 @@
 package ani.dantotsu.others.imagesearch
 
+import ani.dantotsu.loadImage
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.ImageView
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.net.Uri
@@ -53,7 +57,6 @@ import ani.dantotsu.media.MediaDetailsActivity
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.toast
-import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
 import kotlinx.coroutines.Dispatchers
@@ -181,10 +184,11 @@ private fun ResultCard(result: ImageSearchViewModel.ImageResult, onClick: () -> 
         modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.small).clickable(onClick = onClick),
     ) {
         Column {
-            NetworkImage(
-                result.image,
-                Modifier.fillMaxWidth().height(200.dp).background(colorResource(R.color.bg_black)),
-                scaleType = android.widget.ImageView.ScaleType.FIT_CENTER,
+            // the preview keeps its own aspect ratio, as the old adjustViewBounds image did
+            AndroidView(
+                factory = { ctx -> ImageView(ctx).apply { adjustViewBounds = true } },
+                update = { it.loadImage(result.image) },
+                modifier = Modifier.fillMaxWidth().wrapContentHeight().background(colorResource(R.color.bg_black)),
             )
             Column(Modifier.padding(MaterialTheme.padding.medium)) {
                 Text(
