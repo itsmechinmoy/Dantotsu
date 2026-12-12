@@ -1,5 +1,7 @@
 package ani.dantotsu.settings
 
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.height
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.os.Bundle
@@ -168,8 +170,8 @@ class DownloadQueueActivity : AppCompatActivity() {
         if (item is DownloadsListItem.Header) {
             Text(
                 item.title, color = MaterialTheme.colorScheme.primary,
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp),
             )
             return
         }
@@ -206,39 +208,39 @@ class DownloadQueueActivity : AppCompatActivity() {
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (cover != null) {
-                    NetworkImage(cover, Modifier.size(width = 60.dp, height = 84.dp).clip(RoundedCornerShape(12.dp)))
+                    NetworkImage(cover, Modifier.size(width = 60.dp, height = 84.dp).clip(RoundedCornerShape(8.dp)))
                     Box(Modifier.size(12.dp))
                 }
                 Column(Modifier.weight(1f)) {
                     Text(
                         title, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                     )
                     Text(
-                        subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp),
+                        subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp), modifier = Modifier.padding(top = 2.dp).alpha(0.7f),
                     )
                     if (showProgress) {
                         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (progress != null) {
-                                LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.weight(1f))
+                                LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.weight(1f).height(6.dp), trackColor = MaterialTheme.colorScheme.surface, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
                             } else {
-                                LinearProgressIndicator(Modifier.weight(1f))
+                                LinearProgressIndicator(Modifier.weight(1f).height(6.dp), trackColor = MaterialTheme.colorScheme.surface, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
                             }
                             Text(
-                                "${progress ?: 0}%", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp),
+                                "${progress ?: 0}%", color = MaterialTheme.colorScheme.primary,
+                                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp),
                                 modifier = Modifier.padding(start = 8.dp),
                             )
                         }
                     }
                 }
                 Icon(
-                    painterResource(actionIcon), null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    painterResource(actionIcon), null, tint = if (actionIcon == R.drawable.ic_circle_cancel) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(40.dp).clickable(onClick = onAction).padding(MaterialTheme.padding.small),
                 )
             }

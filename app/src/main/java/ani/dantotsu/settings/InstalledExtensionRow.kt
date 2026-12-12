@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import androidx.compose.foundation.layout.offset
 import ani.dantotsu.ui.theme.padding
 import android.graphics.drawable.Drawable
 import android.widget.ImageView
@@ -42,17 +43,17 @@ fun InstalledExtensionRow(
 ) {
     val tint = MaterialTheme.colorScheme.onBackground
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_round_equal_24), null, tint = tint, modifier = Modifier.padding(end = 4.dp).size(width = 40.dp, height = 24.dp))
+        Icon(painterResource(R.drawable.ic_round_equal_24), null, tint = tint, modifier = Modifier.offset(x = (-10).dp).padding(end = 3.dp).size(width = 40.dp, height = 24.dp))
         if (showIcon) {
             if (iconDrawable != null) {
-                AndroidView({ ctx -> ImageView(ctx) }, Modifier.size(40.dp), update = { it.setImageDrawable(iconDrawable) })
+                AndroidView({ ctx -> ImageView(ctx) }, Modifier.padding(end = 9.dp).size(40.dp), update = { it.setImageDrawable(iconDrawable) })
             } else {
-                NetworkImage(iconUrl, Modifier.size(40.dp))
+                NetworkImage(iconUrl, Modifier.padding(end = 9.dp).size(40.dp))
             }
         } else {
-            androidx.compose.foundation.layout.Spacer(Modifier.size(40.dp))
+            androidx.compose.foundation.layout.Spacer(Modifier.padding(end = 9.dp).size(40.dp))
         }
-        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+        Column(Modifier.weight(1f)) {
             Text(
                 name, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
@@ -60,9 +61,9 @@ fun InstalledExtensionRow(
             Text(version, color = tint, fontSize = 10.sp, modifier = Modifier.alpha(0.58f))
         }
         if (hasUpdate) {
-            Icon(painterResource(R.drawable.ic_round_sync_24), null, tint = tint, modifier = Modifier.clickable { onUpdate() }.padding(MaterialTheme.padding.extraSmall))
+            Icon(painterResource(R.drawable.ic_round_sync_24), null, tint = tint, modifier = Modifier.padding(end = 10.dp).clickable { onUpdate() })
         }
-        Icon(painterResource(R.drawable.ic_round_delete_24), null, tint = tint, modifier = Modifier.clickable { onDelete() }.padding(MaterialTheme.padding.extraSmall))
-        Icon(painterResource(R.drawable.ic_round_dots_vertical_24), null, tint = tint, modifier = Modifier.clickable { onSettings() }.padding(MaterialTheme.padding.extraSmall))
+        Icon(painterResource(R.drawable.ic_round_delete_24), null, tint = tint, modifier = Modifier.padding(end = 10.dp).clickable { onDelete() })
+        Icon(painterResource(R.drawable.ic_round_dots_vertical_24), null, tint = tint, modifier = Modifier.padding(end = 10.dp).clickable { onSettings() })
     }
 }
