@@ -1,5 +1,15 @@
 package ani.dantotsu.profile.notification
 
+import androidx.compose.material3.MaterialTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import ani.dantotsu.blurImage
+import android.widget.ImageView
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -134,13 +144,14 @@ class NotificationItem(
         var text by remember { mutableStateOf(ActivityItemBuilder.getContent(notification)) }
         var pending by remember { mutableStateOf(notificationType == NotificationType.FOLLOW_REQUEST && notification.pending != false && (notification.user?.id ?: notification.userId ?: 0) > 0) }
         var busy by rememberSaveable { mutableStateOf(false) }
-        Column(Modifier.fillMaxWidth().padding(horizontal = Dp(8f), vertical = Dp(6f))) {
-            NotificationCard(look, text, notificationType) { dialog(context, scope) }
-            if (pending) {
-                FollowRequestButtons(busy) { approve ->
-                    busy = true
-                    decideFollowRequest(scope, approve) { done, newText ->
-                        if (done) { pending = false; text = newText!! } else busy = false
+        Box(Modifier.fillMaxWidth().padding(Dp(8f))) {
+            NotificationCard(look, text, notificationType, onLongPress = { dialog(context, scope) }) {
+                if (pending) {
+                    FollowRequestButtons(busy) { approve ->
+                        busy = true
+                        decideFollowRequest(scope, approve) { done, newText ->
+                            if (done) { pending = false; text = newText!! } else busy = false
+                        }
                     }
                 }
             }
@@ -164,24 +175,54 @@ class NotificationItem(
         }
     }
 
+    /**
+     * item_notification: a nav_bg card with a blurred banner fading into it. Media cards are as tall
+     * as their cover plus margins (192dp), user cards 90dp; long text or the request buttons grow it.
+     */
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
-    private fun NotificationCard(look: Look, text: String, type: NotificationType, onLongPress: () -> Unit) {
-        val height = if (look.user) Dp(90f) else Dp(153f)
+    private fun NotificationCard(
+        look: Look,
+        text: String,
+        type: NotificationType,
+        onLongPress: () -> Unit,
+        actions: @Composable () -> Unit,
+    ) {
+        val banner = if (look.user) Dp(90f) else Dp(153f)
+        val minHeight = if (look.user || look.hideCover) banner else Dp(192f)
+        val click = Modifier.combinedClickable(onClick = { look.onBanner?.invoke() }, onLongClick = onLongPress)
         Box(
-            Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(Dp(24f))).combinedClickable(
-                onClick = { look.onBanner?.invoke() },
-                onLongClick = onLongPress,
-            ),
+            Modifier.fillMaxWidth().heightIn(min = minHeight).clip(RoundedCornerShape(Dp(24f)))
+                .background(colorResource(R.color.nav_bg)).then(click),
         ) {
-            NetworkImage(look.bannerUrl, Modifier.fillMaxSize().alpha(0.5f))
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))))
-            Row(Modifier.fillMaxSize().padding(horizontal = Dp(16f)), verticalAlignment = Alignment.CenterVertically) {
-                if (!look.hideCover) NotificationCover(look, onLongPress)
-                Column(Modifier.weight(1f).padding(start = Dp(12f), end = Dp(32f))) {
-                    Text(text, color = Color.White, fontSize = 13.sp, maxLines = if (look.user) 3 else 5, overflow = TextOverflow.Ellipsis)
-                    Text(ActivityItemBuilder.getDateTime(notification.createdAt), color = Color.White, fontSize = 11.sp, modifier = Modifier.alpha(0.7f))
-                }
+            AndroidView(
+                factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+                update = { blurImage(it, look.bannerUrl) },
+                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(banner),
+            )
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(banner).background(
+                    Brush.verticalGradient(listOf(colorResource(R.color.nav_bg_inv), colorResource(R.color.nav_bg)))
+                )
+            )
+            if (!look.hideCover) {
+                Box(Modifier.align(Alignment.CenterStart)) { NotificationCover(look, onLongPress) }
+            }
+            Column(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .padding(start = Dp(if (look.user) 90f else 125f), end = Dp(if (look.user) 48f else 8f), bottom = Dp(4f))
+                    .padding(Dp(8f)),
+            ) {
+                Text(
+                    text, color = MaterialTheme.colorScheme.onSurface, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                )
+                actions()
+                Text(
+                    ActivityItemBuilder.getDateTime(notification.createdAt), color = MaterialTheme.colorScheme.onSurface,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp),
+                    modifier = Modifier.align(Alignment.End).alpha(0.66f),
+                )
             }
             Icon(
                 painterResource(getNotificationTypeIcon(type)), null, tint = Color.White,
@@ -194,15 +235,21 @@ class NotificationItem(
     @Composable
     private fun NotificationCover(look: Look, onLongPress: () -> Unit) {
         if (look.user) {
-            Box(Modifier.size(Dp(64f)).clip(CircleShape).combinedClickable(onClick = { look.onCover?.invoke() }, onLongClick = onLongPress)) {
+            Box(
+                Modifier.padding(start = Dp(23f)).size(Dp(64f)).clip(CircleShape)
+                    .combinedClickable(onClick = { look.onCover?.invoke() }, onLongClick = onLongPress),
+            ) {
                 if (look.comment) {
-                    Icon(painterResource(R.drawable.ic_dantotsu_round), null, tint = Color.Unspecified, modifier = Modifier.fillMaxSize())
+                    Icon(painterResource(R.drawable.ic_dantotsu_round), null, tint = Color.Unspecified, modifier = Modifier.fillMaxSize().scale(1.4f))
                 } else {
                     NetworkImage(look.coverUrl, Modifier.fillMaxSize())
                 }
             }
         } else {
-            Box(Modifier.size(width = Dp(88f), height = Dp(128f)).clip(RoundedCornerShape(Dp(16f))).combinedClickable(onClick = { look.onCover?.invoke() ?: look.onBanner?.invoke() }, onLongClick = onLongPress)) {
+            Box(
+                Modifier.padding(Dp(16f)).size(width = Dp(108f), height = Dp(160f)).clip(RoundedCornerShape(Dp(16f)))
+                    .combinedClickable(onClick = { look.onCover?.invoke() ?: look.onBanner?.invoke() }, onLongClick = onLongPress),
+            ) {
                 NetworkImage(look.coverUrl, Modifier.fillMaxSize())
             }
         }
@@ -211,9 +258,15 @@ class NotificationItem(
     @Composable
     private fun FollowRequestButtons(busy: Boolean, onDecide: (approve: Boolean) -> Unit) {
         val context = LocalContext.current
-        Row(Modifier.fillMaxWidth().padding(top = Dp(4f)), horizontalArrangement = Arrangement.spacedBy(Dp(8f))) {
-            Button({ onDecide(true) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(context.getString(R.string.accept)) }
-            OutlinedButton({ onDecide(false) }, enabled = !busy, modifier = Modifier.weight(1f)) { Text(context.getString(R.string.decline)) }
+        val shape = RoundedCornerShape(Dp(10f))
+        val padding = androidx.compose.foundation.layout.PaddingValues(horizontal = Dp(12f))
+        Row(Modifier.padding(top = Dp(6f)), horizontalArrangement = Arrangement.spacedBy(Dp(8f))) {
+            androidx.compose.material3.FilledTonalButton(
+                { onDecide(true) }, enabled = !busy, shape = shape, contentPadding = padding, modifier = Modifier.height(Dp(34f)),
+            ) { Text(context.getString(R.string.accept), fontSize = 12.sp) }
+            OutlinedButton(
+                { onDecide(false) }, enabled = !busy, shape = shape, contentPadding = padding, modifier = Modifier.height(Dp(34f)),
+            ) { Text(context.getString(R.string.decline), fontSize = 12.sp) }
         }
     }
 
