@@ -224,3 +224,14 @@ internal fun DeleteSaveRow(onDelete: () -> Unit, onSave: () -> Unit) {
         ) { Text(stringResource(R.string.save), style = label) }
     }
 }
+
+@Composable
+internal fun EditorSwitch(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+        )
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = null)
+    }
+}

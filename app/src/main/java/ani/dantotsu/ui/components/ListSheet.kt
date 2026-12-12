@@ -151,6 +151,30 @@ fun InfoRow(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
     }
 }
 
+/** Icon + title/subtitle + chevron card, as the old item_media_info_card (28dp icon, 12dp corners, 1dp outline). */
+@Composable
+fun MediaInfoCard(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
+    SheetRowCard(onClick = onClick, corner = 12.dp, borderWidth = 1.dp) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 14.dp).size(28.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                )
+                Text(
+                    subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp), modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Icon(
+                painterResource(R.drawable.ic_round_arrow_forward_ios_24), null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 8.dp).size(20.dp),
+            )
+        }
+    }
+}
+
 private fun Modifier.clip10(): Modifier = this.then(Modifier.clip(RoundedCornerShape(10.dp)))
 private fun Modifier.background10(color: Color): Modifier = this.then(Modifier.background(color))
 
@@ -169,13 +193,13 @@ fun SearchSheet(
             Text(
                 title, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).wrapContentHeight(Alignment.Bottom),
             )
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                placeholder = { Text(stringResource(R.string.search)) },
+                label = { Text(stringResource(R.string.search)) },
                 trailingIcon = {
                     Icon(
                         painterResource(R.drawable.ic_round_search_24), null,
@@ -186,10 +210,10 @@ fun SearchSheet(
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                 textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                 shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
+                modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp),
             )
             if (loading) {
-                Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.large), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else {
                 content()
             }

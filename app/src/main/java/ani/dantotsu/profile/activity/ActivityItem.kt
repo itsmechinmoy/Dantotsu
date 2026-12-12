@@ -1,5 +1,10 @@
 package ani.dantotsu.profile.activity
 
+import ani.dantotsu.blurImage
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.layout.wrapContentHeight
 import android.content.Intent
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -36,7 +41,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.FragmentActivity
@@ -88,18 +93,18 @@ class ActivityItem(
         val rawText = rawTextOf()
         val (html, previews) = rememberLinkedHtml(rawText)
 
-        Column(Modifier.fillMaxWidth().padding(horizontal = Dp(12f), vertical = Dp(6f))) {
-            ActivityHeader(avatar, name, ownerId, isMessage && activity.isPrivate == true, tint)
-            if (isList) ListActivityBody(tint) else TextActivityBody(context, html, previews)
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Dp(4f))) {
-                LikeButton(liked, likeCount, userList, tint, scope, context) { isLiked, count -> liked = isLiked; likeCount = count }
-                RepliesButton(tint, context)
-                Box(Modifier.weight(1f))
-                OwnerActions(
-                    tint, context, scope, isMessage, pinned, subscribed,
-                    onPinned = { pinned = it }, onSubscribed = { subscribed = it },
-                )
-            }
+        // old item_activity: header row, content, action row, then (list activities) the banner card
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(MaterialTheme.colorScheme.surface)) {
+            ActivityHeader(
+                avatar, name, ownerId, isMessage && activity.isPrivate == true, tint,
+                liked, likeCount, userList, scope, context,
+            ) { isLiked, count -> liked = isLiked; likeCount = count }
+            if (!isList) TextActivityBody(context, html, previews)
+            OwnerActions(
+                context, scope, isMessage, pinned, subscribed,
+                onPinned = { pinned = it }, onSubscribed = { subscribed = it },
+            )
+            if (isList) ListActivityBody(ownerId)
         }
     }
 
@@ -137,60 +142,121 @@ class ActivityItem(
         return html to previews
     }
 
+    private fun semi(size: Int) = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = size.sp)
+
     @Composable
     private fun OwnerActions(
-        tint: Color, context: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, isMessage: Boolean,
+        context: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, isMessage: Boolean,
         pinned: Boolean, subscribed: Boolean, onPinned: (Boolean) -> Unit, onSubscribed: (Boolean) -> Unit,
     ) {
-        if (activity.userId == Anilist.userid) {
-            ToggleText(if (pinned) "Unpin" else "Pin") { togglePin(scope, onPinned) }
+        Row(Modifier.fillMaxWidth().padding(start = 52.dp, top = 4.dp)) {
+            if (canDelete()) ActionText(stringResource(R.string.delete), 12) { confirmDelete(context, scope) }
+            if (canEdit()) ActionText(stringResource(R.string.edit), 24) { openEditor(context, isMessage) }
+            if (activity.userId == Anilist.userid) {
+                ActionText(if (pinned) "Unpin" else "Pin", 24) { togglePin(scope, onPinned) }
+            }
+            if (Anilist.token != null) {
+                ActionText(if (subscribed) "Unsubscribe" else "Subscribe", 24) { toggleSubscription(scope, onSubscribed) }
+            }
         }
-        if (Anilist.token != null) {
-            ToggleText(if (subscribed) "Unsubscribe" else "Subscribe") { toggleSubscription(scope, onSubscribed) }
-        }
-        if (canEdit()) ActionIcon(R.drawable.ic_round_edit_note_24, tint) { openEditor(context, isMessage) }
-        if (canDelete()) ActionIcon(R.drawable.ic_round_delete_24, tint) { confirmDelete(context, scope) }
     }
 
     @Composable
-    private fun ActivityHeader(avatar: String?, name: String?, ownerId: Int?, locked: Boolean, tint: Color) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    private fun ActionText(label: String, start: Int, onClick: () -> Unit) {
+        Text(
+            label, color = MaterialTheme.colorScheme.onBackground, style = semi(12),
+            modifier = Modifier.padding(start = start.dp).height(24.dp).alpha(0.6f).clickable(onClick = onClick)
+                .wrapContentHeight(Alignment.CenterVertically),
+        )
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun ActivityHeader(
+        avatar: String?, name: String?, ownerId: Int?, locked: Boolean, tint: Color,
+        liked: Boolean, likeCount: Int, userList: ArrayList<User>,
+        scope: kotlinx.coroutines.CoroutineScope, context: android.content.Context,
+        onLike: (Boolean, Int) -> Unit,
+    ) {
+        val opp = colorResource(R.color.bg_opp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             NetworkImage(
                 avatar,
-                Modifier.size(Dp(44f)).clip(CircleShape).clickable { clickCallback(ownerId ?: -1, "USER") },
+                Modifier.padding(start = 12.dp).size(42.dp).clip(CircleShape).clickable { clickCallback(ownerId ?: -1, "USER") },
             )
-            Column(Modifier.weight(1f).padding(start = Dp(10f))) {
+            Row(Modifier.weight(1f).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    name ?: "", color = tint, fontSize = 15.sp,
-                    modifier = Modifier.clickable { clickCallback(ownerId ?: -1, "USER") },
+                    name ?: "", color = tint, style = semi(15), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 4.dp, ).clickable { clickCallback(ownerId ?: -1, "USER") },
                 )
-                Text(ActivityItemBuilder.getDateTime(activity.createdAt), color = tint, fontSize = 11.sp, modifier = Modifier.alpha(0.58f))
+                Text("\u2022", color = tint, style = semi(16), modifier = Modifier.padding(end = 4.dp).alpha(0.6f))
+                Text(ActivityItemBuilder.getDateTime(activity.createdAt), color = tint, style = semi(14), modifier = Modifier.padding(end = 4.dp))
+                if (locked) Icon(painterResource(R.drawable.ic_round_lock_24), null, tint = tint, modifier = Modifier.size(24.dp).padding(4.dp).alpha(0.6f))
             }
-            if (locked) Icon(painterResource(R.drawable.ic_round_lock_24), null, tint = tint, modifier = Modifier.size(Dp(18f)))
+            Column(
+                Modifier.padding(end = 12.dp).clickable {
+                    RepliesBottomDialog.newInstance(activity.id)
+                        .show((context as FragmentActivity).supportFragmentManager, "replies")
+                },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(painterResource(R.drawable.ic_round_comment_24), null, tint = opp, modifier = Modifier.size(18.dp))
+                Text(activity.replyCount.toString(), color = tint, style = semi(12))
+            }
+            Column(
+                Modifier.padding(end = 12.dp).combinedClickable(
+                    onClick = { toggleLike(scope, onLike) },
+                    onLongClick = {
+                        UsersDialogFragment().apply {
+                            userList(userList)
+                            show((context as FragmentActivity).supportFragmentManager, "dialog")
+                        }
+                    },
+                ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_round_favorite_24), null,
+                    tint = if (liked) colorResource(R.color.yt_red) else opp, modifier = Modifier.size(18.dp),
+                )
+                Text(likeCount.toString(), color = tint, style = semi(12))
+            }
         }
     }
 
     @Composable
-    private fun ListActivityBody(tint: Color) {
+    private fun ListActivityBody(ownerId: Int?) {
         val cover = activity.media?.coverImage?.large
-        Box(Modifier.fillMaxWidth().padding(top = Dp(8f)).height(Dp(110f)).clip(RoundedCornerShape(Dp(16f)))) {
-            NetworkImage(activity.media?.bannerImage ?: cover, Modifier.fillMaxSize().alpha(0.5f))
-            Row(Modifier.fillMaxSize().padding(Dp(8f)), verticalAlignment = Alignment.CenterVertically) {
-                NetworkImage(
-                    cover,
-                    Modifier.size(width = Dp(64f), height = Dp(94f)).clip(RoundedCornerShape(Dp(10f)))
-                        .clickable { clickCallback(activity.media?.id ?: -1, "MEDIA") },
+        val banner = activity.media?.bannerImage
+        Box(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colorResource(R.color.nav_bg))) {
+                AndroidView(
+                    factory = { ctx -> android.widget.ImageView(ctx).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP } },
+                    update = { blurImage(it, banner ?: cover) },
+                    modifier = Modifier.fillMaxWidth().height(152.dp),
                 )
-                Column(Modifier.weight(1f).padding(start = Dp(12f))) {
+                AndroidView(
+                    factory = { ctx -> android.widget.ImageView(ctx).apply { setImageResource(R.drawable.linear_gradient_nav) } },
+                    modifier = Modifier.fillMaxWidth().height(153.dp),
+                )
+                Box(
+                    Modifier.align(Alignment.CenterStart).padding(16.dp).clip(RoundedCornerShape(16.dp))
+                        .background(colorResource(R.color.bg_white))
+                        .clickable { clickCallback(activity.media?.id ?: -1, "MEDIA") },
+                ) {
+                    NetworkImage(cover, Modifier.size(width = 108.dp, height = 160.dp))
+                }
+                Column(Modifier.align(Alignment.BottomStart).padding(start = 128.dp, end = 8.dp, bottom = 8.dp).padding(8.dp)) {
                     Text(
-                        "${activity.user?.name} ${activity.status} ${activity.progress ?: activity.media?.title?.userPreferred}",
-                        color = tint, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        activity.media?.title?.userPreferred ?: "", color = MaterialTheme.colorScheme.onBackground,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { clickCallback(activity.media?.id ?: -1, "MEDIA") },
                     )
                     Text(
-                        activity.media?.title?.userPreferred ?: "", color = MaterialTheme.colorScheme.primary,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
-                        modifier = Modifier.clickable { clickCallback(activity.media?.id ?: -1, "MEDIA") },
+                        "${activity.user?.name} ${activity.status} ${activity.progress ?: activity.media?.title?.userPreferred}",
+                        color = colorResource(R.color.bg_opp), style = semi(14), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 10.dp).alpha(0.66f),
                     )
                 }
             }
@@ -200,59 +266,29 @@ class ActivityItem(
     @Composable
     private fun TextActivityBody(context: android.content.Context, html: String, previews: List<Media>) {
         val markwon = remember { buildMarkwon(context, false) }
-        MarkdownText(markwon, html, Modifier.padding(vertical = Dp(6f)))
-        previews.forEach { media ->
-            AndroidView({ ctx -> AnilistLinkPreviewView(ctx).also { it.setMediaData(media) } }, Modifier.fillMaxWidth())
+        val color = MaterialTheme.colorScheme.onBackground.toArgb()
+        val bg = MaterialTheme.colorScheme.background.toArgb()
+        AndroidView(
+            factory = { ctx ->
+                android.widget.TextView(ctx).apply {
+                    textSize = 12f
+                    androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.poppins_semi_bold)?.let { typeface = it }
+                    setBackgroundColor(bg)
+                }
+            },
+            update = {
+                it.setTextColor(color)
+                markwon.setMarkdown(it, html)
+            },
+            modifier = Modifier.fillMaxWidth().padding(start = 64.dp, end = 16.dp),
+        )
+        if (previews.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                previews.forEach { media ->
+                    AndroidView({ ctx -> AnilistLinkPreviewView(ctx).also { it.setMediaData(media) } }, Modifier.fillMaxWidth())
+                }
+            }
         }
-    }
-
-    @Composable
-    private fun LikeButton(
-        liked: Boolean, likeCount: Int, userList: ArrayList<User>, tint: Color,
-        scope: kotlinx.coroutines.CoroutineScope, context: android.content.Context, onChanged: (Boolean, Int) -> Unit,
-    ) {
-        Row(
-            Modifier.combinedClickable(
-                onClick = { toggleLike(scope, onChanged) },
-                onLongClick = {
-                    UsersDialogFragment().apply {
-                        userList(userList)
-                        show((context as FragmentActivity).supportFragmentManager, "dialog")
-                    }
-                },
-            ).padding(Dp(4f)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_round_favorite_24), null,
-                tint = if (liked) colorResource(R.color.yt_red) else tint, modifier = Modifier.size(Dp(20f)),
-            )
-            Text(likeCount.toString(), color = tint, fontSize = 13.sp, modifier = Modifier.padding(start = Dp(4f)))
-        }
-    }
-
-    @Composable
-    private fun RepliesButton(tint: Color, context: android.content.Context) {
-        Row(
-            Modifier.padding(start = Dp(12f)).clickable {
-                RepliesBottomDialog.newInstance(activity.id)
-                    .show((context as FragmentActivity).supportFragmentManager, "replies")
-            }.padding(Dp(4f)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(painterResource(R.drawable.ic_round_comment_24), null, tint = tint, modifier = Modifier.size(Dp(20f)))
-            Text(activity.replyCount.toString(), color = tint, fontSize = 13.sp, modifier = Modifier.padding(start = Dp(4f)))
-        }
-    }
-
-    @Composable
-    private fun ToggleText(label: String, onClick: () -> Unit) {
-        Text(label, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, modifier = Modifier.clickable(onClick = onClick).padding(Dp(6f)))
-    }
-
-    @Composable
-    private fun ActionIcon(icon: Int, tint: Color, onClick: () -> Unit) {
-        Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(Dp(32f)).clickable(onClick = onClick).padding(Dp(4f)))
     }
 
     private fun toggleLike(scope: kotlinx.coroutines.CoroutineScope, onChanged: (Boolean, Int) -> Unit) {

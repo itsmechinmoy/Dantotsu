@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,7 +68,7 @@ class UsersDialogFragment : ComposeBottomSheetFragment() {
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-                modifier = Modifier.fillMaxWidth().height(48.dp).padding(top = 14.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).wrapContentHeight(Alignment.Bottom),
             )
             LazyColumn(contentPadding = PaddingValues(16.dp)) {
                 items(userList) { UserCard(it) }
@@ -107,10 +108,9 @@ internal fun UserCard(user: User) {
             },
     ) {
         NetworkImage(if (rescueMode) user.pfp else user.banner ?: user.pfp, Modifier.fillMaxSize())
-        Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(colorResource(R.color.nav_bg_inv), colorResource(R.color.nav_bg)))
-            )
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { ctx -> android.widget.ImageView(ctx).apply { setImageResource(R.drawable.linear_gradient_nav) } },
+            modifier = Modifier.fillMaxWidth().height(92.dp),
         )
         NetworkImage(
             user.pfp,

@@ -485,7 +485,7 @@ class MediaInfoFragment : Fragment() {
 
     @Composable
     private fun MainInfo(m: Media) {
-        Column(Modifier.padding(horizontal = 32.dp, vertical = 8.dp)) {
+        Column(Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 16.dp)) {
             if (m.anime != null) CountdownIfAiring(m)
             InfoRow(stringResource(R.string.mean_score), (m.meanScore?.let { (it / 10.0).toString() } ?: "??") + " " + stringResource(R.string.score_suffix))
             InfoRow(stringResource(R.string.status_title), m.status ?: "")
@@ -542,8 +542,8 @@ class MediaInfoFragment : Fragment() {
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
     private fun NameRows(m: Media) {
-        if (m.name != null) InfoRow(stringResource(R.string.name_romaji), m.nameRomaji, onLongClick = { copyToClipboard(m.nameRomaji) })
-        InfoRow(stringResource(R.string.name), m.name ?: m.nameRomaji, onLongClick = { copyToClipboard(m.name ?: m.nameRomaji) })
+        if (m.name != null) InfoRow(stringResource(R.string.name_romaji), m.nameRomaji, stacked = true, onLongClick = { copyToClipboard(m.nameRomaji) })
+        InfoRow(stringResource(R.string.name), m.name ?: m.nameRomaji, stacked = true, onLongClick = { copyToClipboard(m.name ?: m.nameRomaji) })
     }
 
     @Composable
@@ -572,7 +572,7 @@ class MediaInfoFragment : Fragment() {
     @Composable
     private fun Detail(title: String, body: String) {
         InfoHeading(title)
-        Text(body, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 32.dp, vertical = 4.dp))
+        Text(body, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp))
     }
 
     @OptIn(ExperimentalFoundationApi::class)

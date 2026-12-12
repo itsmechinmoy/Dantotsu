@@ -1,5 +1,14 @@
 package ani.dantotsu.profile.activity
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -75,24 +84,25 @@ class ActivityReplyItem(
                 }
             }
         }
-        Column(Modifier.fillMaxWidth().padding(Dp(8f))) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        fun semi(size: Int) = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = size.sp)
+        val opp = colorResource(R.color.bg_opp)
+        // old item_activity_reply
+        Column(Modifier.fillMaxWidth().padding(start = 8.dp, top = 16.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 NetworkImage(
                     reply.user.avatar?.medium,
-                    Modifier.size(Dp(36f)).clip(CircleShape).clickable { clickCallback(reply.userId, "USER") },
+                    Modifier.padding(start = 12.dp).size(42.dp).clip(CircleShape).clickable { clickCallback(reply.userId, "USER") },
                 )
-                Column(Modifier.weight(1f).padding(start = Dp(8f))) {
+                Row(Modifier.weight(1f).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        reply.user.name ?: "", color = tint, fontSize = 14.sp,
-                        modifier = Modifier.clickable { clickCallback(reply.userId, "USER") },
+                        reply.user.name ?: "", color = tint, style = semi(15), maxLines = 1,
+                        modifier = Modifier.padding(end = 4.dp).clickable { clickCallback(reply.userId, "USER") },
                     )
-                    Text(ActivityItemBuilder.getDateTime(reply.createdAt), color = tint, fontSize = 11.sp, modifier = Modifier.alpha(0.58f))
+                    Text("\u2022", color = tint, style = semi(16), modifier = Modifier.padding(end = 4.dp).alpha(0.6f))
+                    Text(ActivityItemBuilder.getDateTime(reply.createdAt), color = tint, style = semi(14), maxLines = 1)
                 }
-            }
-            MarkdownText(markwon, getBasicAniHTML(reply.text ?: ""), Modifier.padding(vertical = Dp(6f)))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    Modifier.combinedClickable(
+                Column(
+                    Modifier.padding(end = 20.dp).combinedClickable(
                         onClick = {
                             scope.launch {
                                 val res = Anilist.mutation.toggleLike(reply.id, "ACTIVITY_REPLY")
@@ -114,69 +124,86 @@ class ActivityReplyItem(
                                 show(fragActivity.supportFragmentManager, "dialog")
                             }
                         },
-                    ).padding(Dp(4f)),
-                    verticalAlignment = Alignment.CenterVertically,
+                    ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Icon(
                         painterResource(R.drawable.ic_round_favorite_24), null,
-                        tint = if (liked) colorResource(R.color.yt_red) else tint, modifier = Modifier.size(Dp(20f)),
+                        tint = if (liked) colorResource(R.color.yt_red) else opp, modifier = Modifier.size(18.dp),
                     )
-                    Text(likeCount.toString(), color = tint, fontSize = 13.sp, modifier = Modifier.padding(start = Dp(4f)))
+                    Text(likeCount.toString(), color = tint, style = semi(12), textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(18.dp))
                 }
-                Icon(
-                    painterResource(R.drawable.ic_round_reply_24), null, tint = tint,
-                    modifier = Modifier.padding(start = Dp(12f)).size(Dp(24f)).clickable {
+            }
+            val bodyColor = tint.toArgb()
+            androidx.compose.ui.viewinterop.AndroidView(
+                factory = { ctx ->
+                    android.widget.TextView(ctx).apply {
+                        textSize = 12f
+                        androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.poppins_semi_bold)?.let { typeface = it }
+                    }
+                },
+                update = {
+                    it.setTextColor(bodyColor)
+                    markwon.setMarkdown(it, getBasicAniHTML(reply.text ?: ""))
+                },
+                modifier = Modifier.fillMaxWidth().padding(start = 64.dp, end = 16.dp),
+            )
+            Row(Modifier.fillMaxWidth().padding(start = 52.dp, top = 4.dp)) {
+                ReplyAction(stringResource(R.string.reply)) {
+                    ContextCompat.startActivity(
+                        context,
+                        Intent(context, ActivityMarkdownCreator::class.java)
+                            .putExtra("type", "replyActivity")
+                            .putExtra("parentId", parentId)
+                            .putExtra("other", "@${reply.user.name} "),
+                        null
+                    )
+                }
+                if (own) {
+                    ReplyAction(stringResource(R.string.delete)) {
+                        context.customAlertDialog().apply {
+                            setTitle(R.string.delete)
+                            setMessage(context.getString(R.string.delete_reply_confirm))
+                            setPosButton(R.string.delete) {
+                                scope.launch {
+                                    val res = Anilist.mutation.deleteActivityReply(reply.id)
+                                    withContext(Dispatchers.Main) {
+                                        if (res) {
+                                            snackString("Deleted")
+                                            parentAdapter.remove(this@ActivityReplyItem)
+                                        } else {
+                                            snackString("Failed to delete")
+                                        }
+                                    }
+                                }
+                            }
+                            setNegButton(R.string.cancel)
+                            show()
+                        }
+                    }
+                    ReplyAction(stringResource(R.string.edit)) {
                         ContextCompat.startActivity(
                             context,
                             Intent(context, ActivityMarkdownCreator::class.java)
                                 .putExtra("type", "replyActivity")
                                 .putExtra("parentId", parentId)
-                                .putExtra("other", "@${reply.user.name} "),
+                                .putExtra("other", reply.text)
+                                .putExtra("edit", reply.id),
                             null
                         )
-                    },
-                )
-                if (own) {
-                    Icon(
-                        painterResource(R.drawable.ic_round_edit_note_24), null, tint = tint,
-                        modifier = Modifier.padding(start = Dp(12f)).size(Dp(24f)).clickable {
-                            ContextCompat.startActivity(
-                                context,
-                                Intent(context, ActivityMarkdownCreator::class.java)
-                                    .putExtra("type", "replyActivity")
-                                    .putExtra("parentId", parentId)
-                                    .putExtra("other", reply.text)
-                                    .putExtra("edit", reply.id),
-                                null
-                            )
-                        },
-                    )
-                    Icon(
-                        painterResource(R.drawable.ic_round_delete_24), null, tint = tint,
-                        modifier = Modifier.padding(start = Dp(12f)).size(Dp(24f)).clickable {
-                            context.customAlertDialog().apply {
-                                setTitle(R.string.delete)
-                                setMessage(context.getString(R.string.delete_reply_confirm))
-                                setPosButton(R.string.delete) {
-                                    scope.launch {
-                                        val res = Anilist.mutation.deleteActivityReply(reply.id)
-                                        withContext(Dispatchers.Main) {
-                                            if (res) {
-                                                snackString("Deleted")
-                                                parentAdapter.remove(this@ActivityReplyItem)
-                                            } else {
-                                                snackString("Failed to delete")
-                                            }
-                                        }
-                                    }
-                                }
-                                setNegButton(R.string.cancel)
-                                show()
-                            }
-                        },
-                    )
+                    }
                 }
             }
         }
+    }
+
+    @Composable
+    private fun ReplyAction(label: String, onClick: () -> Unit) {
+        Text(
+            label, color = MaterialTheme.colorScheme.onBackground,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+            modifier = Modifier.padding(start = 12.dp).height(24.dp).alpha(0.6f).clickable(onClick = onClick)
+                .wrapContentHeight(Alignment.CenterVertically),
+        )
     }
 }

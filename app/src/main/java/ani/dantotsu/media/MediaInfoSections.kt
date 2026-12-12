@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
 import android.annotation.SuppressLint
@@ -79,17 +81,30 @@ fun InfoHeading(text: String, modifier: Modifier = Modifier) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun InfoRow(label: String, value: String, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null) {
-    Row(
-        Modifier.fillMaxWidth().then(
-            if (onClick != null || onLongClick != null) Modifier.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick) else Modifier
-        ).padding(vertical = 4.dp),
-    ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurface, style = Bold14, modifier = Modifier.weight(1f).alpha(0.7f))
-        Text(
-            value, color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-            fontSize = 14.sp, modifier = Modifier.weight(1.4f),
-        )
+fun InfoRow(
+    label: String, value: String, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null,
+    stacked: Boolean = false,
+) {
+    // old fragment_media_info TableRow: 24dp tall, dim bold label, Poppins-bold value aligned to the end
+    val click = if (onClick != null || onLongClick != null) {
+        Modifier.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick)
+    } else Modifier
+    val labelStyle = TextStyle(fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    val valueStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    val valueColor = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    if (stacked) {
+        Column(Modifier.fillMaxWidth().then(click)) {
+            Text(label, color = MaterialTheme.colorScheme.onSurface, style = labelStyle, modifier = Modifier.alpha(0.58f))
+            Text(value, color = valueColor, style = valueStyle)
+        }
+    } else {
+        Row(Modifier.fillMaxWidth().heightIn(min = 24.dp).then(click), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = MaterialTheme.colorScheme.onSurface, style = labelStyle, modifier = Modifier.alpha(0.58f))
+            Text(
+                value, color = valueColor, style = valueStyle, textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
+        }
     }
 }
 

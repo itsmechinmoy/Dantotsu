@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.unit.dp
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -9,7 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import ani.dantotsu.R
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
-import ani.dantotsu.ui.components.InfoRow
+import ani.dantotsu.ui.components.MediaInfoCard
 import ani.dantotsu.ui.components.ListSheetFrame
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -36,10 +37,10 @@ class MediaInfoBottomDialog : ComposeBottomSheetFragment() {
         val context = LocalContext.current
         val dateFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
         ListSheetFrame(title = dialogTitle) {
-            LazyColumn {
+            LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp)) {
                 watchOrders?.let { list ->
                     items(list) { item ->
-                        InfoRow(R.drawable.ic_round_movie_filter_24, item.name, item.relationType.ifBlank { "Anime" }) {
+                        MediaInfoCard(R.drawable.ic_round_movie_filter_24, item.name, item.relationType.ifBlank { "Anime" }) {
                             val anilistId = item.anilistId.toIntOrNull()
                             if (anilistId != null && anilistId > 0) {
                                 context.startActivity(
@@ -53,7 +54,7 @@ class MediaInfoBottomDialog : ComposeBottomSheetFragment() {
                     items(list) { item ->
                         val dateStr = item.date?.let { dateFormat.format(it) } ?: ""
                         val read = context.getString(R.string.read_article)
-                        InfoRow(
+                        MediaInfoCard(
                             R.drawable.ic_round_menu_book_24, item.title,
                             if (dateStr.isNotEmpty()) "$dateStr • $read" else read,
                         ) {

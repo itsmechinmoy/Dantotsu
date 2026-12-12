@@ -298,17 +298,6 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         }
     }
 
-    @Composable
-    private fun EditorSwitch(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-        Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
-            )
-            androidx.compose.material3.Switch(checked = checked, onCheckedChange = null)
-        }
-    }
-
     private suspend fun executeSaveMedia(
         media: Media,
         statuses: Array<String>,

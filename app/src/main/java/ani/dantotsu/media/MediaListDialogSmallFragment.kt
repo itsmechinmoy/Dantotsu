@@ -93,7 +93,7 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 EditorTitle()
-                DropdownLine(stringResource(R.string.status), statusStrings.toList(), status) { status = it }
+                EditorDropdown(stringResource(R.string.status), R.drawable.ic_round_playlist_play_24, statusStrings.toList(), status) { status = it }
                 ProgressRow(
                     progress, total, { progress = it },
                     onPlus = {
@@ -109,9 +109,9 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                 )
                 ScoreField(score) { score = it }
                 if (!rescue) {
-                    SwitchLine(stringResource(R.string.list_private), null, private) { private = it; media.isListPrivate = it }
+                    EditorSwitch(stringResource(R.string.list_private), private) { private = it; media.isListPrivate = it }
                 }
-                SwitchLine(stringResource(R.string.hide_in_home_screen), null, hide) { hide = it; hideChanged = true }
+                EditorSwitch(stringResource(R.string.hide_in_home_screen), hide) { hide = it; hideChanged = true }
                 DeleteSaveRow(
                     onDelete = { scope.launch { deleteListEntry(media, scope) { dismissAllowingStateLoss() } } },
                     onSave = {
