@@ -80,7 +80,7 @@ fun InfoHeading(text: String, modifier: Modifier = Modifier) {
     Text(
         text, color = MaterialTheme.colorScheme.onSurface,
         style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-        modifier = modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+        modifier = modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp),
     )
 }
 
@@ -89,6 +89,8 @@ fun InfoHeading(text: String, modifier: Modifier = Modifier) {
 fun InfoRow(
     label: String, value: String, onClick: (() -> Unit)? = null, onLongClick: (() -> Unit)? = null,
     stacked: Boolean = false,
+    accent: Boolean = onClick != null,
+    suffix: String? = null,
 ) {
     // old fragment_media_info TableRow: 24dp tall, dim bold label, Poppins-bold value aligned to the end
     val click = if (onClick != null || onLongClick != null) {
@@ -96,7 +98,7 @@ fun InfoRow(
     } else Modifier
     val labelStyle = TextStyle(fontWeight = FontWeight.Bold, fontSize = 14.sp)
     val valueStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-    val valueColor = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val valueColor = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     if (stacked) {
         Column(Modifier.fillMaxWidth().then(click)) {
             Text(label, color = MaterialTheme.colorScheme.onSurface, style = labelStyle, modifier = Modifier.alpha(0.58f))
@@ -109,7 +111,29 @@ fun InfoRow(
                 value, color = valueColor, style = valueStyle, textAlign = TextAlign.End,
                 modifier = Modifier.weight(1f).padding(start = 8.dp),
             )
+            suffix?.let { Text(it, color = MaterialTheme.colorScheme.onSurface, style = valueStyle) }
         }
+    }
+}
+
+/** The TableRow with the CC and microphone icons beside the subbed and dubbed episode counts. */
+@Composable
+fun SubDubInfoRow(sub: Int, dub: Int) {
+    val color = MaterialTheme.colorScheme.onSurface
+    val value = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    @Composable
+    fun Count(icon: Int, count: Int) {
+        Icon(painterResource(icon), null, tint = color, modifier = Modifier.size(17.dp))
+        Text(count.toString(), color = color, style = value, modifier = Modifier.padding(start = 5.dp))
+    }
+    Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.sub_dub_label), color = color,
+            style = TextStyle(fontWeight = FontWeight.Bold, fontSize = 14.sp), modifier = Modifier.weight(1f).alpha(0.58f),
+        )
+        if (sub > 0) Count(R.drawable.ic_sub_cc_outline_24, sub)
+        if (sub > 0 && dub > 0) Text("|", color = color, style = value, modifier = Modifier.padding(horizontal = 8.dp).alpha(0.45f))
+        if (dub > 0) Count(R.drawable.ic_dub_mic_outline_24, dub)
     }
 }
 
@@ -134,7 +158,7 @@ fun ChipSection(title: String, chips: List<InfoChip>, titleIcon: Int? = null, on
         }
         // old item_title_chipgroup: a single horizontally scrolling ChipGroup of Material chips
         Row(
-            Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 28.dp),
+            Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             chips.forEach { chip ->
@@ -206,8 +230,12 @@ fun VerticalCards(title: String, onMore: () -> Unit, content: @Composable () -> 
 }
 
 @Composable
-fun QuelCard(title: String, image: String?, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.height(72.dp).widthIn(max = 256.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+fun QuelCard(title: String, image: String?, modifier: Modifier, primaryLine: Boolean = false, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier.height(72.dp).clip(shape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
         NetworkImage(image, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -215,18 +243,23 @@ fun QuelCard(title: String, image: String?, modifier: Modifier, onClick: () -> U
                 title.uppercase(), color = Color.White,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
             )
-            Box(Modifier.size(width = 64.dp, height = 2.dp).background(MaterialTheme.colorScheme.secondary))
+            Box(
+                Modifier.size(width = 64.dp, height = 2.dp)
+                    .background(if (primaryLine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary)
+            )
         }
     }
 }
 
 @Composable
 fun QuelRow(first: Triple<String, String?, () -> Unit>?, second: Triple<String, String?, () -> Unit>?) {
-    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        listOf(first, second).forEach { q ->
-            if (q != null) QuelCard(q.first, q.second, Modifier.weight(1f), q.third)
-            else Box(Modifier.weight(1f))
-        }
+    // item_quels: 24dp container margin plus 8dp around each card; a lone card takes the whole row, up to 256dp
+    Row(
+        Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+    ) {
+        first?.let { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { QuelCard(it.first, it.second, Modifier.widthIn(max = 256.dp).fillMaxWidth(), onClick = it.third) } }
+        second?.let { Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { QuelCard(it.first, it.second, Modifier.widthIn(max = 256.dp).fillMaxWidth(), primaryLine = true, onClick = it.third) } }
     }
 }
 
@@ -264,7 +297,7 @@ fun TrailerSection(trailerId: String, chrome: WebChromeClient) {
                     }
                 },
                 onRelease = { it.destroy() },
-                modifier = Modifier.padding(horizontal = 32.dp).widthIn(max = 384.dp).fillMaxWidth().height(216.dp).clip(RoundedCornerShape(16.dp)),
+                modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp).widthIn(max = 384.dp).fillMaxWidth().height(216.dp).clip(RoundedCornerShape(16.dp)),
             )
         }
     }

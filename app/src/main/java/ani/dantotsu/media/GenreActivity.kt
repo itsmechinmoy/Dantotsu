@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.border
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.os.Bundle
@@ -144,7 +145,8 @@ class GenreActivity : AppCompatActivity() {
 @Composable
 fun GenreCard(name: String, image: String?, height: androidx.compose.ui.unit.Dp, onClick: () -> Unit) {
     Box(
-        Modifier.padding(MaterialTheme.padding.small).fillMaxWidth().height(height).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        Modifier.padding(MaterialTheme.padding.small).fillMaxWidth().height(height).clip(RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         NetworkImage(image ?: "", Modifier.fillMaxSize())

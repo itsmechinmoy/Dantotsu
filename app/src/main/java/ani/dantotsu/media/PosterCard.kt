@@ -45,20 +45,21 @@ fun PosterCard(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
-    Column(Modifier.width(110.dp).padding(horizontal = 4.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
-        NetworkImage(image, Modifier.padding(6.dp).size(width = 102.dp, height = 154.dp).clip(RoundedCornerShape(16.dp)))
+    // item_character: 114dp wide with a 102x154 cover; the labels start 8dp in and are as wide as the cover
+    Column(Modifier.width(114.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(bottom = 8.dp)) {
+        NetworkImage(image, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).size(width = 102.dp, height = 154.dp).clip(RoundedCornerShape(16.dp)))
         Text(
             title ?: "", color = MaterialTheme.colorScheme.onBackground,
             maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
             style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
-            modifier = Modifier.padding(horizontal = 6.dp),
+            modifier = Modifier.padding(start = 8.dp).width(102.dp),
         )
         if (!subtitle.isNullOrBlank() && subtitle != "null") {
             Text(
-                subtitle, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                subtitle.uppercase(), color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.End,
                 style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp, fontStyle = FontStyle.Italic),
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).alpha(0.58f),
+                modifier = Modifier.padding(start = 8.dp).width(102.dp).alpha(0.58f),
             )
         }
     }

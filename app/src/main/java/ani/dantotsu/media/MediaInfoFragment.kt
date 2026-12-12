@@ -1,5 +1,8 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import ani.dantotsu.ui.theme.padding
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
@@ -487,7 +490,10 @@ class MediaInfoFragment : Fragment() {
     private fun MainInfo(m: Media) {
         Column(Modifier.padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 16.dp)) {
             if (m.anime != null) CountdownIfAiring(m)
-            InfoRow(stringResource(R.string.mean_score), (m.meanScore?.let { (it / 10.0).toString() } ?: "??") + " " + stringResource(R.string.score_suffix))
+            InfoRow(
+                stringResource(R.string.mean_score), m.meanScore?.let { (it / 10.0).toString() } ?: "??",
+                accent = true, suffix = stringResource(R.string.score_suffix),
+            )
             InfoRow(stringResource(R.string.status_title), m.status ?: "")
             InfoRow(stringResource(if (m.anime != null) R.string.total_eps else R.string.total_chaps), totalCount(m))
             SubDubRow()
@@ -516,23 +522,20 @@ class MediaInfoFragment : Fragment() {
     private fun SubDubRow() {
         val (sub, dub) = subDub.value ?: return
         if (sub <= 0 && dub <= 0) return
-        InfoRow(
-            stringResource(R.string.sub_dub_label),
-            listOfNotNull(sub.takeIf { it > 0 }?.let { "SUB $it" }, dub.takeIf { it > 0 }?.let { "DUB $it" }).joinToString("  |  ")
-        )
+        SubDubInfoRow(sub, dub)
     }
 
     @Composable
     private fun PeopleRows(m: Media) {
         m.anime?.mainStudio?.let { studio ->
-            InfoRow(stringResource(R.string.main_studio), studio.name, onClick = {
+            InfoRow(stringResource(R.string.main_studio), studio.name, accent = true, onClick = {
                 ContextCompat.startActivity(requireActivity(), Intent(requireContext(), StudioActivity::class.java).putExtra("studio", studio as Serializable), null)
             })
         }
         val author = m.anime?.author ?: m.manga?.author ?: return
         val open = m.anime != null || !offlineMode
         val onClick: (() -> Unit)? = if (open) { { openAuthor(author) } } else null
-        InfoRow(stringResource(R.string.author), author.name ?: "", onClick = onClick)
+        InfoRow(stringResource(R.string.author), author.name ?: "", onClick = onClick, accent = true)
     }
 
     private fun openAuthor(author: Author) {
@@ -542,6 +545,7 @@ class MediaInfoFragment : Fragment() {
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
     private fun NameRows(m: Media) {
+        Spacer(Modifier.height(16.dp))
         if (m.name != null) InfoRow(stringResource(R.string.name_romaji), m.nameRomaji, stacked = true, onLongClick = { copyToClipboard(m.nameRomaji) })
         InfoRow(stringResource(R.string.name), m.name ?: m.nameRomaji, stacked = true, onLongClick = { copyToClipboard(m.name ?: m.nameRomaji) })
     }
@@ -551,11 +555,11 @@ class MediaInfoFragment : Fragment() {
         val html = (m.description ?: "null").replace("\\n", "<br>").replace("\\\"", "\"")
         val text = if (html == "null") AnnotatedString(stringResource(R.string.no_description_available)) else AnnotatedString.fromHtml(html)
         var expanded by remember(m.id) { mutableStateOf(false) }
-        InfoHeading(stringResource(R.string.description))
+        DetailHeading(stringResource(R.string.description))
         Text(
             text, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp,
             maxLines = if (expanded) 100 else 5, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 32.dp).animateContentSize().clickable { expanded = !expanded },
+            modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp).animateContentSize().clickable { expanded = !expanded },
         )
     }
 
@@ -570,8 +574,16 @@ class MediaInfoFragment : Fragment() {
     }
 
     @Composable
+    private fun DetailHeading(title: String) {
+        Text(
+            title, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 32.dp),
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+        )
+    }
+
+    @Composable
     private fun Detail(title: String, body: String) {
-        InfoHeading(title)
+        DetailHeading(title)
         Text(body, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp))
     }
 
