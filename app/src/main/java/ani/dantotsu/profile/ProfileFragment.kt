@@ -1,5 +1,7 @@
 package ani.dantotsu.profile
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.alpha
 import ani.dantotsu.ui.theme.padding
 import android.annotation.SuppressLint
 import android.os.Bundle
@@ -114,9 +116,12 @@ class ProfileFragment : Fragment() {
 
     @Composable
     private fun StatRow(label: String, value: String) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-            Text(label, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f), fontSize = 14.sp)
-            Text(value, color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.fillMaxWidth().height(24.dp)) {
+            Text(label, color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.alpha(0.58f))
+            Text(
+                value, color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.End, modifier = Modifier.weight(1f),
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            )
         }
     }
 
@@ -126,32 +131,33 @@ class ProfileFragment : Fragment() {
         val isOther = user.id != Anilist.userid
         LazyColumn(
             Modifier.fillMaxSize().nestedScroll(rememberNestedScrollInteropConnection()),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(bottom = 8.dp),
         ) {
             if (locked) {
                 item {
-                    Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             painterResource(R.drawable.ic_round_lock_24), null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp).alpha(0.7f),
                         )
                         Text(
                             stringResource(R.string.private_profile_title), color = MaterialTheme.colorScheme.onBackground,
-                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
                             modifier = Modifier.padding(top = 12.dp),
                         )
                         Text(
                             stringResource(R.string.private_profile_desc), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp),
+                            textAlign = TextAlign.Center, style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
+                            modifier = Modifier.padding(top = 4.dp).alpha(0.7f),
                         )
                     }
                 }
             } else {
                 item {
-                    SectionTitle(stringResource(R.string.stats))
+                    SectionTitle(stringResource(R.string.stats), Modifier.padding(start = 8.dp, top = 8.dp))
                     val anime = user.statistics?.anime
                     val manga = user.statistics?.manga
-                    Column(Modifier.padding(horizontal = 8.dp)) {
+                    Column(Modifier.padding(horizontal = 32.dp, vertical = 16.dp)) {
                         StatRow(stringResource(R.string.episodes_watched), (anime?.episodesWatched ?: 0).toString())
                         StatRow(stringResource(R.string.days_watched), ((anime?.minutesWatched ?: 0) / (24 * 60)).toString())
                         StatRow(stringResource(R.string.anime_mean_score), (anime?.meanScore ?: 0f).toString())
@@ -162,16 +168,16 @@ class ProfileFragment : Fragment() {
                 }
                 if (user.about != null) {
                     item {
-                        SectionTitle(stringResource(R.string.about_me))
-                        BioWebView()
+                        SectionTitle(stringResource(R.string.about_me), Modifier.padding(start = 8.dp, top = 8.dp))
+                        Box(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp)) { BioWebView() }
                     }
                 }
                 favSection(R.string.fav_anime, favAnime, isOther)
                 favSection(R.string.fav_manga, favManga, isOther)
                 if (peopleLoaded && favCharacter.isNotEmpty()) {
                     item {
-                        SectionTitle(stringResource(R.string.fav_character))
-                        LazyRow {
+                        SectionTitle(stringResource(R.string.fav_character), Modifier.padding(start = 8.dp, top = 8.dp))
+                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp)) {
                             items(favCharacter) { c ->
                                 PersonCard(c.image, c.name, "", CharacterDetailsActivity::class.java, "character", c)
                             }
@@ -180,8 +186,8 @@ class ProfileFragment : Fragment() {
                 }
                 if (peopleLoaded && favStaff.isNotEmpty()) {
                     item {
-                        SectionTitle(stringResource(R.string.fav_staff))
-                        LazyRow {
+                        SectionTitle(stringResource(R.string.fav_staff), Modifier.padding(start = 8.dp, top = 8.dp))
+                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp)) {
                             items(favStaff) { a ->
                                 PersonCard(a.image, a.name, "", AuthorActivity::class.java, "author", a, copyName = false)
                             }
@@ -195,10 +201,10 @@ class ProfileFragment : Fragment() {
     private fun LazyListScope.favSection(title: Int, list: List<Media>?, isOther: Boolean) {
         item {
             if (list == null) {
-                Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.fillMaxWidth().padding(90.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else if (list.isNotEmpty()) {
-                SectionTitle(stringResource(title))
-                LazyRow {
+                SectionTitle(stringResource(title), Modifier.padding(start = 8.dp))
+                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp)) {
                     items(list, key = { it.id }) { media ->
                         MediaCompactCard(media, activity, fav = true, isOtherUser = isOther)
                     }
