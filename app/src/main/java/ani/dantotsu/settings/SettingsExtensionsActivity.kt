@@ -1,5 +1,11 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.widget.ImageView
@@ -168,12 +174,18 @@ object ExtensionsScreen : SettingsScreen("extensions", R.string.extensions, R.dr
         ) {
             AndroidView(
                 { ctx -> ImageView(ctx).apply { setImageResource(R.drawable.ic_label_24) } },
-                Modifier.padding(end = 8.dp).size(24.dp),
+                Modifier.padding(end = 8.dp).size(24.dp).clip(RoundedCornerShape(8.dp)),
                 update = { ExtensionRepoMetaHelper.bindRepoIcon(it, item, meta) },
             )
             Column(Modifier.weight(1f).padding(end = 4.dp)) {
-                Text(name, color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp)
-                Text(displayUrl, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text(
+                    name, color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    displayUrl, color = MaterialTheme.colorScheme.onBackground, fontSize = 11.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.alpha(0.66f),
+                )
             }
             @Composable
             fun Link(icon: Int, url: String) {

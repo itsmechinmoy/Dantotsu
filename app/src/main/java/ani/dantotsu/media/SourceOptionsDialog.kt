@@ -73,7 +73,7 @@ fun Context.sourceOptionsView(state: SourceOptionsState, spec: SourceOptionsSpec
 
 @Composable
 private fun SourceOptionsContent(state: SourceOptionsState, spec: SourceOptionsSpec) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().padding(16.dp).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         val current = spec.styles.firstOrNull { it.style == state.style } ?: spec.styles.first()
         OptionLine(stringResource(R.string.layout), current.label) {
             spec.styles.forEach { option ->
@@ -123,11 +123,12 @@ private fun OptionLine(title: String, value: String, onClick: (() -> Unit)? = nu
         Column(Modifier.weight(1f)) {
             Text(
                 title, color = MaterialTheme.colorScheme.onBackground,
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                modifier = Modifier.alpha(0.58f),
             )
             Text(
                 value, color = MaterialTheme.colorScheme.secondary,
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) { trailing() }
