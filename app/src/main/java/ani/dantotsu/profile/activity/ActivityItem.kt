@@ -1,344 +1,389 @@
 package ani.dantotsu.profile.activity
 
-import android.content.Context
+import ani.dantotsu.blurImage
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.layout.wrapContentHeight
 import android.content.Intent
-import android.view.View
-import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
-import ani.dantotsu.blurImage
 import ani.dantotsu.buildMarkwon
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Activity
-import ani.dantotsu.databinding.ItemActivityBinding
 import ani.dantotsu.home.status.AnilistLinkPreviewView
-import ani.dantotsu.loadImage
+import ani.dantotsu.media.Media
+import ani.dantotsu.media.MarkdownText
 import ani.dantotsu.profile.User
 import ani.dantotsu.profile.UsersDialogFragment
-import ani.dantotsu.setAnimation
 import ani.dantotsu.snackString
+import ani.dantotsu.ui.components.ComposeGroupieItem
+import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.util.ActivityMarkdownCreator
 import ani.dantotsu.util.AniMarkdown.Companion.getBasicAniHTML
 import ani.dantotsu.util.AnilistLinkParser
 import ani.dantotsu.util.customAlertDialog
 import com.xwray.groupie.GroupieAdapter
-import com.xwray.groupie.viewbinding.BindableItem
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.core.view.isNotEmpty
 
+@OptIn(ExperimentalFoundationApi::class)
 class ActivityItem(
     private val activity: Activity,
     private val parentAdapter: GroupieAdapter,
     val clickCallback: (Int, type: String) -> Unit,
-) : BindableItem<ItemActivityBinding>() {
-    private lateinit var binding: ItemActivityBinding
-    private var previewJob: Job? = null
+) : ComposeGroupieItem() {
 
-    override fun bind(viewBinding: ItemActivityBinding, position: Int) {
-        binding = viewBinding
-        // Cancel any in-flight preview fetch from a previous bind (recycled view)
-        previewJob?.cancel()
-        previewJob = null
-        binding.activityLinkPreviewContainer.removeAllViews()
-        binding.activityLinkPreviewContainer.visibility = View.GONE
-        val context = binding.root.context
-        val scope = (context as? androidx.lifecycle.LifecycleOwner)?.lifecycleScope
-            ?: (context as? FragmentActivity)?.lifecycleScope
-            ?: CoroutineScope(Dispatchers.Main + SupervisorJob())
-        setAnimation(binding.root.context, binding.root)
-        binding.activityUserName.text = activity.user?.name ?: activity.messenger?.name
-        binding.activityUserAvatar.loadImage(
-            activity.user?.avatar?.medium ?: activity.messenger?.avatar?.medium
-        )
-        binding.activityTime.text = ActivityItemBuilder.getDateTime(activity.createdAt)
+    @Composable
+    override fun Content() {
+        val context = LocalContext.current
+        val host = context as? FragmentActivity
+        val scope = host?.lifecycleScope ?: androidx.compose.runtime.rememberCoroutineScope()
+        val tint = MaterialTheme.colorScheme.onBackground
+        var liked by remember { mutableStateOf(activity.isLiked == true) }
+        var likeCount by remember { mutableIntStateOf(activity.likeCount ?: 0) }
+        var pinned by remember { mutableStateOf(activity.isPinned == true) }
+        var subscribed by remember { mutableStateOf(activity.isSubscribed == true) }
+        val isMessage = activity.typename == "MessageActivity"
+        val isList = activity.typename == "ListActivity"
+        val ownerId = if (isMessage) activity.messengerId else activity.userId
+        val name = activity.user?.name ?: activity.messenger?.name
+        val avatar = activity.user?.avatar?.medium ?: activity.messenger?.avatar?.medium
+        val userList = remember { likedUsers() }
+        val rawText = rawTextOf()
+        val (html, previews) = rememberLinkedHtml(rawText)
 
-        setupLikes(scope)
-        setupReplies(context)
-        setupDeleteAction(scope)
-        setupPin(scope)
-        setupSubscription(scope)
-        bindContentByType(context)
-    }
-
-    private fun setupReplies(context: Context) {
-        binding.activityRepliesContainer.setOnClickListener {
-            RepliesBottomDialog.newInstance(activity.id)
-                .show((context as FragmentActivity).supportFragmentManager, "replies")
-        }
-        binding.replyCount.text = activity.replyCount.toString()
-        binding.activityReplies.setColorFilter(
-            ContextCompat.getColor(
-                binding.root.context,
-                R.color.bg_opp
+        // old item_activity: header row, content, action row, then (list activities) the banner card
+        Column(Modifier.fillMaxWidth().padding(top = 12.dp).background(MaterialTheme.colorScheme.surface)) {
+            ActivityHeader(
+                avatar, name, ownerId, isMessage && activity.isPrivate == true, tint,
+                liked, likeCount, userList, scope, context,
+            ) { isLiked, count -> liked = isLiked; likeCount = count }
+            if (!isList) TextActivityBody(context, html, previews)
+            OwnerActions(
+                context, scope, isMessage, pinned, subscribed,
+                onPinned = { pinned = it }, onSubscribed = { subscribed = it },
             )
+            if (isList) ListActivityBody(ownerId)
+        }
+    }
+
+    private fun likedUsers(): ArrayList<User> = ArrayList<User>().also { list ->
+        activity.likes?.forEach { i ->
+            list.add(User(i.id, i.name.toString(), i.avatar?.medium, i.bannerImage, isFollowing = i.isFollowing, isFollower = i.isFollower))
+        }
+    }
+
+    private fun rawTextOf(): String = when (activity.typename) {
+        "TextActivity" -> activity.text ?: ""
+        "MessageActivity" -> activity.message ?: ""
+        else -> ""
+    }
+
+    /** Html for the activity body plus the media previews resolved from any AniList links in it. */
+    @Composable
+    private fun rememberLinkedHtml(rawText: String): Pair<String, List<Media>> {
+        val links = remember { if (rawText.isEmpty()) emptyList() else AnilistLinkParser.extractAnilistLinks(rawText) }
+        var html by remember {
+            mutableStateOf(if (rawText.isEmpty()) "" else AnilistLinkParser.removeAnilistUrlsFromHtml(getBasicAniHTML(rawText)))
+        }
+        var previews by remember { mutableStateOf<List<Media>>(emptyList()) }
+        LaunchedEffect(rawText) {
+            if (links.isEmpty()) return@LaunchedEffect
+            val mediaList = withContext(Dispatchers.IO) { Anilist.query.getMediaList(links.map { it.id }.distinct()) }
+            val map = mediaList?.associateBy { it.id } ?: emptyMap()
+            if (map.isNotEmpty()) {
+                html = AnilistLinkParser.replaceAnilistUrlsInHtml(
+                    getBasicAniHTML(rawText), map.mapValues { (_, m) -> m.userPreferredName }
+                )
+            }
+            previews = links.mapNotNull { map[it.id] }
+        }
+        return html to previews
+    }
+
+    private fun semi(size: Int) = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = size.sp)
+
+    @Composable
+    private fun OwnerActions(
+        context: android.content.Context, scope: kotlinx.coroutines.CoroutineScope, isMessage: Boolean,
+        pinned: Boolean, subscribed: Boolean, onPinned: (Boolean) -> Unit, onSubscribed: (Boolean) -> Unit,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(start = 52.dp, top = 4.dp)) {
+            if (canDelete()) ActionText(stringResource(R.string.delete), 12) { confirmDelete(context, scope) }
+            if (canEdit()) ActionText(stringResource(R.string.edit), 24) { openEditor(context, isMessage) }
+            if (activity.userId == Anilist.userid) {
+                ActionText(if (pinned) "Unpin" else "Pin", 24) { togglePin(scope, onPinned) }
+            }
+            if (Anilist.token != null) {
+                ActionText(if (subscribed) "Unsubscribe" else "Subscribe", 24) { toggleSubscription(scope, onSubscribed) }
+            }
+        }
+    }
+
+    @Composable
+    private fun ActionText(label: String, start: Int, onClick: () -> Unit) {
+        Text(
+            label, color = MaterialTheme.colorScheme.onBackground, style = semi(12),
+            modifier = Modifier.padding(start = start.dp).height(24.dp).alpha(0.6f).clickable(onClick = onClick)
+                .wrapContentHeight(Alignment.CenterVertically),
         )
     }
 
-    private fun setupLikes(scope: CoroutineScope) {
-        val context = binding.root.context
-        val likeColor = ContextCompat.getColor(context, R.color.yt_red)
-        val notLikeColor = ContextCompat.getColor(context, R.color.bg_opp)
-        binding.activityLike.setColorFilter(if (activity.isLiked == true) likeColor else notLikeColor)
-        val userList = arrayListOf<User>()
-        activity.likes?.forEach { i ->
-            userList.add(User(i.id, i.name.toString(), i.avatar?.medium, i.bannerImage, isFollowing = i.isFollowing, isFollower = i.isFollower))
-        }
-        binding.activityLikeContainer.setOnLongClickListener {
-            UsersDialogFragment().apply {
-                userList(userList)
-                show((context as FragmentActivity).supportFragmentManager, "dialog")
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun ActivityHeader(
+        avatar: String?, name: String?, ownerId: Int?, locked: Boolean, tint: Color,
+        liked: Boolean, likeCount: Int, userList: ArrayList<User>,
+        scope: kotlinx.coroutines.CoroutineScope, context: android.content.Context,
+        onLike: (Boolean, Int) -> Unit,
+    ) {
+        val opp = colorResource(R.color.bg_opp)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            NetworkImage(
+                avatar,
+                Modifier.padding(start = 12.dp).size(42.dp).clip(CircleShape).clickable { clickCallback(ownerId ?: -1, "USER") },
+            )
+            Row(Modifier.weight(1f).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    name ?: "", color = tint, style = semi(15), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(end = 4.dp, ).clickable { clickCallback(ownerId ?: -1, "USER") },
+                )
+                Text("\u2022", color = tint, style = semi(16), modifier = Modifier.padding(end = 4.dp).alpha(0.6f))
+                Text(ActivityItemBuilder.getDateTime(activity.createdAt), color = tint, style = semi(14), modifier = Modifier.padding(end = 4.dp))
+                if (locked) Icon(painterResource(R.drawable.ic_round_lock_24), null, tint = tint, modifier = Modifier.size(24.dp).padding(4.dp).alpha(0.6f))
             }
-            true
-        }
-        binding.activityLikeCount.text = (activity.likeCount ?: 0).toString()
-        binding.activityLikeContainer.setOnClickListener {
-            scope.launch {
-                val res = Anilist.mutation.toggleLike(activity.id, "ACTIVITY")
-                withContext(Dispatchers.Main) {
-                    if (res != null) {
-                        if (activity.isLiked == true) {
-                            activity.likeCount = activity.likeCount?.minus(1)
-                        } else {
-                            activity.likeCount = activity.likeCount?.plus(1)
+            Column(
+                Modifier.padding(end = 12.dp).clickable {
+                    RepliesBottomDialog.newInstance(activity.id)
+                        .show((context as FragmentActivity).supportFragmentManager, "replies")
+                },
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(painterResource(R.drawable.ic_round_comment_24), null, tint = opp, modifier = Modifier.size(18.dp))
+                Text(activity.replyCount.toString(), color = tint, style = semi(12))
+            }
+            Column(
+                Modifier.padding(end = 12.dp).combinedClickable(
+                    onClick = { toggleLike(scope, onLike) },
+                    onLongClick = {
+                        UsersDialogFragment().apply {
+                            userList(userList)
+                            show((context as FragmentActivity).supportFragmentManager, "dialog")
                         }
-                        binding.activityLikeCount.text = (activity.likeCount ?: 0).toString()
-                        activity.isLiked = !activity.isLiked!!
-                        binding.activityLike.setColorFilter(if (activity.isLiked == true) likeColor else notLikeColor)
-
-                    } else {
-                        snackString("Failed to like activity")
-                    }
-                }
+                    },
+                ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_round_favorite_24), null,
+                    tint = if (liked) colorResource(R.color.yt_red) else opp, modifier = Modifier.size(18.dp),
+                )
+                Text(likeCount.toString(), color = tint, style = semi(12))
             }
         }
     }
 
-    private fun setupPin(scope: CoroutineScope) {
-        binding.activityPin.isVisible = activity.userId == Anilist.userid
-        binding.activityPin.text = if (activity.isPinned == true) "Unpin" else "Pin"
-        binding.activityPin.setOnClickListener {
-            scope.launch {
-                val newPinned = !(activity.isPinned ?: false)
-                val success = Anilist.mutation.toggleActivityPin(activity.id, newPinned)
-                withContext(Dispatchers.Main) {
-                    if (success) {
-                        activity.isPinned = newPinned
-                        binding.activityPin.text = if (activity.isPinned == true) "Unpin" else "Pin"
-                        snackString(if (newPinned) "Pinned activity" else "Unpinned activity")
-                    } else {
-                        snackString("Failed to pin/unpin activity")
-                    }
-                }
-            }
-        }
-    }
-
-    private fun setupSubscription(scope: CoroutineScope) {
-        binding.activitySubscribe.isVisible = Anilist.token != null
-        binding.activitySubscribe.text = if (activity.isSubscribed == true) "Unsubscribe" else "Subscribe"
-        binding.activitySubscribe.setOnClickListener {
-            scope.launch {
-                val newSub = !(activity.isSubscribed ?: false)
-                val success = Anilist.mutation.toggleActivitySubscription(activity.id, newSub)
-                withContext(Dispatchers.Main) {
-                    if (success) {
-                        activity.isSubscribed = newSub
-                        binding.activitySubscribe.text = if (activity.isSubscribed == true) "Unsubscribe" else "Subscribe"
-                        snackString(if (newSub) "Subscribed to activity" else "Unsubscribed from activity")
-                    } else {
-                        snackString("Failed to update subscription")
-                    }
-                }
-            }
-        }
-    }
-
-    private fun bindContentByType(context: Context) {
-        when (activity.typename) {
-            "ListActivity" -> bindListActivity()
-            "TextActivity" -> bindTextActivity(context)
-            "MessageActivity" -> bindMessageActivity(context)
-        }
-    }
-
-    private fun bindListActivity() {
+    @Composable
+    private fun ListActivityBody(ownerId: Int?) {
         val cover = activity.media?.coverImage?.large
         val banner = activity.media?.bannerImage
-        binding.activityContent.visibility = View.GONE
-        binding.activityBannerContainer.visibility = View.VISIBLE
-        binding.activityPrivate.visibility = View.GONE
-        binding.activityMediaName.text = activity.media?.title?.userPreferred
-        val activityText = "${activity.user!!.name} ${activity.status} ${
-            activity.progress
-                ?: activity.media?.title?.userPreferred
-        }"
-        binding.activityText.text = activityText
-        binding.activityCover.loadImage(cover)
-        blurImage(binding.activityBannerImage, banner ?: cover)
-        binding.activityAvatarContainer.setOnClickListener {
-            clickCallback(activity.userId ?: -1, "USER")
-        }
-        binding.activityUserName.setOnClickListener {
-            clickCallback(activity.userId ?: -1, "USER")
-        }
-        binding.activityCoverContainer.setOnClickListener {
-            clickCallback(activity.media?.id ?: -1, "MEDIA")
-        }
-        binding.activityMediaName.setOnClickListener {
-            clickCallback(activity.media?.id ?: -1, "MEDIA")
-        }
-        binding.activityEdit.isVisible = false
-    }
-
-    private fun bindTextActivity(context: Context) {
-        binding.activityBannerContainer.visibility = View.GONE
-        binding.activityContent.visibility = View.VISIBLE
-        binding.activityPrivate.visibility = View.GONE
-        if (!(context as android.app.Activity).isDestroyed) {
-            val rawText = activity.text ?: ""
-            val anilistLinks = AnilistLinkParser.extractAnilistLinks(rawText)
-            val html = getBasicAniHTML(rawText)
-            val cleanedHtml = AnilistLinkParser.removeAnilistUrlsFromHtml(html)
-            val markwon = buildMarkwon(context, false)
-            markwon.setMarkdown(binding.activityContent, cleanedHtml)
-            addLinkPreviews(anilistLinks, rawText)
-        }
-        binding.activityAvatarContainer.setOnClickListener {
-            clickCallback(activity.userId ?: -1, "USER")
-        }
-        binding.activityUserName.setOnClickListener {
-            clickCallback(activity.userId ?: -1, "USER")
-        }
-        binding.activityEdit.isVisible = activity.userId == Anilist.userid
-        binding.activityEdit.setOnClickListener {
-            context.startActivity(
-                Intent(context, ActivityMarkdownCreator::class.java).apply {
-                    putExtra("type","activity")
-                    putExtra("other",activity.text)
-                    putExtra("edit",activity.id)
+        Box(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colorResource(R.color.nav_bg))) {
+                AndroidView(
+                    factory = { ctx -> android.widget.ImageView(ctx).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP } },
+                    update = { blurImage(it, banner ?: cover) },
+                    modifier = Modifier.fillMaxWidth().height(152.dp),
+                )
+                AndroidView(
+                    factory = { ctx -> android.widget.ImageView(ctx).apply { setImageResource(R.drawable.linear_gradient_nav) } },
+                    modifier = Modifier.fillMaxWidth().height(153.dp),
+                )
+                Box(
+                    Modifier.align(Alignment.CenterStart).padding(16.dp).clip(RoundedCornerShape(16.dp))
+                        .background(colorResource(R.color.bg_white))
+                        .clickable { clickCallback(activity.media?.id ?: -1, "MEDIA") },
+                ) {
+                    NetworkImage(cover, Modifier.size(width = 108.dp, height = 160.dp))
                 }
-            )
-        }
-    }
-
-    private fun bindMessageActivity(context: Context) {
-        binding.activityBannerContainer.visibility = View.GONE
-        binding.activityContent.visibility = View.VISIBLE
-        binding.activityPrivate.visibility =
-            if (activity.isPrivate == true) View.VISIBLE else View.GONE
-        if (!(context as android.app.Activity).isDestroyed) {
-            val rawMessage = activity.message ?: ""
-            val anilistLinks = AnilistLinkParser.extractAnilistLinks(rawMessage)
-            val html = getBasicAniHTML(rawMessage)
-            val cleanedHtml = AnilistLinkParser.removeAnilistUrlsFromHtml(html)
-            val markwon = buildMarkwon(context, false)
-            markwon.setMarkdown(binding.activityContent, cleanedHtml)
-            addLinkPreviews(anilistLinks, rawMessage)
-        }
-        binding.activityAvatarContainer.setOnClickListener {
-            clickCallback(activity.messengerId ?: -1, "USER")
-        }
-        binding.activityUserName.setOnClickListener {
-            clickCallback(activity.messengerId ?: -1, "USER")
-        }
-        binding.activityEdit.isVisible = false
-        binding.activityEdit.isVisible = activity.messenger?.id == Anilist.userid
-        binding.activityEdit.setOnClickListener {
-            context.startActivity(
-                Intent(context, ActivityMarkdownCreator::class.java).apply{
-                    putExtra("type","message")
-                    putExtra("other",activity.message)
-                    putExtra("edit",activity.id)
-                    putExtra("userId",activity.recipientId)
-                }
-            )
-        }
-    }
-
-    private fun addLinkPreviews(links: List<AnilistLinkParser.AnilistLink>, originalText: String) {
-        binding.activityLinkPreviewContainer.removeAllViews()
-        if (links.isEmpty()) {
-            binding.activityLinkPreviewContainer.visibility = View.GONE
-            return
-        }
-        binding.activityLinkPreviewContainer.visibility = View.VISIBLE
-        val mediaIds = links.map { it.id }.distinct()
-        val fragmentActivity = binding.root.context as? FragmentActivity ?: return
-        previewJob = fragmentActivity.lifecycleScope.launch {
-            val mediaList = withContext(Dispatchers.IO) {
-                Anilist.query.getMediaList(mediaIds)
-            }
-            // Check that the view hasn't been recycled since we started
-            if (!fragmentActivity.isDestroyed) {
-                val mediaMap = mediaList?.associateBy { it.id } ?: emptyMap()
-                // Re-render the text view: replace AniList URLs with media titles
-                if (mediaMap.isNotEmpty()) {
-                    val titleMap = mediaMap.mapValues { (_, media) -> media.userPreferredName }
-                    val htmlWithTitles = AnilistLinkParser.replaceAnilistUrlsInHtml(
-                        getBasicAniHTML(originalText), titleMap
+                Column(Modifier.align(Alignment.BottomStart).padding(start = 128.dp, end = 8.dp, bottom = 8.dp).padding(8.dp)) {
+                    Text(
+                        activity.media?.title?.userPreferred ?: "", color = MaterialTheme.colorScheme.onBackground,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clickable { clickCallback(activity.media?.id ?: -1, "MEDIA") },
                     )
-                    val markwon = buildMarkwon(fragmentActivity, false)
-                    markwon.setMarkdown(binding.activityContent, htmlWithTitles)
+                    Text(
+                        "${activity.user?.name} ${activity.status} ${activity.progress ?: activity.media?.title?.userPreferred}",
+                        color = colorResource(R.color.bg_opp), style = semi(14), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 10.dp).alpha(0.66f),
+                    )
                 }
-                // Add preview cards
-                binding.activityLinkPreviewContainer.removeAllViews()
-                links.forEach { link ->
-                    val media = mediaMap[link.id]
-                    if (media != null) {
-                        val previewView = AnilistLinkPreviewView(fragmentActivity)
-                        previewView.setMediaData(media)
-                        binding.activityLinkPreviewContainer.addView(previewView)
-                    }
-                }
-                binding.activityLinkPreviewContainer.visibility =
-                    if (binding.activityLinkPreviewContainer.isNotEmpty()) View.VISIBLE
-                    else View.GONE
             }
         }
     }
 
-    override fun getLayout(): Int {
-        return R.layout.item_activity
+    @Composable
+    private fun TextActivityBody(context: android.content.Context, html: String, previews: List<Media>) {
+        val markwon = remember { buildMarkwon(context, false) }
+        val color = MaterialTheme.colorScheme.onBackground.toArgb()
+        val bg = MaterialTheme.colorScheme.background.toArgb()
+        AndroidView(
+            factory = { ctx ->
+                android.widget.TextView(ctx).apply {
+                    textSize = 12f
+                    androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.poppins_semi_bold)?.let { typeface = it }
+                    setBackgroundColor(bg)
+                }
+            },
+            update = {
+                it.setTextColor(color)
+                markwon.setMarkdown(it, html)
+            },
+            modifier = Modifier.fillMaxWidth().padding(start = 64.dp, end = 16.dp),
+        )
+        if (previews.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                previews.forEach { media ->
+                    AndroidView({ ctx -> AnilistLinkPreviewView(ctx).also { it.setMediaData(media) } }, Modifier.fillMaxWidth())
+                }
+            }
+        }
     }
 
-    override fun initializeViewBinding(view: View): ItemActivityBinding {
-        return ItemActivityBinding.bind(view)
+    private fun toggleLike(scope: kotlinx.coroutines.CoroutineScope, onChanged: (Boolean, Int) -> Unit) {
+        scope.launch {
+            val res = Anilist.mutation.toggleLike(activity.id, "ACTIVITY")
+            withContext(Dispatchers.Main) {
+                if (res != null) {
+                    activity.likeCount = if (activity.isLiked == true) activity.likeCount?.minus(1) else activity.likeCount?.plus(1)
+                    activity.isLiked = !activity.isLiked!!
+                    onChanged(activity.isLiked == true, activity.likeCount ?: 0)
+                } else {
+                    snackString("Failed to like activity")
+                }
+            }
+        }
     }
-    private fun setupDeleteAction(scope: CoroutineScope) {
-        binding.activityDelete.isVisible =
-            activity.userId == Anilist.userid ||
-            activity.messenger?.id == Anilist.userid ||
-            activity.recipientId == Anilist.userid ||
-            activity.recipient?.id == Anilist.userid
-        binding.activityDelete.setOnClickListener {
-            binding.root.context.customAlertDialog().apply {
-                setTitle(R.string.delete)
-                setMessage(binding.root.context.getString(R.string.delete_activity_confirm))
-                setPosButton(R.string.delete) {
-                    scope.launch {
-                        val res = Anilist.mutation.deleteActivity(activity.id)
-                        withContext(Dispatchers.Main) {
-                            if (res) {
-                                snackString("Deleted activity")
-                                parentAdapter.remove(this@ActivityItem)
-                            } else {
-                                snackString("Failed to delete activity")
-                            }
+
+    private fun togglePin(scope: kotlinx.coroutines.CoroutineScope, onChanged: (Boolean) -> Unit) {
+        scope.launch {
+            val newPinned = !(activity.isPinned ?: false)
+            val success = Anilist.mutation.toggleActivityPin(activity.id, newPinned)
+            withContext(Dispatchers.Main) {
+                if (success) {
+                    activity.isPinned = newPinned
+                    onChanged(newPinned)
+                    snackString(if (newPinned) "Pinned activity" else "Unpinned activity")
+                } else {
+                    snackString("Failed to pin/unpin activity")
+                }
+            }
+        }
+    }
+
+    private fun toggleSubscription(scope: kotlinx.coroutines.CoroutineScope, onChanged: (Boolean) -> Unit) {
+        scope.launch {
+            val newSub = !(activity.isSubscribed ?: false)
+            val success = Anilist.mutation.toggleActivitySubscription(activity.id, newSub)
+            withContext(Dispatchers.Main) {
+                if (success) {
+                    activity.isSubscribed = newSub
+                    onChanged(newSub)
+                    snackString(if (newSub) "Subscribed to activity" else "Unsubscribed from activity")
+                } else {
+                    snackString("Failed to update subscription")
+                }
+            }
+        }
+    }
+
+    private fun canEdit() = when (activity.typename) {
+        "TextActivity" -> activity.userId == Anilist.userid
+        "MessageActivity" -> activity.messenger?.id == Anilist.userid
+        else -> false
+    }
+
+    private fun canDelete() = activity.userId == Anilist.userid ||
+        activity.messenger?.id == Anilist.userid ||
+        activity.recipientId == Anilist.userid ||
+        activity.recipient?.id == Anilist.userid
+
+    private fun openEditor(context: android.content.Context, isMessage: Boolean) {
+        context.startActivity(
+            Intent(context, ActivityMarkdownCreator::class.java).apply {
+                if (isMessage) {
+                    putExtra("type", "message")
+                    putExtra("other", activity.message)
+                    putExtra("userId", activity.recipientId)
+                } else {
+                    putExtra("type", "activity")
+                    putExtra("other", activity.text)
+                }
+                putExtra("edit", activity.id)
+            }
+        )
+    }
+
+    private fun confirmDelete(context: android.content.Context, scope: kotlinx.coroutines.CoroutineScope) {
+        context.customAlertDialog().apply {
+            setTitle(R.string.delete)
+            setMessage(context.getString(R.string.delete_activity_confirm))
+            setPosButton(R.string.delete) {
+                scope.launch {
+                    val res = Anilist.mutation.deleteActivity(activity.id)
+                    withContext(Dispatchers.Main) {
+                        if (res) {
+                            snackString("Deleted activity")
+                            parentAdapter.remove(this@ActivityItem)
+                        } else {
+                            snackString("Failed to delete activity")
                         }
                     }
                 }
-                setNegButton(R.string.cancel)
-                show()
             }
+            setNegButton(R.string.cancel)
+            show()
         }
-
     }
-
 }

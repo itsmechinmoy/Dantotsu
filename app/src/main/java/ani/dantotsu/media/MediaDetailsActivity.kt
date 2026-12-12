@@ -42,7 +42,6 @@ import ani.dantotsu.blurImage
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.copyToClipboard
-import ani.dantotsu.databinding.ActivityMediaBinding
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.initActivity
 import ani.dantotsu.loadImage
@@ -102,7 +101,7 @@ import kotlin.time.Duration.Companion.milliseconds
 class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListener {
     private var isFavSyncRunning = false
     lateinit var launcher: LauncherWrapper
-    lateinit var binding: ActivityMediaBinding
+    lateinit var binding: MediaDetailsViews
 
     /** False while the activity is bailing out of [onCreate] without any media. */
     val bindingReady get() = ::binding.isInitialized
@@ -239,7 +238,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     }
 
     private fun setupWindowAndViews() {
-        binding = ActivityMediaBinding.inflate(layoutInflater)
+        binding = MediaDetailsViews(this)
         setContentView(binding.root)
         screenWidth = resources.displayMetrics.widthPixels.toFloat()
         navBar = binding.mediaBottomBar
@@ -381,14 +380,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         isFavSyncRunning = true
         scope.launch {
             try {
-                val favType = if (media.anime != null) {
-                    ani.dantotsu.connections.anilist.AnilistMutations.FavType.ANIME
-                } else {
-                    ani.dantotsu.connections.anilist.AnilistMutations.FavType.MANGA
-                }
-                val isUserFav = withContext(Dispatchers.IO) {
-                    Anilist.query.isUserFav(favType, media.id)
-                }
+                val isUserFav = model.isUserFavourite(media)
                 if (isUserFav) {
                     media.isFav = true
                     if (!favButton.clicked) favButton.clicked()
@@ -1385,35 +1377,6 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     companion object {
         var mediaSingleton: Media? = null
         private val mediaCache = android.util.LruCache<Int, Media>(10)
-    }
-}
-
-fun setupMediaScrollTop(
-    recyclerView: RecyclerView,
-    scrollTopView: View,
-    gridLayoutManager: GridLayoutManager,
-    navBarHeight: Int,
-    scrolledToTopLiveData: LiveData<Boolean>?,
-    lifecycleOwner: LifecycleOwner
-) {
-    scrollTopView.setOnClickListener {
-        recyclerView.scrollToPosition(10)
-        recyclerView.smoothScrollToPosition(0)
-    }
-    recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-        override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-            super.onScrolled(recyclerView, dx, dy)
-            val position = gridLayoutManager.findFirstVisibleItemPosition()
-            if (position > 2) {
-                scrollTopView.translationY = -(navBarHeight + 12.toPx).toFloat()
-                scrollTopView.visibility = View.VISIBLE
-            } else {
-                scrollTopView.visibility = View.GONE
-            }
-        }
-    })
-    scrolledToTopLiveData?.observe(lifecycleOwner) {
-        if (it) recyclerView.scrollToPosition(0)
     }
 }
 

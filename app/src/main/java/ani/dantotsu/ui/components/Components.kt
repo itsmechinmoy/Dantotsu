@@ -1,0 +1,182 @@
+package ani.dantotsu.ui.components
+
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.saveable.rememberSaveable
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.alpha
+import ani.dantotsu.R
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import ani.dantotsu.BottomSheetDialogFragment
+import ani.dantotsu.loadImage
+import ani.dantotsu.ui.theme.DantotsuTheme
+
+/** A bottom sheet fragment whose content is Compose. Subclasses only write [Content]. */
+abstract class ComposeBottomSheetFragment : BottomSheetDialogFragment() {
+
+    @Composable
+    abstract fun Content()
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { DantotsuTheme { this@ComposeBottomSheetFragment.Content() } }
+        }
+}
+
+/** The sheet surface (rounded top, theme surface) with the accent drag handle on top. */
+@Composable
+fun SheetSurface(handle: Boolean = true, content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            .background(MaterialTheme.colorScheme.surface),
+    ) {
+        if (handle) {
+            Box(
+                Modifier
+                    .padding(top = 14.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .size(width = 32.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
+        content()
+    }
+}
+
+/** The background androidx CardView gave itself; the old cards that set no colour used it. */
+@Composable
+fun cardViewColor(): Color = if (MaterialTheme.colorScheme.background.luminance() > 0.5f) Color.White else Color(0xFF424242)
+
+/** A remote or local image loaded with the app's Glide setup (headers, proxy URL, caching). */
+@Composable
+fun NetworkImage(url: String?, modifier: Modifier = Modifier, scaleType: ImageView.ScaleType = ImageView.ScaleType.CENTER_CROP) {
+    AndroidView(
+        factory = { ctx -> ImageView(ctx).apply { this.scaleType = scaleType } },
+        update = { it.loadImage(url) },
+        modifier = modifier,
+    )
+}
+
+/**
+ * The app's outlined input: 16dp corners, a leading icon, the label as hint, Poppins bold text; the
+ * outline is the primary container colour and turns primary when focused. [password] adds the reveal toggle.
+ */
+@Composable
+fun LabeledField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    icon: Int? = null,
+    enabled: Boolean = true,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    password: Boolean = false,
+    error: String? = null,
+    imeAction: androidx.compose.ui.text.input.ImeAction = androidx.compose.ui.text.input.ImeAction.Default,
+    onImeAction: (() -> Unit)? = null,
+) {
+    var revealed by rememberSaveable { mutableStateOf(false) }
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        enabled = enabled,
+        singleLine = true,
+        label = { Text(label, style = TextStyle(fontFamily = PoppinsFamily)) },
+        leadingIcon = icon?.let { { Icon(painterResource(it), contentDescription = null) } },
+        trailingIcon = if (password) {
+            {
+                Icon(
+                    painterResource(R.drawable.ic_round_remove_red_eye_24),
+                    contentDescription = null,
+                    modifier = Modifier.clickable(enabled = enabled) { revealed = !revealed },
+                )
+            }
+        } else null,
+        visualTransformation = if (password && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+        keyboardOptions = KeyboardOptions(
+            keyboardType = if (password) KeyboardType.Password else keyboardType,
+            imeAction = imeAction,
+        ),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onAny = { onImeAction?.invoke() }),
+        textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+        shape = RoundedCornerShape(16.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
+            disabledBorderColor = MaterialTheme.colorScheme.primaryContainer,
+        ),
+        modifier = modifier.heightIn(min = 56.dp).alpha(if (enabled) 1f else 0.5f),
+    )
+}
+
+/** The outlined 56dp action button with 16dp corners used at the bottom of the app's input sheets. */
+@Composable
+fun OutlinedActionButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp),
+    ) {
+        Text(text, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp))
+    }
+}
+
+/** One dropdown entry as `item_dropdown` styled it: Poppins bold, secondary text colour, one marquee line. */
+@Composable
+fun DropdownLabel(text: String) {
+    androidx.compose.material3.Text(
+        text, maxLines = 1, softWrap = false,
+        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+        fontFamily = ani.dantotsu.ui.theme.PoppinsFamily,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+    )
+}

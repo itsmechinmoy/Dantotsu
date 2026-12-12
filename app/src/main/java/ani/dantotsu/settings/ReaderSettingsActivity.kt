@@ -1,375 +1,261 @@
 package ani.dantotsu.settings
 
-import android.os.Bundle
-import android.view.ViewGroup
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.updateLayoutParams
-import ani.dantotsu.R
-import ani.dantotsu.databinding.ActivityReaderSettingsBinding
+import ani.dantotsu.ui.components.StepperLine
+import ani.dantotsu.ui.components.IconChoiceLine
+import ani.dantotsu.ui.components.SwitchLine
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.initActivity
-import ani.dantotsu.navBarHeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.padding
+import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.compose.setContent
+import android.os.Bundle
+import ani.dantotsu.R
+import ani.dantotsu.settings.rows.Kind
+import ani.dantotsu.settings.rows.Row
+import ani.dantotsu.settings.rows.Section
+import ani.dantotsu.settings.rows.Segment
+import ani.dantotsu.settings.rows.SettingsScreen
+import ani.dantotsu.settings.rows.choiceRow
+import ani.dantotsu.settings.rows.stepperRow
+import ani.dantotsu.settings.rows.switchRow
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
-import ani.dantotsu.statusBarHeight
-import ani.dantotsu.themes.ThemeManager
 
 class ReaderSettingsActivity : AppCompatActivity() {
-    lateinit var binding: ActivityReaderSettingsBinding
-    private var defaultSettings = CurrentReaderSettings()
-    private var defaultSettingsLN = CurrentNovelReaderSettings()
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         ThemeManager(this).applyTheme()
-        binding = ActivityReaderSettingsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
         initActivity(this)
-        binding.readerSettingsContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-            bottomMargin = navBarHeight
-        }
-
-        binding.readerSettingsBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
-        }
-
-        //Manga Settings
-        binding.readerSettingsSourceName.isChecked = PrefManager.getVal(PrefName.ShowSource)
-        binding.readerSettingsSourceName.setOnCheckedChangeListener { _, isChecked ->
-            PrefManager.setVal(PrefName.ShowSource, isChecked)
-        }
-
-        binding.readerSettingsSystemBars.isChecked = PrefManager.getVal(PrefName.ShowSystemBars)
-        binding.readerSettingsSystemBars.setOnCheckedChangeListener { _, isChecked ->
-            PrefManager.setVal(PrefName.ShowSystemBars, isChecked)
-        }
-        //Default Manga
-        binding.readerSettingsAutoWebToon.isChecked = PrefManager.getVal(PrefName.AutoDetectWebtoon)
-        binding.readerSettingsAutoWebToon.setOnCheckedChangeListener { _, isChecked ->
-            PrefManager.setVal(PrefName.AutoDetectWebtoon, isChecked)
-        }
-
-
-        val layoutList = listOf(
-            binding.readerSettingsPaged,
-            binding.readerSettingsContinuousPaged,
-            binding.readerSettingsContinuous
-        )
-
-        binding.readerSettingsLayoutText.text =
-            resources.getStringArray(R.array.manga_layouts)[defaultSettings.layout.ordinal]
-        var selectedLayout = layoutList[defaultSettings.layout.ordinal]
-        selectedLayout.alpha = 1f
-
-        layoutList.forEachIndexed { index, imageButton ->
-            imageButton.setOnClickListener {
-                selectedLayout.alpha = 0.33f
-                selectedLayout = imageButton
-                selectedLayout.alpha = 1f
-                defaultSettings.layout =
-                    CurrentReaderSettings.Layouts[index] ?: CurrentReaderSettings.Layouts.CONTINUOUS
-                binding.readerSettingsLayoutText.text =
-                    resources.getStringArray(R.array.manga_layouts)[defaultSettings.layout.ordinal]
-                PrefManager.setVal(PrefName.LayoutReader, defaultSettings.layout.ordinal)
-            }
-        }
-
-        binding.readerSettingsDirectionText.text =
-            resources.getStringArray(R.array.manga_directions)[defaultSettings.direction.ordinal]
-        binding.readerSettingsDirection.rotation = 90f * defaultSettings.direction.ordinal
-        binding.readerSettingsDirection.setOnClickListener {
-            defaultSettings.direction =
-                CurrentReaderSettings.Directions[defaultSettings.direction.ordinal + 1]
-                    ?: CurrentReaderSettings.Directions.TOP_TO_BOTTOM
-            binding.readerSettingsDirectionText.text =
-                resources.getStringArray(R.array.manga_directions)[defaultSettings.direction.ordinal]
-            binding.readerSettingsDirection.rotation = 90f * defaultSettings.direction.ordinal
-            PrefManager.setVal(PrefName.Direction, defaultSettings.direction.ordinal)
-        }
-
-        val dualList = listOf(
-            binding.readerSettingsDualNo,
-            binding.readerSettingsDualAuto,
-            binding.readerSettingsDualForce
-        )
-
-        binding.readerSettingsDualPageText.text = defaultSettings.dualPageMode.toString()
-        var selectedDual = dualList[defaultSettings.dualPageMode.ordinal]
-        selectedDual.alpha = 1f
-
-        dualList.forEachIndexed { index, imageButton ->
-            imageButton.setOnClickListener {
-                selectedDual.alpha = 0.33f
-                selectedDual = imageButton
-                selectedDual.alpha = 1f
-                defaultSettings.dualPageMode = CurrentReaderSettings.DualPageModes[index]
-                    ?: CurrentReaderSettings.DualPageModes.Automatic
-                binding.readerSettingsDualPageText.text = defaultSettings.dualPageMode.toString()
-                PrefManager.setVal(
-                    PrefName.DualPageModeReader,
-                    defaultSettings.dualPageMode.ordinal
-                )
-            }
-        }
-        binding.readerSettingsTrueColors.isChecked = defaultSettings.trueColors
-        binding.readerSettingsTrueColors.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettings.trueColors = isChecked
-            PrefManager.setVal(PrefName.TrueColors, isChecked)
-        }
-
-        binding.readerSettingsCropBorders.isChecked = defaultSettings.cropBorders
-        binding.readerSettingsCropBorders.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettings.cropBorders = isChecked
-            PrefManager.setVal(PrefName.CropBorders, isChecked)
-        }
-
-        binding.readerSettingsImageRotation.isChecked = defaultSettings.rotation
-        binding.readerSettingsImageRotation.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettings.rotation = isChecked
-            PrefManager.setVal(PrefName.Rotation, isChecked)
-        }
-
-        binding.readerSettingsHorizontalScrollBar.isChecked = defaultSettings.horizontalScrollBar
-        binding.readerSettingsHorizontalScrollBar.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettings.horizontalScrollBar = isChecked
-            PrefManager.setVal(PrefName.HorizontalScrollBar, isChecked)
-        }
-        binding.readerSettingsPadding.isChecked = defaultSettings.padding
-        binding.readerSettingsPadding.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettings.padding = isChecked
-            PrefManager.setVal(PrefName.Padding, isChecked)
-        }
-
-        binding.readerSettingsKeepScreenOn.isChecked = defaultSettings.keepScreenOn
-        binding.readerSettingsKeepScreenOn.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettings.keepScreenOn = isChecked
-            PrefManager.setVal(PrefName.KeepScreenOn, isChecked)
-        }
-
-        binding.readerSettingsHideScrollBar.isChecked = defaultSettings.hideScrollBar
-        binding.readerSettingsHideScrollBar.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettings.hideScrollBar = isChecked
-            PrefManager.setVal(PrefName.HideScrollBar, isChecked)
-        }
-
-        binding.readerSettingsHidePageNumbers.isChecked = defaultSettings.hidePageNumbers
-        binding.readerSettingsHidePageNumbers.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettings.hidePageNumbers = isChecked
-            PrefManager.setVal(PrefName.HidePageNumbers, isChecked)
-        }
-
-        binding.readerSettingsOverscroll.isChecked = defaultSettings.overScrollMode
-        binding.readerSettingsOverscroll.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettings.overScrollMode = isChecked
-            PrefManager.setVal(PrefName.OverScrollMode, isChecked)
-        }
-
-        binding.readerSettingsVolumeButton.isChecked = defaultSettings.volumeButtons
-        binding.readerSettingsVolumeButton.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettings.volumeButtons = isChecked
-            PrefManager.setVal(PrefName.VolumeButtonsReader, isChecked)
-        }
-
-        binding.readerSettingsWrapImages.isChecked = defaultSettings.wrapImages
-        binding.readerSettingsWrapImages.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettings.wrapImages = isChecked
-            PrefManager.setVal(PrefName.WrapImages, isChecked)
-        }
-
-        binding.readerSettingsLongClickImage.isChecked = defaultSettings.longClickImage
-        binding.readerSettingsLongClickImage.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettings.longClickImage = isChecked
-            PrefManager.setVal(PrefName.LongClickImage, isChecked)
-        }
-
-        //LN settings
-        val layoutListLN = listOf(
-            binding.LNpaged,
-            binding.LNcontinuous
-        )
-
-        binding.LNlayoutText.text = defaultSettingsLN.layout.string
-        var selectedLN = layoutListLN[defaultSettingsLN.layout.ordinal]
-        selectedLN.alpha = 1f
-
-        layoutListLN.forEachIndexed { index, imageButton ->
-            imageButton.setOnClickListener {
-                selectedLN.alpha = 0.33f
-                selectedLN = imageButton
-                selectedLN.alpha = 1f
-                defaultSettingsLN.layout = CurrentNovelReaderSettings.Layouts[index]
-                    ?: CurrentNovelReaderSettings.Layouts.PAGED
-                binding.LNlayoutText.text = defaultSettingsLN.layout.string
-                PrefManager.setVal(PrefName.LayoutNovel, defaultSettingsLN.layout.ordinal)
-            }
-        }
-
-        val dualListLN = listOf(
-            binding.LNdualNo,
-            binding.LNdualAuto,
-            binding.LNdualForce
-        )
-
-        binding.LNdualPageText.text = defaultSettingsLN.dualPageMode.toString()
-        var selectedDualLN = dualListLN[defaultSettingsLN.dualPageMode.ordinal]
-        selectedDualLN.alpha = 1f
-
-        dualListLN.forEachIndexed { index, imageButton ->
-            imageButton.setOnClickListener {
-                selectedDualLN.alpha = 0.33f
-                selectedDualLN = imageButton
-                selectedDualLN.alpha = 1f
-                defaultSettingsLN.dualPageMode = CurrentReaderSettings.DualPageModes[index]
-                    ?: CurrentReaderSettings.DualPageModes.Automatic
-                binding.LNdualPageText.text = defaultSettingsLN.dualPageMode.toString()
-                PrefManager.setVal(
-                    PrefName.DualPageModeNovel,
-                    defaultSettingsLN.dualPageMode.ordinal
-                )
-            }
-        }
-
-        binding.LNlineHeight.setText(defaultSettingsLN.lineHeight.toString())
-        binding.LNlineHeight.setOnFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) {
-                val value = binding.LNlineHeight.text.toString().toFloatOrNull() ?: 1.4f
-                defaultSettingsLN.lineHeight = value
-                binding.LNlineHeight.setText(value.toString())
-                PrefManager.setVal(PrefName.LineHeight, value)
-            }
-        }
-
-        binding.LNincrementLineHeight.setOnClickListener {
-            val value = binding.LNlineHeight.text.toString().toFloatOrNull() ?: 1.4f
-            defaultSettingsLN.lineHeight = value + 0.1f
-            binding.LNlineHeight.setText(defaultSettingsLN.lineHeight.toString())
-            PrefManager.setVal(PrefName.LineHeight, defaultSettingsLN.lineHeight)
-        }
-
-        binding.LNdecrementLineHeight.setOnClickListener {
-            val value = binding.LNlineHeight.text.toString().toFloatOrNull() ?: 1.4f
-            defaultSettingsLN.lineHeight = value - 0.1f
-            binding.LNlineHeight.setText(defaultSettingsLN.lineHeight.toString())
-            PrefManager.setVal(PrefName.LineHeight, defaultSettingsLN.lineHeight)
-        }
-
-        binding.LNmargin.setText(defaultSettingsLN.margin.toString())
-        binding.LNmargin.setOnFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) {
-                val value = binding.LNmargin.text.toString().toFloatOrNull() ?: 0.06f
-                defaultSettingsLN.margin = value
-                binding.LNmargin.setText(value.toString())
-                PrefManager.setVal(PrefName.Margin, value)
-            }
-        }
-
-        binding.LNincrementMargin.setOnClickListener {
-            val value = binding.LNmargin.text.toString().toFloatOrNull() ?: 0.06f
-            defaultSettingsLN.margin = value + 0.01f
-            binding.LNmargin.setText(defaultSettingsLN.margin.toString())
-            PrefManager.setVal(PrefName.Margin, defaultSettingsLN.margin)
-        }
-
-        binding.LNdecrementMargin.setOnClickListener {
-            val value = binding.LNmargin.text.toString().toFloatOrNull() ?: 0.06f
-            defaultSettingsLN.margin = value - 0.01f
-            binding.LNmargin.setText(defaultSettingsLN.margin.toString())
-            PrefManager.setVal(PrefName.Margin, defaultSettingsLN.margin)
-        }
-
-        binding.LNmaxInlineSize.setText(defaultSettingsLN.maxInlineSize.toString())
-        binding.LNmaxInlineSize.setOnFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) {
-                val value = binding.LNmaxInlineSize.text.toString().toIntOrNull() ?: 720
-                defaultSettingsLN.maxInlineSize = value
-                binding.LNmaxInlineSize.setText(value.toString())
-                PrefManager.setVal(PrefName.MaxInlineSize, value)
-            }
-        }
-
-        binding.LNincrementMaxInlineSize.setOnClickListener {
-            val value = binding.LNmaxInlineSize.text.toString().toIntOrNull() ?: 720
-            defaultSettingsLN.maxInlineSize = value + 10
-            binding.LNmaxInlineSize.setText(defaultSettingsLN.maxInlineSize.toString())
-            PrefManager.setVal(PrefName.MaxInlineSize, defaultSettingsLN.maxInlineSize)
-        }
-
-        binding.LNdecrementMaxInlineSize.setOnClickListener {
-            val value = binding.LNmaxInlineSize.text.toString().toIntOrNull() ?: 720
-            defaultSettingsLN.maxInlineSize = value - 10
-            binding.LNmaxInlineSize.setText(defaultSettingsLN.maxInlineSize.toString())
-            PrefManager.setVal(PrefName.MaxInlineSize, defaultSettingsLN.maxInlineSize)
-        }
-
-        binding.LNmaxBlockSize.setText(defaultSettingsLN.maxBlockSize.toString())
-        binding.LNmaxBlockSize.setOnFocusChangeListener { _, hasFocus ->
-            if (!hasFocus) {
-                val value = binding.LNmaxBlockSize.text.toString().toIntOrNull() ?: 720
-                defaultSettingsLN.maxBlockSize = value
-                binding.LNmaxBlockSize.setText(value.toString())
-                PrefManager.setVal(PrefName.MaxBlockSize, value)
-            }
-        }
-        binding.LNincrementMaxBlockSize.setOnClickListener {
-            val value = binding.LNmaxBlockSize.text.toString().toIntOrNull() ?: 720
-            defaultSettingsLN.maxInlineSize = value + 10
-            binding.LNmaxBlockSize.setText(defaultSettingsLN.maxInlineSize.toString())
-            PrefManager.setVal(PrefName.MaxBlockSize, defaultSettingsLN.maxInlineSize)
-        }
-
-        binding.LNdecrementMaxBlockSize.setOnClickListener {
-            val value = binding.LNmaxBlockSize.text.toString().toIntOrNull() ?: 720
-            defaultSettingsLN.maxBlockSize = value - 10
-            binding.LNmaxBlockSize.setText(defaultSettingsLN.maxBlockSize.toString())
-            PrefManager.setVal(PrefName.MaxBlockSize, defaultSettingsLN.maxBlockSize)
-        }
-
-        binding.LNuseDarkTheme.isChecked = defaultSettingsLN.useDarkTheme
-        binding.LNuseDarkTheme.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettingsLN.useDarkTheme = isChecked
-            PrefManager.setVal(PrefName.UseDarkThemeNovel, isChecked)
-        }
-
-        binding.LNuseOledTheme.isChecked = defaultSettingsLN.useOledTheme
-        binding.LNuseOledTheme.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettingsLN.useOledTheme = isChecked
-            PrefManager.setVal(PrefName.UseOledThemeNovel, isChecked)
-        }
-
-        binding.LNkeepScreenOn.isChecked = defaultSettingsLN.keepScreenOn
-        binding.LNkeepScreenOn.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettingsLN.keepScreenOn = isChecked
-            PrefManager.setVal(PrefName.KeepScreenOnNovel, isChecked)
-        }
-
-        binding.LNvolumeButton.isChecked = defaultSettingsLN.volumeButtons
-        binding.LNvolumeButton.setOnCheckedChangeListener { _, isChecked ->
-            defaultSettingsLN.volumeButtons = isChecked
-            PrefManager.setVal(PrefName.VolumeButtonsNovel, isChecked)
-        }
-
-        //Update Progress
-        binding.readerSettingsAskUpdateProgress.isChecked =
-            PrefManager.getVal(PrefName.AskIndividualReader)
-        binding.readerSettingsAskUpdateProgress.setOnCheckedChangeListener { _, isChecked ->
-            PrefManager.setVal(PrefName.AskIndividualReader, isChecked)
-            binding.readerSettingsAskChapterZero.isEnabled = !isChecked
-        }
-        binding.readerSettingsAskChapterZero.isChecked =
-            PrefManager.getVal(PrefName.ChapterZeroReader)
-        binding.readerSettingsAskChapterZero.isEnabled =
-            !PrefManager.getVal<Boolean>(PrefName.AskIndividualReader)
-        binding.readerSettingsAskChapterZero.setOnCheckedChangeListener { _, isChecked ->
-            PrefManager.setVal(PrefName.ChapterZeroReader, isChecked)
-        }
-        binding.readerSettingsAskUpdateDoujins.isChecked =
-            PrefManager.getVal(PrefName.UpdateForHReader)
-        binding.readerSettingsAskUpdateDoujins.setOnCheckedChangeListener { _, isChecked ->
-            PrefManager.setVal(PrefName.UpdateForHReader, isChecked)
-            if (isChecked) snackString(getString(R.string.very_bold))
-        }
-
+        setContent { DantotsuTheme { ReaderSettingsPage { onBackPressedDispatcher.onBackPressed() } } }
     }
+}
+
+/** activity_reader_settings. */
+@Composable
+private fun ReaderSettingsPage(onBack: () -> Unit) {
+    BespokeSettingsPage(R.string.reader_settings, null, R.drawable.ic_round_reader_settings, onBack) {
+        ExpandableSection(stringResource(R.string.default_manga_settings)) { MangaDefaults() }
+        ExpandableSection(stringResource(R.string.default_novel_settings)) { NovelDefaults() }
+        SectionTitle(stringResource(R.string.general), top = 28)
+        Toggle(PrefName.ShowSource, R.string.source_info, R.drawable.ic_round_info_24)
+        Toggle(PrefName.ShowSystemBars, R.string.show_system_bars, R.drawable.ic_round_smart_button_24)
+        SectionTitle(stringResource(R.string.update_progress), top = 16)
+        var ask by remember { mutableStateOf(PrefManager.getVal<Boolean>(PrefName.AskIndividualReader)) }
+        SwitchLine(stringResource(R.string.ask_update_progress_manga), R.drawable.ic_anilist, ask, height = 64) {
+            ask = it
+            PrefManager.setVal(PrefName.AskIndividualReader, it)
+        }
+        InfoLine(R.string.ask_update_progress_info_chap, Modifier.padding(bottom = 8.dp))
+        Toggle(PrefName.ChapterZeroReader, R.string.ask_update_progress_chapter_zero, R.drawable.ic_round_assist_walker_24, enabled = !ask)
+        InfoLine(R.string.ask_update_progress_info_zero, Modifier.padding(bottom = 8.dp))
+        val veryBold = stringResource(R.string.very_bold)
+        Toggle(PrefName.UpdateForHReader, R.string.ask_update_progress_doujin, R.drawable.ic_round_auto_awesome_24) {
+            if (it) snackString(veryBold)
+        }
+    }
+}
+
+/** A 64dp switch row bound to a preference. */
+@Composable
+private fun Toggle(key: PrefName, title: Int, icon: Int, enabled: Boolean = true, onChange: (Boolean) -> Unit = {}) {
+    var checked by remember { mutableStateOf(PrefManager.getVal<Boolean>(key)) }
+    SwitchLine(stringResource(title), icon, checked, enabled = enabled, height = 64) {
+        checked = it
+        PrefManager.setVal(key, it)
+        onChange(it)
+    }
+}
+
+/** A row of dimmed icon buttons bound to an ordinal preference. */
+@Composable
+private fun Picker(key: PrefName, title: Int, icons: List<Int>, label: (Int) -> String) {
+    var selected by remember { mutableIntStateOf(PrefManager.getVal<Int>(key).coerceIn(0, icons.lastIndex)) }
+    IconChoiceLine(
+        stringResource(title), label(selected), icons, selected,
+        { selected = it; PrefManager.setVal(key, it) },
+        size = 48, spacing = 0,
+    )
+}
+
+private val dualIcons = listOf(R.drawable.ic_round_close_24, R.drawable.ic_round_screen_rotation_24, R.drawable.ic_round_menu_book_24)
+
+private fun dualLabel(index: Int) = CurrentReaderSettings.DualPageModes[index]?.toString().orEmpty()
+
+@Composable
+private fun MangaDefaults() {
+    val layouts = stringArrayResource(R.array.manga_layouts)
+    val directions = stringArrayResource(R.array.manga_directions)
+    Toggle(PrefName.AutoDetectWebtoon, R.string.auto_detect_webtoon, R.drawable.ic_round_auto_awesome_24)
+    InfoLine(R.string.auto_detect_webtoon_info, Modifier.padding(bottom = 8.dp))
+    Picker(
+        PrefName.LayoutReader, R.string.layout,
+        listOf(R.drawable.ic_round_amp_stories_24, R.drawable.ic_round_view_array_24, R.drawable.ic_round_view_column_24),
+    ) { layouts[it] }
+    var direction by remember { mutableIntStateOf(PrefManager.getVal<Int>(PrefName.Direction).coerceIn(0, directions.lastIndex)) }
+    IconChoiceLine(
+        stringResource(R.string.direction), directions[direction], listOf(R.drawable.ic_round_swipe_up_alt_24), 0,
+        {
+            direction = (direction + 1) % directions.size
+            PrefManager.setVal(PrefName.Direction, direction)
+        },
+        size = 48, iconRotation = 90f * direction,
+    )
+    Picker(PrefName.DualPageModeReader, R.string.dual_page, dualIcons, ::dualLabel)
+    InfoLine(R.string.dual_page_info, Modifier.padding(bottom = 8.dp))
+    Toggle(PrefName.OverScrollMode, R.string.over_scroll, R.drawable.ic_round_swipe_vertical_24)
+    Toggle(PrefName.TrueColors, R.string.true_colors, R.drawable.ic_round_high_quality_24)
+    InfoLine(R.string.true_colors_info, Modifier.padding(bottom = 8.dp))
+    Toggle(PrefName.Rotation, R.string.image_rotation, R.drawable.ic_round_screen_rotation_alt_24)
+    Toggle(PrefName.CropBorders, R.string.crop_borders, R.drawable.ic_round_auto_awesome_24)
+    Toggle(PrefName.Padding, R.string.spaced_pages, R.drawable.ic_round_space_bar_24)
+    Toggle(PrefName.HideScrollBar, R.string.hide_scroll_bar, R.drawable.ic_round_no_scroll_bar)
+    Toggle(PrefName.HidePageNumbers, R.string.hide_page_numbers, R.drawable.ic_page_numbering)
+    Toggle(PrefName.HorizontalScrollBar, R.string.horizontal_scroll_bar, R.drawable.ic_round_straighten_24)
+    Toggle(PrefName.KeepScreenOn, R.string.keep_screen_on, R.drawable.ic_baseline_screen_lock_portrait_24)
+    Toggle(PrefName.VolumeButtonsReader, R.string.volume_buttons, R.drawable.ic_round_touch_app_24)
+    Toggle(PrefName.WrapImages, R.string.wrap_images, R.drawable.ic_round_fullscreen_24)
+    InfoLine(R.string.wrap_images_info, Modifier.padding(bottom = 8.dp))
+    Toggle(PrefName.LongClickImage, R.string.image_long_clicking, R.drawable.ic_round_touch_app_24)
+}
+
+@Composable
+private fun NovelDefaults() {
+    Picker(PrefName.LayoutNovel, R.string.layout, listOf(R.drawable.ic_round_amp_stories_24, R.drawable.ic_round_view_column_24)) {
+        CurrentNovelReaderSettings.Layouts[it]?.string.orEmpty()
+    }
+    Picker(PrefName.DualPageModeNovel, R.string.dual_page, dualIcons, ::dualLabel)
+    FloatStepper(PrefName.LineHeight, R.string.novel_line_height, 0.1f, 1.4f)
+    FloatStepper(PrefName.Margin, R.string.novel_margin, 0.01f, 0.06f)
+    IntStepper(PrefName.MaxInlineSize, R.string.novel_max_inline_size)
+    InfoLine(R.string.novel_max_inline_size_info, Modifier.padding(bottom = 8.dp))
+    IntStepper(PrefName.MaxBlockSize, R.string.novel_max_block_size)
+    InfoLine(R.string.novel_max_block_size_info, Modifier.padding(bottom = 8.dp))
+    Toggle(PrefName.UseDarkThemeNovel, R.string.use_dark_theme, R.drawable.ic_round_brightness_4_24)
+    Toggle(PrefName.UseOledThemeNovel, R.string.use_oled_theme, R.drawable.ic_round_brightness_4_24)
+    Toggle(PrefName.KeepScreenOnNovel, R.string.keep_screen_on, R.drawable.ic_baseline_screen_lock_portrait_24)
+    Toggle(PrefName.VolumeButtonsNovel, R.string.volume_buttons, R.drawable.ic_round_touch_app_24)
+}
+
+@Composable
+private fun FloatStepper(key: PrefName, title: Int, step: Float, fallback: Float) {
+    var value by remember { mutableFloatStateOf(PrefManager.getVal(key)) }
+    fun set(new: Float) {
+        value = Math.round(new * 100f) / 100f
+        PrefManager.setVal(key, value)
+    }
+    StepperLine(
+        stringResource(title), value.toString(),
+        onMinus = { set(value - step) }, onPlus = { set(value + step) },
+        onCommit = { set(it.toFloatOrNull() ?: fallback) },
+    )
+}
+
+@Composable
+private fun IntStepper(key: PrefName, title: Int) {
+    var value by remember { mutableIntStateOf(PrefManager.getVal(key)) }
+    fun set(new: Int) {
+        value = new
+        PrefManager.setVal(key, value)
+    }
+    StepperLine(
+        stringResource(title), value.toString(),
+        onMinus = { set(value - 10) }, onPlus = { set(value + 10) },
+        onCommit = { set(it.toIntOrNull() ?: 720) },
+    )
+}
+
+/** Defaults for the manga reader and the novel reader (each reader can still override them while reading). */
+object ReaderScreen : SettingsScreen("reader", R.string.reader_settings, R.drawable.ic_round_reader_settings, R.string.reader_settings_desc) {
+
+    override val activity get() = ReaderSettingsActivity::class.java
+
+    private fun segments(key: PrefName, title: Int, summary: Int?, icon: Int?, options: List<Segment>) = Row(
+        id = key.name, title = title, summary = summary, icon = icon, keys = listOf(key),
+        kind = Kind.Segmented(
+            options = options,
+            get = { PrefManager.getVal(key) },
+            set = { _, value -> PrefManager.setVal(key, value) },
+        ),
+    )
+
+    private fun layoutLabel(index: Int) = Segment(null) { c -> c.resources.getStringArray(R.array.manga_layouts)[index] }
+
+    private val dualPage = listOf(
+        Segment(R.drawable.ic_round_close_24, labelText = { CurrentReaderSettings.DualPageModes.No.toString() }),
+        Segment(R.drawable.ic_round_screen_rotation_24, labelText = { CurrentReaderSettings.DualPageModes.Automatic.toString() }),
+        Segment(R.drawable.ic_round_menu_book_24, labelText = { CurrentReaderSettings.DualPageModes.Force.toString() }),
+    )
+
+    override fun sections() = listOf(
+        Section(R.string.general, listOf(
+            switchRow(PrefName.ShowSource, R.string.source_info, null, R.drawable.ic_round_info_24),
+            switchRow(PrefName.ShowSystemBars, R.string.show_system_bars, null, R.drawable.ic_round_smart_button_24),
+        )),
+        Section(R.string.default_manga_settings, listOf(
+            switchRow(PrefName.AutoDetectWebtoon, R.string.auto_detect_webtoon, R.string.auto_detect_webtoon_info,
+                R.drawable.ic_round_auto_awesome_24),
+            segments(PrefName.LayoutReader, R.string.layout, null, null, listOf(
+                Segment(R.drawable.ic_round_amp_stories_24) { c -> c.resources.getStringArray(R.array.manga_layouts)[0] },
+                Segment(R.drawable.ic_round_view_array_24) { c -> c.resources.getStringArray(R.array.manga_layouts)[1] },
+                Segment(R.drawable.ic_round_view_column_24) { c -> c.resources.getStringArray(R.array.manga_layouts)[2] },
+            )),
+            choiceRow(PrefName.Direction, R.string.direction, R.drawable.ic_round_swipe_up_alt_24,
+                labels = { it.resources.getStringArray(R.array.manga_directions).toList() }),
+            segments(PrefName.DualPageModeReader, R.string.dual_page, R.string.dual_page_info, null, dualPage),
+            switchRow(PrefName.OverScrollMode, R.string.over_scroll, null, R.drawable.ic_round_swipe_vertical_24),
+            switchRow(PrefName.TrueColors, R.string.true_colors, R.string.true_colors_info, R.drawable.ic_round_high_quality_24),
+            switchRow(PrefName.Rotation, R.string.image_rotation, null, R.drawable.ic_round_screen_rotation_alt_24),
+            switchRow(PrefName.CropBorders, R.string.crop_borders, null, R.drawable.ic_round_auto_awesome_24),
+            switchRow(PrefName.Padding, R.string.spaced_pages, null, R.drawable.ic_round_space_bar_24),
+            switchRow(PrefName.HideScrollBar, R.string.hide_scroll_bar, null, R.drawable.ic_round_no_scroll_bar),
+            switchRow(PrefName.HidePageNumbers, R.string.hide_page_numbers, null, R.drawable.ic_page_numbering),
+            switchRow(PrefName.HorizontalScrollBar, R.string.horizontal_scroll_bar, null, R.drawable.ic_round_straighten_24),
+            switchRow(PrefName.KeepScreenOn, R.string.keep_screen_on, null, R.drawable.ic_baseline_screen_lock_portrait_24),
+            switchRow(PrefName.VolumeButtonsReader, R.string.volume_buttons, null, R.drawable.ic_round_touch_app_24),
+            switchRow(PrefName.WrapImages, R.string.wrap_images, R.string.wrap_images_info, R.drawable.ic_round_fullscreen_24),
+            switchRow(PrefName.LongClickImage, R.string.image_long_clicking, null, R.drawable.ic_round_touch_app_24),
+        )),
+        Section(R.string.default_novel_settings, listOf(
+            segments(PrefName.LayoutNovel, R.string.layout, null, null, listOf(
+                Segment(R.drawable.ic_round_amp_stories_24) { CurrentNovelReaderSettings.Layouts.PAGED.string },
+                Segment(R.drawable.ic_round_view_column_24) { CurrentNovelReaderSettings.Layouts.SCROLLED.string },
+            )),
+            segments(PrefName.DualPageModeNovel, R.string.dual_page, null, null, dualPage),
+            stepperRow(PrefName.LineHeight, R.string.novel_line_height, null, null, from = 0.5f, to = 3f, step = 0.1f,
+                format = { _, v -> "%.1f".format(v) }),
+            stepperRow(PrefName.Margin, R.string.novel_margin, null, null, from = 0f, to = 0.5f, step = 0.01f,
+                format = { _, v -> "%.2f".format(v) }),
+            stepperRow(PrefName.MaxInlineSize, R.string.novel_max_inline_size, R.string.novel_max_inline_size_info, null,
+                from = 100f, to = 3000f, step = 10f, format = { _, v -> v.toInt().toString() }),
+            stepperRow(PrefName.MaxBlockSize, R.string.novel_max_block_size, R.string.novel_max_block_size_info, null,
+                from = 100f, to = 3000f, step = 10f, format = { _, v -> v.toInt().toString() }),
+            switchRow(PrefName.UseDarkThemeNovel, R.string.use_dark_theme, null, R.drawable.ic_round_brightness_4_24),
+            switchRow(PrefName.UseOledThemeNovel, R.string.use_oled_theme, null, R.drawable.ic_round_brightness_4_24),
+            switchRow(PrefName.KeepScreenOnNovel, R.string.keep_screen_on, null, R.drawable.ic_baseline_screen_lock_portrait_24),
+            switchRow(PrefName.VolumeButtonsNovel, R.string.volume_buttons, null, R.drawable.ic_round_touch_app_24),
+        )),
+        Section(R.string.update_progress, listOf(
+            switchRow(PrefName.AskIndividualReader, R.string.ask_update_progress_manga,
+                R.string.ask_update_progress_info_chap, R.drawable.ic_anilist, refresh = true),
+            switchRow(PrefName.ChapterZeroReader, R.string.ask_update_progress_chapter_zero,
+                R.string.ask_update_progress_info_zero, R.drawable.ic_round_assist_walker_24,
+                enabled = { !PrefManager.getVal<Boolean>(PrefName.AskIndividualReader) }),
+            switchRow(PrefName.UpdateForHReader, R.string.ask_update_progress_doujin, null,
+                R.drawable.ic_round_auto_awesome_24,
+                onChange = { host, on -> if (on) snackString(host.activity.getString(R.string.very_bold)) }),
+        )),
+    )
 }

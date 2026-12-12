@@ -1,60 +1,33 @@
 package ani.dantotsu.media
 
-import android.app.Activity
 import android.content.Intent
-import android.view.LayoutInflater
 import android.view.ViewGroup
-import androidx.core.app.ActivityOptionsCompat
-import androidx.core.content.ContextCompat
-import androidx.core.util.Pair
-import androidx.core.view.ViewCompat
+import androidx.compose.ui.platform.LocalContext
 import androidx.recyclerview.widget.RecyclerView
-import ani.dantotsu.databinding.ItemCharacterBinding
-import ani.dantotsu.loadImage
-import ani.dantotsu.setAnimation
+import ani.dantotsu.ui.components.ComposeItemHolder
 import java.io.Serializable
 
 class AuthorAdapter(
     private val authorList: MutableList<Author>,
     private val clickEnabled: Boolean = true
-) : RecyclerView.Adapter<AuthorAdapter.AuthorViewHolder>() {
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AuthorViewHolder {
-        val binding =
-            ItemCharacterBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return AuthorViewHolder(binding)
-    }
+) : RecyclerView.Adapter<ComposeItemHolder>() {
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+        ComposeItemHolder.create(parent, matchWidth = false)
 
-    override fun onBindViewHolder(holder: AuthorViewHolder, position: Int) {
-        val binding = holder.binding
-        setAnimation(binding.root.context, holder.binding.root)
+    override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
         val author = authorList.getOrNull(position) ?: return
-        binding.itemCompactRelation.text = author.role
-        binding.itemCompactImage.loadImage(author.image)
-        binding.itemCompactTitle.text = author.name
+        holder.show {
+            val context = LocalContext.current
+            PosterCard(
+                image = author.image, title = author.name, subtitle = author.role,
+                onClick = {
+                    if (clickEnabled) context.startActivity(
+                        Intent(context, AuthorActivity::class.java).putExtra("author", author as Serializable)
+                    )
+                },
+            )
+        }
     }
 
     override fun getItemCount(): Int = authorList.size
-    inner class AuthorViewHolder(val binding: ItemCharacterBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        init {
-            itemView.setOnClickListener {
-                if (!clickEnabled) return@setOnClickListener
-                val author = authorList[bindingAdapterPosition]
-                ContextCompat.startActivity(
-                    itemView.context,
-                    Intent(
-                        itemView.context,
-                        AuthorActivity::class.java
-                    ).putExtra("author", author as Serializable),
-                    ActivityOptionsCompat.makeSceneTransitionAnimation(
-                        itemView.context as Activity,
-                        Pair.create(
-                            binding.itemCompactImage,
-                            ViewCompat.getTransitionName(binding.itemCompactImage)!!
-                        ),
-                    ).toBundle()
-                )
-            }
-        }
-    }
 }

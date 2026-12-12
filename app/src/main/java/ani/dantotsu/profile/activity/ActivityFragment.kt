@@ -6,35 +6,45 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ani.dantotsu.ui.components.GroupieList
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.fragment.app.viewModels
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.connections.anilist.api.Activity
-import ani.dantotsu.databinding.FragmentFeedBinding
 import ani.dantotsu.media.MediaDetailsActivity
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.profile.ProfileActivity
 import ani.dantotsu.util.ActivityMarkdownCreator
 import com.xwray.groupie.GroupieAdapter
 import eu.kanade.tachiyomi.util.system.getSerializableCompat
-import kotlinx.coroutines.launch
 
 class ActivityFragment : Fragment() {
+    private val viewModel: ActivityViewModel by viewModels()
     private lateinit var type: ActivityType
     private var userId: Int? = null
     private var activityId: Int? = null
-    private var _binding: FragmentFeedBinding? = null
-    private val binding get() = _binding!!
-    private var adapter: GroupieAdapter = GroupieAdapter()
-    private var page: Int = 1
-    private var allActivities: MutableList<Activity> = mutableListOf()
-    private var currentFilter: ActivityFilterType = ActivityFilterType.ALL
-    private var hasMoreActivities: Boolean = true
+    private val adapter: GroupieAdapter = GroupieAdapter()
     private var shouldRefreshOnResume: Boolean = false
 
     override fun onCreateView(
@@ -42,91 +52,71 @@ class ActivityFragment : Fragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = FragmentFeedBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding?.listRecyclerView?.adapter = null
-        _binding = null
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
         arguments?.let {
             type = it.getSerializableCompat<ActivityType>("type") as ActivityType
             userId = if (it.containsKey("userId")) it.getInt("userId").takeIf { id -> id != 0 } else null
             activityId = if (it.containsKey("activityId")) it.getInt("activityId").takeIf { id -> id != 0 } else null
         }
-        val isUserActivity = type == ActivityType.USER || type == ActivityType.GLOBAL || userId == null || userId == Anilist.userid
-        setupHeaderBar()
-                binding.listRecyclerView.adapter = adapter
-        binding.listRecyclerView.layoutManager = LinearLayoutManager(context)
-        binding.listProgressBar.isVisible = true
-
-        binding.feedRefresh.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = navBarHeight
-        }
-        binding.emptyTextView.text = getString(R.string.nothing_here)
-        viewLifecycleOwner.lifecycleScope.launch {
-            getList()
-            val currentBinding = _binding ?: return@launch
-            if (adapter.itemCount == 0) {
-                currentBinding.emptyTextView.isVisible = true
-            }
-            currentBinding.listProgressBar.isVisible = false
-        }
-        binding.feedSwipeRefresh.setOnRefreshListener {
-            refreshFeed()
-        }
-        binding.listRecyclerView.addOnScrollListener(object :
-            RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                super.onScrolled(recyclerView, dx, dy)
-                if (shouldLoadMore()) {
-                    viewLifecycleOwner.lifecycleScope.launch {
-                        _binding?.feedRefresh?.isVisible = true
-                        getList()
-                        _binding?.feedRefresh?.isVisible = false
+        viewModel.start(type, userId, activityId)
+        return ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                DantotsuTheme {
+                    val state by viewModel.state.collectAsState()
+                    LaunchedEffect(state.activities) {
+                        adapter.clear()
+                        adapter.addAll(state.activities.map { ActivityItem(it, adapter, ::onActivityClick) })
                     }
+                    GroupieList(
+                        adapter = adapter,
+                        loading = state.loading,
+                        refreshing = state.refreshing,
+                        loadingMore = state.loadingMore,
+                        emptyText = state.emptyMessage?.let { getString(it) },
+                        onRefresh = { refreshFeed() },
+                        onLoadMore = viewModel::loadMore,
+                        header = if (type != ActivityType.ONE) { { HeaderBar() } } else null,
+                    )
                 }
             }
-        })
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun HeaderBar() {
+        val title = when (type) {
+            ActivityType.OTHER_USER -> if (userId == null || userId == Anilist.userid) getString(R.string.create_new_activity) else getString(R.string.write_a_message)
+            else -> getString(R.string.create_new_activity)
+        }
+        val showAdd = when (type) {
+            ActivityType.OTHER_USER -> true
+            ActivityType.USER, ActivityType.GLOBAL -> Anilist.token != null
+            else -> false
+        }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                title, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            )
+            Icon(
+                painterResource(R.drawable.ic_round_filter_alt_24), getString(R.string.filter),
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(end = 4.dp).size(36.dp).clickable { showFilterBottomSheet() }.padding(8.dp),
+            )
+            if (showAdd) {
+                Icon(
+                    painterResource(R.drawable.ic_add), getString(R.string.reply),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(36.dp).clickable { handleTitleImageClick() },
+                )
+            }
+        }
     }
 
     private fun showFilterBottomSheet() {
-        ActivityFilterBottomSheet.newInstance(currentFilter) { filterType ->
-            currentFilter = filterType
-            viewLifecycleOwner.lifecycleScope.launch {
-                _binding?.listProgressBar?.isVisible = true
-                adapter.clear()
-                allActivities.clear()
-                page = 1
-                hasMoreActivities = true
-                getList()
-                _binding?.listProgressBar?.isVisible = false
-            }
+        ActivityFilterBottomSheet.newInstance(viewModel.state.value.filter) { filterType ->
+            viewModel.setFilter(filterType)
         }.show(childFragmentManager, "ActivityFilterBottomSheet")
-    }
-
-    private fun applyFilter() {
-        val filteredActivities = getFilteredActivities()
-        
-        adapter.clear()
-        adapter.addAll(filteredActivities.map { ActivityItem(it, adapter, ::onActivityClick) })
-        
-        binding.emptyTextView.isVisible = filteredActivities.isEmpty()
-        binding.emptyTextView.text = when (currentFilter) {
-            ActivityFilterType.ALL -> getString(R.string.nothing_here)
-            ActivityFilterType.TEXT -> getString(R.string.no_text_activities)
-            ActivityFilterType.ANIME_PROGRESS -> getString(R.string.no_anime_progress)
-            ActivityFilterType.MANGA_PROGRESS -> getString(R.string.no_manga_progress)
-            ActivityFilterType.ALL_PROGRESS -> getString(R.string.no_all_progress)
-            ActivityFilterType.MESSAGES -> getString(R.string.no_messages)
-            ActivityFilterType.PINNED -> getString(R.string.no_pinned_activities)
-            ActivityFilterType.SUBSCRIBED -> getString(R.string.no_subscribed_activities)
-        }
     }
 
     private fun handleTitleImageClick() {
@@ -143,99 +133,8 @@ class ActivityFragment : Fragment() {
     }
 
     private fun refreshFeed() {
-        if (!isAdded || _binding == null) return
-        viewLifecycleOwner.lifecycleScope.launch {
-            adapter.clear()
-            allActivities.clear()
-            page = 1
-            hasMoreActivities = true
-            _binding?.listProgressBar?.isVisible = true
-            getList()
-            val currentBinding = _binding ?: return@launch
-            currentBinding.emptyTextView.isVisible = adapter.itemCount == 0
-            currentBinding.listProgressBar.isVisible = false
-            currentBinding.feedSwipeRefresh.isRefreshing = false
-        }
-    }
-
-    private suspend fun getList() {
-        val maxPagesPerRequest = 10
-        var pagesFetched = 0
-        val initialFilteredCount = getFilteredActivities().size
-        var currentFilteredCount = initialFilteredCount
-        do {
-            pagesFetched++
-            val list = when (type) {
-                ActivityType.GLOBAL -> getActivities(global = true)
-                ActivityType.USER -> getActivities(filter = true)
-                ActivityType.OTHER_USER -> getActivities(userId = userId)
-                ActivityType.ONE -> getActivities(activityId = activityId)
-            }
-            allActivities.addAll(list)
-            currentFilteredCount = getFilteredActivities().size
-        } while (
-            currentFilter != ActivityFilterType.ALL &&
-            hasMoreActivities &&
-            pagesFetched < maxPagesPerRequest &&
-            currentFilteredCount == initialFilteredCount
-        )
-        applyFilter()
-    }
-
-    private fun getFilteredActivities(): List<Activity> {
-        return when (currentFilter) {
-            ActivityFilterType.ALL -> allActivities
-            ActivityFilterType.TEXT -> allActivities.filter {
-                it.typename == "TextActivity" || it.type == "TEXT"
-            }
-            ActivityFilterType.ANIME_PROGRESS -> allActivities.filter {
-                it.type == "ANIME_LIST"
-            }
-            ActivityFilterType.MANGA_PROGRESS -> allActivities.filter {
-                it.type == "MANGA_LIST"
-            }
-            ActivityFilterType.ALL_PROGRESS -> allActivities.filter {
-                it.type == "ANIME_LIST" || it.type == "MANGA_LIST" || it.typename == "ListActivity"
-            }
-            ActivityFilterType.MESSAGES -> allActivities.filter {
-                it.typename == "MessageActivity" || it.type == "MESSAGE"
-            }
-            ActivityFilterType.PINNED -> allActivities.filter {
-                it.isPinned == true
-            }
-            ActivityFilterType.SUBSCRIBED -> allActivities.filter {
-                it.isSubscribed == true
-            }
-        }
-    }
-
-    private suspend fun getActivities(
-        global: Boolean = false,
-        userId: Int? = null,
-        activityId: Int? = null,
-        filter: Boolean = false
-    ): List<Activity> {
-        val pageData = Anilist.query.getFeed(userId, global, page, activityId)?.data?.page
-        val res = pageData?.activities
-        hasMoreActivities = pageData?.pageInfo?.hasNextPage ?: false
-        if (hasMoreActivities) {
-            page += 1
-        }
-        return res
-            ?.filter { if (Anilist.adult) true else it.media?.isAdult != true }
-            ?.filterNot { it.recipient?.id != null && it.recipient.id != Anilist.userid && filter }
-            ?: emptyList()
-    }
-
-    private fun shouldLoadMore(): Boolean {
-        val layoutManager =
-            (binding.listRecyclerView.layoutManager as LinearLayoutManager).findLastVisibleItemPosition()
-        val adapter = binding.listRecyclerView.adapter
-        return hasMoreActivities &&
-                !binding.listRecyclerView.canScrollVertically(1) &&
-                !binding.feedRefresh.isVisible && adapter?.itemCount != 0 &&
-                layoutManager == adapter!!.itemCount - 1
-
+        if (!isAdded) return
+        viewModel.refresh()
     }
 
     private fun onActivityClick(id: Int, type: String) {
@@ -253,12 +152,9 @@ class ActivityFragment : Fragment() {
 
     override fun onResume() {
         super.onResume()
-        if (isAdded && _binding != null) {
-            binding.root.requestLayout()
-            if (shouldRefreshOnResume) {
-                shouldRefreshOnResume = false
-                refreshFeed()
-            }
+        if (isAdded && shouldRefreshOnResume) {
+            shouldRefreshOnResume = false
+            refreshFeed()
         }
     }
 
@@ -279,27 +175,4 @@ class ActivityFragment : Fragment() {
             }
         }
     }
-    private fun setupHeaderBar() {
-        binding.titleBar.visibility =
-            if (type != ActivityType.ONE) View.VISIBLE else View.GONE
-        binding.titleText.text = when (type) {
-            ActivityType.OTHER_USER -> if (userId == null || userId == Anilist.userid) getString(R.string.create_new_activity) else getString(R.string.write_a_message)
-            ActivityType.USER, ActivityType.GLOBAL -> getString(R.string.create_new_activity)
-            ActivityType.ONE -> ""
-        }
-        binding.titleImage.visibility = when (type) {
-            ActivityType.OTHER_USER -> View.VISIBLE
-            ActivityType.USER, ActivityType.GLOBAL -> if (Anilist.token != null) View.VISIBLE else View.GONE
-            else -> View.GONE
-        }
-        
-        // Set up filter icon visibility
-        binding.filterButton.visibility = if (type != ActivityType.ONE) View.VISIBLE else View.GONE
-        binding.filterButton.setOnClickListener {
-            showFilterBottomSheet()
-        }
-        
-        binding.titleImage.setOnClickListener { handleTitleImageClick() }
-    }
-
 }

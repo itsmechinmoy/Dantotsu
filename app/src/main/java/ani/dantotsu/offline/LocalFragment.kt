@@ -67,8 +67,9 @@ class LocalFragment : Fragment(), OfflineAnimeSearchListener {
     
     private lateinit var gridView: GridView
     private lateinit var adapter: OfflineAnimeAdapter
-    private lateinit var total: TextView
-    private lateinit var noAnimeText: TextView
+    private lateinit var total: OfflineLabel
+    private lateinit var host: OfflinePageHost
+    private lateinit var noAnimeText: OfflineLabel
     private var scanJob: Job = Job()
 
     enum class LocalMediaType { ANIME, MANGA, NOVEL }
@@ -105,151 +106,53 @@ class LocalFragment : Fragment(), OfflineAnimeSearchListener {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View? {
-        val view = inflater.inflate(R.layout.fragment_offline_page, container, false)
-
-        val textInputLayout = view.findViewById<TextInputLayout>(R.id.offlineMangaSearchBar)
-        textInputLayout.hint = when (currentMode) {
-            LocalMediaType.ANIME -> "Local Anime"
-            LocalMediaType.MANGA -> "Local Manga"
-            LocalMediaType.NOVEL -> "Local Novel"
-        }
-        val currentColor = textInputLayout.boxBackgroundColor
-        val semiTransparentColor = (currentColor and 0x00FFFFFF) or 0xA8000000.toInt()
-        textInputLayout.boxBackgroundColor = semiTransparentColor
-        val materialCardView = view.findViewById<MaterialCardView>(R.id.offlineMangaAvatarContainer)
-        materialCardView.setCardBackgroundColor(semiTransparentColor)
-        val color = requireContext().getThemeColor(android.R.attr.windowBackground)
-
-        // folder picker
-        val folderButton = view.findViewById<ShapeableImageView>(R.id.offlineMangaUserAvatar)
-        folderButton.setImageResource(R.drawable.ic_round_source_24)
-        folderButton.setSafeOnClickListener {
-            folderPickerLauncher.launch(null)
-        }
-
+        host = OfflinePageHost(
+            requireContext(), when (currentMode) {
+                LocalMediaType.ANIME -> "Local Anime"
+                LocalMediaType.MANGA -> "Local Manga"
+                LocalMediaType.NOVEL -> "Local Novel"
+            }, R.drawable.ic_round_source_24, listOf("ANIME", "MANGA", "NOVEL"),
+            LocalMediaType.values().indexOf(currentMode),
+        )
+        val page = host
+        total = page.total
+        noAnimeText = page.empty
         if (!(PrefManager.getVal(PrefName.ImmersiveMode) as Boolean)) {
-            view.rootView.fitsSystemWindows = true
+            page.view.rootView.fitsSystemWindows = true
         }
-
-        textInputLayout.boxBackgroundColor = (color and 0x00FFFFFF) or 0x28000000
-        materialCardView.setCardBackgroundColor((color and 0x00FFFFFF) or 0x28000000)
-
-        val searchView = view.findViewById<AutoCompleteTextView>(R.id.animeSearchBarText)
-        searchView.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) {}
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                onSearchQuery(s.toString())
-            }
-        })
-
-        var style: Int = PrefManager.getVal(PrefName.OfflineView)
-        val layoutList = view.findViewById<ImageView>(R.id.downloadedList)
-        val layoutCompact = view.findViewById<ImageView>(R.id.downloadedGrid)
-        var selected = when (style) {
-            0 -> layoutList
-            1 -> layoutCompact
-            else -> layoutList
-        }
-        selected.alpha = 1f
-
-        fun selected(it: ImageView) {
-            selected.alpha = 0.33f
-            selected = it
-            selected.alpha = 1f
-        }
-
-        layoutList.setOnClickListener {
-            selected(it as ImageView)
-            style = 0
-            PrefManager.setVal(PrefName.OfflineView, style)
-            gridView.visibility = View.GONE
-            gridView = view.findViewById(R.id.gridView)
-            adapter.notifyNewGrid()
-            grid()
-        }
-
-        layoutCompact.setOnClickListener {
-            selected(it as ImageView)
-            style = 1
-            PrefManager.setVal(PrefName.OfflineView, style)
-            gridView.visibility = View.GONE
-            gridView = view.findViewById(R.id.gridView1)
-            adapter.notifyNewGrid()
-            grid()
-        }
-
-        gridView =
-            if (style == 0) view.findViewById(R.id.gridView) else view.findViewById(R.id.gridView1)
-        total = view.findViewById(R.id.total)
-        noAnimeText = view.findViewById(R.id.noMangaOffline)
-
-        // Anime/Manga/Novel tabs
-        val titleContainer = view.findViewById<android.widget.LinearLayout>(R.id.animeTitleContainer)
-        val parentLayout = titleContainer.parent as android.widget.LinearLayout
-        val titleIndex = parentLayout.indexOfChild(titleContainer)
-
-        val tabLayout = com.google.android.material.tabs.TabLayout(requireContext()).apply {
-            layoutParams = android.widget.LinearLayout.LayoutParams(
-                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
-                (48 * resources.displayMetrics.density).toInt()
-            ).apply {
-                setMargins(0, (16 * resources.displayMetrics.density).toInt(), 0, 0)
-            }
-            tabGravity = com.google.android.material.tabs.TabLayout.GRAVITY_FILL
-            
-            
-            setTabTextColors(
-                requireContext().getThemeColor(com.google.android.material.R.attr.colorOnSurfaceVariant),
-                requireContext().getThemeColor(androidx.appcompat.R.attr.colorPrimary)
-            )
-            setSelectedTabIndicatorColor(requireContext().getThemeColor(androidx.appcompat.R.attr.colorPrimary))
-        }
-
-        val animeTab = tabLayout.newTab().setText("ANIME")
-        val mangaTab = tabLayout.newTab().setText("MANGA")
-        val novelTab = tabLayout.newTab().setText("NOVEL")
-
-        tabLayout.addTab(animeTab, currentMode == LocalMediaType.ANIME)
-        tabLayout.addTab(mangaTab, currentMode == LocalMediaType.MANGA)
-        tabLayout.addTab(novelTab, currentMode == LocalMediaType.NOVEL)
-
-        parentLayout.addView(tabLayout, 0)
-
-        tabLayout.addOnTabSelectedListener(object : com.google.android.material.tabs.TabLayout.OnTabSelectedListener {
-            override fun onTabSelected(tab: com.google.android.material.tabs.TabLayout.Tab?) {
-                if (tab == animeTab && currentMode != LocalMediaType.ANIME) {
-                    currentMode = LocalMediaType.ANIME
-                    textInputLayout.hint = "Local Anime"
-                    scanLocal()
-                } else if (tab == mangaTab && currentMode != LocalMediaType.MANGA) {
-                    currentMode = LocalMediaType.MANGA
-                    textInputLayout.hint = "Local Manga"
-                    scanLocal()
-                } else if (tab == novelTab && currentMode != LocalMediaType.NOVEL) {
-                    currentMode = LocalMediaType.NOVEL
-                    textInputLayout.hint = "Local Novel"
-                    scanLocal()
+        page.onAvatar = { folderPickerLauncher.launch(null) }
+        page.onSearch = { onSearchQuery(it) }
+        page.onTab = { i ->
+            val mode = LocalMediaType.values()[i]
+            if (mode != currentMode) {
+                currentMode = mode
+                page.hint = when (mode) {
+                    LocalMediaType.ANIME -> "Local Anime"
+                    LocalMediaType.MANGA -> "Local Manga"
+                    LocalMediaType.NOVEL -> "Local Novel"
                 }
+                scanLocal()
             }
-            override fun onTabUnselected(tab: com.google.android.material.tabs.TabLayout.Tab?) {}
-            override fun onTabReselected(tab: com.google.android.material.tabs.TabLayout.Tab?) {}
-        })
-
-        val swipeRefresh = view.findViewById<androidx.swiperefreshlayout.widget.SwipeRefreshLayout>(R.id.localRefresh)
-        swipeRefresh.setOnChildScrollUpCallback { _, _ ->
-            gridView.canScrollVertically(-1)
         }
-        swipeRefresh.setOnRefreshListener {
+        page.onStyle = {
+            PrefManager.setVal(PrefName.OfflineView, it)
+            gridView.visibility = View.GONE
+            gridView = page.gridFor(it)
+            adapter.notifyNewGrid()
+            grid()
+        }
+        gridView = page.gridFor(page.style)
+        page.refresh.setOnChildScrollUpCallback { _, _ -> gridView.canScrollVertically(-1) }
+        page.refresh.setOnRefreshListener {
             animeDownloadsCache = null
             mangaDownloadsCache = null
             novelDownloadsCache = null
             scanLocal()
-            swipeRefresh.isRefreshing = false
+            page.refresh.isRefreshing = false
         }
 
         grid()
-        return view
+        return page.view
     }
 
     private fun grid() {
@@ -287,12 +190,10 @@ class LocalFragment : Fragment(), OfflineAnimeSearchListener {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val scrollTop = view.findViewById<CardView>(R.id.mangaPageScrollTop)
-        scrollTop.setOnClickListener {
+        val scrollTop = host
+        scrollTop.onScrollTop = {
             gridView.smoothScrollToPositionFromTop(0, 0)
         }
-
-        scrollTop.visibility = View.GONE
 
         gridView.setOnScrollListener(object : AbsListView.OnScrollListener {
             override fun onScrollStateChanged(view: AbsListView, scrollState: Int) {}
@@ -304,9 +205,9 @@ class LocalFragment : Fragment(), OfflineAnimeSearchListener {
             ) {
                 val first = view.getChildAt(0)
                 val visibility = first != null && first.top < 0
-                scrollTop.translationY =
+                scrollTop.scrollTopOffset =
                     -(navBarHeight + (bottomBarOrNull?.height ?: 0) + (bottomBarOrNull?.marginBottom ?: 0)).toFloat()
-                scrollTop.isVisible = visibility
+                scrollTop.scrollTopShown = visibility
             }
         })
         initActivity(requireActivity())

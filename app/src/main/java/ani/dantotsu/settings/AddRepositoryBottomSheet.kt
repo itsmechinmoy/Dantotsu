@@ -1,31 +1,64 @@
 package ani.dantotsu.settings
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
 import android.content.Context
-import android.os.Bundle
 import android.view.HapticFeedbackConstants
-import android.view.KeyEvent
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import androidx.core.view.isGone
-import androidx.core.view.isVisible
-import androidx.recyclerview.widget.LinearLayoutManager
-import ani.dantotsu.BottomSheetDialogFragment
+import android.widget.ImageView
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.R
 import ani.dantotsu.copyToClipboard
-import ani.dantotsu.databinding.BottomSheetAddRepositoryBinding
-import ani.dantotsu.databinding.ItemRepoBinding
 import ani.dantotsu.media.MediaType
-import ani.dantotsu.parsers.ExtensionRepoMeta
 import ani.dantotsu.parsers.ExtensionRepoMetaHelper
 import ani.dantotsu.parsers.novel.NovelExtensionManager
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.settings.saving.PrivateExtensionInstall
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.components.LabeledField
+import ani.dantotsu.ui.components.SheetSurface
+import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.util.customAlertDialog
-import com.xwray.groupie.GroupieAdapter
-import com.xwray.groupie.viewbinding.BindableItem
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import eu.kanade.tachiyomi.util.system.openInBrowser
@@ -36,148 +69,192 @@ import kotlinx.coroutines.withContext
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-class RepoItem(
-    val url: String,
-    private val mediaType: MediaType,
-    val onRemove: (String, MediaType) -> Unit
-) : BindableItem<ItemRepoBinding>() {
-    override fun getLayout() = R.layout.item_repo
+/** One repository: icon, name and address (both open the repo page), link shortcuts, copy and remove. */
+@Composable
+internal fun RepoRow(url: String, onRemove: () -> Unit) {
+    val context = LocalContext.current
+    val view = LocalView.current
+    var meta by remember(url) { mutableStateOf(ExtensionRepoMetaHelper.getCachedMeta(url)) }
+    LaunchedEffect(url) { meta = withContext(Dispatchers.IO) { ExtensionRepoMetaHelper.getMeta(url) } }
 
-    override fun bind(viewBinding: ItemRepoBinding, position: Int) {
-        viewBinding.root.tag = url
-        val initialMeta = ExtensionRepoMetaHelper.getCachedMeta(url)
-        bindMeta(viewBinding, initialMeta)
+    val cleanUrl = ExtensionRepoMetaHelper.cleanShownUrl(url)
+    val name = meta?.name?.takeIf { it.isNotBlank() } ?: meta?.shortName?.takeIf { it.isNotBlank() } ?: cleanUrl
+    val repoPageUrl = ExtensionRepoMetaHelper.getRepoPageUrl(url, meta)
+    val displayUrl = repoPageUrl?.removePrefix("https://")?.removePrefix("http://") ?: cleanUrl
+    val openTarget = repoPageUrl ?: meta?.website?.takeIf { it.isNotBlank() }
+    val websiteUrl = meta?.website?.takeIf { it.isNotBlank() }
+        ?.takeIf { it != repoPageUrl && it != "$repoPageUrl/" }
+    val discordUrl = meta?.discord?.takeIf { it.isNotBlank() }
 
-        CoroutineScope(Dispatchers.Main).launch {
-            val meta = withContext(Dispatchers.IO) {
-                ExtensionRepoMetaHelper.getMeta(url)
-            }
-            if (viewBinding.root.tag == url) {
-                bindMeta(viewBinding, meta)
-            }
+    Row(
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AndroidView(
+            factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+            update = { ExtensionRepoMetaHelper.bindRepoIcon(it, url, meta) },
+            modifier = Modifier.padding(end = 12.dp).size(36.dp).clip(RoundedCornerShape(8.dp)),
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(end = 6.dp)
+                .clickable(enabled = openTarget != null) { openTarget?.let(context::openInBrowser) },
+        ) {
+            Text(
+                name,
+                color = MaterialTheme.colorScheme.onBackground,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                displayUrl,
+                color = MaterialTheme.colorScheme.primary,
+                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.alpha(0.7f),
+            )
         }
-
-        viewBinding.repoDeleteImageView.setOnClickListener {
-            onRemove(url, mediaType)
-        }
-        viewBinding.repoCopyImageView.setOnClickListener {
-            viewBinding.repoCopyImageView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        discordUrl?.let { RepoAction(R.drawable.ic_discord) { context.openInBrowser(it) } }
+        websiteUrl?.let { RepoAction(R.drawable.ic_globe_24) { context.openInBrowser(it) } }
+        repoPageUrl?.let { RepoAction(R.drawable.ic_github) { context.openInBrowser(it) } }
+        RepoAction(R.drawable.format_link_24) {
+            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             copyToClipboard(url, true)
         }
-    }
-
-    private fun bindMeta(viewBinding: ItemRepoBinding, meta: ExtensionRepoMeta?) {
-        ExtensionRepoMetaHelper.bindRepoMetadataViews(
-            repoUrl = url,
-            meta = meta,
-            iconView = viewBinding.repoIconImageView,
-            nameView = viewBinding.repoNameTextView,
-            urlView = viewBinding.repoUrlTextView,
-            discordView = viewBinding.repoDiscordImageView,
-            websiteView = viewBinding.repoWebsiteImageView,
-            gitRepoView = viewBinding.repoGithubImageView,
-            makeTextClickable = true,
-        )
-    }
-
-    override fun initializeViewBinding(view: View): ItemRepoBinding {
-        return ItemRepoBinding.bind(view)
+        RepoAction(R.drawable.ic_delete, onClick = onRemove)
     }
 }
 
-class AddRepositoryBottomSheet : BottomSheetDialogFragment() {
-    private var _binding: BottomSheetAddRepositoryBinding? = null
-    private val binding get() = _binding!!
+@Composable
+private fun RepoAction(icon: Int, onClick: () -> Unit) {
+    Icon(
+        painterResource(icon),
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier
+            .padding(start = 2.dp)
+            .size(38.dp)
+            .clickable(onClick = onClick)
+            .padding(7.dp),
+    )
+}
+
+class AddRepositoryBottomSheet : ComposeBottomSheetFragment() {
     private var mediaType: MediaType = MediaType.ANIME
     private var onRepositoryAdded: ((String, MediaType) -> Unit)? = null
     private var repositories: MutableList<String> = mutableListOf()
     private var onRepositoryRemoved: ((String, MediaType) -> Unit)? = null
-    private var adapter: GroupieAdapter = GroupieAdapter()
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetAddRepositoryBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-
-        binding.repositoriesRecyclerView.adapter = adapter
-        binding.repositoriesRecyclerView.layoutManager = LinearLayoutManager(
-            context,
-            LinearLayoutManager.VERTICAL,
-            false
-        )
-        adapter.addAll(repositories.map { RepoItem(it, mediaType, ::onRepositoryRemoved) })
-
-        bindPrivateInstallToggle()
-
-        binding.repositoryInput.hint = when (mediaType) {
-            MediaType.ANIME -> getString(R.string.anime_add_repository)
-            MediaType.MANGA -> getString(R.string.manga_add_repository)
-            MediaType.NOVEL -> getString(R.string.novel_add_repository)
+    @Composable
+    override fun Content() {
+        val repos = remember { mutableStateListOf<String>().apply { addAll(repositories) } }
+        var input by rememberSaveable { mutableStateOf("") }
+        var error by remember { mutableStateOf<String?>(null) }
+        fun submit() {
+            if (input.isBlank()) return
+            val problem = isValidUrl(input)
+            if (problem == null) acceptUrl(input) else error = problem
         }
 
-        binding.addButton.setOnClickListener {
-            val input = binding.repositoryInput.text.toString()
-            val error = isValidUrl(input)
-            if (error == null) {
-                acceptUrl(input)
-            } else {
-                binding.repositoryInput.error = error
-            }
-        }
-
-        binding.cancelButton.setOnClickListener {
-            dismiss()
-        }
-
-        binding.repositoryInput.setOnEditorActionListener { textView, action, keyEvent ->
-            if (action == EditorInfo.IME_ACTION_DONE ||
-                (keyEvent?.action == KeyEvent.ACTION_UP && keyEvent.keyCode == KeyEvent.KEYCODE_ENTER)
-            ) {
-                val url = textView.text.toString()
-                if (url.isNotBlank()) {
-                    val error = isValidUrl(url)
-                    if (error == null) {
-                        acceptUrl(url)
-                        return@setOnEditorActionListener true
-                    } else {
-                        binding.repositoryInput.error = error
+        SheetSurface {
+            Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium).verticalScroll(rememberScrollState())) {
+                Text(
+                    stringResource(R.string.add_repository),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
+                Text(
+                    stringResource(R.string.add_repository_desc),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 16.sp),
+                    modifier = Modifier.padding(bottom = 16.dp),
+                )
+                LabeledField(
+                    value = input,
+                    onValueChange = { input = it; error = null },
+                    label = stringResource(
+                        when (mediaType) {
+                            MediaType.ANIME -> R.string.anime_add_repository
+                            MediaType.MANGA -> R.string.manga_add_repository
+                            MediaType.NOVEL -> R.string.novel_add_repository
+                        }
+                    ),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                    keyboardType = KeyboardType.Uri,
+                    error = error,
+                    imeAction = ImeAction.Done,
+                    onImeAction = ::submit,
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { dismiss() }) { Text(stringResource(R.string.cancel)) }
+                    Button(onClick = ::submit) { Text(stringResource(R.string.ok)) }
+                }
+                if (mediaType == MediaType.ANIME || mediaType == MediaType.MANGA) PrivateInstallRow()
+                Text(
+                    stringResource(R.string.current_repositories),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+                    modifier = Modifier.padding(top = 16.dp, bottom = 16.dp),
+                )
+                repos.toList().forEach { repo ->
+                    key(repo) {
+                        RepoRow(repo) {
+                            onRepositoryRemoved?.invoke(repo, mediaType)
+                            repositories.remove(repo)
+                            repos.remove(repo)
+                        }
                     }
                 }
             }
-            false
         }
     }
 
     /** Anime and manga only: choose private (in-app) or Android Package Manager installation. */
-    private fun bindPrivateInstallToggle() {
-        val isExtension = mediaType == MediaType.ANIME || mediaType == MediaType.MANGA
-        binding.privateInstallRow.isVisible = isExtension
-        if (!isExtension) return
-        val titleRes = if (mediaType == MediaType.MANGA) {
-            R.string.install_manga_extensions_private
-        } else {
-            R.string.install_anime_extensions_private
+    @Composable
+    private fun PrivateInstallRow() {
+        val manga = mediaType == MediaType.MANGA
+        var enabled by remember { mutableStateOf(PrivateExtensionInstall.isEnabled(mediaType)) }
+        val toggle = {
+            enabled = !enabled
+            PrivateExtensionInstall.setEnabled(mediaType, enabled)
         }
-        val summaryRes = if (mediaType == MediaType.MANGA) {
-            R.string.install_manga_extensions_private_desc
-        } else {
-            R.string.install_anime_extensions_private_desc
-        }
-        binding.privateInstallTitle.setText(titleRes)
-        binding.privateInstallSummary.setText(summaryRes)
-        binding.privateInstallSwitch.isChecked = PrivateExtensionInstall.isEnabled(mediaType)
-        binding.privateInstallSwitch.setOnCheckedChangeListener { _, isChecked ->
-            PrivateExtensionInstall.setEnabled(mediaType, isChecked)
-        }
-        binding.privateInstallRow.setOnClickListener {
-            binding.privateInstallSwitch.toggle()
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp, bottom = 0.dp)
+                .clickable(onClick = toggle)
+                .heightIn(min = 36.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_round_new_releases_24),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(end = 16.dp).size(24.dp),
+            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(
+                        if (manga) R.string.install_manga_extensions_private else R.string.install_anime_extensions_private
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                )
+                Text(
+                    stringResource(
+                        if (manga) R.string.install_manga_extensions_private_desc
+                        else R.string.install_anime_extensions_private_desc
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            Switch(checked = enabled, onCheckedChange = null, modifier = Modifier.padding(start = 16.dp))
         }
     }
 
@@ -236,17 +313,6 @@ class AddRepositoryBottomSheet : BottomSheetDialogFragment() {
         val branch = if (parts.size == 3) parts[2] else "repo"
 
         return "https://raw.githubusercontent.com/$username/$repo/$branch/repo.json"
-    }
-
-    private fun onRepositoryRemoved(url: String, mediaType: MediaType) {
-        onRepositoryRemoved?.invoke(url, mediaType)
-        repositories.remove(url)
-        adapter.update(repositories.map { RepoItem(it, mediaType, ::onRepositoryRemoved) })
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
     }
 
     companion object {

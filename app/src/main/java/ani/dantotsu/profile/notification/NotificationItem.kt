@@ -1,52 +1,276 @@
 package ani.dantotsu.profile.notification
 
-import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
-import androidx.lifecycle.findViewTreeLifecycleOwner
-import androidx.lifecycle.lifecycleScope
-import ani.dantotsu.R
+import androidx.compose.material3.MaterialTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import ani.dantotsu.blurImage
+import android.widget.ImageView
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.sp
+import ani.dantotsu.ui.components.ComposeGroupieItem
+import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Notification
 import ani.dantotsu.connections.anilist.api.NotificationType
-import ani.dantotsu.databinding.ItemNotificationBinding
-import ani.dantotsu.loadImage
 import ani.dantotsu.notifications.comment.CommentStore
 import ani.dantotsu.notifications.subscription.SubscriptionStore
 import ani.dantotsu.profile.activity.ActivityItemBuilder
 import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationClickType
 import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.COMMENT
 import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.SUBSCRIPTION
-import ani.dantotsu.setAnimation
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
-import ani.dantotsu.toPx
 import ani.dantotsu.util.Logger
 import ani.dantotsu.util.customAlertDialog
 import com.xwray.groupie.GroupieAdapter
-import com.xwray.groupie.viewbinding.BindableItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalFoundationApi::class)
 class NotificationItem(
     private val notification: Notification,
     val type: NotificationFragment.Companion.NotificationType,
     val parentAdapter: GroupieAdapter,
     val clickCallback: (Int, Int?, NotificationClickType) -> Unit,
+) : ComposeGroupieItem() {
 
-    ) : BindableItem<ItemNotificationBinding>() {
-    private lateinit var binding: ItemNotificationBinding
-    override fun bind(viewBinding: ItemNotificationBinding, position: Int) {
-        binding = viewBinding
-        setAnimation(binding.root.context, binding.root)
-        setBinding()
+    private class Look(
+        val user: Boolean,
+        val comment: Boolean = false,
+        val coverUrl: String? = null,
+        val bannerUrl: String? = null,
+        val hideCover: Boolean = false,
+        val onCover: (() -> Unit)? = null,
+        val onBanner: (() -> Unit)? = null,
+    )
+
+    private fun look(t: NotificationType): Look {
+        val n = notification
+        val userBanner = n.user?.bannerImage ?: n.user?.avatar?.medium
+        val mediaBanner = n.media?.bannerImage ?: n.media?.coverImage?.large
+        val userClick = { clickCallback(n.user?.id ?: 0, null, NotificationClickType.USER) }
+        val activityClick = { clickCallback(n.activityId ?: 0, null, NotificationClickType.ACTIVITY) }
+        val threadClick = { clickCallback(n.thread?.id ?: n.threadId ?: 0, n.commentId, NotificationClickType.THREAD) }
+        val mediaClick = { clickCallback(n.media?.id ?: 0, null, NotificationClickType.MEDIA) }
+        fun userLook(banner: () -> Unit) = Look(true, coverUrl = n.user?.avatar?.large, bannerUrl = userBanner, onCover = userClick, onBanner = banner)
+        fun mediaLook() = Look(false, coverUrl = n.media?.coverImage?.large, bannerUrl = mediaBanner, onBanner = mediaClick)
+        return when (t) {
+            NotificationType.ACTIVITY_MESSAGE, NotificationType.ACTIVITY_REPLY, NotificationType.ACTIVITY_MENTION,
+            NotificationType.ACTIVITY_LIKE, NotificationType.ACTIVITY_REPLY_LIKE,
+            NotificationType.ACTIVITY_REPLY_SUBSCRIBED -> userLook(activityClick)
+
+            NotificationType.THREAD_COMMENT_MENTION, NotificationType.THREAD_SUBSCRIBED,
+            NotificationType.THREAD_COMMENT_REPLY, NotificationType.THREAD_LIKE,
+            NotificationType.THREAD_COMMENT_LIKE -> userLook(threadClick)
+
+            NotificationType.FOLLOWING, NotificationType.FOLLOW_REQUEST_ACCEPTED, NotificationType.FOLLOW_REQUEST -> {
+                val target = n.user?.id ?: n.userId ?: 0
+                val click = { clickCallback(target, null, NotificationClickType.USER) }
+                Look(true, coverUrl = n.user?.avatar?.large, bannerUrl = userBanner, onCover = click, onBanner = click)
+            }
+
+            NotificationType.AIRING, NotificationType.RELATED_MEDIA_ADDITION,
+            NotificationType.MEDIA_DATA_CHANGE, NotificationType.MEDIA_MERGE -> mediaLook()
+
+            NotificationType.MEDIA_DELETION -> Look(false, hideCover = true, bannerUrl = mediaBanner)
+
+            NotificationType.COMMENT_REPLY, NotificationType.COMMENT_WARNING -> Look(
+                true, comment = true, bannerUrl = userBanner,
+                onBanner = if (n.commentId != null && n.mediaId != null) {
+                    { clickCallback(n.mediaId, n.commentId, NotificationClickType.COMMENT) }
+                } else null,
+            )
+
+            NotificationType.DANTOTSU_UPDATE -> Look(true, comment = false, coverUrl = n.user?.avatar?.large, bannerUrl = userBanner)
+
+            NotificationType.SUBSCRIPTION -> {
+                val click = { clickCallback(n.mediaId ?: 0, null, NotificationClickType.MEDIA) }
+                Look(false, coverUrl = n.image, bannerUrl = n.banner, onCover = click, onBanner = click)
+            }
+
+            NotificationType.MEDIA_SUBMISSION_UPDATE, NotificationType.STAFF_SUBMISSION_UPDATE,
+            NotificationType.CHARACTER_SUBMISSION_UPDATE -> Look(false, coverUrl = n.media?.coverImage?.large, bannerUrl = mediaBanner)
+        }
     }
 
-    fun dialog() {
+    @Composable
+    override fun Content() {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val notificationType = NotificationType.entries.find { it.value == notification.notificationType } ?: NotificationType.FOLLOWING
+        val look = remember { look(notificationType) }
+        var text by remember { mutableStateOf(ActivityItemBuilder.getContent(notification)) }
+        var pending by remember { mutableStateOf(notificationType == NotificationType.FOLLOW_REQUEST && notification.pending != false && (notification.user?.id ?: notification.userId ?: 0) > 0) }
+        var busy by rememberSaveable { mutableStateOf(false) }
+        Box(Modifier.fillMaxWidth().padding(Dp(8f))) {
+            NotificationCard(look, text, notificationType, onLongPress = { dialog(context, scope) }) {
+                if (pending) {
+                    FollowRequestButtons(busy) { approve ->
+                        busy = true
+                        decideFollowRequest(scope, approve) { done, newText ->
+                            if (done) { pending = false; text = newText!! } else busy = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun decideFollowRequest(scope: kotlinx.coroutines.CoroutineScope, approve: Boolean, onResult: (Boolean, String?) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            val targetUserId = notification.user?.id ?: notification.userId ?: 0
+            val res = if (approve) Anilist.mutation.approveFollowRequest(targetUserId) else Anilist.mutation.declineFollowRequest(targetUserId)
+            withContext(Dispatchers.Main) {
+                if (res != null) {
+                    val name = notification.user?.name ?: "User"
+                    onResult(true, if (approve) "$name is now following you" else "Declined $name's follow request")
+                    snackString(R.string.success)
+                } else {
+                    onResult(false, null)
+                    snackString(R.string.error)
+                }
+            }
+        }
+    }
+
+    /**
+     * item_notification: a nav_bg card with a blurred banner fading into it. Media cards are as tall
+     * as their cover plus margins (192dp), user cards 90dp; long text or the request buttons grow it.
+     */
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun NotificationCard(
+        look: Look,
+        text: String,
+        type: NotificationType,
+        onLongPress: () -> Unit,
+        actions: @Composable () -> Unit,
+    ) {
+        val banner = if (look.user) Dp(90f) else Dp(153f)
+        val minHeight = if (look.user || look.hideCover) banner else Dp(192f)
+        val click = Modifier.combinedClickable(onClick = { look.onBanner?.invoke() }, onLongClick = onLongPress)
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = minHeight).clip(RoundedCornerShape(Dp(24f)))
+                .background(colorResource(R.color.nav_bg)).then(click),
+        ) {
+            AndroidView(
+                factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
+                update = { blurImage(it, look.bannerUrl) },
+                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(banner),
+            )
+            Box(
+                Modifier.align(Alignment.TopCenter).fillMaxWidth().height(banner).background(
+                    Brush.verticalGradient(listOf(colorResource(R.color.nav_bg_inv), colorResource(R.color.nav_bg)))
+                )
+            )
+            if (!look.hideCover) {
+                Box(Modifier.align(Alignment.CenterStart)) { NotificationCover(look, onLongPress) }
+            }
+            Column(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .padding(start = Dp(if (look.user) 90f else 125f), end = Dp(if (look.user) 48f else 8f), bottom = Dp(4f))
+                    .padding(Dp(8f)),
+            ) {
+                Text(
+                    text, color = MaterialTheme.colorScheme.onSurface, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                )
+                actions()
+                Text(
+                    ActivityItemBuilder.getDateTime(notification.createdAt), color = MaterialTheme.colorScheme.onSurface,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp),
+                    modifier = Modifier.align(Alignment.End).alpha(0.66f),
+                )
+            }
+            Icon(
+                painterResource(getNotificationTypeIcon(type)), null, tint = Color.White,
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = Dp(if (look.user) 8f else 16f), end = Dp(if (look.user) 12f else 16f)).size(Dp(24f)),
+            )
+        }
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun NotificationCover(look: Look, onLongPress: () -> Unit) {
+        if (look.user) {
+            Box(
+                Modifier.padding(start = Dp(23f)).size(Dp(64f)).clip(CircleShape)
+                    .combinedClickable(onClick = { look.onCover?.invoke() }, onLongClick = onLongPress),
+            ) {
+                if (look.comment) {
+                    Icon(painterResource(R.drawable.ic_dantotsu_round), null, tint = Color.Unspecified, modifier = Modifier.fillMaxSize().scale(1.4f))
+                } else {
+                    NetworkImage(look.coverUrl, Modifier.fillMaxSize())
+                }
+            }
+        } else {
+            Box(
+                Modifier.padding(Dp(16f)).size(width = Dp(108f), height = Dp(160f)).clip(RoundedCornerShape(Dp(16f)))
+                    .combinedClickable(onClick = { look.onCover?.invoke() ?: look.onBanner?.invoke() }, onLongClick = onLongPress),
+            ) {
+                NetworkImage(look.coverUrl, Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    @Composable
+    private fun FollowRequestButtons(busy: Boolean, onDecide: (approve: Boolean) -> Unit) {
+        val context = LocalContext.current
+        val shape = RoundedCornerShape(Dp(10f))
+        val padding = androidx.compose.foundation.layout.PaddingValues(horizontal = Dp(12f))
+        Row(Modifier.padding(top = Dp(6f)), horizontalArrangement = Arrangement.spacedBy(Dp(8f))) {
+            androidx.compose.material3.FilledTonalButton(
+                { onDecide(true) }, enabled = !busy, shape = shape, contentPadding = padding, modifier = Modifier.height(Dp(34f)),
+            ) { Text(context.getString(R.string.accept), fontSize = 12.sp) }
+            OutlinedButton(
+                { onDecide(false) }, enabled = !busy, shape = shape, contentPadding = padding, modifier = Modifier.height(Dp(34f)),
+            ) { Text(context.getString(R.string.decline), fontSize = 12.sp) }
+        }
+    }
+
+    private fun dialog(context: android.content.Context, scope: kotlinx.coroutines.CoroutineScope?) {
         val notificationType = NotificationType.entries.find { it.value == notification.notificationType } ?: return
         val canDeleteLocal = type == COMMENT || type == SUBSCRIPTION
         val canUnsubscribeActivity =
@@ -54,7 +278,7 @@ class NotificationItem(
 
         if (!canDeleteLocal && !canUnsubscribeActivity) return
 
-        binding.root.context.customAlertDialog().apply {
+        context.customAlertDialog().apply {
             if (canDeleteLocal) {
                 setPosButton(R.string.yes) {
                     handleLocalNotificationDelete()
@@ -64,13 +288,12 @@ class NotificationItem(
                 val unsubscribeAction = {
                     val activityId = notification.activityId
                     if (activityId == null) {
-                        snackString(binding.root.context.getString(R.string.activity_unsubscribe_failed))
+                        snackString(context.getString(R.string.activity_unsubscribe_failed))
                     } else {
-                        val lifecycleOwner = binding.root.findViewTreeLifecycleOwner()
-                        if (lifecycleOwner == null) {
-                            snackString(binding.root.context.getString(R.string.activity_unsubscribe_unavailable))
+                        if (scope == null) {
+                            snackString(context.getString(R.string.activity_unsubscribe_unavailable))
                         } else {
-                            lifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                            scope.launch(Dispatchers.IO) {
                                 val success = runCatching {
                                     Anilist.mutation.toggleActivitySubscription(
                                         activityId,
@@ -81,9 +304,9 @@ class NotificationItem(
                                 }.getOrDefault(false)
                                 withContext(Dispatchers.Main) {
                                     if (success) {
-                                        snackString(binding.root.context.getString(R.string.activity_unsubscribed))
+                                        snackString(context.getString(R.string.activity_unsubscribed))
                                     } else {
-                                        snackString(binding.root.context.getString(R.string.activity_unsubscribe_failed))
+                                        snackString(context.getString(R.string.activity_unsubscribe_failed))
                                     }
                                 }
                             }
@@ -100,14 +323,6 @@ class NotificationItem(
             show()
         }
 
-    }
-
-    override fun getLayout(): Int {
-        return R.layout.item_notification
-    }
-
-    override fun initializeViewBinding(view: View): ItemNotificationBinding {
-        return ItemNotificationBinding.bind(view)
     }
 
     private fun getNotificationTypeIcon(notificationType: NotificationType): Int {
@@ -149,422 +364,6 @@ class NotificationItem(
 
             NotificationType.DANTOTSU_UPDATE -> R.drawable.ic_round_notifications_active_24
         }
-    }
-
-    private fun image(
-        user: Boolean = false,
-        commentNotification: Boolean = false,
-        newRelease: Boolean = false
-    ) {
-
-        val cover = if (user) notification.user?.bannerImage
-            ?: notification.user?.avatar?.medium else notification.media?.bannerImage
-            ?: notification.media?.coverImage?.large
-        blurImage(binding.notificationBannerImage, if (newRelease) notification.banner else cover)
-
-        val defaultHeight = 153.toPx
-
-        val userHeight = 90.toPx
-
-        val textMarginStart = 125.toPx
-
-        if (user) {
-            val iconParams = binding.notificationTypeIcon.layoutParams as FrameLayout.LayoutParams
-            iconParams.gravity = Gravity.TOP or Gravity.END
-            iconParams.topMargin = 8.toPx
-            iconParams.marginEnd = 12.toPx
-            binding.notificationTypeIcon.layoutParams = iconParams
-            
-            binding.notificationCover.visibility = View.GONE
-            binding.notificationCoverUser.visibility = View.VISIBLE
-            binding.notificationCoverUserContainer.visibility = View.VISIBLE
-            if (commentNotification) {
-                binding.notificationCoverUser.setImageResource(R.drawable.ic_dantotsu_round)
-                binding.notificationCoverUser.scaleX = 1.4f
-                binding.notificationCoverUser.scaleY = 1.4f
-            } else {
-                binding.notificationCoverUser.scaleX = 1f
-                binding.notificationCoverUser.scaleY = 1f
-                binding.notificationCoverUser.loadImage(notification.user?.avatar?.large)
-            }
-            binding.notificationBannerImage.layoutParams.height = userHeight
-            binding.notificationGradiant.layoutParams.height = userHeight
-
-            val textParams = binding.notificationTextContainer.layoutParams as ViewGroup.MarginLayoutParams
-            textParams.marginStart = userHeight
-            textParams.marginEnd = 48.toPx
-            binding.notificationTextContainer.layoutParams = textParams
-        } else {
-            val iconParams = binding.notificationTypeIcon.layoutParams as FrameLayout.LayoutParams
-            iconParams.gravity = Gravity.TOP or Gravity.END
-            iconParams.topMargin = 16.toPx
-            iconParams.marginEnd = 16.toPx
-            binding.notificationTypeIcon.layoutParams = iconParams
-            
-            binding.notificationCover.visibility = View.VISIBLE
-            binding.notificationCoverUser.visibility = View.VISIBLE
-            binding.notificationCoverUserContainer.visibility = View.GONE
-            binding.notificationCover.loadImage(if (newRelease) notification.image else notification.media?.coverImage?.large)
-            binding.notificationBannerImage.layoutParams.height = defaultHeight
-            binding.notificationGradiant.layoutParams.height = defaultHeight
-            (binding.notificationTextContainer.layoutParams as ViewGroup.MarginLayoutParams).marginStart =
-                textMarginStart
-        }
-    }
-
-    private fun setBinding() {
-        val notificationType = NotificationType.entries.find {
-            it.value == notification.notificationType
-        } ?: NotificationType.FOLLOWING
-        binding.notificationFollowRequestActions.visibility = View.GONE
-        binding.notificationText.text = ActivityItemBuilder.getContent(notification)
-        binding.notificationDate.text = ActivityItemBuilder.getDateTime(notification.createdAt)
-        binding.notificationTypeIcon.setImageResource(getNotificationTypeIcon(notificationType))
-
-        when (notificationType) {
-            NotificationType.ACTIVITY_MESSAGE -> {
-                binding.notificationCover.loadImage(notification.user?.avatar?.large)
-                image(true)
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER
-                    )
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.activityId ?: 0, null, NotificationClickType.ACTIVITY
-                    )
-                }
-            }
-
-            NotificationType.ACTIVITY_REPLY -> {
-                binding.notificationCover.loadImage(notification.user?.avatar?.large)
-                image(true)
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER
-                    )
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.activityId ?: 0, null, NotificationClickType.ACTIVITY
-                    )
-                }
-            }
-
-            NotificationType.FOLLOWING,
-            NotificationType.FOLLOW_REQUEST_ACCEPTED -> {
-                binding.notificationCover.loadImage(notification.user?.avatar?.large)
-                image(true)
-                val targetUserId = notification.user?.id ?: notification.userId ?: 0
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(targetUserId, null, NotificationClickType.USER)
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(targetUserId, null, NotificationClickType.USER)
-                }
-            }
-
-            NotificationType.FOLLOW_REQUEST -> {
-                binding.notificationCover.loadImage(notification.user?.avatar?.large)
-                image(true)
-                val targetUserId = notification.user?.id ?: notification.userId ?: 0
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(targetUserId, null, NotificationClickType.USER)
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(targetUserId, null, NotificationClickType.USER)
-                }
-                val isPending = notification.pending != false && targetUserId > 0
-                binding.notificationFollowRequestActions.visibility =
-                    if (isPending) View.VISIBLE else View.GONE
-                if (isPending) {
-                    bindFollowRequestButtons(targetUserId)
-                }
-            }
-
-            NotificationType.ACTIVITY_MENTION -> {
-                binding.notificationCover.loadImage(notification.user?.avatar?.large)
-                image(true)
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER
-                    )
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.activityId ?: 0, null, NotificationClickType.ACTIVITY
-                    )
-                }
-            }
-
-            NotificationType.THREAD_COMMENT_MENTION -> {
-                binding.notificationCover.loadImage(notification.user?.avatar?.large)
-                image(true)
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER
-                    )
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.thread?.id ?: notification.threadId ?: 0,
-                        notification.commentId,
-                        NotificationClickType.THREAD
-                    )
-                }
-            }
-
-            NotificationType.THREAD_SUBSCRIBED -> {
-                binding.notificationCover.loadImage(notification.user?.avatar?.large)
-                image(true)
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER
-                    )
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.thread?.id ?: notification.threadId ?: 0,
-                        notification.commentId,
-                        NotificationClickType.THREAD
-                    )
-                }
-            }
-
-            NotificationType.THREAD_COMMENT_REPLY -> {
-                binding.notificationCover.loadImage(notification.user?.avatar?.large)
-                image(true)
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER
-                    )
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.thread?.id ?: notification.threadId ?: 0,
-                        notification.commentId,
-                        NotificationClickType.THREAD
-                    )
-                }
-            }
-
-            NotificationType.AIRING -> {
-                binding.notificationCover.loadImage(notification.media?.coverImage?.large)
-                image()
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.media?.id ?: 0, null, NotificationClickType.MEDIA
-                    )
-                }
-            }
-
-            NotificationType.ACTIVITY_LIKE -> {
-                image(true)
-                binding.notificationCover.loadImage(notification.user?.avatar?.large)
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER
-                    )
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.activityId ?: 0, null, NotificationClickType.ACTIVITY
-                    )
-                }
-            }
-
-            NotificationType.ACTIVITY_REPLY_LIKE -> {
-                binding.notificationCover.loadImage(notification.user?.avatar?.large)
-                image(true)
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER
-                    )
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.activityId ?: 0, null, NotificationClickType.ACTIVITY
-                    )
-                }
-            }
-
-            NotificationType.THREAD_LIKE -> {
-                binding.notificationCover.loadImage(notification.user?.avatar?.large)
-                image(true)
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER
-                    )
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.thread?.id ?: notification.threadId ?: 0,
-                        notification.commentId,
-                        NotificationClickType.THREAD
-                    )
-                }
-            }
-
-            NotificationType.THREAD_COMMENT_LIKE -> {
-                binding.notificationCover.loadImage(notification.user?.avatar?.large)
-                image(true)
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER
-                    )
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.thread?.id ?: notification.threadId ?: 0,
-                        notification.commentId,
-                        NotificationClickType.THREAD
-                    )
-                }
-            }
-
-            NotificationType.ACTIVITY_REPLY_SUBSCRIBED -> {
-                binding.notificationCover.loadImage(notification.user?.avatar?.large)
-                image(true)
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(
-                        notification.user?.id ?: 0, null, NotificationClickType.USER
-                    )
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.activityId ?: 0, null, NotificationClickType.ACTIVITY
-                    )
-                }
-            }
-
-            NotificationType.RELATED_MEDIA_ADDITION -> {
-                binding.notificationCover.loadImage(notification.media?.coverImage?.large)
-                image()
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.media?.id ?: 0, null, NotificationClickType.MEDIA
-                    )
-                }
-            }
-
-            NotificationType.MEDIA_DATA_CHANGE -> {
-                binding.notificationCover.loadImage(notification.media?.coverImage?.large)
-                image()
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.media?.id ?: 0, null, NotificationClickType.MEDIA
-                    )
-                }
-            }
-
-            NotificationType.MEDIA_MERGE -> {
-                binding.notificationCover.loadImage(notification.media?.coverImage?.large)
-                image()
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.media?.id ?: 0, null, NotificationClickType.MEDIA
-                    )
-                }
-            }
-
-            NotificationType.MEDIA_DELETION -> {
-                binding.notificationCover.visibility = View.GONE
-            }
-
-            NotificationType.COMMENT_REPLY -> {
-                image(user = true, commentNotification = true)
-                if (notification.commentId != null && notification.mediaId != null) {
-                    binding.notificationBannerImage.setOnClickListener {
-                        clickCallback(
-                            notification.mediaId,
-                            notification.commentId,
-                            NotificationClickType.COMMENT
-                        )
-                    }
-                }
-            }
-
-            NotificationType.COMMENT_WARNING -> {
-                image(user = true, commentNotification = true)
-                if (notification.commentId != null && notification.mediaId != null) {
-                    binding.notificationBannerImage.setOnClickListener {
-                        clickCallback(
-                            notification.mediaId,
-                            notification.commentId,
-                            NotificationClickType.COMMENT
-                        )
-                    }
-                }
-            }
-
-            NotificationType.DANTOTSU_UPDATE -> {
-                image(user = true)
-            }
-
-            NotificationType.SUBSCRIPTION -> {
-                image(newRelease = true)
-                binding.notificationCoverUser.setOnClickListener {
-                    clickCallback(
-                        notification.mediaId ?: 0, null, NotificationClickType.MEDIA
-                    )
-                }
-                binding.notificationBannerImage.setOnClickListener {
-                    clickCallback(
-                        notification.mediaId ?: 0, null, NotificationClickType.MEDIA
-                    )
-                }
-            }
-
-            NotificationType.MEDIA_SUBMISSION_UPDATE,
-            NotificationType.STAFF_SUBMISSION_UPDATE,
-            NotificationType.CHARACTER_SUBMISSION_UPDATE -> {
-                image()
-            }
-        }
-        binding.notificationCoverUser.setOnLongClickListener {
-            dialog()
-            true
-        }
-        binding.notificationBannerImage.setOnLongClickListener {
-            dialog()
-            true
-        }
-    }
-
-    private fun bindFollowRequestButtons(targetUserId: Int) {
-        binding.notificationAcceptButton.isEnabled = true
-        binding.notificationDeclineButton.isEnabled = true
-        fun handleDecision(approve: Boolean) {
-            val lifecycleOwner = binding.root.findViewTreeLifecycleOwner() ?: return
-            binding.notificationAcceptButton.isEnabled = false
-            binding.notificationDeclineButton.isEnabled = false
-            lifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
-                val res = if (approve) {
-                    Anilist.mutation.approveFollowRequest(targetUserId)
-                } else {
-                    Anilist.mutation.declineFollowRequest(targetUserId)
-                }
-                withContext(Dispatchers.Main) {
-                    if (res != null) {
-                        binding.notificationFollowRequestActions.visibility = View.GONE
-                        val name = notification.user?.name ?: "User"
-                        binding.notificationText.text = if (approve) {
-                            "$name is now following you"
-                        } else {
-                            "Declined $name's follow request"
-                        }
-                        snackString(R.string.success)
-                    } else {
-                        binding.notificationAcceptButton.isEnabled = true
-                        binding.notificationDeclineButton.isEnabled = true
-                        snackString(R.string.error)
-                    }
-                }
-            }
-        }
-        binding.notificationAcceptButton.setOnClickListener { handleDecision(true) }
-        binding.notificationDeclineButton.setOnClickListener { handleDecision(false) }
     }
 
     private fun handleLocalNotificationDelete() {

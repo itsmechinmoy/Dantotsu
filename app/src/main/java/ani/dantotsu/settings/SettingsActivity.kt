@@ -2,7 +2,6 @@ package ani.dantotsu.settings
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.Animatable
 import android.os.Build.BRAND
 import android.os.Build.DEVICE
 import android.os.Build.SUPPORTED_ABIS
@@ -10,30 +9,32 @@ import android.os.Build.VERSION.CODENAME
 import android.os.Build.VERSION.RELEASE
 import android.os.Build.VERSION.SDK_INT
 import android.os.Bundle
-import android.view.View
-import android.view.ViewGroup
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import android.widget.TextView
-import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.BuildConfig
 import ani.dantotsu.Mapper
 import ani.dantotsu.R
 import ani.dantotsu.client
 import ani.dantotsu.copyToClipboard
-import ani.dantotsu.databinding.ActivitySettingsBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.others.AppUpdater
 import ani.dantotsu.others.CustomBottomDialog
-import ani.dantotsu.pop
-import ani.dantotsu.setSafeOnClickListener
-import ani.dantotsu.settings.rows.RowAdapter
 import ani.dantotsu.settings.rows.ScreenItems
 import ani.dantotsu.settings.rows.Section
+import ani.dantotsu.settings.rows.SettingsHomeActions
+import ani.dantotsu.settings.rows.SettingsHomeContent
+import ani.dantotsu.settings.rows.SettingsScreenActivity
+import ani.dantotsu.settings.rows.withVersionClick
+import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.settings.rows.SettingsHost
 import ani.dantotsu.settings.rows.SettingsIndex
 import ani.dantotsu.settings.rows.actionRow
@@ -62,59 +63,70 @@ class SettingsActivity : AppCompatActivity(), SettingsHost {
     /** The home list has no state of its own to re-read. */
     override fun refresh() {}
 
-    lateinit var binding: ActivitySettingsBinding
     private var cursedCounter = 0
+    private var query by mutableStateOf("")
+    private var versionText by mutableStateOf("")
+    private var outdated by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        binding = ActivitySettingsBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        versionText = getString(R.string.version_current, BuildConfig.VERSION_NAME)
+        checkIfOutdated()
 
-        setupHeaderAndVersion()
-        setupBackNavigation()
         // Settings groups, split into Account, Content and App sections.
-        val mainAdapter = RowAdapter(this)
-        mainAdapter.submitList(ScreenItems.build(homeSections(), emptySet()))
-        val searchAdapter = ani.dantotsu.settings.search.SettingsSearchAdapter(emptyList())
-        binding.settingsRecyclerView.apply {
-            adapter = mainAdapter
-            layoutManager = LinearLayoutManager(this@SettingsActivity, LinearLayoutManager.VERTICAL, false)
-            setHasFixedSize(true)
-        }
-        setupSettingsSearch(mainAdapter, searchAdapter)
-        setupSocialButtonsAndLinks()
-        setupEasterEggAndDonationPrompt()
-    }
-
-    private fun setupHeaderAndVersion() {
-        binding.apply {
-            settingsVersion.apply {
-                text = getString(R.string.version_current, BuildConfig.VERSION_NAME)
-                setOnLongClickListener {
-                    copyToClipboard(getDeviceInfo(), false)
-                    toast(getString(R.string.copied_device_info))
-                    true
+        val items = ScreenItems.build(homeSections(), emptySet())
+        val density = resources.displayMetrics.density
+        val actions = SettingsHomeActions(
+            onBack = ::backFromSearch,
+            onLogoClick = ::onLogoClick,
+            onLogoLongClick = if (BuildConfig.FLAVOR.contains("fdroid")) null else { {
+                lifecycleScope.launch(Dispatchers.IO) { AppUpdater.check(this@SettingsActivity, true) }
+                Unit
+            } },
+            onCoffee = ::openCoffee,
+            onDiscord = { openLinkInBrowser(getString(R.string.discord)) },
+            onForgejo = { openLinkInBrowser(getString(R.string.github)) },
+            onVersionClick = null,
+            onResultClick = { item ->
+                startActivity(
+                    Intent(this, item.targetActivity)
+                        .putExtra(SettingsScreenActivity.EXTRA_ROW, item.rowId)
+                )
+            },
+            onVersionLongClick = {
+                copyToClipboard(getDeviceInfo(), false)
+                toast(getString(R.string.copied_device_info))
+            },
+        )
+        setContent {
+            DantotsuTheme {
+                val results = remember(query) {
+                    val q = query.trim()
+                    if (q.isEmpty()) emptyList() else searchSettings(this, q)
                 }
-            }
-            checkIfOutdated()
-            settingsContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                topMargin = statusBarHeight
-                bottomMargin = navBarHeight
+                SettingsHomeContent(
+                    items = items,
+                    host = this,
+                    query = query,
+                    onQueryChange = { query = it },
+                    results = results,
+                    versionText = versionText,
+                    topInset = (statusBarHeight / density).dp,
+                    bottomInset = (navBarHeight / density).dp,
+                    actions = if (outdated) actions.withVersionClick {
+                        openLinkInBrowser("https://github.com/itsmechinmoy/dantotsu-updater/releases/latest")
+                    } else actions,
+                )
             }
         }
-    }
-
-    private fun setupBackNavigation() {
-        watchSearchKeyboard()
-        backCallback = onBackPressedDispatcher.addCallback(this) { backFromSearch() }
-        binding.settingsBack.setOnClickListener { backFromSearch() }
+        maybeAskForDonation()
     }
 
     private fun backFromSearch() {
-        if (binding.settingsSearchBarText.text?.isNotBlank() == true) {
-            binding.settingsSearchBarText.setText("")
+        if (query.isNotBlank()) {
+            query = ""
         } else if (PrefManager.getCustomVal("reload", false)) {
             startMainActivity(this)
             PrefManager.setCustomVal("reload", false)
@@ -123,118 +135,39 @@ class SettingsActivity : AppCompatActivity(), SettingsHost {
         }
     }
 
-    // Off while the keyboard is up, so the keyboard takes the first back itself.
-    private var backCallback: androidx.activity.OnBackPressedCallback? = null
+    private fun openCoffee() = openLinkInBrowser(getString(R.string.coffee))
 
-    private fun keyboardUp() = androidx.core.view.ViewCompat.getRootWindowInsets(binding.settingsSearchBarText)
-        ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
-
-    private fun updateBackCallback() {
-        backCallback?.isEnabled = !keyboardUp()
-    }
-
-    private fun setupSettingsSearch(
-        mainAdapter: RowAdapter,
-        searchAdapter: ani.dantotsu.settings.search.SettingsSearchAdapter
-    ) {
-        val context = this
-        binding.settingsSearchBarText.addTextChangedListener(object : android.text.TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                updateBackCallback()
-                val query = s?.toString()?.trim() ?: ""
-                if (query.isNotEmpty()) {
-                    val results = searchSettings(context, query)
-                    if (results.isNotEmpty()) {
-                        searchAdapter.updateResults(results)
-                        binding.settingsRecyclerView.adapter = searchAdapter
-                        binding.settingsRecyclerView.visibility = View.VISIBLE
-                        binding.settingsEmptyLayout.visibility = View.GONE
-                    } else {
-                        binding.settingsRecyclerView.visibility = View.GONE
-                        binding.settingsEmptyLayout.visibility = View.VISIBLE
-                    }
-                    binding.settingsFooterLayout.visibility = View.GONE
-                    binding.settingsSearchClear.visibility = View.VISIBLE
-                    binding.settingsSearchClear.setOnClickListener {
-                        binding.settingsSearchBarText.setText("")
-                    }
-                } else {
-                    binding.settingsRecyclerView.adapter = mainAdapter
-                    binding.settingsRecyclerView.visibility = View.VISIBLE
-                    binding.settingsEmptyLayout.visibility = View.GONE
-                    binding.settingsFooterLayout.visibility = View.VISIBLE
-                    binding.settingsSearchClear.visibility = View.GONE
-                }
-            }
-            override fun afterTextChanged(s: android.text.Editable?) {}
-        })
-    }
-
-    private fun setupSocialButtonsAndLinks() {
-        binding.apply {
-            if (!BuildConfig.FLAVOR.contains("fdroid")) {
-                settingsLogo.setOnLongClickListener {
-                    lifecycleScope.launch(Dispatchers.IO) {
-                        AppUpdater.check(this@SettingsActivity, true)
-                    }
-                    true
-                }
-            }
-
-            settingBuyMeCoffee.setOnClickListener {
-                lifecycleScope.launch { it.pop() }
-                openLinkInBrowser(getString(R.string.coffee))
-            }
-            lifecycleScope.launch {
-                settingBuyMeCoffee.pop()
-            }
-
-            loginDiscord.setOnClickListener {
-                openLinkInBrowser(getString(R.string.discord))
-            }
-            loginGithub.setOnClickListener {
-                openLinkInBrowser(getString(R.string.github))
-            }
+    private fun onLogoClick() {
+        cursedCounter++
+        if (cursedCounter % 16 == 0) {
+            val oldVal: Boolean = PrefManager.getVal(PrefName.OC)
+            toast(if (!oldVal) R.string.omega_cursed else R.string.omega_freed)
+            PrefManager.setVal(PrefName.OC, !oldVal)
+        } else {
+            val array = resources.getStringArray(R.array.tips)
+            snackString(array[(Math.random() * array.size).toInt()], this)
         }
     }
 
-    private fun setupEasterEggAndDonationPrompt() {
-        binding.apply {
-            (settingsLogo.drawable as Animatable).start()
-            val array = resources.getStringArray(R.array.tips)
-
-            settingsLogo.setSafeOnClickListener {
-                cursedCounter++
-                (settingsLogo.drawable as Animatable).start()
-                if (cursedCounter % 16 == 0) {
-                    val oldVal: Boolean = PrefManager.getVal(PrefName.OC)
-                    toast(if (!oldVal) R.string.omega_cursed else R.string.omega_freed)
-                    PrefManager.setVal(PrefName.OC, !oldVal)
-                } else {
-                    snackString(array[(Math.random() * array.size).toInt()], this@SettingsActivity)
-                }
-            }
-
-            lifecycleScope.launch(Dispatchers.IO) {
-                delay(2000)
-                runOnUiThread {
-                    if (Random.nextInt(0, 100) > 69) {
-                        CustomBottomDialog.newInstance().apply {
-                            title = this@SettingsActivity.getString(R.string.enjoying_app)
-                            addView(TextView(this@SettingsActivity).apply {
-                                text = this@SettingsActivity.getString(R.string.consider_donating)
-                            })
-                            setNegativeButton(this@SettingsActivity.getString(R.string.no_moners)) {
-                                snackString(R.string.you_be_rich)
-                                dismiss()
-                            }
-                            setPositiveButton(this@SettingsActivity.getString(R.string.donate)) {
-                                settingBuyMeCoffee.performClick()
-                                dismiss()
-                            }
-                            show(supportFragmentManager, "dialog")
+    private fun maybeAskForDonation() {
+        lifecycleScope.launch(Dispatchers.IO) {
+            delay(2000)
+            runOnUiThread {
+                if (Random.nextInt(0, 100) > 69) {
+                    CustomBottomDialog.newInstance().apply {
+                        title = this@SettingsActivity.getString(R.string.enjoying_app)
+                        addView(TextView(this@SettingsActivity).apply {
+                            text = this@SettingsActivity.getString(R.string.consider_donating)
+                        })
+                        setNegativeButton(this@SettingsActivity.getString(R.string.no_moners)) {
+                            snackString(R.string.you_be_rich)
+                            dismiss()
                         }
+                        setPositiveButton(this@SettingsActivity.getString(R.string.donate)) {
+                            openCoffee()
+                            dismiss()
+                        }
+                        show(supportFragmentManager, "dialog")
                     }
                 }
             }
@@ -250,13 +183,11 @@ class SettingsActivity : AppCompatActivity(), SettingsHost {
                     val tagName = json["tag_name"]?.jsonPrimitive?.contentOrNull
                     if (tagName != null && isOutdated(tagName, BuildConfig.VERSION_NAME)) {
                         withContext(Dispatchers.Main) {
-                            binding.settingsVersion.text = getString(
+                            versionText = getString(
                                 R.string.version_current_outdated,
                                 BuildConfig.VERSION_NAME
                             )
-                            binding.settingsVersion.setOnClickListener {
-                                openLinkInBrowser("https://github.com/itsmechinmoy/dantotsu-updater/releases/latest")
-                            }
+                            outdated = true
                         }
                     }
                 }
@@ -296,7 +227,6 @@ class SettingsActivity : AppCompatActivity(), SettingsHost {
     override fun onResume() {
         ThemeManager(this).applyTheme()
         super.onResume()
-        updateBackCallback()
     }
 
     /** Groups on the settings home, in order; each opens its screen. Keep [SettingsScreens.all] in step. */
@@ -338,62 +268,4 @@ class SettingsActivity : AppCompatActivity(), SettingsHost {
                 rowId = it.entry.row.id,
             )
         }
-
-
-    /**
-     * A tap or a scroll outside the search bar closes the keyboard. Nothing happens on touch
-     * down: a back swipe from the edge also starts with one, and the system cancels it.
-     */
-    private var dismissOnUp = false
-    private var downX = 0f
-    private var downY = 0f
-    private val touchSlop by lazy { android.view.ViewConfiguration.get(this).scaledTouchSlop }
-
-    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
-        if (this::binding.isInitialized) when (ev.actionMasked) {
-            android.view.MotionEvent.ACTION_DOWN -> {
-                val field = binding.settingsSearchBarText
-                val bar = field.parent as? android.view.View ?: field
-                val r = android.graphics.Rect()
-                bar.getGlobalVisibleRect(r)
-                dismissOnUp = field.hasFocus() && !r.contains(ev.rawX.toInt(), ev.rawY.toInt())
-                downX = ev.rawX
-                downY = ev.rawY
-            }
-            android.view.MotionEvent.ACTION_MOVE -> if (dismissOnUp) {
-                val dy = kotlin.math.abs(ev.rawY - downY)
-                if (dy > touchSlop && dy > kotlin.math.abs(ev.rawX - downX)) {
-                    dismissOnUp = false
-                    hideSearchKeyboard()
-                }
-            }
-            android.view.MotionEvent.ACTION_UP -> if (dismissOnUp) {
-                dismissOnUp = false
-                hideSearchKeyboard()
-            }
-            android.view.MotionEvent.ACTION_CANCEL -> dismissOnUp = false
-        }
-        return super.dispatchTouchEvent(ev)
-    }
-
-    private fun hideSearchKeyboard() {
-        val field = binding.settingsSearchBarText
-        (getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
-            .hideSoftInputFromWindow(field.windowToken, 0)
-        field.clearFocus()
-    }
-
-    // Tracks the keyboard so back goes to it first, then clears the search, then leaves.
-    // Insets, not the keyboard animation: with animations off there is no animation.
-    private fun watchSearchKeyboard() {
-        val field = binding.settingsSearchBarText
-        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(field) { _, insets ->
-            if (!insets.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) && field.hasFocus()) {
-                field.clearFocus()
-            }
-            field.post { updateBackCallback() }
-            insets
-        }
-    }
-
 }

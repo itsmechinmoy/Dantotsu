@@ -912,6 +912,13 @@
     <string name="extension_version">version</string>
     <string name="enter_password_to_decrypt_file">Enter your password to decrypt the file</string>
     <string name="show_rotate_button">Show Rotate Button</string>
+    <string name="default_novel_settings">Default Novel Settings</string>
+    <string name="novel_line_height">Line Height</string>
+    <string name="novel_margin">Margin</string>
+    <string name="novel_max_inline_size">Maximum Inline Size</string>
+    <string name="novel_max_inline_size_info">Maximum column width (horizontal writing) or height (vertical writing)</string>
+    <string name="novel_max_block_size">Maximum Block Size</string>
+    <string name="novel_max_block_size_info">Maximum height (horizontal writing) or width (vertical writing)</string>
     <string name="default_manga_settings">Default Manga Settings</string>
     <string name="use_dark_theme">Use Dark Theme</string>
     <string name="use_oled_theme">Use OLED Theme</string>

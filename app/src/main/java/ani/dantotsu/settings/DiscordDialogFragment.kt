@@ -1,177 +1,237 @@
 package ani.dantotsu.settings
 
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import ani.dantotsu.BottomSheetDialogFragment
+import ani.dantotsu.ui.components.switchColors
+import androidx.compose.runtime.saveable.rememberSaveable
+import ani.dantotsu.ui.theme.padding
+import android.widget.ImageView
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.R
 import ani.dantotsu.connections.discord.Discord
 import ani.dantotsu.connections.mal.MAL
-import ani.dantotsu.databinding.BottomSheetDiscordRpcBinding
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import com.bumptech.glide.Glide
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.components.SheetSurface
+import ani.dantotsu.ui.theme.PoppinsFamily
 
-class DiscordDialogFragment : BottomSheetDialogFragment() {
-    private var _binding: BottomSheetDiscordRpcBinding? = null
-    private val binding get() = _binding!!
+/** Pick what Discord Rich Presence shows for anime and manga, with a live preview card. */
+class DiscordDialogFragment : ComposeBottomSheetFragment() {
 
-    private var isMangaTabSelected = false
-    private var isLoadingSettings = false
+    private fun modePref(manga: Boolean) = if (manga) PrefName.DiscordRPCModeManga else PrefName.DiscordRPCModeAnime
+    private fun iconPref(manga: Boolean) = if (manga) PrefName.DiscordRPCShowIconManga else PrefName.DiscordRPCShowIconAnime
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetDiscordRpcBinding.inflate(inflater, container, false)
-        return binding.root
-    }
+    @Composable
+    override fun Content() {
+        var manga by rememberSaveable { mutableStateOf(false) }
+        var mode by remember { mutableStateOf(PrefManager.getVal(PrefName.DiscordRPCModeAnime, "dantotsu")) }
+        var showIcon by remember { mutableStateOf(PrefManager.getVal(PrefName.DiscordRPCShowIconAnime, true)) }
+        var adult by remember { mutableStateOf(PrefManager.getVal(PrefName.DiscordRPCDisableAdultMedia, false)) }
+        val malEnabled = remember { MAL.token != null }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-
-        // Setup MAL login requirement
-        val malEnabled = MAL.token != null
-        binding.radioMal.isEnabled = malEnabled
-        if (!malEnabled) {
-            binding.radioMal.text = "${getString(R.string.discord_mal_mode)} (Login Required)"
+        fun selectTab(toManga: Boolean) {
+            manga = toManga
+            mode = PrefManager.getVal(modePref(toManga), "dantotsu")
+            showIcon = PrefManager.getVal(iconPref(toManga), true)
+            adult = PrefManager.getVal(PrefName.DiscordRPCDisableAdultMedia, false)
         }
 
-        // Listeners for Controls
-        binding.switchShowIcon.setOnCheckedChangeListener { _, isChecked ->
-            if (isLoadingSettings) return@setOnCheckedChangeListener
-            if (isMangaTabSelected) {
-                PrefManager.setVal(PrefName.DiscordRPCShowIconManga, isChecked)
-            } else {
-                PrefManager.setVal(PrefName.DiscordRPCShowIconAnime, isChecked)
-            }
-            updatePreview()
-        }
+        SheetSurface {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+                Text(
+                    stringResource(R.string.discord_rich_presence),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).padding(top = 14.dp),
+                )
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 24.dp, top = 24.dp, end = 24.dp)) {
+                    listOf("ANIME", "MANGA").forEachIndexed { index, label ->
+                        SegmentedButton(
+                            selected = index == 1 == manga,
+                            onClick = { selectTab(index == 1) },
+                            shape = SegmentedButtonDefaults.itemShape(index, 2),
+                        ) { Text(label, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)) }
+                    }
+                }
 
-        binding.switchDisableAdultMediaRpc.setOnCheckedChangeListener { _, isChecked ->
-            if (isLoadingSettings) return@setOnCheckedChangeListener
-            PrefManager.setVal(PrefName.DiscordRPCDisableAdultMedia, isChecked)
-        }
+                Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 32.dp, end = 16.dp)) {
+                    Text(
+                        "Current activity",
+                        color = Color(0xFFB9BBBE),
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                    )
+                    PreviewCard(manga, mode, showIcon)
+                }
 
-        binding.radioGroupMode.setOnCheckedChangeListener { _, checkedId ->
-            if (isLoadingSettings) return@setOnCheckedChangeListener
-            val mode = when (checkedId) {
-                binding.radioNothing.id -> "nothing"
-                binding.radioDantotsu.id -> "dantotsu"
-                binding.radioAnilist.id -> "anilist"
-                binding.radioMal.id -> "mal"
-                else -> "dantotsu"
-            }
-            if (isMangaTabSelected) {
-                PrefManager.setVal(PrefName.DiscordRPCModeManga, mode)
-            } else {
-                PrefManager.setVal(PrefName.DiscordRPCModeAnime, mode)
-            }
-            updatePreview()
-        }
+                HorizontalDivider(Modifier.padding(vertical = 24.dp))
 
-        // Setup Tabs
-        binding.mediaTypeTabGroup.addOnButtonCheckedListener { _, checkedId, isChecked ->
-            if (isChecked) {
-                isMangaTabSelected = checkedId == binding.btnTabManga.id
-                loadSettingsForCurrentTab()
-                updatePreview()
-            }
-        }
-
-        // Initialize with Anime tab
-        binding.mediaTypeTabGroup.check(binding.btnTabAnime.id)
-        isMangaTabSelected = false
-        loadSettingsForCurrentTab()
-        updatePreview()
-    }
-
-    private fun loadSettingsForCurrentTab() {
-        isLoadingSettings = true
-
-        val mode = if (isMangaTabSelected) {
-            PrefManager.getVal(PrefName.DiscordRPCModeManga, "dantotsu")
-        } else {
-            PrefManager.getVal(PrefName.DiscordRPCModeAnime, "dantotsu")
-        }
-
-        when (mode) {
-            "nothing" -> binding.radioNothing.isChecked = true
-            "dantotsu" -> binding.radioDantotsu.isChecked = true
-            "anilist" -> binding.radioAnilist.isChecked = true
-            "mal" -> binding.radioMal.isChecked = true
-            else -> binding.radioDantotsu.isChecked = true
-        }
-
-        val showIcon = if (isMangaTabSelected) {
-            PrefManager.getVal(PrefName.DiscordRPCShowIconManga, true)
-        } else {
-            PrefManager.getVal(PrefName.DiscordRPCShowIconAnime, true)
-        }
-        binding.switchShowIcon.isChecked = showIcon
-        binding.switchDisableAdultMediaRpc.isChecked =
-            PrefManager.getVal(PrefName.DiscordRPCDisableAdultMedia, false)
-
-        isLoadingSettings = false
-    }
-
-    private fun updatePreview() {
-        val mode = if (isMangaTabSelected) PrefManager.getVal(PrefName.DiscordRPCModeManga, "dantotsu")
-                   else PrefManager.getVal(PrefName.DiscordRPCModeAnime, "dantotsu")
-        val useIcon = if (isMangaTabSelected) PrefManager.getVal(PrefName.DiscordRPCShowIconManga, true)
-                      else PrefManager.getVal(PrefName.DiscordRPCShowIconAnime, true)
-
-        // Mock data based on tab
-        if (isMangaTabSelected) {
-            binding.previewActivityName.text = "Reading One Piece"
-            binding.previewDetails.text = "Chapter 1100"
-            binding.previewState.text = "Chapter : 1100/??"
-        } else {
-            binding.previewActivityName.text = "Watching One-Punch Man Season 3"
-            binding.previewDetails.text = "Episode 1: Strategy Meeting"
-            binding.previewState.text = "Episode : 1/??"
-        }
-
-        // Large Image
-        Glide.with(this).load(R.mipmap.ic_launcher).into(binding.previewLargeImage)
-
-        // Small Icon
-        if (useIcon && mode != "nothing") {
-            binding.previewSmallImage.visibility = View.VISIBLE
-            val iconUrl = when (mode) {
-                "anilist" -> Discord.small_Image_AniList
-                "mal" -> Discord.small_Image_MAL
-                else -> Discord.small_Image
-            }
-            Glide.with(this).load(iconUrl).into(binding.previewSmallImage)
-        } else {
-            binding.previewSmallImage.visibility = View.GONE
-        }
-
-        // Buttons
-        if (mode == "nothing") {
-            binding.previewButton1.visibility = View.GONE
-            binding.previewButton2.visibility = View.GONE
-        } else {
-            binding.previewButton1.visibility = View.VISIBLE
-            binding.previewButton2.visibility = View.VISIBLE
-
-            binding.previewButton1.text = when (mode) {
-                "mal" -> "VIEW ON MYANIMELIST"
-                else -> "VIEW ON ANILIST"
-            }
-
-            binding.previewButton2.text = when (mode) {
-                "dantotsu" -> "DANTOTSU PROFILE"
-                else -> "VIEW PROFILE"
+                val modes = listOf(
+                    "nothing" to stringResource(R.string.discord_nothing_button),
+                    "dantotsu" to stringResource(R.string.discord_dantotsu_mode),
+                    "anilist" to stringResource(R.string.discord_anilist_mode),
+                    "mal" to stringResource(R.string.discord_mal_mode) + if (malEnabled) "" else " (Login Required)",
+                )
+                modes.forEach { (key, label) ->
+                    val enabled = key != "mal" || malEnabled
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = enabled) {
+                                mode = key
+                                PrefManager.setVal(modePref(manga), key)
+                            }
+                            .padding(horizontal = 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = mode == key, onClick = null, enabled = enabled)
+                        Text(
+                            label,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.5f),
+                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                            modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
+                        )
+                    }
+                }
+                ToggleRow(stringResource(R.string.use_anilist_icon), showIcon) {
+                    showIcon = it
+                    PrefManager.setVal(iconPref(manga), it)
+                }
+                ToggleRow(stringResource(R.string.discord_disable_adult_media_rpc), adult) {
+                    adult = it
+                    PrefManager.setVal(PrefName.DiscordRPCDisableAdultMedia, it)
+                }
             }
         }
     }
 
-    override fun onDestroyView() {
-        _binding = null
-        super.onDestroyView()
+    @Composable
+    private fun ToggleRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+        Row(
+            Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                modifier = Modifier.weight(1f),
+            )
+            Switch(checked = checked, onCheckedChange = null, colors = switchColors())
+        }
+    }
+
+    /** A mock of how the Discord activity card will look for the chosen mode. */
+    @Composable
+    private fun PreviewCard(manga: Boolean, mode: String, showIcon: Boolean) {
+        val bg = Color(0xFF18191C)
+        val name = if (manga) "Reading One Piece" else "Watching One-Punch Man Season 3"
+        val details = if (manga) "Chapter 1100" else "Episode 1: Strategy Meeting"
+        val state = if (manga) "Chapter : 1100/??" else "Episode : 1/??"
+        Column(
+            Modifier.fillMaxWidth().padding(top = 16.dp).clip(RoundedCornerShape(16.dp)).background(bg).padding(MaterialTheme.padding.medium),
+        ) {
+            Text(name, color = Color.White, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp))
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                Box(Modifier.size(88.dp)) {
+                    AndroidView(
+                        factory = { ctx ->
+                            ImageView(ctx).apply {
+                                scaleType = ImageView.ScaleType.CENTER_CROP
+                                setImageResource(R.mipmap.ic_launcher)
+                            }
+                        },
+                        modifier = Modifier.size(80.dp).clip(RoundedCornerShape(8.dp)),
+                    )
+                    if (showIcon && mode != "nothing") {
+                        val iconUrl = when (mode) {
+                            "anilist" -> Discord.small_Image_AniList
+                            "mal" -> Discord.small_Image_MAL
+                            else -> Discord.small_Image
+                        }
+                        NetworkImage(
+                            iconUrl,
+                            Modifier.align(Alignment.BottomEnd).size(32.dp).clip(CircleShape).background(bg).padding(3.dp),
+                        )
+                    }
+                }
+                Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                    Text(
+                        details, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                    )
+                    Text(
+                        state, color = Color(0xFFDCDDDE), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
+                    )
+                    Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("00:00", color = Color(0xFFB9BBBE), style = TextStyle(fontSize = 12.sp))
+                        LinearProgressIndicator(
+                            progress = { 0.3f },
+                            color = Color(0xFFB9BBBE),
+                            trackColor = Color(0xFF4F545C),
+                            modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                        )
+                        Text("24:00", color = Color(0xFFB9BBBE), style = TextStyle(fontSize = 12.sp))
+                    }
+                }
+            }
+            if (mode != "nothing") {
+                PreviewButton(if (mode == "mal") "VIEW ON MYANIMELIST" else "VIEW ON ANILIST", 20.dp)
+                PreviewButton(if (mode == "dantotsu") "DANTOTSU PROFILE" else "VIEW PROFILE", 8.dp)
+            }
+        }
+    }
+
+    @Composable
+    private fun PreviewButton(text: String, top: androidx.compose.ui.unit.Dp) {
+        OutlinedButton(
+            onClick = {},
+            shape = RoundedCornerShape(50),
+            border = BorderStroke(1.5.dp, Color(0xFF2F3136)),
+            modifier = Modifier.fillMaxWidth().padding(top = top),
+        ) {
+            Text(text, color = Color(0xFFE8E8E8), style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp))
+        }
     }
 }

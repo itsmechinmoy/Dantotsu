@@ -21,15 +21,12 @@ import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
+import ani.dantotsu.ui.components.ComposeItemHolder
 import androidx.viewpager2.widget.ViewPager2
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import ani.dantotsu.R
 import ani.dantotsu.blurImage
-import ani.dantotsu.databinding.ItemMediaCompactBinding
-import ani.dantotsu.databinding.ItemMediaLargeBinding
-import ani.dantotsu.databinding.ItemMediaPageBinding
-import ani.dantotsu.databinding.ItemMediaPageSmallBinding
 import ani.dantotsu.loadImage
 import ani.dantotsu.loadMediaCover
 import ani.dantotsu.setAnimation
@@ -54,37 +51,10 @@ class MediaAdaptor(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return when (type) {
-            0 -> MediaViewHolder(
-                ItemMediaCompactBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
+            0 -> ComposeItemHolder.create(parent, matchWidth = matchParent)
+            1 -> ComposeItemHolder.create(parent, matchWidth = true)
 
-            1 -> MediaLargeViewHolder(
-                ItemMediaLargeBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
-
-            2 -> MediaPageViewHolder(
-                ItemMediaPageBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
-
-            3 -> MediaPageSmallViewHolder(
-                ItemMediaPageSmallBinding.inflate(
-                    LayoutInflater.from(parent.context),
-                    parent,
-                    false
-                )
-            )
+            2, 3 -> ComposeItemHolder.create(parent, matchWidth = true, matchHeight = true)
 
             else -> throw IllegalArgumentException()
         }
@@ -94,204 +64,37 @@ class MediaAdaptor(
     @SuppressLint("ClickableViewAccessibility")
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         when (type) {
-            0 -> bindCompactViewHolder(holder as MediaViewHolder, position)
-            1 -> bindLargeViewHolder(holder as MediaLargeViewHolder, position)
-            2 -> bindPageViewHolder(holder as MediaPageViewHolder, position)
-            3 -> bindPageSmallViewHolder(holder as MediaPageSmallViewHolder, position)
+            0, 1 -> bindComposeViewHolder(holder as ComposeItemHolder, position)
+            2, 3 -> bindPageViewHolder(holder as ComposeItemHolder, position)
         }
     }
 
-    private fun bindCompactViewHolder(holder: MediaViewHolder, position: Int) {
-        val b = holder.binding
-        setAnimation(activity, b.root)
+    private fun bindComposeViewHolder(holder: ComposeItemHolder, position: Int) {
         val media = mediaList?.getOrNull(position) ?: return
-        val density = activity.resources.displayMetrics.density
-        if (media.id < 0) {
-            bindCompactSkeleton(b, density)
-        } else {
-            bindCompactContent(b, media, density)
-        }
-        b.itemCompactProgressContainer.visibility = if (fav) View.GONE else View.VISIBLE
-    }
-
-    private fun bindCompactSkeleton(b: ItemMediaCompactBinding, density: Float) {
-        b.itemCompactTitle.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            width = (108 * density).toInt()
-            height = (12 * density).toInt()
-            bottomMargin = (4 * density).toInt()
-            topMargin = (4 * density).toInt()
-        }
-        b.itemCompactTitle.background = ContextCompat.getDrawable(b.root.context, R.drawable.skeleton_text_placeholder)
-        b.itemCompactTitle.text = ""
-
-        b.itemCompactProgressContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            width = (54 * density).toInt()
-            height = (8 * density).toInt()
-            topMargin = (2 * density).toInt()
-        }
-        b.itemCompactProgressContainer.background = ContextCompat.getDrawable(b.root.context, R.drawable.skeleton_stats_placeholder)
-        b.itemCompactUserProgress.text = ""
-        b.itemCompactTotal.text = ""
-        b.itemCompactScoreBG.isVisible = false
-        b.itemCompactOngoing.isVisible = false
-        b.itemCompactType.isVisible = false
-        b.itemCompactImage.setImageResource(R.drawable.skeleton_cover_placeholder)
-        b.itemCompactUnreadBadge.isVisible = false
-    }
-
-    private fun bindCompactContent(b: ItemMediaCompactBinding, media: Media, density: Float) {
-        b.itemCompactTitle.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            width = (108 * density).toInt()
-            height = ViewGroup.LayoutParams.WRAP_CONTENT
-            bottomMargin = 0
-            topMargin = 0
-        }
-        b.itemCompactTitle.background = null
-
-        b.itemCompactProgressContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            width = ViewGroup.LayoutParams.MATCH_PARENT
-            height = ViewGroup.LayoutParams.WRAP_CONTENT
-            topMargin = 0
-        }
-        b.itemCompactProgressContainer.background = null
-        b.itemCompactScoreBG.isVisible = true
-        b.itemCompactImage.loadMediaCover(media)
-        b.itemCompactOngoing.isVisible =
-            media.status == b.root.context.getString(R.string.status_releasing)
-        b.itemCompactTitle.text = media.userPreferredName
-        b.itemCompactScore.text = formatScore(media)
-        b.itemCompactScoreBG.background = ContextCompat.getDrawable(
-            b.root.context,
-            getScoreBackgroundRes(media)
-        )
-        b.itemCompactUserProgress.text = (media.userProgress ?: "~").toString()
-        bindCompactRelation(b, media)
-        bindCompactMediaTotal(b, media)
-        bindCompactUnreadBadge(b, media)
-        if (showCalendarStreams) {
-            OfficialStreamsUi.bindCircularStreamLogos(b.itemCompactStreamsRow, media, maxIcons = 4, iconSizeDp = 20)
-        } else {
-            b.itemCompactStreamsRow.isVisible = false
-        }
-    }
-
-    private fun bindCompactRelation(b: ItemMediaCompactBinding, media: Media) {
-        if (media.relation != null) {
-            b.itemCompactRelation.text = "${media.relation}  "
-            b.itemCompactType.visibility = View.VISIBLE
-
-            if (media.relation!!.contains("\n")) {
-                b.itemCompactRelation.apply {
-                    isSingleLine = false
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.START
-
-                    includeFontPadding = false
-                    setLineSpacing(0f, 0.9f)
-                }
+        holder.show {
+            if (type == 0) {
+                MediaCompactCard(media, activity, fav = fav, isOtherUser = isOtherUser, showCalendarStreams = showCalendarStreams)
             } else {
-                b.itemCompactRelation.isSingleLine = true
-                b.itemCompactRelation.maxLines = 1
+                MediaLargeCard(media, activity, isOtherUser = isOtherUser)
             }
-        } else {
-            b.itemCompactType.visibility = View.GONE
         }
+        if (type == 1) handleInfiniteScroll(position)
     }
 
-    private fun bindCompactMediaTotal(b: ItemMediaCompactBinding, media: Media) {
-        if (media.anime != null) {
-            if (media.relation != null) {
-                b.itemCompactTypeImage.setImageDrawable(
-                    AppCompatResources.getDrawable(
-                        activity,
-                        R.drawable.ic_round_movie_filter_24
-                    )
-                )
+    private fun bindPageViewHolder(holder: ComposeItemHolder, position: Int) {
+        val media = mediaList?.getOrNull(position) ?: return
+        val (label, count) = totals(activity, media)
+        holder.show {
+            val onClick: (ImageView?) -> Unit = { cover ->
+                if (media.id >= 0) {
+                    openMediaDetails(activity, media, cover)
+                }
             }
-            b.itemCompactTotal.text = " | " + formatAnimeEpisodesForCompact(media)
-        } else if (media.manga != null) {
-            if (media.relation != null) {
-                b.itemCompactTypeImage.setImageDrawable(
-                    AppCompatResources.getDrawable(
-                        activity,
-                        R.drawable.ic_round_import_contacts_24
-                    )
-                )
-            }
-            b.itemCompactTotal.text = " | " + formatMangaChapters(media)
+            val onLong = { longClicked(holder.bindingAdapterPosition); Unit }
+            if (type == 2) MediaPageCard(media, label, count, onClick, onLong)
+            else MediaPageSmallCard(media, label, count, onClick, onLong)
         }
-    }
-
-    private fun bindLargeViewHolder(holder: MediaLargeViewHolder, position: Int) {
-        val b = holder.binding
-        setAnimation(activity, b.root)
-        val media = mediaList?.getOrNull(position) ?: return
-        b.itemCompactImage.loadMediaCover(media)
-        blurImage(b.itemCompactBanner, media.banner ?: media.cover)
-        b.itemCompactOngoing.isVisible =
-            media.status == b.root.context.getString(R.string.status_releasing)
-        b.itemCompactTitle.text = media.userPreferredName
-        b.itemCompactScore.text = formatScore(media)
-        b.itemCompactScoreBG.background = ContextCompat.getDrawable(
-            b.root.context,
-            getScoreBackgroundRes(media)
-        )
-        bindMediaTotals(b.root.context, media, b.itemTotal, b.itemCompactTotal)
         handleInfiniteScroll(position)
-    }
-
-    private fun bindPageViewHolder(holder: MediaPageViewHolder, position: Int) {
-        val b = holder.binding
-        val media = mediaList?.getOrNull(position) ?: return
-        b.itemCompactImage.loadMediaCover(media)
-        setupBannerTransition(b.itemCompactBanner, b.itemCompactBannerNoKen, media.cover, media.banner)
-        b.itemCompactOngoing.isVisible =
-            media.status == b.root.context.getString(R.string.status_releasing)
-        b.itemCompactTitle.text = media.userPreferredName
-        bindCarouselLogo(media, b.itemCompactTitle, b.itemCompactLogo)
-        b.itemCompactScore.text = formatScore(media)
-        b.itemCompactScoreBG.background = ContextCompat.getDrawable(
-            b.root.context,
-            getScoreBackgroundRes(media)
-        )
-        bindMediaTotals(b.root.context, media, b.itemTotal, b.itemCompactTotal)
-        handleInfiniteScroll(position)
-    }
-
-    private fun bindPageSmallViewHolder(holder: MediaPageSmallViewHolder, position: Int) {
-        val b = holder.binding
-        val media = mediaList?.getOrNull(position) ?: return
-        b.itemCompactImage.loadMediaCover(media)
-        setupBannerTransition(b.itemCompactBanner, b.itemCompactBannerNoKen, media.cover, media.banner)
-        b.itemCompactOngoing.isVisible =
-            media.status == b.root.context.getString(R.string.status_releasing)
-        b.itemCompactTitle.text = media.userPreferredName
-        bindCarouselLogo(
-            media,
-            b.itemCompactTitle,
-            b.itemCompactLogo,
-            b.itemCompactSynopsis,
-            b.itemCompactLogoContainer
-        )
-        b.itemCompactScore.text = formatScore(media)
-        b.itemCompactScoreBG.background = ContextCompat.getDrawable(
-            b.root.context,
-            getScoreBackgroundRes(media)
-        )
-        bindGenresAndStatus(b, media)
-        bindMediaTotals(b.root.context, media, b.itemTotal, b.itemCompactTotal)
-        handleInfiniteScroll(position)
-    }
-
-    private fun bindGenresAndStatus(b: ItemMediaPageSmallBinding, media: Media) {
-        if (media.genres.isNotEmpty()) {
-            b.itemCompactGenres.text = media.genres.joinToString(" • ")
-        } else if (media.tags.isNotEmpty()) {
-            b.itemCompactGenres.text = media.tags.take(3).joinToString(" • ")
-        } else {
-            b.itemCompactGenres.text = ""
-        }
-        b.itemCompactStatus.text = media.status ?: ""
     }
 
     private fun formatScore(media: Media): String {
@@ -317,17 +120,6 @@ class MediaAdaptor(
         }
     }
 
-    private fun formatAnimeEpisodesForCompact(media: Media): String {
-        val anime = media.anime
-            ?: return (resolveTotalMangaChapters(media) ?: "~").toString()
-        val total = (anime.totalEpisodes ?: "~").toString()
-        return if (anime.nextAiringEpisode != null) {
-            "${anime.nextAiringEpisode} | $total"
-        } else {
-            total
-        }
-    }
-
     private fun formatAnimeEpisodes(media: Media): String {
         val anime = media.anime ?: return "??"
         val total = (anime.totalEpisodes ?: "??").toString()
@@ -343,48 +135,17 @@ class MediaAdaptor(
         return (resolveTotalMangaChapters(media) ?: "??").toString()
     }
 
-    private fun bindMediaTotals(
-        context: Context,
-        media: Media,
-        totalLabel: android.widget.TextView,
-        totalCount: android.widget.TextView
-    ) {
+    /** The "episodes" / "chapters" label and the count shown under a carousel page. */
+    private fun totals(context: Context, media: Media): Pair<String, String> {
         if (media.anime != null) {
             val isPlural = (media.anime.totalEpisodes ?: 0) != 1
-            totalLabel.text = " " + context.getString(
-                if (isPlural) R.string.episode_plural else R.string.episode_singular
-            )
-            totalCount.text = formatAnimeEpisodes(media)
+            return " " + context.getString(if (isPlural) R.string.episode_plural else R.string.episode_singular) to formatAnimeEpisodes(media)
         } else if (media.manga != null) {
-            val resolvedChapters = resolveTotalMangaChapters(media)
-            val isPlural = (resolvedChapters ?: 0) != 1
-            totalLabel.text = " " + context.getString(
-                if (isPlural) R.string.chapter_plural else R.string.chapter_singular
-            )
-            totalCount.text = (resolvedChapters ?: "??").toString()
+            val resolved = resolveTotalMangaChapters(media)
+            val isPlural = (resolved ?: 0) != 1
+            return " " + context.getString(if (isPlural) R.string.chapter_plural else R.string.chapter_singular) to (resolved ?: "??").toString()
         }
-    }
-
-    private fun setupBannerTransition(
-        banner: com.flaviofaria.kenburnsview.KenBurnsView,
-        bannerNoKen: ImageView,
-        cover: String?,
-        bannerUrl: String?
-    ) {
-        val bannerAnimations: Boolean = PrefManager.getVal(PrefName.BannerAnimations)
-        if (bannerAnimations) {
-            val speed = PrefManager.getVal<Float>(PrefName.AnimationSpeed)
-            banner.setTransitionGenerator(
-                RandomTransitionGenerator(
-                    (10000 + 15000 * speed).toLong(),
-                    AccelerateDecelerateInterpolator()
-                )
-            )
-        }
-        blurImage(
-            if (bannerAnimations) banner else bannerNoKen,
-            bannerUrl ?: cover
-        )
+        return "" to ""
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -397,170 +158,6 @@ class MediaAdaptor(
                 notifyItemRangeInserted(start, count)
             }
         }
-    }
-
-    private fun bindCompactUnreadBadge(
-        b: ItemMediaCompactBinding,
-        media: Media
-    ) {
-        if (media.cameFromContinue && PrefManager.getVal<Boolean>(PrefName.ShowUnreadCount)) {
-            val total = if (media.anime != null) {
-                media.anime.nextAiringEpisode ?: media.anime.totalEpisodes
-            } else if (media.manga != null) {
-                resolveTotalMangaChapters(media)
-            } else null
-            val progress = media.userProgress ?: 0
-            if (total != null && total > progress) {
-                val diff = total - progress
-                b.itemCompactUnreadText.text = if (diff > 99) "99+" else diff.toString()
-                b.itemCompactUnreadBadge.isVisible = true
-            } else {
-                b.itemCompactUnreadBadge.isVisible = false
-            }
-        } else {
-            b.itemCompactUnreadBadge.isVisible = false
-        }
-    }
-
-    private fun bindCarouselLogo(
-        media: Media,
-        titleView: android.widget.TextView,
-        logoView: ImageView,
-        synopsisView: android.widget.TextView? = null,
-        logoContainer: View? = null
-    ) {
-        val clearLogoEnabled: Boolean = PrefManager.getVal(PrefName.CarouselClearLogo)
-        if (!clearLogoEnabled) {
-            showCarouselTitle(titleView, logoView, synopsisView, logoContainer)
-            return
-        }
-
-        val currentId = media.id
-        logoView.tag = currentId
-
-        if (!media.clearLogo.isNullOrBlank()) {
-            showCarouselLogo(media, media.clearLogo!!, titleView, logoView, synopsisView, logoContainer)
-        } else {
-            showCarouselTitle(titleView, logoView, synopsisView, logoContainer)
-            activity.lifecycleScope.launch(Dispatchers.Main) {
-                val logo = CarouselLogoResolver.resolve(media)
-                if (logoView.tag == currentId) {
-                    if (!logo.isNullOrBlank()) {
-                        media.clearLogo = logo
-                        showCarouselLogo(media, logo, titleView, logoView, synopsisView, logoContainer)
-                    } else {
-                        showCarouselTitle(titleView, logoView, synopsisView, logoContainer)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun showCarouselLogo(
-        media: Media,
-        url: String,
-        titleView: android.widget.TextView,
-        logoView: ImageView,
-        synopsisView: android.widget.TextView?,
-        logoContainer: View?
-    ) {
-        logoView.loadImage(url)
-        logoView.visibility = View.VISIBLE
-        logoContainer?.visibility = View.VISIBLE
-        titleView.visibility = View.GONE
-        if (synopsisView != null) {
-            val cleanDesc = media.description?.let { sanitizeDescription(it) }
-            if (!cleanDesc.isNullOrBlank()) {
-                synopsisView.text = cleanDesc
-                synopsisView.visibility = View.VISIBLE
-                setupSynopsisLayoutListener(synopsisView, cleanDesc)
-            } else {
-                synopsisView.visibility = View.GONE
-            }
-        }
-    }
-
-    private fun showCarouselTitle(
-        titleView: android.widget.TextView,
-        logoView: ImageView,
-        synopsisView: android.widget.TextView?,
-        logoContainer: View?
-    ) {
-        titleView.visibility = View.VISIBLE
-        logoView.visibility = View.GONE
-        logoContainer?.visibility = View.GONE
-        removeSynopsisLayoutListener(synopsisView)
-    }
-
-    private fun removeSynopsisLayoutListener(synopsisView: android.widget.TextView?) {
-        if (synopsisView == null) return
-        val oldListener = synopsisView.getTag(R.id.itemCompactSynopsis) as? View.OnLayoutChangeListener
-        if (oldListener != null) {
-            synopsisView.removeOnLayoutChangeListener(oldListener)
-            synopsisView.setTag(R.id.itemCompactSynopsis, null)
-        }
-        synopsisView.visibility = View.GONE
-    }
-
-    private fun setupSynopsisLayoutListener(synopsisView: android.widget.TextView, cleanDesc: String) {
-        val oldListener = synopsisView.getTag(R.id.itemCompactSynopsis) as? View.OnLayoutChangeListener
-        if (oldListener != null) {
-            synopsisView.removeOnLayoutChangeListener(oldListener)
-        }
-        val newListener = View.OnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
-            val availableHeight = bottom - top - v.paddingTop - v.paddingBottom
-            val lh = synopsisView.lineHeight
-            if (lh > 0) {
-                val maxL = (availableHeight / lh).coerceIn(1, 3)
-                if (synopsisView.maxLines != maxL) {
-                    synopsisView.maxLines = maxL
-                }
-                synopsisView.alpha = 0.72f
-            } else {
-                synopsisView.alpha = 0f
-            }
-            v.post {
-                truncateSynopsisIfNeeded(synopsisView, cleanDesc)
-            }
-        }
-        synopsisView.setTag(R.id.itemCompactSynopsis, newListener)
-        synopsisView.addOnLayoutChangeListener(newListener)
-    }
-
-    private fun truncateSynopsisIfNeeded(synopsisView: android.widget.TextView, cleanDesc: String) {
-        if (synopsisView.text.endsWith("...")) return
-        val layout = synopsisView.layout ?: return
-        val lineCount = layout.lineCount
-        if (lineCount <= 0) return
-        val lastLine = (lineCount - 1).coerceAtMost(synopsisView.maxLines - 1)
-        val lineEnd = layout.getLineEnd(lastLine)
-        if (lineEnd !in 1 until cleanDesc.length) return
-        val ellipsisCount = layout.getEllipsisCount(lastLine)
-        if (ellipsisCount != 0) return
-        val currentText = synopsisView.text.toString()
-        val visible = if (lineEnd <= currentText.length) currentText.substring(0, lineEnd).trimEnd() else currentText.trimEnd()
-        val lastSpace = visible.lastIndexOf(' ')
-        val truncated = if (lastSpace > visible.length - 12 && lastSpace > 0) {
-            visible.substring(0, lastSpace).trimEnd() + "..."
-        } else if (visible.length > 3) {
-            visible.dropLast(3).trimEnd() + "..."
-        } else {
-            visible + "..."
-        }
-        synopsisView.text = truncated
-    }
-
-    private fun sanitizeDescription(desc: String): String {
-        return desc
-            .replace(Regex("<[^>]*>"), " ")
-            .replace("&amp;", "&")
-            .replace("&quot;", "\"")
-            .replace("&#039;", "'")
-            .replace("&apos;", "'")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace(Regex("\\s+"), " ")
-            .trim()
     }
 
     override fun getItemCount() = mediaList!!.size
@@ -578,111 +175,6 @@ class MediaAdaptor(
         media?.let {
             val index = mediaList?.indexOf(it) ?: -1
             clicked(index, null)
-        }
-    }
-
-    inner class MediaViewHolder(val binding: ItemMediaCompactBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        init {
-            if (matchParent) itemView.updateLayoutParams { width = -1 }
-            itemView.setSafeOnClickListener {
-                val currentAdapter = bindingAdapter as? MediaAdaptor ?: this@MediaAdaptor
-                val pos = bindingAdapterPosition
-                if (pos == RecyclerView.NO_POSITION) return@setSafeOnClickListener
-                val media = currentAdapter.mediaList?.getOrNull(pos)
-                if (media == null || media.id < 0) return@setSafeOnClickListener
-                currentAdapter.clicked(
-                    pos,
-                    binding.itemCompactImage,
-                    resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
-                )
-            }
-            itemView.setOnLongClickListener {
-                val currentAdapter = bindingAdapter as? MediaAdaptor ?: this@MediaAdaptor
-                currentAdapter.longClicked(bindingAdapterPosition)
-            }
-        }
-    }
-
-    inner class MediaLargeViewHolder(val binding: ItemMediaLargeBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        init {
-            itemView.setSafeOnClickListener {
-                val currentAdapter = bindingAdapter as? MediaAdaptor ?: this@MediaAdaptor
-                val pos = bindingAdapterPosition
-                if (pos == RecyclerView.NO_POSITION) return@setSafeOnClickListener
-                val media = currentAdapter.mediaList?.getOrNull(pos)
-                if (media == null || media.id < 0) return@setSafeOnClickListener
-                currentAdapter.clicked(
-                    pos,
-                    binding.itemCompactImage,
-                    resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
-                )
-            }
-            itemView.setOnLongClickListener {
-                val currentAdapter = bindingAdapter as? MediaAdaptor ?: this@MediaAdaptor
-                currentAdapter.longClicked(bindingAdapterPosition)
-            }
-        }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    inner class MediaPageViewHolder(val binding: ItemMediaPageBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        init {
-            binding.itemCompactImage.setSafeOnClickListener {
-                val currentAdapter = bindingAdapter as? MediaAdaptor ?: this@MediaAdaptor
-                val pos = bindingAdapterPosition
-                if (pos == RecyclerView.NO_POSITION) return@setSafeOnClickListener
-                val media = currentAdapter.mediaList?.getOrNull(pos)
-                if (media == null || media.id < 0) return@setSafeOnClickListener
-                currentAdapter.clicked(
-                    pos,
-                    binding.itemCompactImage,
-                    resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
-                )
-            }
-            itemView.setOnTouchListener { _, _ -> true }
-            binding.itemCompactImage.setOnLongClickListener {
-                val currentAdapter = bindingAdapter as? MediaAdaptor ?: this@MediaAdaptor
-                currentAdapter.longClicked(bindingAdapterPosition)
-            }
-        }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    inner class MediaPageSmallViewHolder(val binding: ItemMediaPageSmallBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-        init {
-            binding.itemCompactImage.setSafeOnClickListener {
-                val currentAdapter = bindingAdapter as? MediaAdaptor ?: this@MediaAdaptor
-                val pos = bindingAdapterPosition
-                if (pos == RecyclerView.NO_POSITION) return@setSafeOnClickListener
-                val media = currentAdapter.mediaList?.getOrNull(pos)
-                if (media == null || media.id < 0) return@setSafeOnClickListener
-                currentAdapter.clicked(
-                    pos,
-                    binding.itemCompactImage,
-                    resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
-                )
-            }
-            binding.itemCompactTitleContainer.setSafeOnClickListener {
-                val currentAdapter = bindingAdapter as? MediaAdaptor ?: this@MediaAdaptor
-                val pos = bindingAdapterPosition
-                if (pos == RecyclerView.NO_POSITION) return@setSafeOnClickListener
-                val media = currentAdapter.mediaList?.getOrNull(pos)
-                if (media == null || media.id < 0) return@setSafeOnClickListener
-                currentAdapter.clicked(
-                    pos,
-                    binding.itemCompactImage,
-                    resizeBitmap(getBitmapFromImageView(binding.itemCompactImage), 100)
-                )
-            }
-            itemView.setOnTouchListener { _, _ -> true }
-            binding.itemCompactImage.setOnLongClickListener {
-                val currentAdapter = bindingAdapter as? MediaAdaptor ?: this@MediaAdaptor
-                currentAdapter.longClicked(bindingAdapterPosition)
-            }
         }
     }
 

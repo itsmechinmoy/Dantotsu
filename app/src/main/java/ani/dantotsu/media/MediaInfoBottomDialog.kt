@@ -1,23 +1,21 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.unit.dp
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import ani.dantotsu.BottomSheetDialogFragment
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import ani.dantotsu.R
-import ani.dantotsu.databinding.BottomSheetRecyclerBinding
-import ani.dantotsu.databinding.ItemMediaInfoCardBinding
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.components.MediaInfoCard
+import ani.dantotsu.ui.components.ListSheetFrame
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-class MediaInfoBottomDialog : BottomSheetDialogFragment() {
-    private var _binding: BottomSheetRecyclerBinding? = null
-    private val binding get() = _binding!!
+class MediaInfoBottomDialog : ComposeBottomSheetFragment() {
 
     private var dialogTitle: String = ""
     private var watchOrders: ArrayList<MediaDetailsViewModel.WatchOrderItem>? = null
@@ -34,108 +32,40 @@ class MediaInfoBottomDialog : BottomSheetDialogFragment() {
         }
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetRecyclerBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        binding.title.text = dialogTitle
-        binding.subscribeButton.visibility = View.GONE
-        binding.replyButton.visibility = View.GONE
-        binding.repliesRefresh.visibility = View.GONE
-
-        binding.repliesRecyclerView.layoutManager = LinearLayoutManager(context)
-
-        if (watchOrders != null) {
-            binding.repliesRecyclerView.adapter = WatchOrderAdapter(watchOrders!!)
-        } else if (newsItems != null) {
-            binding.repliesRecyclerView.adapter = NewsAdapter(newsItems!!)
-        }
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
-    }
-
-    inner class WatchOrderAdapter(
-        private val items: List<MediaDetailsViewModel.WatchOrderItem>
-    ) : RecyclerView.Adapter<WatchOrderAdapter.ViewHolder>() {
-
-        inner class ViewHolder(val binding: ItemMediaInfoCardBinding) :
-            RecyclerView.ViewHolder(binding.root)
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val itemBinding = ItemMediaInfoCardBinding.inflate(
-                LayoutInflater.from(parent.context), parent, false
-            )
-            return ViewHolder(itemBinding)
-        }
-
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            val item = items[position]
-            holder.binding.apply {
-                cardIcon.setImageResource(R.drawable.ic_round_movie_filter_24)
-                cardTitle.text = item.name
-                cardSubtitle.text = item.relationType.ifBlank { "Anime" }
-
-                cardContainer.setOnClickListener {
-                    val anilistId = item.anilistId.toIntOrNull()
-                    if (anilistId != null && anilistId > 0) {
-                        val intent = Intent(context, MediaDetailsActivity::class.java).apply {
-                            putExtra("mediaId", anilistId)
+    @Composable
+    override fun Content() {
+        val context = LocalContext.current
+        val dateFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
+        ListSheetFrame(title = dialogTitle) {
+            LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp)) {
+                watchOrders?.let { list ->
+                    items(list) { item ->
+                        MediaInfoCard(R.drawable.ic_round_movie_filter_24, item.name, item.relationType.ifBlank { "Anime" }) {
+                            val anilistId = item.anilistId.toIntOrNull()
+                            if (anilistId != null && anilistId > 0) {
+                                context.startActivity(
+                                    Intent(context, MediaDetailsActivity::class.java).putExtra("mediaId", anilistId)
+                                )
+                                dismiss()
+                            }
                         }
-                        context?.startActivity(intent)
-                        dismiss()
+                    }
+                } ?: newsItems?.let { list ->
+                    items(list) { item ->
+                        val dateStr = item.date?.let { dateFormat.format(it) } ?: ""
+                        val read = context.getString(R.string.read_article)
+                        MediaInfoCard(
+                            R.drawable.ic_round_menu_book_24, item.title,
+                            if (dateStr.isNotEmpty()) "$dateStr • $read" else read,
+                        ) {
+                            if (item.url.isNotBlank()) {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
+                            }
+                        }
                     }
                 }
             }
         }
-
-        override fun getItemCount(): Int = items.size
-    }
-
-    inner class NewsAdapter(
-        private val items: List<MediaDetailsViewModel.NewsItem>
-    ) : RecyclerView.Adapter<NewsAdapter.ViewHolder>() {
-
-        private val dateFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
-
-        inner class ViewHolder(val binding: ItemMediaInfoCardBinding) :
-            RecyclerView.ViewHolder(binding.root)
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val itemBinding = ItemMediaInfoCardBinding.inflate(
-                LayoutInflater.from(parent.context), parent, false
-            )
-            return ViewHolder(itemBinding)
-        }
-
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-            val item = items[position]
-            holder.binding.apply {
-                cardIcon.setImageResource(R.drawable.ic_round_menu_book_24)
-                cardTitle.text = item.title
-                val dateStr = item.date?.let { dateFormat.format(it) } ?: ""
-                cardSubtitle.text = if (dateStr.isNotEmpty()) "$dateStr � ${holder.itemView.context.getString(R.string.read_article)}" else holder.itemView.context.getString(R.string.read_article)
-
-                cardContainer.setOnClickListener {
-                    if (item.url.isNotBlank()) {
-                        val uri = Uri.parse(item.url)
-                        val intent = Intent(Intent.ACTION_VIEW, uri)
-                        runCatching { context?.startActivity(intent) }
-                    }
-                }
-            }
-        }
-
-        override fun getItemCount(): Int = items.size
     }
 
     companion object {

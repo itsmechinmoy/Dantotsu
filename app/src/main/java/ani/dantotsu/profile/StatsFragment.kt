@@ -1,18 +1,29 @@
 package ani.dantotsu.profile
 
+import androidx.compose.foundation.layout.height
 import android.os.Bundle
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ArrayAdapter
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.Fragment
+import androidx.compose.ui.draw.clipToBounds
+import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Query
-import ani.dantotsu.databinding.FragmentStatisticsBinding
 import ani.dantotsu.profile.ChartBuilder.Companion.ChartPacket
 import ani.dantotsu.profile.ChartBuilder.Companion.ChartType
 import ani.dantotsu.profile.ChartBuilder.Companion.MediaType
@@ -20,7 +31,7 @@ import ani.dantotsu.profile.ChartBuilder.Companion.StatType
 import ani.dantotsu.setBaseline
 import ani.dantotsu.statusBarHeight
 import com.github.aachartmodel.aainfographics.aachartcreator.AAChartType
-import com.xwray.groupie.GroupieAdapter
+import ani.dantotsu.profile.ChartListAdapter
 import eu.kanade.tachiyomi.util.system.getSerializableCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -29,131 +40,148 @@ import java.util.Locale
 
 class StatsFragment :
     Fragment() {
-    private var _binding: FragmentStatisticsBinding? = null
-    private val binding get() = _binding!!
-    private var adapter: GroupieAdapter = GroupieAdapter()
-    private var stats: MutableList<Query.StatisticsUser?> = mutableListOf()
+    private lateinit var recycler: androidx.recyclerview.widget.RecyclerView
+    private var loading by androidx.compose.runtime.mutableStateOf(true)
+    private var showFilters by androidx.compose.runtime.mutableStateOf(false)
+    private var compareChecked by androidx.compose.runtime.mutableStateOf(false)
+    private var typeLabel by androidx.compose.runtime.mutableStateOf(MediaType.ANIME.name)
+    private var statTypeLabel by androidx.compose.runtime.mutableStateOf(StatType.COUNT.name)
+    private var adapter: ChartListAdapter = ChartListAdapter()
+    private val viewModel: StatsViewModel by viewModels()
+    private val stats: MutableList<Query.StatisticsUser?> get() = viewModel.stats
     private var type: MediaType = MediaType.ANIME
     private var statType: StatType = StatType.COUNT
     private lateinit var user: Query.UserProfile
     private val activity: ProfileActivity get() = requireActivity() as ProfileActivity
-    private var loadedFirstTime = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = FragmentStatisticsBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding?.statisticList?.adapter = null
-        _binding = null
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-
         user = arguments?.getSerializableCompat<Query.UserProfile>("user") as Query.UserProfile
-
-        binding.statisticList.setBaseline(activity.binding.profileNavBarContainer)
-
-        binding.statisticList.adapter = adapter
-        binding.statisticList.recycledViewPool.setMaxRecycledViews(0, 0)
-        binding.statisticList.isNestedScrollingEnabled = true
-        binding.statisticList.layoutManager =
-            LinearLayoutManager(requireContext(), LinearLayoutManager.VERTICAL, false)
-        binding.statisticProgressBar.visibility = View.VISIBLE
-        binding.compare.visibility = if (user.id == Anilist.userid) View.GONE else View.VISIBLE
-        binding.filterContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = statusBarHeight
-        }
-
-        binding.sourceType.setAdapter(
-            ArrayAdapter(
-                requireContext(),
-                R.layout.item_dropdown,
-                MediaType.entries.map { it.name.uppercase(Locale.ROOT).replace("_", " ") }
-            )
-        )
-        binding.sourceFilter.setAdapter(
-            ArrayAdapter(
-                requireContext(),
-                R.layout.item_dropdown,
-                StatType.entries.map { it.name.uppercase(Locale.ROOT).replace("_", " ") }
-            )
-        )
-
-        binding.compare.setOnCheckedChangeListener { _, isChecked ->
-            if (isChecked) {
-                lifecycleScope.launch {
-                    if (Anilist.userid != null) {
-                        withContext(Dispatchers.Main) {
-                            val currentBinding = _binding ?: return@withContext
-                            currentBinding.statisticProgressBar.visibility = View.VISIBLE
-                            currentBinding.statisticList.visibility = View.GONE
-                        }
-                        val userStats =
-                            Anilist.query.getUserStatistics(Anilist.userid!!)?.data?.user
-                        if (userStats != null) {
-                            stats.add(userStats)
-                            withContext(Dispatchers.Main) {
-                                val currentBinding = _binding ?: return@withContext
-                                loadStats(type == MediaType.ANIME)
-                                currentBinding.statisticProgressBar.visibility = View.GONE
-                                currentBinding.statisticList.visibility = View.VISIBLE
-                            }
-                        }
-                    }
+        viewLifecycleOwnerLiveData.observe(this) { owner ->
+            owner?.lifecycleScope?.launch {
+                viewModel.version.collect { v ->
+                    if (v == 0) return@collect
+                    showFilters = true
+                    loadStats(type == MediaType.ANIME)
+                    loading = false
+                    if (::recycler.isInitialized) recycler.visibility = View.VISIBLE
                 }
-            } else {
-                stats.removeAll(
-                    stats.filter { it?.id == Anilist.userid }.toSet()
-                )
-                loadStats(type == MediaType.ANIME)
             }
         }
+        recycler = androidx.recyclerview.widget.RecyclerView(requireContext()).apply {
+            clipChildren = true
+            clipToPadding = true
+            adapter = this@StatsFragment.adapter
+            recycledViewPool.setMaxRecycledViews(0, 0)
+            isNestedScrollingEnabled = true
+            layoutManager = LinearLayoutManager(requireContext(), LinearLayoutManager.VERTICAL, false)
+        }
+        return androidx.compose.ui.platform.ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { ani.dantotsu.ui.theme.DantotsuTheme { StatsContent() } }
+        }
+    }
 
-        binding.filterContainer.visibility = View.GONE
+    @androidx.compose.runtime.Composable
+    private fun TypeDropdown(label: String, value: String, options: List<String>, modifier: androidx.compose.ui.Modifier, onPick: (Int) -> Unit) {
+        var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        androidx.compose.foundation.layout.Box(modifier) {
+            androidx.compose.material3.OutlinedTextField(
+                value = value.uppercase(Locale.ROOT).replace("_", " "), onValueChange = {}, readOnly = true, singleLine = true,
+                label = { androidx.compose.material3.Text(label) },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    unfocusedBorderColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer,
+                ),
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontSize = 14.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+                trailingIcon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_round_arrow_drop_down_24), null) },
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+            )
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.matchParentSize().clickable { open = true }
+            )
+            androidx.compose.material3.DropdownMenu(open, { open = false }) {
+                options.forEachIndexed { i, name ->
+                    androidx.compose.material3.DropdownMenuItem(text = { ani.dantotsu.ui.components.DropdownLabel(name) }, onClick = { open = false; onPick(i) })
+                }
+            }
+        }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun StatsContent() {
+        androidx.compose.foundation.layout.Column(
+            androidx.compose.ui.Modifier.fillMaxSize()
+                .nestedScroll(androidx.compose.ui.platform.rememberNestedScrollInteropConnection())
+        ) {
+            if (showFilters) {
+                // old filterContainer: topMargin = statusBarHeight, so it stays clear of the bar once the header collapses
+                androidx.compose.foundation.layout.Spacer(
+                    androidx.compose.ui.Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { ani.dantotsu.statusBarHeight.toDp() })
+                )
+                androidx.compose.foundation.layout.Row(
+                    androidx.compose.ui.Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (user.id != Anilist.userid) 0.dp else 16.dp),
+                ) {
+                    TypeDropdown("Type", typeLabel, MediaType.entries.map { it.name.uppercase(Locale.ROOT).replace("_", " ") }, androidx.compose.ui.Modifier.weight(1f).padding(end = 8.dp)) {
+                        type = MediaType.entries[it]
+                        typeLabel = type.name
+                        loadStats(type == MediaType.ANIME)
+                    }
+                    TypeDropdown("View", statTypeLabel, StatType.entries.map { it.name.uppercase(Locale.ROOT).replace("_", " ") }, androidx.compose.ui.Modifier.weight(1f).padding(end = 8.dp)) {
+                        statType = StatType.entries[it]
+                        statTypeLabel = statType.name
+                        loadStats(type == MediaType.ANIME)
+                    }
+                }
+                if (user.id != Anilist.userid) {
+                    androidx.compose.foundation.layout.Row(
+                        androidx.compose.ui.Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.Checkbox(compareChecked, { compareChecked = it; onCompare(it) })
+                        androidx.compose.material3.Text(
+                            androidx.compose.ui.res.stringResource(R.string.compare),
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 12.sp,
+                            fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        )
+                    }
+                }
+            }
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                androidx.compose.ui.viewinterop.AndroidView({ recycler }, androidx.compose.ui.Modifier.fillMaxSize())
+                if (loading) androidx.compose.material3.CircularProgressIndicator(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.Center))
+            }
+        }
+    }
+
+    private fun onCompare(isChecked: Boolean) {
+        if (isChecked && Anilist.userid != null) {
+            loading = true
+            recycler.visibility = View.GONE
+        }
+        viewModel.setCompare(isChecked)
     }
 
     override fun onPause() {
         super.onPause()
-        binding.statisticList.visibility = View.GONE
+        if (::recycler.isInitialized) recycler.visibility = View.GONE
     }
 
     override fun onResume() {
         super.onResume()
-        if (_binding != null) {
-            binding.statisticList.visibility = View.VISIBLE
-            binding.statisticList.setBaseline(activity.binding.profileNavBarContainer)
-            binding.root.requestLayout()
-            if (!loadedFirstTime) {
-                viewLifecycleOwner.lifecycleScope.launch {
-                    stats.clear()
-                    stats.add(Anilist.query.getUserStatistics(user.id)?.data?.user)
-                    withContext(Dispatchers.Main) {
-                        val currentBinding = _binding ?: return@withContext
-                        currentBinding.filterContainer.visibility = View.VISIBLE
-                        currentBinding.sourceType.setOnItemClickListener { _, _, i, _ ->
-                            type = MediaType.entries.toTypedArray()[i]
-                            loadStats(type == MediaType.ANIME)
-                        }
-                        currentBinding.sourceFilter.setOnItemClickListener { _, _, i, _ ->
-                            statType = StatType.entries.toTypedArray()[i]
-                            loadStats(type == MediaType.ANIME)
-                        }
-                        loadStats(type == MediaType.ANIME)
-                        currentBinding.statisticProgressBar.visibility = View.GONE
-                    }
-                }
-                loadedFirstTime = true
-            } else {
-                loadStats(type == MediaType.ANIME)
-            }
+        if (!::recycler.isInitialized) return
+        recycler.visibility = View.VISIBLE
+        if (viewModel.loaded) {
+            loadStats(type == MediaType.ANIME)
+        } else {
+            viewModel.load(user.id)
         }
     }
 
@@ -175,8 +203,8 @@ class StatsFragment :
     }
 
     private fun loadStats(anime: Boolean) {
-        binding.statisticProgressBar.visibility = View.VISIBLE
-        binding.statisticList.visibility = View.GONE
+        loading = true
+        recycler.visibility = View.GONE
         adapter.clear()
         loadFormatChart(anime)
         loadScoreChart(anime)
@@ -190,8 +218,8 @@ class StatsFragment :
         loadVoiceActorsChart(anime)
         loadStudioChart(anime)
         loadStaffChart(anime)
-        binding.statisticProgressBar.visibility = View.GONE
-        binding.statisticList.visibility = View.VISIBLE
+        loading = false
+        recycler.visibility = View.VISIBLE
     }
 
     private fun loadFormatChart(anime: Boolean) {

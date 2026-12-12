@@ -1,261 +1,157 @@
 package ani.dantotsu.home
 
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
 import android.content.Intent
-import android.view.HapticFeedbackConstants
-import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.view.animation.LayoutAnimationController
-import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
-import androidx.core.view.updatePadding
 import androidx.lifecycle.MutableLiveData
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
-import ani.dantotsu.MediaPageTransformer
 import ani.dantotsu.R
-import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.connections.mal.MAL
-import ani.dantotsu.databinding.ItemAnimePageBinding
-import ani.dantotsu.databinding.LayoutTrendingBinding
-import ani.dantotsu.getAppString
-import ani.dantotsu.getThemeColor
-import ani.dantotsu.loadImage
 import ani.dantotsu.media.CalendarActivity
+import ani.dantotsu.getAppString
 import ani.dantotsu.media.GenreActivity
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.MediaAdaptor
-import ani.dantotsu.media.MediaListViewActivity
-import ani.dantotsu.media.SearchActivity
-import ani.dantotsu.openLinkInCustomTab
-import ani.dantotsu.profile.ProfileActivity
 import ani.dantotsu.px
-import ani.dantotsu.setSafeOnClickListener
-import ani.dantotsu.setSlideIn
-import ani.dantotsu.setSlideUp
-import ani.dantotsu.settings.SettingsDialogFragment
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.statusBarHeight
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.textfield.TextInputLayout
+import ani.dantotsu.ui.components.ComposeItemHolder
 
-class AnimePageAdapter : RecyclerView.Adapter<AnimePageAdapter.AnimePageViewHolder>() {
+class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
     val ready = MutableLiveData(false)
-    lateinit var binding: ItemAnimePageBinding
-    private lateinit var trendingBinding: LayoutTrendingBinding
-    var trendingViewPager: ViewPager2? = null
+    private val header = HomeHeaderState()
+    private var readyState by mutableStateOf(false)
+    private val recently = HomeRow(getAppString(R.string.updated))
+    private val movies = HomeRow(getAppString(R.string.trending_movies))
+    private val topRated = HomeRow(getAppString(R.string.top_rated))
+    private val mostFav = HomeRow(getAppString(R.string.most_favourite))
+    private var popularVisible by mutableStateOf(false)
+    private var seasonsVisible by mutableStateOf(false)
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): AnimePageViewHolder {
-        val binding =
-            ItemAnimePageBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return AnimePageViewHolder(binding)
-    }
-
-    override fun onBindViewHolder(holder: AnimePageViewHolder, position: Int) {
-        binding = holder.binding
-        trendingBinding = LayoutTrendingBinding.bind(binding.root)
-        trendingViewPager = trendingBinding.trendingViewPager
-
-        val textInputLayout = holder.itemView.findViewById<TextInputLayout>(R.id.searchBar)
-        val currentColor = textInputLayout.boxBackgroundColor
-        val semiTransparentColor = (currentColor and 0x00FFFFFF) or 0xA8000000.toInt()
-        textInputLayout.boxBackgroundColor = semiTransparentColor
-        val materialCardView =
-            holder.itemView.findViewById<MaterialCardView>(R.id.userAvatarContainer)
-        materialCardView.setCardBackgroundColor(semiTransparentColor)
-        val color = binding.root.context.getThemeColor(android.R.attr.windowBackground)
-        textInputLayout.boxBackgroundColor = (color and 0x00FFFFFF) or 0x28000000
-        materialCardView.setCardBackgroundColor((color and 0x00FFFFFF) or 0x28000000)
-
-        trendingBinding.titleContainer.updatePadding(top = statusBarHeight)
-
-        if (PrefManager.getVal(PrefName.SmallView)) trendingBinding.trendingContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            bottomMargin = (-108f).px
-        }
-
-        updateAvatar()
-
-        trendingBinding.searchBar.hint = binding.root.context.getString(R.string.search)
-        trendingBinding.searchBarText.setOnClickListener {
-            val context = binding.root.context
-            if (PrefManager.getVal(PrefName.AniMangaSearchDirect) && HomePageAdapterHelper.isCurrentServiceLoggedIn()) {
-                ContextCompat.startActivity(
-                    context,
-                    Intent(context, SearchActivity::class.java).putExtra("type", "ANIME"),
-                    null
-                )
-            } else {
-                SearchBottomSheet.newInstance().show(
-                    (context as AppCompatActivity).supportFragmentManager,
-                    "search"
-                )
-            }
-        }
-
-        trendingBinding.userAvatar.setSafeOnClickListener {
-            val dialogFragment =
-                SettingsDialogFragment.newInstance(SettingsDialogFragment.Companion.PageType.ANIME)
-            dialogFragment.show((it.context as AppCompatActivity).supportFragmentManager, "dialog")
-        }
-        trendingBinding.userAvatar.setOnLongClickListener { view ->
-            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-            HomePageAdapterHelper.openCurrentServiceProfile(view.context)
-            false
-        }
-
-        trendingBinding.searchBar.setEndIconOnClickListener {
-            trendingBinding.searchBar.performClick()
-        }
-
-        HomePageAdapterHelper.updateTrendingNotificationCount(trendingBinding)
-
-        listOf(
-            binding.animePreviousSeason,
-            binding.animeThisSeason,
-            binding.animeNextSeason
-        ).forEachIndexed { i, it ->
-            it.setSafeOnClickListener { onSeasonClick.invoke(i) }
-            it.setOnLongClickListener { onSeasonLongClick.invoke(i) }
-        }
-
-        binding.animeGenreImage.loadImage("https://s4.anilist.co/file/anilistcdn/media/anime/banner/16498-8jpFCOcDmneX.jpg")
-        binding.animeCalendarImage.loadImage("https://s4.anilist.co/file/anilistcdn/media/anime/banner/125367-hGPJLSNfprO3.jpg")
-
-        binding.animeGenre.setOnClickListener {
-            ContextCompat.startActivity(
-                it.context,
-                Intent(it.context, GenreActivity::class.java).putExtra("type", "ANIME"),
-                null
-            )
-        }
-        binding.animeCalendar.setOnClickListener {
-            ContextCompat.startActivity(
-                it.context,
-                Intent(it.context, CalendarActivity::class.java),
-                null
-            )
-        }
-
-        binding.animeIncludeList.isVisible = HomePageAdapterHelper.isCurrentServiceLoggedIn()
-
-        binding.animeIncludeList.isChecked = PrefManager.getVal(PrefName.PopularAnimeList)
-
-        binding.animeIncludeList.setOnCheckedChangeListener { _, isChecked ->
-            onIncludeListClick.invoke(isChecked)
-
-            PrefManager.setVal(PrefName.PopularAnimeList, isChecked)
-        }
-        if (ready.value == false)
-            ready.postValue(true)
-    }
+    val trendingViewPager: ViewPager2? get() = header.viewPager
 
     lateinit var onSeasonClick: ((Int) -> Unit)
     lateinit var onSeasonLongClick: ((Int) -> Boolean)
     lateinit var onIncludeListClick: ((Boolean) -> Unit)
 
-    override fun getItemCount(): Int = 1
-
-    fun updateHeight() {
-        trendingViewPager!!.updateLayoutParams { height += statusBarHeight }
-    }
-
-    fun updateTrending(adaptor: MediaAdaptor) {
-        trendingBinding.trendingProgressBar.visibility = View.GONE
-        trendingBinding.trendingViewPager.setupTrending(adaptor)
-
-        trendingBinding.trendingViewPager.layoutAnimation =
-            LayoutAnimationController(setSlideIn(), 0.25f)
-        trendingBinding.titleContainer.startAnimation(setSlideUp())
-        binding.animeListContainer.layoutAnimation =
-            LayoutAnimationController(setSlideIn(), 0.25f)
-        binding.animeSeasonsCont.layoutAnimation =
-            LayoutAnimationController(setSlideIn(), 0.25f)
-    }
-
-    fun updateRecent(adaptor: MediaAdaptor, media: MutableList<Media>) {
-        binding.apply {
-            init(
-                adaptor,
-                animeUpdatedRecyclerView,
-                animeUpdatedProgressBar,
-                animeRecently,
-                animeRecentlyMore,
-                getAppString(R.string.updated),
-                media
-            )
-            animePopular.visibility = View.VISIBLE
-            animePopular.startAnimation(setSlideUp())
-            if (adaptor.itemCount == 0) {
-                animeRecentlyContainer.visibility = View.GONE
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ComposeItemHolder =
+        ComposeItemHolder.create(parent, matchWidth = true).also {
+            (it.itemView.layoutParams as ViewGroup.MarginLayoutParams).apply {
+                marginStart = (-16f).px
+                marginEnd = (-16f).px
             }
         }
 
-    }
-
-    fun updateMovies(adaptor: MediaAdaptor, media: MutableList<Media>) {
-        binding.apply {
-            init(
-                adaptor,
-                animeMoviesRecyclerView,
-                animeMoviesProgressBar,
-                animeMovies,
-                animeMoviesMore,
-                getAppString(R.string.trending_movies),
-                media
-            )
+    @OptIn(ExperimentalFoundationApi::class)
+    override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
+        holder.show {
+            val context = LocalContext.current
+            Column(Modifier.fillMaxWidth()) {
+                TrendingHeader(header, isAnime = true, ready = readyState)
+                Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp)) {
+                    listOf(R.string.previous_season, R.string.this_season, R.string.next_season).forEachIndexed { i, res ->
+                        // Material chip: 48dp touch height around a 32dp outlined chip
+                        Box(Modifier.height(48.dp).padding(end = 8.dp), contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier.height(32.dp).clip(RoundedCornerShape(8.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
+                                    .combinedClickable(onClick = { onSeasonClick(i) }, onLongClick = { onSeasonLongClick(i) })
+                                    .padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    stringResource(res), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                                )
+                            }
+                        }
+                    }
+                }
+                BannerPair {
+                    BannerCard(
+                        stringResource(R.string.genres),
+                        "https://s4.anilist.co/file/anilistcdn/media/anime/banner/16498-8jpFCOcDmneX.jpg",
+                        0.75f, FirstBannerMargins,
+                    ) {
+                        ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "ANIME"), null)
+                    }
+                    BannerCard(
+                        stringResource(R.string.release_calendar),
+                        "https://s4.anilist.co/file/anilistcdn/media/anime/banner/125367-hGPJLSNfprO3.jpg",
+                        0.75f, SecondBannerMargins,
+                    ) {
+                        ContextCompat.startActivity(context, Intent(context, CalendarActivity::class.java), null)
+                    }
+                }
+                HomeRowSection(recently)
+                HomeRowSection(movies)
+                HomeRowSection(topRated)
+                HomeRowSection(mostFav)
+                PopularHeader(
+                    stringResource(R.string.popular_anime), PrefManager.getVal(PrefName.PopularAnimeList), popularVisible,
+                ) {
+                    onIncludeListClick.invoke(it)
+                    PrefManager.setVal(PrefName.PopularAnimeList, it)
+                }
+            }
+        }
+        if (ready.value == false) {
+            readyState = true
+            ready.postValue(true)
         }
     }
 
-    fun updateTopRated(adaptor: MediaAdaptor, media: MutableList<Media>) {
-        binding.apply {
-            init(
-                adaptor,
-                animeTopRatedRecyclerView,
-                animeTopRatedProgressBar,
-                animeTopRated,
-                animeTopRatedMore,
-                getAppString(R.string.top_rated),
-                media
-            )
-        }
+    override fun getItemCount(): Int = 1
+
+    fun updateTrending(adaptor: MediaAdaptor) {
+        header.trendingAdapter = adaptor
     }
 
-    fun updateMostFav(adaptor: MediaAdaptor, media: MutableList<Media>) {
-        binding.apply {
-            init(
-                adaptor,
-                animeMostFavRecyclerView,
-                animeMostFavProgressBar,
-                animeMostFav,
-                animeMostFavMore,
-                getAppString(R.string.most_favourite),
-                media
-            )
-        }
+    fun updateRecent(adaptor: MediaAdaptor, media: MutableList<Media>) {
+        recently.load(adaptor, media)
+        popularVisible = true
+        if (adaptor.itemCount == 0) recently.gone = true
     }
 
-    fun init(
-        adaptor: MediaAdaptor,
-        recyclerView: RecyclerView,
-        progress: View,
-        title: View,
-        more: View,
-        string: String,
-        media: MutableList<Media>
-    ) = HomePageAdapterHelper.initMediaRow(adaptor, recyclerView, progress, title, more, string, media)
+    fun updateMovies(adaptor: MediaAdaptor, media: MutableList<Media>) = movies.load(adaptor, media)
 
-    fun updateAvatar() = HomePageAdapterHelper.updateTrendingAvatar(trendingBinding, ready.value == true)
+    fun updateTopRated(adaptor: MediaAdaptor, media: MutableList<Media>) = topRated.load(adaptor, media)
+
+    fun updateMostFav(adaptor: MediaAdaptor, media: MutableList<Media>) = mostFav.load(adaptor, media)
+
+    fun updateAvatar() {
+        readyState = ready.value == true
+        header.avatarTick++
+    }
 
     fun updateNotificationCount() {
-        if (this::binding.isInitialized) {
-            HomePageAdapterHelper.updateTrendingNotificationCount(trendingBinding)
-        }
+        header.notificationTick++
     }
-
-    inner class AnimePageViewHolder(val binding: ItemAnimePageBinding) :
-        RecyclerView.ViewHolder(binding.root)
 }

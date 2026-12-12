@@ -1,31 +1,48 @@
 package ani.dantotsu.media.manga.mangareader
 
+import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
-import android.view.LayoutInflater
 import android.view.View
-import android.view.ViewGroup
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.os.bundleOf
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
-import ani.dantotsu.BottomSheetDialogFragment
 import ani.dantotsu.R
 import ani.dantotsu.currActivity
-import ani.dantotsu.databinding.BottomSheetSelectorBinding
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.media.MediaDetailsViewModel
 import ani.dantotsu.media.MediaSingleton
 import ani.dantotsu.media.manga.MangaChapter
 import ani.dantotsu.others.getSerialized
 import ani.dantotsu.tryWith
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.components.SheetSurface
+import ani.dantotsu.ui.theme.PoppinsFamily
+import java.io.Serializable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import java.io.Serializable
 
-class ChapterLoaderDialog : BottomSheetDialogFragment() {
-    private var _binding: BottomSheetSelectorBinding? = null
-    private val binding get() = _binding!!
+class ChapterLoaderDialog : ComposeBottomSheetFragment() {
+    private var chapterTitle by mutableStateOf<String?>(null)
 
     val model: MediaDetailsViewModel by activityViewModels()
 
@@ -33,20 +50,14 @@ class ChapterLoaderDialog : BottomSheetDialogFragment() {
     private val chp: MangaChapter by lazy { arguments?.getSerialized("next")!! }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
         var loaded = false
-        binding.selectorAutoListContainer.visibility = View.VISIBLE
-        binding.selectorListContainer.visibility = View.GONE
-
-        binding.selectorTitle.text = getString(R.string.loading_chap_number, chp.number)
-        binding.selectorCancel.setOnClickListener {
-            dismiss()
-        }
 
         model.getMedia().observe(viewLifecycleOwner) { m ->
             if (m != null && !loaded) {
                 val selected = m.selected ?: model.loadSelected(m).also { m.selected = it }
                 loaded = true
-                binding.selectorAutoText.text = chp.title
+                chapterTitle = chp.title
                 lifecycleScope.launch(Dispatchers.IO) {
                     val success = model.loadMangaChapterImages(
                         chp,
@@ -74,22 +85,36 @@ class ChapterLoaderDialog : BottomSheetDialogFragment() {
         }
     }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetSelectorBinding.inflate(inflater, container, false)
+    @Composable
+    override fun Content() {
+        SheetSurface(handle = false) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    getString(R.string.loading_chap_number, chp.number).uppercase(),
+                    color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                )
+                CircularProgressIndicator(Modifier.padding(10.dp))
+                Text(
+                    (chapterTitle ?: "").uppercase(),
+                    color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                )
+                TextButton(onClick = { dismiss() }, modifier = Modifier.align(Alignment.End).padding(MaterialTheme.padding.medium)) {
+                    Text(getString(android.R.string.cancel), style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp))
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
         val window = dialog?.window
         window?.statusBarColor = Color.TRANSPARENT
         window?.navigationBarColor =
             requireContext().getThemeColor(com.google.android.material.R.attr.colorSurface)
-        return binding.root
-    }
-
-    override fun onDestroyView() {
-        _binding = null
-        super.onDestroyView()
     }
 
     companion object {

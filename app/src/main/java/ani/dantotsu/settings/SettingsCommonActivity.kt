@@ -13,8 +13,15 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.databinding.DialogSetPasswordBinding
-import ani.dantotsu.databinding.DialogUserAgentBinding
+import ani.dantotsu.util.composeDialogView
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import ani.dantotsu.util.TextBoxState
+import ani.dantotsu.util.textBoxView
 import ani.dantotsu.download.DownloadsManager
 import ani.dantotsu.initActivity
 import ani.dantotsu.others.calc.BiometricPromptUtils
@@ -104,50 +111,36 @@ class SettingsCommonActivity : SettingsScreenActivity() {
     ) {
         val password = CharArray(16).apply { fill('0') }
 
-        // Inflate the dialog layout
-        val dialogView = DialogUserAgentBinding.inflate(layoutInflater)
-        val box = dialogView.userAgentTextBox
-        box.hint = getString(R.string.password)
-        box.setSingleLine()
-
-        val dialog =
-            AlertDialog
-                .Builder(this, R.style.MyPopup)
-                .setTitle(getString(R.string.enter_password))
-                .setView(dialogView.root)
-                .setPositiveButton(R.string.ok, null)
-                .setNegativeButton(R.string.cancel) { dialog, _ ->
-                    password.fill('0')
-                    dialog.dismiss()
-                    callback(null)
-                }.create()
-
+        lateinit var dialog: AlertDialog
+        val box = TextBoxState()
         fun handleOkAction() {
-            val editText = dialogView.userAgentTextBox
-            if (editText.text?.isNotBlank() == true) {
-                editText.text
-                    ?.toString()
-                    ?.trim()
-                    ?.toCharArray(password)
+            if (box.text.isNotBlank()) {
+                box.text.trim().toCharArray(password)
                 dialog.dismiss()
                 callback(password)
             } else {
                 toast(getString(R.string.password_cannot_be_empty))
             }
         }
-        box.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_DONE) {
-                handleOkAction()
-                true
-            } else {
-                false
-            }
-        }
-        dialogView.subtitle.visibility = View.VISIBLE
-        if (!isExporting) {
-            dialogView.subtitle.text =
-                getString(R.string.enter_password_to_decrypt_file)
-        }
+        val dialogView = textBoxView(
+            box,
+            getString(R.string.password),
+            getString(if (isExporting) R.string.exporting_requires_encryption else R.string.enter_password_to_decrypt_file),
+            singleLine = true,
+            onDone = ::handleOkAction,
+        )
+
+        dialog =
+            AlertDialog
+                .Builder(this, R.style.MyPopup)
+                .setTitle(getString(R.string.enter_password))
+                .setView(dialogView)
+                .setPositiveButton(R.string.ok, null)
+                .setNegativeButton(R.string.cancel) { dialog, _ ->
+                    password.fill('0')
+                    dialog.dismiss()
+                    callback(null)
+                }.create()
 
         dialog.window?.apply {
             setDimAmount(0.8f)
@@ -162,18 +155,51 @@ class SettingsCommonActivity : SettingsScreenActivity() {
     }
     internal fun showAppLockDialog() {
         customAlertDialog().apply {
-            val view = DialogSetPasswordBinding.inflate(layoutInflater)
+            val passwordBox = TextBoxState()
+            val confirmBox = TextBoxState()
+            val canAuthenticate =
+                BiometricManager.from(applicationContext).canAuthenticate(
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK
+                ) == BiometricManager.BIOMETRIC_SUCCESS
+            val biometric = androidx.compose.runtime.mutableStateOf(PrefManager.getVal(PrefName.BiometricToken, "").isNotEmpty())
+            val forgot = androidx.compose.runtime.mutableStateOf(PrefManager.getVal<Boolean>(PrefName.OverridePassword))
+            val numberPassword = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
+            )
+            val view = composeDialogView {
+                androidx.compose.foundation.layout.Column(
+                    androidx.compose.ui.Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+                ) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = passwordBox.text, onValueChange = { if (it.length <= 32) passwordBox.text = it },
+                        keyboardOptions = numberPassword,
+                        label = { androidx.compose.material3.Text(stringResource(R.string.enter_password)) },
+                        singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = confirmBox.text, onValueChange = { if (it.length <= 32) confirmBox.text = it },
+                        keyboardOptions = numberPassword,
+                        label = { androidx.compose.material3.Text(stringResource(R.string.confirm_password)) },
+                        singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                        modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+                    )
+                    if (canAuthenticate) CheckLine(stringResource(R.string.enable_biometric), biometric)
+                    CheckLine(stringResource(R.string.enable_forgot_password), forgot)
+                }
+            }
             setTitle(R.string.app_lock)
-            setCustomView(view.root)
+            setCustomView(view)
             setPosButton(R.string.ok) {
-                if (view.forgotPasswordCheckbox.isChecked) {
+                if (forgot.value) {
                     PrefManager.setVal(PrefName.OverridePassword, true)
                 }
-                val password = view.passwordInput.text.toString()
-                val confirmPassword = view.confirmPasswordInput.text.toString()
+                val password = passwordBox.text
+                val confirmPassword = confirmBox.text
                 if (password == confirmPassword && password.isNotEmpty()) {
                     PrefManager.setVal(PrefName.AppPassword, password)
-                    if (view.biometricCheckbox.isChecked) {
+                    if (biometric.value) {
                         val canBiometricPrompt =
                             BiometricManager.from(applicationContext)
                                 .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) ==
@@ -203,16 +229,6 @@ class SettingsCommonActivity : SettingsScreenActivity() {
                 PrefManager.setVal(PrefName.BiometricToken, "")
                 PrefManager.setVal(PrefName.OverridePassword, false)
                 toast(R.string.success)
-            }
-            setOnShowListener {
-                view.passwordInput.requestFocus()
-                val canAuthenticate =
-                    BiometricManager.from(applicationContext).canAuthenticate(
-                        BiometricManager.Authenticators.BIOMETRIC_WEAK
-                    ) == BiometricManager.BIOMETRIC_SUCCESS
-                view.biometricCheckbox.isVisible = canAuthenticate
-                view.biometricCheckbox.isChecked = PrefManager.getVal(PrefName.BiometricToken, "").isNotEmpty()
-                view.forgotPasswordCheckbox.isChecked = PrefManager.getVal(PrefName.OverridePassword)
             }
             show()
         }
@@ -346,10 +362,6 @@ object CommonScreen : SettingsScreen("common", R.string.common, R.drawable.ic_li
                 onChange = { host, _ -> initActivity(host.activity) }),
             actionRow("ui_settings", R.string.ui_settings, R.string.ui_settings_desc,
                 R.drawable.ic_round_auto_awesome_24, opensScreen = true,
-                // search reaches the interface settings through this row
-                keywords = listOf(R.string.immersive_mode, R.string.hide_notification_dot,
-                    R.string.home_layout_show, R.string.small_view, R.string.carousel_clearlogo,
-                    R.string.banner_animations, R.string.layout_animations),
                 onClick = { host, _ ->
                     host.activity.startActivity(android.content.Intent(host.activity, UserInterfaceSettingsActivity::class.java))
                 }),
@@ -399,4 +411,16 @@ object CommonScreen : SettingsScreen("common", R.string.common, R.drawable.ic_li
                 onClick = { host, _ -> common(host).showBackupRestoreDialog() }),
         )),
     )
+}
+
+
+@androidx.compose.runtime.Composable
+private fun CheckLine(text: String, state: androidx.compose.runtime.MutableState<Boolean>) {
+    androidx.compose.foundation.layout.Row(
+        androidx.compose.ui.Modifier.fillMaxWidth().clickable { state.value = !state.value },
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Checkbox(checked = state.value, onCheckedChange = null)
+        androidx.compose.material3.Text(text, modifier = androidx.compose.ui.Modifier.padding(start = 8.dp))
+    }
 }

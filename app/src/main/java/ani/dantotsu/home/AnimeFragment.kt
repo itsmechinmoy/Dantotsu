@@ -26,7 +26,6 @@ import ani.dantotsu.connections.anilist.AniMangaSearchResults
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.AnilistAnimeViewModel
 import ani.dantotsu.connections.anilist.getUserId
-import ani.dantotsu.databinding.FragmentAnimeBinding
 import ani.dantotsu.media.CarouselLogoResolver
 import ani.dantotsu.media.MediaAdaptor
 import ani.dantotsu.media.ProgressAdapter
@@ -48,8 +47,8 @@ import kotlin.math.min
 
 
 class AnimeFragment : Fragment() {
-    private var _binding: FragmentAnimeBinding? = null
-    private val binding get() = _binding!!
+    private var host: HomeRecyclerHost? = null
+    private val binding get() = host!!
     private lateinit var animePageAdapter: AnimePageAdapter
 
     val model: AnilistAnimeViewModel by activityViewModels()
@@ -59,14 +58,14 @@ class AnimeFragment : Fragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = FragmentAnimeBinding.inflate(inflater, container, false)
-        return binding.root
+        host = HomeRecyclerHost(requireContext())
+        return binding.view
     }
 
     override fun onDestroyView() {
         super.onDestroyView()
         Refresh.activity.remove(this.hashCode())
-        _binding = null
+        host = null
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -90,13 +89,13 @@ class AnimeFragment : Fragment() {
                 }
             }
         }
-        binding.animeRefresh.setSlingshotDistance(height + 128)
-        binding.animeRefresh.setProgressViewEndTarget(false, height + 128)
-        binding.animeRefresh.setOnRefreshListener {
+        binding.refresh.setSlingshotDistance(height + 128)
+        binding.refresh.setProgressViewEndTarget(false, height + 128)
+        binding.refresh.setOnRefreshListener {
             Refresh.activity[this.hashCode()]!!.postValue(true)
         }
 
-        binding.animePageRecyclerView.updatePaddingRelative(bottom = navBarHeight + 160f.px)
+        binding.recycler.updatePaddingRelative(bottom = navBarHeight + 160f.px)
 
         animePageAdapter = AnimePageAdapter()
 
@@ -115,30 +114,16 @@ class AnimeFragment : Fragment() {
         val popularAdaptor = MediaAdaptor(1, model.aniMangaSearchResults.results, requireActivity())
         val progressAdaptor = ProgressAdapter(searched = model.searched)
         val adapter = ConcatAdapter(animePageAdapter, popularAdaptor, progressAdaptor)
-        binding.animePageRecyclerView.adapter = adapter
+        binding.recycler.adapter = adapter
         val layout = LinearLayoutManager(requireContext())
-        binding.animePageRecyclerView.layoutManager = layout
-        ani.dantotsu.util.BounceEffect.apply(binding.animePageRecyclerView)
+        binding.recycler.layoutManager = layout
+        ani.dantotsu.util.BounceEffect.apply(binding.recycler)
 
         var visible = false
-        fun animate() {
-            val start = if (visible) 0f else 1f
-            val end = if (!visible) 0f else 1f
-            ObjectAnimator.ofFloat(binding.animePageScrollTop, "scaleX", start, end).apply {
-                duration = 300
-                interpolator = OvershootInterpolator(2f)
-                start()
-            }
-            ObjectAnimator.ofFloat(binding.animePageScrollTop, "scaleY", start, end).apply {
-                duration = 300
-                interpolator = OvershootInterpolator(2f)
-                start()
-            }
-        }
 
-        binding.animePageScrollTop.setOnClickListener {
-            binding.animePageRecyclerView.scrollToPosition(4)
-            binding.animePageRecyclerView.smoothScrollToPosition(0)
+        binding.onScrollTop = {
+            binding.recycler.scrollToPosition(4)
+            binding.recycler.smoothScrollToPosition(0)
         }
 
         var oldIncludeList = true
@@ -165,7 +150,7 @@ class AnimeFragment : Fragment() {
             }
         }
 
-        binding.animePageRecyclerView.addOnScrollListener(object :
+        binding.recycler.addOnScrollListener(object :
             RecyclerView.OnScrollListener() {
             override fun onScrolled(v: RecyclerView, dx: Int, dy: Int) {
                 if (!v.canScrollVertically(1)) {
@@ -177,17 +162,15 @@ class AnimeFragment : Fragment() {
                     }
                 }
                 if (layout.findFirstVisibleItemPosition() > 1 && !visible) {
-                    binding.animePageScrollTop.visibility = View.VISIBLE
+                    binding.scrollTopShown = true
                     visible = true
-                    animate()
                 }
 
                 if (!v.canScrollVertically(-1)) {
                     visible = false
-                    animate()
                     scope.launch {
                         delay(300)
-                        binding.animePageScrollTop.visibility = View.GONE
+                        binding.scrollTopShown = false
                     }
                 }
 
@@ -226,10 +209,10 @@ class AnimeFragment : Fragment() {
     override fun onResume() {
         if (!model.loaded) Refresh.activity[this.hashCode()]!!.postValue(true)
         if (animePageAdapter.trendingViewPager != null) {
-            binding.root.requestApplyInsets()
-            binding.root.requestLayout()
+            binding.view.requestApplyInsets()
+            binding.view.requestLayout()
         }
-        if (this::animePageAdapter.isInitialized && _binding != null) {
+        if (this::animePageAdapter.isInitialized && host != null) {
             animePageAdapter.updateNotificationCount()
         }
         super.onResume()
@@ -259,7 +242,6 @@ class AnimeFragment : Fragment() {
                     }
                 }
                 if (animePageAdapter.trendingViewPager != null) {
-                    animePageAdapter.updateHeight()
                     model.getTrending().observe(viewLifecycleOwner) {
                         if (it != null) {
                             if (PrefManager.getVal(PrefName.CarouselClearLogo)) {
@@ -279,7 +261,7 @@ class AnimeFragment : Fragment() {
                         }
                     }
                 }
-                binding.animePageScrollTop.translationY =
+                binding.scrollTopOffset =
                     -(navBarHeight + (bottomBarOrNull?.height ?: 0) + (bottomBarOrNull?.marginBottom ?: 0)).toFloat()
             }
         }
@@ -311,7 +293,7 @@ class AnimeFragment : Fragment() {
                             }
                         }
                     }
-                    val isPullToRefresh = _binding?.animeRefresh?.isRefreshing == true
+                    val isPullToRefresh = host?.refresh?.isRefreshing == true
                     val loadedOk = withContext(Dispatchers.IO) {
                         model.loadAll(
                             onList = PrefManager.getVal(PrefName.PopularAnimeList),
@@ -320,7 +302,7 @@ class AnimeFragment : Fragment() {
                     }
                     model.loaded = loadedOk
                     live.postValue(false)
-                    _binding?.animeRefresh?.isRefreshing = false
+                    host?.refresh?.isRefreshing = false
                     running = false
                 }
             }

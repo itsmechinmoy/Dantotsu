@@ -13,9 +13,14 @@ import androidx.core.content.ContextCompat.startActivity
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
+import ani.dantotsu.DropdownAdapter
 import ani.dantotsu.R
-import ani.dantotsu.databinding.DialogLayoutBinding
-import ani.dantotsu.databinding.ItemNovelHeaderBinding
+import ani.dantotsu.media.SourceOptionsSpec
+import ani.dantotsu.media.SourceOptionsState
+import ani.dantotsu.media.StyleOption
+import ani.dantotsu.media.sourceOptionsView
+import ani.dantotsu.util.TextBoxState
+import ani.dantotsu.util.textBoxView
 import ani.dantotsu.media.Media
 import ani.dantotsu.parsers.ShowResponse
 import ani.dantotsu.loadImage
@@ -33,36 +38,28 @@ class NovelReadAdapter(
     private val novelReadSources: NovelReadSources
 ) : RecyclerView.Adapter<NovelReadAdapter.ViewHolder>() {
 
-    var progress: View? = null
-    var _binding: ItemNovelHeaderBinding? = null
+    private val ui = NovelHeaderUi()
 
-    fun clearBinding() {
-        _binding = null
-        progress = null
-    }
-
-    override fun onViewRecycled(holder: ViewHolder) {
-        super.onViewRecycled(holder)
-        _binding = null
-        progress = null
+    fun hideProgress() {
+        ui.progressVisible = false
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): NovelReadAdapter.ViewHolder {
-        val binding =
-            ItemNovelHeaderBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        progress = binding.progress.root
-        return ViewHolder(binding)
+        val view = androidx.compose.ui.platform.ComposeView(parent.context).apply {
+            layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { ani.dantotsu.ui.theme.DantotsuTheme { NovelHeader(ui) } }
+        }
+        return ViewHolder(view)
     }
 
     private val imm = fragment.requireContext()
         .getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val binding = holder.binding
-        _binding = binding
-        progress = binding.progress.root
-
-        binding.faqbutton.setOnClickListener {
+        ui.onFaq = {
             startActivity(
                 fragment.requireContext(),
                 Intent(fragment.requireContext(), FAQActivity::class.java),
@@ -72,69 +69,53 @@ class NovelReadAdapter(
 
         val isLocal = media.format == "LOCAL" || media.format == "LOCAL_NOVEL"
         if (isLocal) {
-            bindLocalHeader(binding)
+            bindLocalHeader()
         } else {
-            bindRemoteHeader(binding)
+            bindRemoteHeader()
         }
     }
 
-    private fun bindLocalHeader(binding: ItemNovelHeaderBinding) {
-        binding.novelSourceContainer.visibility = View.GONE
-        binding.divider.visibility = View.GONE
-        binding.searchBar.visibility = View.GONE
-        binding.novelLocalHeader.visibility = View.VISIBLE
-        binding.novelLocalFilter.setOnClickListener {
-            showFilterDialog()
-        }
+    private fun bindLocalHeader() {
+        ui.showSourceContainer = false
+        ui.showDivider = false
+        ui.showSearch = false
+        ui.showLocalHeader = true
+        ui.onOptions = { showFilterDialog() }
     }
 
-    private fun bindRemoteHeader(binding: ItemNovelHeaderBinding) {
-        val search = setupNovelSearch(binding)
-        setupNovelSourceSelection(binding, search)
-        setupNovelActionButtons(binding)
+    private fun bindRemoteHeader() {
+        val search = setupNovelSearch()
+        setupNovelSourceSelection(search)
+        setupNovelActionButtons()
     }
 
-    private fun setupNovelSearch(binding: ItemNovelHeaderBinding): () -> Boolean {
+    private fun setupNovelSearch(): () -> Boolean {
         fun search(): Boolean {
-            val query = binding.searchBarText.text.toString()
             val source = media.selected!!.sourceIndex.let { if (it >= novelReadSources.names.size) 0 else it }
             fragment.source = source
-            binding.searchBarText.clearFocus()
-            imm.hideSoftInputFromWindow(binding.searchBarText.windowToken, 0)
-            fragment.search(query, source, true)
+            fragment.search(ui.query, source, true)
             return true
         }
 
-        binding.searchBarText.setText(fragment.searchQuery)
-        binding.searchBarText.setOnEditorActionListener { _, actionId, _ ->
-            when (actionId) {
-                IME_ACTION_SEARCH -> search()
-                else -> false
-            }
-        }
-        binding.searchBar.setEndIconOnClickListener { search() }
+        ui.query = fragment.searchQuery ?: ""
+        ui.onSearch = { search() }
         return ::search
     }
 
-    private fun setupNovelSourceSelection(binding: ItemNovelHeaderBinding, search: () -> Boolean) {
+    private fun setupNovelSourceSelection(search: () -> Boolean) {
         val source = media.selected!!.sourceIndex.let { if (it >= novelReadSources.names.size) 0 else it }
         if (novelReadSources.names.isNotEmpty() && source in 0 until novelReadSources.names.size) {
-            binding.mediaSource.setText(novelReadSources.names[source], false)
+            ui.sourceText = novelReadSources.names[source]
         }
         val displayNames = novelReadSources.names.filter { it != "Local" }
-        binding.mediaSource.setAdapter(
-            ArrayAdapter(
-                fragment.requireContext(),
-                R.layout.item_dropdown,
-                displayNames
-            )
-        )
-        updateLayoutForSource(binding, source)
+        ui.sourceNames = displayNames
+        updateLayoutForSource(source)
 
-        binding.mediaSource.setOnItemClickListener { _, _, i, _ ->
+        ui.onSource = { i ->
             val actualIndex = novelReadSources.names.indexOf(displayNames[i])
+            ui.sourceText = displayNames[i]
             fragment.onSourceChange(actualIndex)
-            updateLayoutForSource(binding, actualIndex)
+            updateLayoutForSource(actualIndex)
             search()
         }
     }
@@ -150,30 +131,22 @@ class NovelReadAdapter(
                 novelReadSources[idx] is ani.dantotsu.parsers.HtmlNovelParser
     }
 
-    private fun updateLayoutVisibility(binding: ItemNovelHeaderBinding, isLocal: Boolean, isLnReader: Boolean) {
-        val searchVisible = !isLocal && !isLnReader
-        binding.searchBar.isVisible = searchVisible
-        binding.divider.isGone = isLocal
-        binding.wrongTitleButton.isGone = isLocal
-        binding.mediaSourceTitle.isGone = isLocal
-        binding.mediaSourceTitle.text = "Found : ${media.name ?: media.nameRomaji}"
-        binding.mediaSourceTitle.isSelected = true
-        binding.chaptersHeaderRow.isVisible = true
+    private fun updateLayoutVisibility(isLocal: Boolean, isLnReader: Boolean) {
+        ui.showSearch = !isLocal && !isLnReader
+        ui.showDivider = !isLocal
+        ui.showWrong = !isLocal
+        ui.showTitle = !isLocal
+        ui.titleText = "Found : ${media.name ?: media.nameRomaji}"
+        ui.showChaptersRow = true
     }
 
-    private fun updateLayoutForSource(binding: ItemNovelHeaderBinding, idx: Int) {
-        val isLocal = isLocalSource(idx)
-        val isLnReader = isLnReaderSource(idx)
-        updateLayoutVisibility(binding, isLocal, isLnReader)
-        binding.mediaSourceSettings.isVisible = false
+    private fun updateLayoutForSource(idx: Int) {
+        updateLayoutVisibility(isLocalSource(idx), isLnReaderSource(idx))
     }
 
-    private fun setupNovelActionButtons(binding: ItemNovelHeaderBinding) {
-        binding.mediaNestedButton.setOnClickListener {
-            showFilterDialog()
-        }
-
-        binding.wrongTitleButton.setOnClickListener {
+    private fun setupNovelActionButtons() {
+        ui.onOptions = { showFilterDialog() }
+        ui.onWrong = {
             val dialog = ani.dantotsu.media.SourceSearchDialogFragment().apply {
                 isNovel = true
                 media = fragment.media
@@ -191,160 +164,50 @@ class NovelReadAdapter(
         }
     }
 
-    private class NovelFilterState(
-        var reversed: Boolean,
-        var style: Int,
-        var run: Boolean = false
-    )
-
     private fun showFilterDialog() {
-        val dialogBinding = DialogLayoutBinding.inflate(fragment.layoutInflater)
-        val state = NovelFilterState(
-            reversed = fragment.reverse,
-            style = fragment.style
-        )
-
-        setupFilterSort(dialogBinding, state)
-        setupFilterStyle(dialogBinding, state)
-        setupFilterDownloads(dialogBinding)
-        setupFilterWebview(dialogBinding)
-        setupFilterResetProgress(dialogBinding)
-        showFilterMainDialog(dialogBinding, state)
-    }
-
-    private fun setupFilterSort(dialogBinding: DialogLayoutBinding, state: NovelFilterState) {
-        dialogBinding.mediaSourceTop.rotation = if (state.reversed) -90f else 90f
-        dialogBinding.sortText.text = if (state.reversed) "Down to Up" else "Up to Down"
-        dialogBinding.mediaSourceTop.setOnClickListener {
-            state.reversed = !state.reversed
-            dialogBinding.mediaSourceTop.rotation = if (state.reversed) -90f else 90f
-            dialogBinding.sortText.text = if (state.reversed) "Down to Up" else "Up to Down"
-            state.run = true
-        }
-    }
-
-    private fun setupFilterStyle(dialogBinding: DialogLayoutBinding, state: NovelFilterState) {
-        dialogBinding.mediaSourceGrid.visibility = View.VISIBLE
-        var selected = when (state.style) {
-            0 -> dialogBinding.mediaSourceList
-            1 -> dialogBinding.mediaSourceCompact
-            else -> dialogBinding.mediaSourceGrid
-        }
-        when (state.style) {
-            0 -> dialogBinding.layoutText.setText(R.string.list)
-            1 -> dialogBinding.layoutText.setText(R.string.compact)
-            else -> dialogBinding.layoutText.text = "Cover"
-        }
-        selected.alpha = 1f
-
-        fun updateSelected(button: ImageButton, newStyle: Int, text: String? = null, textRes: Int? = null) {
-            selected.alpha = 0.33f
-            selected = button
-            selected.alpha = 1f
-            state.style = newStyle
-            if (textRes != null) {
-                dialogBinding.layoutText.setText(textRes)
-            } else if (text != null) {
-                dialogBinding.layoutText.text = text
-            }
-            state.run = true
-        }
-
-        dialogBinding.mediaSourceList.setOnClickListener {
-            updateSelected(it as ImageButton, 0, textRes = R.string.list)
-        }
-        dialogBinding.mediaSourceCompact.setOnClickListener {
-            updateSelected(it as ImageButton, 1, textRes = R.string.compact)
-        }
-        dialogBinding.mediaSourceGrid.setOnClickListener {
-            updateSelected(it as ImageButton, 2, text = "Cover")
-        }
-    }
-
-    private fun setupFilterDownloads(dialogBinding: DialogLayoutBinding) {
-        if (fragment.media.format == "LOCAL") {
-            dialogBinding.animeDownloadContainer.visibility = View.GONE
-        } else {
-            dialogBinding.animeDownloadContainer.visibility = View.VISIBLE
-            dialogBinding.mediaDownloadTop.visibility = View.VISIBLE
-            dialogBinding.mediaDownloadTop.setOnClickListener {
-                fragment.requireContext().customAlertDialog().apply {
-                    setTitle("Multi Chapter Downloader")
-                    setMessage("Enter the number of chapters to download")
-                    val input = View.inflate(ani.dantotsu.currContext(), R.layout.dialog_layout, null)
-                    val editText = input.findViewById<android.widget.EditText>(R.id.downloadNo)
-                    setCustomView(input)
-                    setPosButton(R.string.ok) {
-                        val value = editText.text.toString().toIntOrNull()
-                        if (value != null && value > 0) {
-                            dialogBinding.downloadNo.setText(value.toString(), android.widget.TextView.BufferType.EDITABLE)
-                            fragment.multiDownload(value)
-                        } else {
-                            ani.dantotsu.toast("Please enter a valid number")
-                        }
-                    }
-                    setNegButton(R.string.cancel)
-                    show()
-                }
-            }
-        }
-    }
-
-    private fun setupFilterWebview(dialogBinding: DialogLayoutBinding) {
+        val context = fragment.requireContext()
+        val state = SourceOptionsState(reversed = fragment.reverse, style = fragment.style)
         val currentSource = fragment.source
-        val isLocal = currentSource in 0 until novelReadSources.names.size && (novelReadSources.names[currentSource] == "Local" || novelReadSources.names[currentSource] == "Downloaded")
-        if (isLocal) {
-            dialogBinding.mediaWebviewContainer.visibility = View.GONE
-        } else {
-            dialogBinding.mediaWebviewContainer.visibility = View.VISIBLE
-            dialogBinding.mediaWebviewContainer.setOnClickListener {
-                if (!WebViewUtil.supportsWebView(fragment.requireContext())) {
-                    ani.dantotsu.toast(R.string.webview_not_installed)
-                    return@setOnClickListener
-                }
-                val src = fragment.source
-                if (novelReadSources.names.isNotEmpty() && src in 0 until novelReadSources.names.size) {
-                    val currentParser = novelReadSources[src]
-                    val url = currentParser?.hostUrl?.takeIf { it.isNotBlank() && it != "Empty" && it != "Offline" }
-                    url?.let {
-                        val intent = Intent(fragment.requireContext(), CookieCatcher::class.java)
-                            .putExtra("url", it)
-                            .putExtra("headers", hashMapOf<String, String>())
-                        fragment.requireContext().startActivity(intent)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun setupFilterResetProgress(dialogBinding: DialogLayoutBinding) {
-        dialogBinding.resetProgressDef.text = "Clear stored chapter details"
-        dialogBinding.resetProgress.setOnClickListener {
-            fragment.requireContext().customAlertDialog().apply {
-                setTitle("Delete Progress for all chapters of ${fragment.media.nameRomaji}")
-                setMessage("This will delete all the locally stored progress for chapters")
-                setPosButton(R.string.ok) {
-                    val prefix = "${fragment.media.id}_"
-                    val regex = Regex("^${prefix}\\d+$")
-                    PrefManager.getAllCustomValsForMedia(prefix)
-                        .keys
-                        .filter { it.matches(regex) }
-                        .onEach { key -> PrefManager.removeCustomVal(key) }
-                    ani.dantotsu.snackString("Deleted the progress of Chapters for ${fragment.media.nameRomaji}")
-                }
-                setNegButton(R.string.no)
-                show()
-            }
-        }
-    }
-
-    private fun showFilterMainDialog(dialogBinding: DialogLayoutBinding, state: NovelFilterState) {
-        fragment.requireContext().customAlertDialog().apply {
+        val names = novelReadSources.names
+        val isLocalSource = currentSource in 0 until names.size && (names[currentSource] == "Local" || names[currentSource] == "Downloaded")
+        val spec = SourceOptionsSpec(
+            styles = listOf(
+                StyleOption(0, R.drawable.ic_round_view_list_24, context.getString(R.string.list)),
+                StyleOption(1, R.drawable.ic_round_view_comfy_24, context.getString(R.string.compact)),
+                StyleOption(2, R.drawable.ic_round_grid_view_24, "Cover"),
+            ),
+            showDownload = fragment.media.format != "LOCAL",
+            showWebview = !isLocalSource,
+            resetSummary = "Clear stored chapter details",
+            onDownload = { showMultiDownloadDialog(state) },
+            onWebview = { openSourceWebview() },
+            onReset = { confirmResetProgress() },
+        )
+        context.customAlertDialog().apply {
             setTitle("Options")
-            setCustomView(dialogBinding.root)
+            setCustomView(context.sourceOptionsView(state, spec))
             setPosButton(R.string.ok) {
-                if (state.run) {
-                    fragment.onLayoutChanged(state.style, state.reversed)
+                if (state.run) fragment.onLayoutChanged(state.style, state.reversed)
+            }
+            setNegButton(R.string.cancel)
+            show()
+        }
+    }
+
+    private fun showMultiDownloadDialog(state: SourceOptionsState) {
+        val context = fragment.requireContext()
+        val input = TextBoxState()
+        context.customAlertDialog().apply {
+            setTitle("Multi Chapter Downloader")
+            setMessage("Enter the number of chapters to download")
+            setCustomView(context.textBoxView(input, "Number", singleLine = true, numberMaxLength = 4))
+            setPosButton(R.string.ok) {
+                val value = input.text.toIntOrNull()
+                if (value != null && value > 0) {
+                    state.downloadCount = value.toString()
+                    fragment.multiDownload(value)
+                } else {
+                    ani.dantotsu.toast("Please enter a valid number")
                 }
             }
             setNegButton(R.string.cancel)
@@ -352,8 +215,39 @@ class NovelReadAdapter(
         }
     }
 
+    private fun openSourceWebview() {
+        if (!WebViewUtil.supportsWebView(fragment.requireContext())) {
+            ani.dantotsu.toast(R.string.webview_not_installed)
+            return
+        }
+        val src = fragment.source
+        if (novelReadSources.names.isEmpty() || src !in 0 until novelReadSources.names.size) return
+        val url = novelReadSources[src]?.hostUrl?.takeIf { it.isNotBlank() && it != "Empty" && it != "Offline" } ?: return
+        val intent = Intent(fragment.requireContext(), CookieCatcher::class.java)
+            .putExtra("url", url)
+            .putExtra("headers", hashMapOf<String, String>())
+        fragment.requireContext().startActivity(intent)
+    }
+
+    private fun confirmResetProgress() {
+        fragment.requireContext().customAlertDialog().apply {
+            setTitle("Delete Progress for all chapters of ${fragment.media.nameRomaji}")
+            setMessage("This will delete all the locally stored progress for chapters")
+            setPosButton(R.string.ok) {
+                val prefix = "${fragment.media.id}_"
+                val regex = Regex("^${prefix}\\d+$")
+                PrefManager.getAllCustomValsForMedia(prefix)
+                    .keys
+                    .filter { it.matches(regex) }
+                    .onEach { key -> PrefManager.removeCustomVal(key) }
+                ani.dantotsu.snackString("Deleted the progress of Chapters for ${fragment.media.nameRomaji}")
+            }
+            setNegButton(R.string.no)
+            show()
+        }
+    }
+
     fun updateContinue(responses: List<ShowResponse>) {
-        if (progress == null) return
         val lastReadName = PrefManager.getCustomVal("${media.id}_last_read_volume", "")
 
         var continueNovel: ShowResponse? = null
@@ -363,56 +257,41 @@ class NovelReadAdapter(
             continueNovel = responses.first()
         }
 
-        val binding = ItemNovelHeaderBinding.bind(progress!!.parent as View)
         if (continueNovel != null) {
-            binding.sourceContinue.visibility = View.VISIBLE
-            binding.itemMediaImage.loadImage(media.banner ?: media.cover)
-            binding.mediaSourceContinueText.text = fragment.getString(R.string.continue_reading) + "\n" + continueNovel.name
-            binding.sourceContinue.setOnClickListener {
-                fragment.onNovelClick(continueNovel)
-            }
+            ui.continueImage = media.banner ?: media.cover
+            ui.continueText = fragment.getString(R.string.continue_reading) + "\n" + continueNovel.name
+            ui.onContinue = { fragment.onNovelClick(continueNovel) }
         } else {
-            binding.sourceContinue.visibility = View.GONE
+            ui.continueText = null
         }
     }
 
     fun updateChips(limit: Int, names: Array<String>, arr: Array<Int>, selected: Int = 0) {
-        val binding = _binding
-        if (binding != null) {
-            ani.dantotsu.util.PaginationChipHelper.buildChips(
-                context = fragment.requireContext(),
-                chipGroup = binding.mediaSourceChipGroup,
-                scrollView = binding.mediaWatchChipScroll,
-                limit = limit,
-                names = names,
-                arr = arr,
-                selected = selected,
-                onChipClicked = { position, start, end ->
-                    fragment.onChipClicked(position, start, end)
-                }
-            )
+        ui.chipLabels.clear()
+        ui.chipLabels.addAll(ani.dantotsu.util.PaginationChipHelper.labels(limit, names, arr))
+        ui.chipSelected = selected
+        ui.onChip = { position ->
+            val last = if (position + 1 == arr.size) names.size else limit * (position + 1)
+            fragment.onChipClicked(position, limit * position, last - 1)
         }
     }
 
     fun clearChips() {
-        _binding?.mediaSourceChipGroup?.removeAllViews()
+        ui.chipLabels.clear()
     }
 
     fun startLoading() {
-        _binding?.sourceContinue?.visibility = View.GONE
-        _binding?.sourceNotFound?.visibility = View.GONE
-        _binding?.faqbutton?.visibility = View.GONE
+        ui.continueText = null
+        ui.sourceNotFound = false
         clearChips()
-        progress?.visibility = View.VISIBLE
+        ui.progressVisible = true
     }
 
     fun handleSourceNotFound(isEmpty: Boolean) {
-        _binding?.sourceNotFound?.isGone = !isEmpty
-        _binding?.faqbutton?.isGone = !isEmpty
+        ui.sourceNotFound = isEmpty
     }
 
     override fun getItemCount(): Int = 1
 
-    inner class ViewHolder(val binding: ItemNovelHeaderBinding) :
-        RecyclerView.ViewHolder(binding.root)
+    inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view)
 }

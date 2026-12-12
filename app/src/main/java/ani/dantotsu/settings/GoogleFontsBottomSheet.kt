@@ -1,55 +1,66 @@
 package ani.dantotsu.settings
 
-import android.os.Bundle
-import android.text.Editable
-import android.text.TextWatcher
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import androidx.core.view.isVisible
-import androidx.lifecycle.lifecycleScope
-import ani.dantotsu.BottomSheetDialogFragment
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
-import ani.dantotsu.databinding.BottomSheetGoogleFontsBinding
 import ani.dantotsu.snackString
 import ani.dantotsu.themes.CustomFontManager
-import ani.dantotsu.toPx
-import com.google.android.material.button.MaterialButton
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.theme.PoppinsFamily
 import kotlinx.coroutines.launch
 
+/** Search the popular Google fonts (or type any family name) and download one as the app font. */
 class GoogleFontsBottomSheet(
     private val onFontDownloaded: (() -> Unit)? = null
-) : BottomSheetDialogFragment() {
+) : ComposeBottomSheetFragment() {
 
-    private var _binding: BottomSheetGoogleFontsBinding? = null
-    private val binding get() = _binding!!
-    private var busy = false
+    @Composable
+    override fun Content() {
+        val context = LocalContext.current
+        val scope = rememberCoroutineScope()
+        var query by rememberSaveable { mutableStateOf("") }
+        var busy by rememberSaveable { mutableStateOf(false) }
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetGoogleFontsBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        renderFontList("")
-
-        binding.googleFontSearchInput.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                renderFontList(s?.toString().orEmpty())
+        fun downloadAndApply(family: String) {
+            if (busy) return
+            busy = true
+            scope.launch {
+                val file = CustomFontManager.downloadGoogleFont(context, family)
+                busy = false
+                if (file != null && CustomFontManager.activateCustomFont(file)) {
+                    snackString(getString(R.string.font_applied, family))
+                    onFontDownloaded?.invoke()
+                    if (isAdded) dismiss()
+                } else {
+                    snackString(getString(R.string.google_font_error))
+                }
             }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-    }
+        }
 
-    private fun renderFontList(rawQuery: String) {
-        val ctx = context ?: return
-        val q = rawQuery.trim()
+        val q = query.trim()
         val matches = if (q.isEmpty()) {
             CustomFontManager.popularGoogleFonts
         } else {
@@ -57,62 +68,43 @@ class GoogleFontsBottomSheet(
         }
         val activeName = CustomFontManager.displayNameForActiveFont()
 
-        binding.googleFontListContainer.removeAllViews()
-        if (q.isNotBlank() && matches.none { it.equals(q, ignoreCase = true) }) {
-            binding.googleFontListContainer.addView(
-                buildFontOptionButton(
-                    family = q,
-                    label = getString(R.string.download_named_font, q),
-                    ctx = ctx
-                )
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+            Text(
+                stringResource(R.string.download_google_font),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp),
             )
-        }
-        matches.forEach { family ->
-            val label = if (family == activeName) "$family ✓" else family
-            binding.googleFontListContainer.addView(buildFontOptionButton(family, label, ctx))
-        }
-    }
-
-    private fun buildFontOptionButton(family: String, label: String, ctx: android.content.Context): View {
-        return MaterialButton(
-            ctx,
-            null,
-            com.google.android.material.R.attr.materialButtonOutlinedStyle
-        ).apply {
-            text = label
-            isAllCaps = false
-            textAlignment = View.TEXT_ALIGNMENT_VIEW_START
-            layoutParams = ViewGroup.MarginLayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 6.toPx }
-            setOnClickListener { downloadAndApply(family) }
-        }
-    }
-
-    private fun downloadAndApply(family: String) {
-        if (busy) return
-        val ctx = context ?: return
-        busy = true
-        binding.googleFontProgress.isVisible = true
-
-        viewLifecycleOwner.lifecycleScope.launch {
-            val file = CustomFontManager.downloadGoogleFont(ctx, family)
-            val b = _binding
-            busy = false
-            b?.googleFontProgress?.isVisible = false
-            if (file != null && CustomFontManager.activateCustomFont(file)) {
-                snackString(getString(R.string.font_applied, family))
-                onFontDownloaded?.invoke()
-                if (isAdded) dismiss()
-            } else {
-                snackString(getString(R.string.google_font_error))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                label = { Text(stringResource(R.string.search_google_fonts)) },
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+            )
+            if (busy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+            }
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .height(340.dp)
+                    .padding(top = 8.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                if (q.isNotBlank() && matches.none { it.equals(q, ignoreCase = true) }) {
+                    FontOption(stringResource(R.string.download_named_font, q)) { downloadAndApply(q) }
+                }
+                matches.forEach { family ->
+                    FontOption(if (family == activeName) "$family ✓" else family) { downloadAndApply(family) }
+                }
             }
         }
     }
 
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
+    @Composable
+    private fun FontOption(label: String, onClick: () -> Unit) {
+        OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
+            Text(label, modifier = Modifier.fillMaxWidth())
+        }
     }
 }

@@ -22,7 +22,10 @@ import ani.dantotsu.connections.anilist.CharacterSearchResults
 import ani.dantotsu.connections.anilist.StaffSearchResults
 import ani.dantotsu.connections.anilist.StudioSearchResults
 import ani.dantotsu.connections.anilist.UserSearchResults
-import ani.dantotsu.databinding.ActivitySearchBinding
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.initActivity
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.profile.UsersAdapter
@@ -37,7 +40,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class SearchActivity : AppCompatActivity() {
-    private lateinit var binding: ActivitySearchBinding
+    private lateinit var recycler: RecyclerView
     private val scope = lifecycleScope
     val model: AnilistSearch by viewModels()
 
@@ -67,12 +70,16 @@ class SearchActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         ThemeManager(this).applyTheme()
-        binding = ActivitySearchBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        recycler = RecyclerView(this).apply {
+            clipToPadding = false
+            val side = 16f.px
+            setPaddingRelative(side, 0, side, 128f.px)
+        }
+        setContent { ani.dantotsu.ui.theme.DantotsuTheme { AndroidView({ recycler }, Modifier.fillMaxSize()) } }
         initActivity(this)
         screenWidth = resources.displayMetrics.run { widthPixels / density }
 
-        binding.searchRecyclerView.updatePaddingRelative(
+        recycler.updatePaddingRelative(
             top = statusBarHeight,
             bottom = navBarHeight + 80f.px
         )
@@ -124,10 +131,10 @@ class SearchActivity : AppCompatActivity() {
             }
         }
 
-        binding.searchRecyclerView.layoutManager = gridLayoutManager
-        binding.searchRecyclerView.adapter = concatAdapter
+        recycler.layoutManager = gridLayoutManager
+        recycler.adapter = concatAdapter
 
-        binding.searchRecyclerView.addOnScrollListener(object :
+        recycler.addOnScrollListener(object :
             RecyclerView.OnScrollListener() {
             override fun onScrolled(v: RecyclerView, dx: Int, dy: Int) {
                 if (!v.canScrollVertically(1)) {
@@ -171,7 +178,7 @@ class SearchActivity : AppCompatActivity() {
                         model.aniMangaSearchResults.results.addAll(newResults)
                         mediaAdaptor.notifyItemRangeInserted(prev, newResults.size)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.loading = it.hasNextPage
                     }
                 }
             }
@@ -190,7 +197,7 @@ class SearchActivity : AppCompatActivity() {
                         model.characterSearchResults.results.addAll(newResults)
                         characterAdaptor.notifyItemRangeInserted(prev, newResults.size)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.loading = it.hasNextPage
                     }
                 }
             }
@@ -209,7 +216,7 @@ class SearchActivity : AppCompatActivity() {
                         model.studioSearchResults.results.addAll(newResults)
                         studioAdaptor.notifyItemRangeInserted(prev, newResults.size)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.loading = it.hasNextPage
                     }
                 }
             }
@@ -228,7 +235,7 @@ class SearchActivity : AppCompatActivity() {
                         model.staffSearchResults.results.addAll(newResults)
                         staffAdaptor.notifyItemRangeInserted(prev, newResults.size)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.loading = it.hasNextPage
                     }
                 }
             }
@@ -247,13 +254,13 @@ class SearchActivity : AppCompatActivity() {
                         model.userSearchResults.results.addAll(newResults)
                         usersAdapter.notifyItemRangeInserted(prev, newResults.size)
 
-                        progressAdapter.bar?.isVisible = it.hasNextPage
+                        progressAdapter.loading = it.hasNextPage
                     }
                 }
             }
         }
 
-        binding.searchRecyclerView.post { runInitialSearchActions(notSet) }
+        recycler.post { runInitialSearchActions(notSet) }
     }
 
     fun emptyMediaAdapter() {
@@ -288,7 +295,7 @@ class SearchActivity : AppCompatActivity() {
                 model.userSearchResults.results.clear()
             }
         }
-        progressAdapter.bar?.visibility = View.GONE
+        progressAdapter.loading = false
     }
 
     private var searchJob: Job? = null
@@ -298,7 +305,7 @@ class SearchActivity : AppCompatActivity() {
         headerAdaptor.setHistoryVisibility(false)
         val size = model.size(searchType)
         model.clearResults(searchType)
-        binding.searchRecyclerView.post {
+        recycler.post {
             when (searchType) {
                 SearchType.ANIME, SearchType.MANGA -> {
                     mediaAdaptor.notifyItemRangeRemoved(0, size)
@@ -322,7 +329,7 @@ class SearchActivity : AppCompatActivity() {
             }
         }
 
-        progressAdapter.bar?.visibility = View.VISIBLE
+        progressAdapter.loading = true
 
         searchJob?.cancel()
         searchJob = scope.launch(Dispatchers.IO) {
@@ -368,12 +375,12 @@ class SearchActivity : AppCompatActivity() {
             headerAdaptor.addHistory()
         }
         super.onPause()
-        state = binding.searchRecyclerView.layoutManager?.onSaveInstanceState()
+        state = recycler.layoutManager?.onSaveInstanceState()
     }
 
     override fun onResume() {
         super.onResume()
-        binding.searchRecyclerView.layoutManager?.onRestoreInstanceState(state)
+        recycler.layoutManager?.onRestoreInstanceState(state)
     }
     private fun initSearchAdapters(intent: Intent) {
         when (searchType) {

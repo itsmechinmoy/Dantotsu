@@ -1,58 +1,115 @@
 package ani.dantotsu.profile
 
-import android.animation.ObjectAnimator
-import android.content.Intent
-import android.content.res.Configuration
-import android.os.Bundle
-import android.view.View
-import android.view.ViewGroup
-import android.widget.ImageView
-import android.widget.PopupMenu
-import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import androidx.core.view.isGone
-import androidx.core.view.updateLayoutParams
-import androidx.core.view.updateMargins
-import androidx.fragment.app.Fragment
-import androidx.fragment.app.FragmentManager
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.lifecycleScope
-import androidx.viewpager2.adapter.FragmentStateAdapter
-import ani.dantotsu.R
+import ani.dantotsu.others.ImageViewDialog
+import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.statusBarHeight
 import ani.dantotsu.blurImage
+import com.flaviofaria.kenburnsview.KenBurnsView
+import android.widget.ImageView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.saveable.rememberSaveable
+import android.content.Intent
+import android.os.Bundle
+import android.widget.FrameLayout
+import androidx.activity.compose.setContent
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.activity.viewModels
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Query
 import ani.dantotsu.copyToClipboard
-import ani.dantotsu.databinding.ActivityProfileBinding
-import ani.dantotsu.databinding.ItemProfileAppBarBinding
 import ani.dantotsu.initActivity
-import ani.dantotsu.loadImage
 import ani.dantotsu.media.user.ListActivity
-import ani.dantotsu.navBarHeight
-import ani.dantotsu.openImage
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.profile.activity.ActivityFragment
 import ani.dantotsu.profile.activity.ActivityFragment.Companion.ActivityType
-import ani.dantotsu.settings.saving.PrefManager
-import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.toast
+import ani.dantotsu.ui.components.FragmentTabsHost
+import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.components.createAppBottomBar
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.util.customAlertDialog
-import com.google.android.material.appbar.AppBarLayout
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.joery.animatedbottombar.AnimatedBottomBar
-import kotlin.math.abs
 
+class ProfileActivity : AppCompatActivity() {
+    private var selected by mutableIntStateOf(0)
+    private val viewModel: UserProfileViewModel by viewModels()
 
-class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListener {
-    lateinit var binding: ActivityProfileBinding
-    private lateinit var bindingProfileAppBar: ItemProfileAppBarBinding
-    private var selected: Int = 0
+    /** The bottom tab bar; profile fragments read it to keep their content above it. */
     lateinit var navBar: AnimatedBottomBar
+    lateinit var navBarContainer: FrameLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,323 +118,297 @@ class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListene
         if (savedInstanceState != null) {
             selected = savedInstanceState.getInt("selectedTab", 0)
         }
-        binding = ActivityProfileBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-        screenWidth = resources.displayMetrics.widthPixels.toFloat()
         setupNavBarTabs()
-        loadUserProfile()
-    }
-
-    private fun setupNavBarTabs() {
-        navBar = binding.profileNavBar
-        val feedTab = navBar.createTab(R.drawable.ic_round_filter_24, "Feed")
-        val profileTab = navBar.createTab(R.drawable.ic_round_person_24, "Profile")
-        val statsTab = navBar.createTab(R.drawable.ic_stats_24, "Stats")
-        navBar.addTab(profileTab)
-        navBar.addTab(feedTab)
-        navBar.addTab(statsTab)
-        navBar.visibility = View.GONE
-        binding.profileViewPager.isUserInputEnabled = false
-    }
-
-    private fun loadUserProfile() {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val userid = intent.getIntExtra("userId", -1)
-            val username = intent.getStringExtra("username") ?: ""
-            val respond = when {
-                userid > 0 -> Anilist.query.getUserProfile(userid)
-                    ?: username.takeIf { it.isNotBlank() }?.let { Anilist.query.getUserProfile(it) }
-                username.isNotBlank() -> Anilist.query.getUserProfile(username)
-                else -> null
-            }
-            val user = respond?.data?.user
-            if (user == null) {
-                toast("User not found")
-                finish()
-                return@launch
-            }
-
-            withContext(Dispatchers.Main) {
-                setupUserProfileViews(user, respond)
-            }
-        }
-    }
-
-    private fun setupUserProfileViews(user: Query.UserProfile, respond: Query.UserProfileResponse) {
-        setupViewPager(user)
-        bindingProfileAppBar = ItemProfileAppBarBinding.bind(binding.root).apply {
-            binding.profileProgressBar.visibility = View.GONE
-            profileAppBar.visibility = View.VISIBLE
-            setupFollowButton(this, user)
-            setupProfileMenu(this, user)
-            setupProfileHeaderImages(this, user)
-            setupProfileCounters(this, user, respond)
-        }
-    }
-
-    private fun setupViewPager(user: Query.UserProfile) {
-        binding.profileViewPager.adapter =
-            ViewPagerAdapter(supportFragmentManager, lifecycle, user)
-        binding.profileViewPager.setOffscreenPageLimit(3)
-        binding.profileViewPager.setCurrentItem(selected, false)
-        navBar.visibility = View.VISIBLE
-        navBar.selectTabAt(selected)
-        navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
-            override fun onTabSelected(
-                lastIndex: Int,
-                lastTab: AnimatedBottomBar.Tab?,
-                newIndex: Int,
-                newTab: AnimatedBottomBar.Tab
-            ) {
-                selected = newIndex
-                binding.profileViewPager.setCurrentItem(selected, true)
-            }
-        })
-    }
-
-    private fun setupFollowButton(appBarBinding: ItemProfileAppBarBinding, user: Query.UserProfile) {
-        appBarBinding.followButton.isGone =
-            user.id == Anilist.userid || Anilist.userid == null
-
-        fun followText(): String {
-            return getString(
-                when {
-                    user.isFollowing && user.isFollower -> R.string.mutual
-                    user.isFollowing -> R.string.unfollow
-                    user.isFollowRequested -> R.string.requested_follow
-                    user.isFollower -> R.string.follows_you
-                    user.privacy == "FOLLOWER_REQUESTS" || user.isLocked -> R.string.request_to_follow
-                    else -> R.string.follow
+        setContent {
+            DantotsuTheme {
+                val profileState by viewModel.state.collectAsState()
+                val profile = profileState.user
+                val body: @Composable (Modifier) -> Unit = { modifier ->
+                    if (profile == null) {
+                        Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    } else {
+                        ProfileBody(profile, modifier)
+                    }
                 }
-            )
-        }
-
-        appBarBinding.followButton.text = followText()
-        appBarBinding.followButton.setOnClickListener {
-            lifecycleScope.launch(Dispatchers.IO) {
-                if (user.isFollowRequested) {
-                    val cancelled = Anilist.mutation.cancelFollowRequest(user.id)
-                    if (cancelled != null) {
-                        withContext(Dispatchers.Main) {
-                            snackString(R.string.success)
-                            user.isFollowing = cancelled.isFollowing
-                            user.isFollowRequested = cancelled.isFollowRequested
-                            appBarBinding.followButton.text = followText()
+                if (landscape) {
+                    // as layout-land had it: the content beside a full-height vertical bar
+                    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                        body(Modifier.weight(1f).fillMaxHeight())
+                        Box(Modifier.fillMaxHeight().background(MaterialTheme.colorScheme.surface).navigationBarsPadding()) {
+                            if (profile != null) AndroidView({ navBarContainer }, Modifier.fillMaxHeight().width(72.dp))
                         }
                     }
                 } else {
-                    val res = Anilist.mutation.toggleFollow(user.id)
-                    if (res?.data?.toggleFollow != null) {
-                        withContext(Dispatchers.Main) {
-                            snackString(R.string.success)
-                            user.isFollowing = res.data.toggleFollow.isFollowing
-                            user.isFollowRequested = res.data.toggleFollow.isFollowRequested
-                            appBarBinding.followButton.text = followText()
+                    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                        body(Modifier.weight(1f).fillMaxWidth())
+                        Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).navigationBarsPadding()) {
+                            if (profile != null) AndroidView({ navBarContainer }, Modifier.fillMaxWidth().height(64.dp))
                         }
                     }
                 }
             }
         }
+        viewModel.load(
+            intent.getIntExtra("userId", -1),
+            intent.getStringExtra("username") ?: "",
+        ) {
+            toast("User not found")
+            finish()
+        }
     }
 
-    private fun setupProfileMenu(appBarBinding: ItemProfileAppBarBinding, user: Query.UserProfile) {
-        val context = this
-        appBarBinding.profileMenuButton.setOnClickListener {
-            val popup = PopupMenu(context, appBarBinding.profileMenuButton)
-            popup.menuInflater.inflate(R.menu.menu_profile, popup.menu)
-            popup.setOnMenuItemClickListener { item ->
-                when (item.itemId) {
-                    R.id.action_view_on_anilist -> {
-                        openLinkInBrowser(getString(R.string.anilist_link, user.name))
-                        true
-                    }
+    private val landscape: Boolean
+        get() = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
-                    R.id.action_share_profile -> {
-                        val shareIntent = Intent(Intent.ACTION_SEND)
-                        shareIntent.type = "text/plain"
-                        shareIntent.putExtra(
-                            Intent.EXTRA_TEXT,
-                            getString(R.string.anilist_link, user.name)
+    private fun setupNavBarTabs() {
+        navBar = createAppBottomBar().apply {
+            layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            if (landscape) isVerticalBar = true
+            addTab(createTab(R.drawable.ic_round_person_24, "Profile"))
+            addTab(createTab(R.drawable.ic_round_filter_24, "Feed"))
+            addTab(createTab(R.drawable.ic_stats_24, "Stats"))
+            selectTabAt(selected, false)
+            setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
+                override fun onTabSelected(lastIndex: Int, lastTab: AnimatedBottomBar.Tab?, newIndex: Int, newTab: AnimatedBottomBar.Tab) {
+                    selected = newIndex
+                }
+            })
+        }
+        navBarContainer = FrameLayout(this).apply { addView(navBar) }
+    }
+
+    @Composable
+    private fun ProfileBody(user: Query.UserProfile, modifier: Modifier) {
+        // The header collapses as the tab's list scrolls (its views dispatch nested scrolls to us).
+        var headerPx by rememberSaveable { mutableIntStateOf(0) }
+        var offsetPx by rememberSaveable { mutableFloatStateOf(0f) }
+        val connection = remember {
+            object : NestedScrollConnection {
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (available.y >= 0f) return Offset.Zero
+                    val new = (offsetPx + available.y).coerceIn(-headerPx.toFloat(), 0f)
+                    val consumed = new - offsetPx
+                    offsetPx = new
+                    return Offset(0f, consumed)
+                }
+
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (available.y <= 0f) return Offset.Zero
+                    val new = (offsetPx + available.y).coerceIn(-headerPx.toFloat(), 0f)
+                    val used = new - offsetPx
+                    offsetPx = new
+                    return Offset(0f, used)
+                }
+            }
+        }
+        Column(modifier.fillMaxWidth().nestedScroll(connection)) {
+            Box(
+                Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                    headerPx = placeable.height
+                    val visible = (placeable.height + offsetPx.toInt()).coerceAtLeast(0)
+                    layout(placeable.width, visible) { placeable.place(0, offsetPx.toInt()) }
+                },
+            ) {
+                // old onOffsetChanged: past 65% collapsed the header content slides off to the right
+                val collapsed by remember { derivedStateOf { headerPx > 0 && -offsetPx * 100 / headerPx >= 65 } }
+                ProfileHeader(user, collapsed)
+            }
+            FragmentTabsHost(supportFragmentManager, 3, selected, Modifier.weight(1f).fillMaxWidth()) { i ->
+                createTab(i, user)
+            }
+        }
+    }
+
+    private fun createTab(position: Int, user: Query.UserProfile): Fragment = when (position) {
+        0 -> ProfileFragment.newInstance(user)
+        1 -> ActivityFragment.newInstance(ActivityType.OTHER_USER, user.id)
+        2 -> StatsFragment.newInstance(user)
+        else -> ProfileFragment.newInstance(user)
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun ProfileHeader(user: Query.UserProfile, collapsed: Boolean) {
+        val profileState by viewModel.state.collectAsState()
+        val context = this
+        var menuOpen by rememberSaveable { mutableStateOf(false) }
+        val statusBar = with(LocalDensity.current) { statusBarHeight.toDp() }
+        val animated = remember { PrefManager.getVal<Boolean>(PrefName.BannerAnimations) }
+        val speed = remember { PrefManager.getVal<Float>(PrefName.AnimationSpeed) }
+        val slide by animateFloatAsState(if (collapsed) 1f else 0f, tween((200 * speed).toInt()), label = "profileSlide")
+        val slideOut = Modifier.graphicsLayer { translationX = slide * resources.displayMetrics.widthPixels }
+        val banner = user.bannerImage ?: user.avatar?.medium
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().height(200.dp + statusBar)) {
+                AndroidView(
+                    factory = { ctx ->
+                        (if (animated) KenBurnsView(ctx) else ImageView(ctx)).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            blurImage(this, banner)
+                        }
+                    },
+                    update = { (it as? KenBurnsView)?.run { if (collapsed) pause() else resume() } },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(listOf(colorResource(R.color.nav_bg_inv), MaterialTheme.colorScheme.background))
                         )
-                        startActivity(
-                            Intent.createChooser(
-                                shareIntent,
-                                "Share Profile"
+                        .combinedClickable(
+                            interactionSource = null, indication = null, onClick = {},
+                            onLongClick = { ImageViewDialog.newInstance(context, getString(R.string.banner, user.name), banner ?: "") },
+                        )
+                )
+                Column(
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).then(slideOut),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.size(82.dp).clip(CircleShape).combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                ImageViewDialog.newInstance(context, getString(R.string.avatar, user.name), user.avatar?.medium ?: "")
+                            },
+                        )
+                    ) {
+                        NetworkImage(user.avatar?.medium, Modifier.fillMaxSize())
+                    }
+                    Text(
+                        user.name, color = MaterialTheme.colorScheme.primary,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
+                        modifier = Modifier.padding(top = 10.dp).clickable { copyToClipboard(user.name, true) },
+                    )
+                    if (user.id != Anilist.userid && Anilist.userid != null) {
+                        OutlinedButton(
+                            onClick = { viewModel.onFollowClick(user) },
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.onPrimary,
+                                contentColor = colorResource(R.color.bg_opp),
+                            ),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary),
+                        ) {
+                            Text(
+                                stringResource(profileState.followLabel),
+                                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                             )
+                        }
+                    }
+                }
+                Box(
+                    Modifier.statusBarsPadding().padding(20.dp).size(32.dp).clip(CircleShape)
+                        .background(colorResource(R.color.nav_bg)).clickable { onBackPressedDispatcher.onBackPressed() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(R.drawable.ic_round_close_24), null, tint = colorResource(R.color.bg_opp), modifier = Modifier.size(24.dp))
+                }
+                Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 20.dp, end = 16.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_round_dots_vertical_24), null, tint = colorResource(R.color.bg_opp),
+                        modifier = Modifier.size(32.dp).clickable { menuOpen = true },
+                    )
+                    DropdownMenu(menuOpen, { menuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.view_on_anilist)) },
+                            onClick = { menuOpen = false; openLinkInBrowser(getString(R.string.anilist_link, user.name)) },
                         )
-                        true
-                    }
-
-                    R.id.action_copy_user_id -> {
-                        copyToClipboard(user.id.toString(), true)
-                        true
-                    }
-
-                    R.id.action_block_user -> {
-                        if (user.id == Anilist.userid) {
-                            snackString("Cannot block yourself")
-                            return@setOnMenuItemClickListener true
-                        }
-                        customAlertDialog().apply {
-                            setTitle(R.string.warning)
-                            setMessage("Toggle block status for ${user.name}?")
-                            setPosButton(R.string.ok) {
-                                lifecycleScope.launch(Dispatchers.IO) {
-                                    val success = Anilist.mutation.toggleBlock(user.id)
-                                    withContext(Dispatchers.Main) {
-                                        snackString(if (success) "Updated block status" else "Failed to update block status")
-                                    }
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.share_profile)) },
+                            onClick = {
+                                menuOpen = false
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, getString(R.string.anilist_link, user.name))
                                 }
-                            }
-                            setNegButton(R.string.cancel)
-                            show()
-                        }
-                        true
+                                startActivity(Intent.createChooser(share, "Share Profile"))
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.copy_user_id)) },
+                            onClick = { menuOpen = false; copyToClipboard(user.id.toString(), true) },
+                        )
+                        DropdownMenuItem(text = { Text("Block User") }, onClick = { menuOpen = false; confirmBlock(user) })
                     }
-
-                    else -> false
                 }
             }
-            popup.show()
-        }
-    }
-
-    private fun setupProfileHeaderImages(appBarBinding: ItemProfileAppBarBinding, user: Query.UserProfile) {
-        val context = this
-        appBarBinding.apply {
-            profileUserAvatar.loadImage(user.avatar?.medium)
-            profileUserAvatar.openImage(
-                context.getString(R.string.avatar, user.name),
-                user.avatar?.medium ?: ""
-            )
-            profileUserName.text = user.name
-            profileUserName.setOnClickListener {
-                copyToClipboard(profileUserName.text.toString(), true)
-            }
-
-            val bannerAnimations: ImageView =
-                if (PrefManager.getVal(PrefName.BannerAnimations)) profileBannerImage else profileBannerImageNoKen
-
-            blurImage(
-                bannerAnimations,
-                user.bannerImage ?: user.avatar?.medium
-            )
-            profileBannerImage.updateLayoutParams { height += statusBarHeight }
-            profileBannerImageNoKen.updateLayoutParams { height += statusBarHeight }
-            profileBannerGradient.updateLayoutParams { height += statusBarHeight }
-            profileCloseButton.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += statusBarHeight }
-            profileMenuButton.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += statusBarHeight }
-            profileButtonContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> { topMargin += statusBarHeight }
-
-            profileBannerImage.openImage(
-                context.getString(R.string.banner, user.name),
-                user.bannerImage ?: user.avatar?.medium ?: ""
-            )
-
-            mMaxScrollSize = profileAppBar.totalScrollRange
-            profileAppBar.addOnOffsetChangedListener(context)
-            profileCloseButton.setOnClickListener {
-                onBackPressedDispatcher.onBackPressed()
+            Surface(
+                shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 2.dp).then(slideOut),
+            ) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    Counter(profileState.followerCount, stringResource(R.string.followers), Modifier.weight(1f)) {
+                        ContextCompat.startActivity(
+                            context,
+                            Intent(context, FollowActivity::class.java).putExtra("title", getString(R.string.followers)).putExtra("userId", user.id),
+                            null
+                        )
+                    }
+                    CounterDivider()
+                    Counter(profileState.followingCount, stringResource(R.string.following), Modifier.weight(1f)) {
+                        ContextCompat.startActivity(
+                            context,
+                            Intent(context, FollowActivity::class.java).putExtra("title", "Following").putExtra("userId", user.id),
+                            null
+                        )
+                    }
+                    CounterDivider()
+                    Counter(user.statistics?.anime?.count ?: 0, stringResource(R.string.anime), Modifier.weight(1f)) {
+                        ContextCompat.startActivity(
+                            context,
+                            Intent(context, ListActivity::class.java).putExtra("anime", true).putExtra("userId", user.id).putExtra("username", user.name),
+                            null
+                        )
+                    }
+                    CounterDivider()
+                    Counter(user.statistics?.manga?.count ?: 0, stringResource(R.string.manga), Modifier.weight(1f)) {
+                        ContextCompat.startActivity(
+                            context,
+                            Intent(context, ListActivity::class.java).putExtra("anime", false).putExtra("userId", user.id).putExtra("username", user.name),
+                            null
+                        )
+                    }
+                }
             }
         }
     }
 
-    private fun setupProfileCounters(
-        appBarBinding: ItemProfileAppBarBinding,
-        user: Query.UserProfile,
-        respond: Query.UserProfileResponse
-    ) {
-        val context = this
-        appBarBinding.apply {
-            profileFollowerCount.text =
-                (respond.data.followerPage?.pageInfo?.total ?: 0).toString()
-            profileFollowerCountContainer.setOnClickListener {
-                ContextCompat.startActivity(
-                    context,
-                    Intent(context, FollowActivity::class.java)
-                        .putExtra("title", getString(R.string.followers))
-                        .putExtra("userId", user.id),
-                    null
-                )
-            }
-            profileFollowingCount.text =
-                (respond.data.followingPage?.pageInfo?.total ?: 0).toString()
-            profileFollowingCountContainer.setOnClickListener {
-                ContextCompat.startActivity(
-                    context,
-                    Intent(context, FollowActivity::class.java)
-                        .putExtra("title", "Following")
-                        .putExtra("userId", user.id),
-                    null
-                )
-            }
+    @Composable
+    private fun CounterDivider() {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
+    }
 
-            profileAnimeCount.text = (user.statistics?.anime?.count ?: 0).toString()
-            profileAnimeCountContainer.setOnClickListener {
-                ContextCompat.startActivity(
-                    context,
-                    Intent(context, ListActivity::class.java)
-                        .putExtra("anime", true)
-                        .putExtra("userId", user.id)
-                        .putExtra("username", user.name),
-                    null
-                )
-            }
-
-            profileMangaCount.text = (user.statistics?.manga?.count ?: 0).toString()
-            profileMangaCountContainer.setOnClickListener {
-                ContextCompat.startActivity(
-                    context,
-                    Intent(context, ListActivity::class.java)
-                        .putExtra("anime", false)
-                        .putExtra("userId", user.id)
-                        .putExtra("username", user.name),
-                    null
-                )
-            }
+    @Composable
+    private fun Counter(count: Int, label: String, modifier: Modifier, onClick: () -> Unit) {
+        val style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+        Column(modifier.clickable(onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(count.toString(), color = MaterialTheme.colorScheme.primary, style = style)
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = style)
         }
     }
 
-    //Collapsing UI Stuff
-    private var isCollapsed = false
-    private val percent = 65
-    private var mMaxScrollSize = 0
-    private var screenWidth: Float = 0f
-
-    override fun onOffsetChanged(appBar: AppBarLayout, i: Int) {
-        if (mMaxScrollSize == 0) mMaxScrollSize = appBar.totalScrollRange
-        val percentage = abs(i) * 100 / mMaxScrollSize
-
-        with(bindingProfileAppBar) {
-            profileUserAvatarContainer.visibility =
-                if (profileUserAvatarContainer.scaleX == 0f) View.GONE else View.VISIBLE
-            val duration = (200 * PrefManager.getVal<Float>(PrefName.AnimationSpeed)).toLong()
-            if (percentage >= percent && !isCollapsed) {
-                isCollapsed = true
-                ObjectAnimator.ofFloat(profileUserDataContainer, "translationX", screenWidth)
-                    .setDuration(duration).start()
-                ObjectAnimator.ofFloat(profileUserAvatarContainer, "translationX", screenWidth)
-                    .setDuration(duration).start()
-                ObjectAnimator.ofFloat(profileButtonContainer, "translationX", screenWidth)
-                    .setDuration(duration).start()
-                profileBannerImage.pause()
-            }
-            if (percentage <= percent && isCollapsed) {
-                isCollapsed = false
-                ObjectAnimator.ofFloat(profileUserDataContainer, "translationX", 0f)
-                    .setDuration(duration).start()
-                ObjectAnimator.ofFloat(profileUserAvatarContainer, "translationX", 0f)
-                    .setDuration(duration).start()
-                ObjectAnimator.ofFloat(profileButtonContainer, "translationX", 0f)
-                    .setDuration(duration).start()
-
-                if (PrefManager.getVal(PrefName.BannerAnimations)) profileBannerImage.resume()
-            }
+    private fun confirmBlock(user: Query.UserProfile) {
+        if (user.id == Anilist.userid) {
+            snackString("Cannot block yourself")
+            return
         }
-    }
-
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
+        customAlertDialog().apply {
+            setTitle(R.string.warning)
+            setMessage("Toggle block status for ${user.name}?")
+            setPosButton(R.string.ok) {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    val success = Anilist.mutation.toggleBlock(user.id)
+                    withContext(Dispatchers.Main) {
+                        snackString(if (success) "Updated block status" else "Failed to update block status")
+                    }
+                }
+            }
+            setNegButton(R.string.cancel)
+            show()
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -390,21 +421,5 @@ class ProfileActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListene
             navBar.selectTabAt(selected)
         }
         super.onResume()
-    }
-
-    private class ViewPagerAdapter(
-        fragmentManager: FragmentManager,
-        lifecycle: Lifecycle,
-        private val user: Query.UserProfile
-    ) :
-        FragmentStateAdapter(fragmentManager, lifecycle) {
-
-        override fun getItemCount(): Int = 3
-        override fun createFragment(position: Int): Fragment = when (position) {
-            0 -> ProfileFragment.newInstance(user)
-            1 -> ActivityFragment.newInstance(ActivityType.OTHER_USER, user.id)
-            2 -> StatsFragment.newInstance(user)
-            else -> ProfileFragment.newInstance(user)
-        }
     }
 }

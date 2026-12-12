@@ -1,74 +1,85 @@
 package ani.dantotsu.media
 
-import android.text.TextWatcher
-import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AlphaAnimation
-import android.view.animation.Animation
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import ani.dantotsu.databinding.ItemSearchHeaderBinding
+import ani.dantotsu.ui.theme.DantotsuTheme
+import kotlinx.coroutines.launch
 
 abstract class HeaderInterface : RecyclerView.Adapter<HeaderInterface.SearchHeaderViewHolder>() {
     private val itemViewType = 6969
     var search: Runnable? = null
     var requestFocus: Runnable? = null
-    protected var textWatcher: TextWatcher? = null
     protected lateinit var searchHistoryAdapter: SearchHistoryAdapter
-    protected lateinit var binding: ItemSearchHeaderBinding
+    protected lateinit var ui: SearchHeaderUi
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SearchHeaderViewHolder {
-        val binding =
-            ItemSearchHeaderBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return SearchHeaderViewHolder(binding)
+        val context = parent.context
+        val history = RecyclerView(context).apply { layoutManager = LinearLayoutManager(context) }
+        val headerUi = SearchHeaderUi(history)
+        val view = ComposeView(context).apply {
+            layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { DantotsuTheme { SearchHeader(headerUi) } }
+        }
+        return SearchHeaderViewHolder(headerUi, view)
     }
 
     fun setHistoryVisibility(visible: Boolean) {
-        if (visible) {
-            binding.searchResultLayout.startAnimation(fadeOutAnimation())
-            binding.searchHistoryList.startAnimation(fadeInAnimation())
-            binding.searchResultLayout.visibility = View.GONE
-            binding.searchHistoryList.visibility = View.VISIBLE
-            binding.searchByImage.visibility = View.VISIBLE
-            updateClearHistoryVisibility()
-        } else {
-            if (binding.searchResultLayout.visibility != View.VISIBLE) {
-                binding.searchResultLayout.startAnimation(fadeInAnimation())
-                binding.searchHistoryList.startAnimation(fadeOutAnimation())
-            }
-
-            binding.searchResultLayout.visibility = View.VISIBLE
-            binding.clearHistory.visibility = View.GONE
-            binding.searchHistoryList.visibility = View.GONE
-            binding.searchByImage.visibility = View.GONE
-        }
-    }
-
-    private fun fadeInAnimation(): Animation {
-        return AlphaAnimation(0f, 1f).apply {
-            duration = 150
-        }
-    }
-
-    protected fun fadeOutAnimation(): Animation {
-        return AlphaAnimation(1f, 0f).apply {
-            duration = 150
-        }
+        if (!::ui.isInitialized) return
+        ui.historyMode = visible
+        if (visible) updateClearHistoryVisibility()
     }
 
     protected fun updateClearHistoryVisibility() {
-        binding.clearHistory.visibility =
-            if (searchHistoryAdapter.itemCount > 0) View.VISIBLE else View.GONE
+        ui.hasHistory = searchHistoryAdapter.itemCount > 0
+    }
+
+    /** Wires the history list to the query field and keeps the "clear" button in sync with it. */
+    protected fun bindHistoryList(type: ani.dantotsu.connections.anilist.AnilistSearch.SearchType) {
+        searchHistoryAdapter = SearchHistoryAdapter(type) { ui.setQuery(it, notify = true, cursorAtEnd = true) }
+        searchHistoryAdapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onChanged() = updateClearHistoryVisibility()
+            override fun onItemRangeInserted(positionStart: Int, itemCount: Int) = updateClearHistoryVisibility()
+            override fun onItemRangeRemoved(positionStart: Int, itemCount: Int) = updateClearHistoryVisibility()
+        })
+        ui.historyList.adapter = searchHistoryAdapter
+    }
+
+    /** Runs [searchTitle] and flips between history and results as the text changes. */
+    protected fun bindQueryChanges(activity: SearchActivity, searchTitle: () -> Unit) {
+        ui.onSearch = searchTitle
+        ui.onQueryChanged = { text ->
+            if (text.isBlank()) {
+                activity.emptyMediaAdapter()
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).let { scope ->
+                    scope.launch {
+                        kotlinx.coroutines.delay(200)
+                        activity.runOnUiThread { setHistoryVisibility(true) }
+                    }
+                }
+            } else {
+                setHistoryVisibility(false)
+                searchTitle()
+            }
+        }
+        ui.onClearHistory = { searchHistoryAdapter.clearHistory() }
+        search = Runnable { searchTitle() }
+        requestFocus = Runnable { ui.requestFocus() }
     }
 
     fun addHistory() {
-        if (::searchHistoryAdapter.isInitialized && binding.searchBarText.text.toString()
-                .isNotBlank()
-        ) searchHistoryAdapter.add(binding.searchBarText.text.toString())
+        if (::searchHistoryAdapter.isInitialized && ui.queryText.isNotBlank()) {
+            searchHistoryAdapter.add(ui.queryText)
+        }
     }
 
-    inner class SearchHeaderViewHolder(val binding: ItemSearchHeaderBinding) :
-        RecyclerView.ViewHolder(binding.root)
+    inner class SearchHeaderViewHolder(val ui: SearchHeaderUi, view: ComposeView) :
+        RecyclerView.ViewHolder(view)
 
     override fun getItemCount(): Int = 1
 

@@ -1,28 +1,64 @@
 package ani.dantotsu.settings.rows
 
+import ani.dantotsu.ui.theme.padding
 import android.app.Activity
 import android.content.Context
-import android.view.LayoutInflater
+import android.content.ContextWrapper
+import android.content.res.ColorStateList
 import android.view.View
-import android.view.ViewGroup
-import android.view.accessibility.AccessibilityEvent
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
-import androidx.core.view.AccessibilityDelegateCompat
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.updatePadding
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
-import androidx.core.view.isVisible
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ItemChoiceGroupBinding
-import ani.dantotsu.databinding.ItemChoiceOptionBinding
-import ani.dantotsu.databinding.SheetChoiceBinding
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.color.MaterialColors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * One option of a [ChoiceSheet]. [detail] is a short second line that says what the option
@@ -39,14 +75,16 @@ class ChoiceOption(
 )
 
 /**
- * The app's one pattern for "pick one" and "pick several": a bottom sheet with the options as
- * a grouped card. Single choice applies on tap and closes; multi choice applies every toggle,
- * or only on the confirm button when one is given.
+ * The app's "pick one" pattern: a bottom sheet with the options as a grouped card. A tap applies
+ * the choice and closes the sheet.
  *
  * Not a fragment: like the dialogs it replaces it closes on rotation, so callers keep plain
  * lambdas.
  */
 object ChoiceSheet {
+
+    private const val PICK_DISMISS_MS = 150L
+    private const val DISABLED_ALPHA = 0.38f
 
     fun single(
         context: Context,
@@ -54,134 +92,59 @@ object ChoiceSheet {
         options: List<ChoiceOption>,
         selected: Int,
         note: CharSequence? = null,
-        /** Closed without a pick (single) or without the confirm / reset button (multi). */
+        /** Closed without a pick. */
         onCancel: (() -> Unit)? = null,
         onPick: (Int) -> Unit,
     ) {
-        val state = BooleanArray(options.size) { it == selected }
-        show(context, title, options, state, multi = false, note = note, onCancel = onCancel) { sheet, index ->
-            sheet.confirmed = true
-            if (index != selected) onPick(index)
-            // Let the radio animate before the sheet goes.
-            sheet.list.postDelayed({ sheet.dialog.dismiss() }, PICK_DISMISS_MS)
-        }
-    }
+        val activity = context.findActivity() ?: return
+        if (activity.isFinishing || activity.isDestroyed) return
+        val owner = activity as? androidx.appcompat.app.AppCompatActivity ?: return
 
-    /**
-     * [checked] is updated in place. Without [confirm], [onChange] runs on every toggle; with
-     * it, nothing is applied until the button is pressed (the sheet then closes).
-     */
-    fun multi(
-        context: Context,
-        title: CharSequence,
-        options: List<ChoiceOption>,
-        checked: BooleanArray,
-        note: CharSequence? = null,
-        confirm: Confirm? = null,
-        onReset: (() -> Unit)? = null,
-        /** Closed without a pick (single) or without the confirm / reset button (multi). */
-        onCancel: (() -> Unit)? = null,
-        onChange: (BooleanArray) -> Unit = {},
-    ) {
-        val sheet = show(context, title, options, checked, multi = true, note = note, onCancel = onCancel) { _, _ ->
-            if (confirm == null) onChange(checked)
-        } ?: return
-        val b = sheet.binding
-        if (confirm != null || onReset != null) {
-            b.choiceActions.isVisible = true
-            b.choiceConfirm.isVisible = confirm != null
-            confirm?.let { c ->
-                b.choiceConfirm.setText(c.label)
-                b.choiceConfirm.setIconResource(c.icon)
-                b.choiceConfirm.setOnClickListener {
-                    sheet.confirmed = true
-                    c.onConfirm(checked)
-                    sheet.dialog.dismiss()
-                }
-            }
-            b.choiceReset.isVisible = onReset != null
-            onReset?.let { reset ->
-                b.choiceReset.setOnClickListener {
-                    sheet.confirmed = true
-                    reset()
-                    sheet.dialog.dismiss()
-                }
-            }
-        }
-    }
-
-    /** The button of a multi choice that applies the selection (Import, Back up, OK). */
-    class Confirm(@StringRes val label: Int, @DrawableRes val icon: Int = R.drawable.ic_check, val onConfirm: (BooleanArray) -> Unit)
-
-    private const val PICK_DISMISS_MS = 150L
-
-    private class Sheet(val dialog: BottomSheetDialog, val binding: SheetChoiceBinding) {
-        val list: RecyclerView get() = binding.choiceList
-        var confirmed = false
-    }
-
-    private fun show(
-        context: Context,
-        title: CharSequence,
-        options: List<ChoiceOption>,
-        state: BooleanArray,
-        multi: Boolean,
-        note: CharSequence?,
-        onCancel: (() -> Unit)?,
-        onToggle: (Sheet, Int) -> Unit,
-    ): Sheet? {
-        if (context is Activity && (context.isFinishing || context.isDestroyed)) return null
-        val dialog = BottomSheetDialog(context)
-        val b = SheetChoiceBinding.inflate(LayoutInflater.from(context))
-        val sheet = Sheet(dialog, b)
-        b.choiceTitle.text = title
-        b.choiceNote.isVisible = !note.isNullOrBlank()
-        b.choiceNoteIcon.isVisible = !note.isNullOrBlank()
-        b.choiceNoteText.text = note
-
+        val dialog = BottomSheetDialog(activity)
+        var picked = false
+        val metrics = activity.resources.displayMetrics
         val items = buildItems(options)
-        val adapter = Adapter(items, state, multi) { index ->
-            onToggle(sheet, index)
-        }
-        b.choiceList.layoutManager = LinearLayoutManager(context)
-        b.choiceList.adapter = adapter
-        b.choiceList.itemAnimator = null
 
-        dialog.setContentView(b.root)
-        // Keep the last option and the buttons above the gesture bar.
-        val basePadding = b.root.paddingBottom
-        ViewCompat.setOnApplyWindowInsetsListener(b.root) { v, insets ->
-            val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
-            v.updatePadding(bottom = basePadding + nav)
-            insets
+        val content = ComposeView(activity).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent {
+                DantotsuTheme {
+                    SheetContent(title, note, items, selected) { index ->
+                        picked = true
+                        if (index != selected) onPick(index)
+                        dialog.dismiss()
+                    }
+                }
+            }
         }
+        // The dialog's window has no view-tree owners of its own; Compose needs them.
+        dialog.window?.decorView?.apply {
+            setViewTreeLifecycleOwner(owner as LifecycleOwner)
+            setViewTreeSavedStateRegistryOwner(owner as SavedStateRegistryOwner)
+        }
+        dialog.setContentView(content)
         // TalkBack announces the window title when the sheet opens.
         dialog.setTitle(title)
-        dialog.setOnDismissListener { if (!sheet.confirmed) onCancel?.invoke() }
-
-        val metrics = context.resources.displayMetrics
+        dialog.setOnDismissListener { if (!picked) onCancel?.invoke() }
         dialog.behavior.apply {
             // Short lists open whole; long ones open at 60% and drag up to full height.
             peekHeight = (metrics.heightPixels * 0.6f).toInt()
             skipCollapsed = false
-            this.state = BottomSheetBehavior.STATE_COLLAPSED
-        }
-        // Put the current choice in view (long lists: languages, time zones).
-        val first = state.indexOfFirst { it }
-        if (first > 0) {
-            val position = items.indexOfFirst { it is Item.Option && it.index == first }
-            (b.choiceList.layoutManager as LinearLayoutManager)
-                .scrollToPositionWithOffset(position, (metrics.heightPixels * 0.15f).toInt())
+            state = BottomSheetBehavior.STATE_COLLAPSED
         }
         dialog.show()
         // The default sheet surface is a tinted container; use the theme's surface so OLED and
         // custom themes match the screen behind it.
         dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)?.backgroundTintList =
-            android.content.res.ColorStateList.valueOf(
-                MaterialColors.getColor(b.root, com.google.android.material.R.attr.colorSurface)
+            ColorStateList.valueOf(
+                MaterialColors.getColor(content, com.google.android.material.R.attr.colorSurface)
             )
-        ViewCompat.requestApplyInsets(b.root)
-        return sheet
+    }
+
+    private tailrec fun Context.findActivity(): Activity? = when (this) {
+        is Activity -> this
+        is ContextWrapper -> baseContext.findActivity()
+        else -> null
     }
 
     private sealed interface Item {
@@ -202,113 +165,157 @@ object ChoiceSheet {
         return out
     }
 
-    private class Holder(view: View) : RecyclerView.ViewHolder(view)
+    @Composable
+    private fun SheetContent(
+        title: CharSequence,
+        note: CharSequence?,
+        items: List<Item>,
+        initial: Int,
+        onPick: (Int) -> Unit,
+    ) {
+        var selected by remember { mutableIntStateOf(initial) }
+        val scope = rememberCoroutineScope()
+        val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+        val listState = rememberLazyListState()
+        val density = LocalDensity.current
 
-    private class Adapter(
-        val items: List<Item>,
-        val state: BooleanArray,
-        val multi: Boolean,
-        val onToggle: (Int) -> Unit,
-    ) : RecyclerView.Adapter<Holder>() {
-
-        override fun getItemCount() = items.size
-
-        override fun getItemViewType(position: Int) = if (items[position] is Item.Group) 0 else 1
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
-            val inflater = LayoutInflater.from(parent.context)
-            return Holder(
-                if (viewType == 0) ItemChoiceGroupBinding.inflate(inflater, parent, false).root
-                else ItemChoiceOptionBinding.inflate(inflater, parent, false).root
-            )
+        // Put the current choice in view (long lists: languages, time zones).
+        LaunchedEffect(Unit) {
+            val position = items.indexOfFirst { it is Item.Option && it.index == initial }
+            if (initial > 0 && position >= 0) {
+                listState.scrollToItem(position, -with(density) { (screenHeight * 0.15f).roundToPx() })
+            }
         }
 
-        override fun onBindViewHolder(holder: Holder, position: Int) {
-            when (val item = items[position]) {
-                is Item.Group -> {
-                    val g = ItemChoiceGroupBinding.bind(holder.itemView)
-                    g.groupTitle.text = item.title
-                    g.groupDetail.text = item.detail
-                    g.groupDetail.isVisible = !item.detail.isNullOrBlank()
+        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
+            Box(
+                Modifier
+                    .padding(top = 14.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .size(width = 32.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+            Text(
+                title.toString(),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+                modifier = Modifier
+                    .padding(start = 32.dp, end = 32.dp, top = 16.dp)
+                    .semantics { heading() },
+            )
+            if (!note.isNullOrBlank()) {
+                Row(Modifier.padding(start = 32.dp, end = 32.dp, top = 4.dp)) {
+                    Icon(
+                        painterResource(R.drawable.ic_round_info_24),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(top = 2.dp, end = 8.dp)
+                            .size(18.dp),
+                    )
+                    Text(
+                        note.toString(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                is Item.Option -> bindOption(ItemChoiceOptionBinding.bind(holder.itemView), item, position)
             }
-        }
-
-        private fun bindOption(o: ItemChoiceOptionBinding, item: Item.Option, position: Int) {
-            val option = item.option
-            val on = state[item.index]
-            o.optionLabel.text = option.label
-            o.optionDetail.text = option.detail
-            o.optionDetail.isVisible = !option.detail.isNullOrBlank()
-            o.optionRadio.isVisible = !multi
-            o.optionCheck.isVisible = multi
-            o.optionRadio.isChecked = on
-            o.optionCheck.isChecked = on
-            styleOption(o, on, position, option.enabled)
-            o.root.isEnabled = option.enabled
-            o.root.setOnClickListener {
-                if (!option.enabled) return@setOnClickListener
-                toggleOption(item, position)
-                o.root.sendAccessibilityEvent(AccessibilityEvent.TYPE_VIEW_CLICKED)
-                onToggle(item.index)
-            }
-            ViewCompat.setAccessibilityDelegate(o.root, object : AccessibilityDelegateCompat() {
-                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
-                    super.onInitializeAccessibilityNodeInfo(host, info)
-                    info.className = if (multi) android.widget.CheckBox::class.java.name
-                    else android.widget.RadioButton::class.java.name
-                    info.isCheckable = true
-                    info.isChecked = state[item.index]
-                    info.isEnabled = option.enabled
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .heightIn(max = screenHeight)
+                    .padding(top = 12.dp, bottom = 4.dp),
+            ) {
+                itemsIndexed(items) { position, item ->
+                    when (item) {
+                        is Item.Group -> GroupHeader(item)
+                        is Item.Option -> OptionRow(
+                            item = item,
+                            chosen = item.index == selected,
+                            first = items.getOrNull(position - 1) !is Item.Option,
+                            last = items.getOrNull(position + 1) !is Item.Option,
+                        ) {
+                            selected = item.index
+                            // Let the radio animate before the sheet goes.
+                            scope.launch {
+                                delay(PICK_DISMISS_MS)
+                                onPick(item.index)
+                            }
+                        }
+                    }
                 }
-            })
-        }
-
-        /**
-         * The chosen option takes the secondary container, so it reads at a glance and
-         * not only by the small radio. Corners follow the neighbours like settings rows.
-         */
-        private fun styleOption(o: ItemChoiceOptionBinding, on: Boolean, position: Int, enabled: Boolean) {
-            val view = o.root
-            val chosen = on && !multi
-            val selectedFill = if (chosen) {
-                MaterialColors.getColor(view, com.google.android.material.R.attr.colorSecondaryContainer)
-            } else null
-            val onFill = MaterialColors.getColor(
-                view,
-                if (chosen) com.google.android.material.R.attr.colorOnSecondaryContainer
-                else com.google.android.material.R.attr.colorOnSurface,
-            )
-            o.optionLabel.setTextColor(onFill)
-            SettingsCards.apply(
-                view,
-                first = items.getOrNull(position - 1) !is Item.Option,
-                last = items.getOrNull(position + 1) !is Item.Option,
-                fillColor = selectedFill,
-            )
-            val alpha = if (enabled) 1f else DISABLED_ALPHA
-            o.optionLabel.alpha = alpha
-            o.optionDetail.alpha = alpha
-            o.optionRadio.alpha = alpha
-            o.optionCheck.alpha = alpha
-        }
-
-        /** Multi flips one option; single moves the choice and redraws the old one. */
-        private fun toggleOption(item: Item.Option, position: Int) {
-            if (multi) {
-                state[item.index] = !state[item.index]
-                notifyItemChanged(position)
-                return
             }
-            val old = state.indexOfFirst { it }
-            state.fill(false)
-            state[item.index] = true
-            if (old >= 0) items.indexOfFirst { it is Item.Option && it.index == old }
-                .takeIf { it >= 0 }?.let(::notifyItemChanged)
-            notifyItemChanged(position)
         }
     }
 
-    private const val DISABLED_ALPHA = 0.38f
+    @Composable
+    private fun GroupHeader(item: Item.Group) {
+        Column(Modifier.fillMaxWidth().padding(start = 32.dp, top = 20.dp, end = 32.dp, bottom = 8.dp)) {
+            Text(
+                item.title.toString(),
+                color = MaterialTheme.colorScheme.primary,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                modifier = Modifier.semantics { heading() },
+            )
+            if (!item.detail.isNullOrBlank()) {
+                Text(
+                    item.detail.toString(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
+                )
+            }
+        }
+    }
+
+    /** The chosen option takes the secondary container, so it reads at a glance and not only by the radio. */
+    @Composable
+    private fun OptionRow(item: Item.Option, chosen: Boolean, first: Boolean, last: Boolean, onClick: () -> Unit) {
+        val option = item.option
+        val shape = optionShape(first, last)
+        val colors = MaterialTheme.colorScheme
+        val fill = if (chosen) colors.secondaryContainer else colors.surfaceVariant
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = if (first) 0.dp else 2.dp)
+                .clip(shape)
+                .background(fill)
+                .selectable(selected = chosen, enabled = option.enabled, role = Role.RadioButton, onClick = onClick)
+                .heightIn(min = 56.dp)
+                .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            RadioButton(selected = chosen, onClick = null, enabled = option.enabled, modifier = Modifier.padding(MaterialTheme.padding.small))
+            OptionText(option, chosen, Modifier.weight(1f))
+        }
+    }
+    private fun optionShape(first: Boolean, last: Boolean): RoundedCornerShape {
+        val top = if (first) 20.dp else 4.dp
+        val bottom = if (last) 20.dp else 4.dp
+        return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+    }
+
+    @Composable
+    private fun OptionText(option: ChoiceOption, chosen: Boolean, modifier: Modifier) {
+        val colors = MaterialTheme.colorScheme
+        val alpha = if (option.enabled) 1f else DISABLED_ALPHA
+        Column(modifier) {
+            Text(
+                option.label.toString(),
+                color = if (chosen) colors.onSecondaryContainer else colors.onSurface,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                modifier = Modifier.alpha(alpha),
+            )
+            if (!option.detail.isNullOrBlank()) {
+                Text(
+                    option.detail.toString(),
+                    color = colors.onSurfaceVariant,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                    modifier = Modifier.padding(top = 2.dp).alpha(alpha),
+                )
+            }
+        }
+    }
 }

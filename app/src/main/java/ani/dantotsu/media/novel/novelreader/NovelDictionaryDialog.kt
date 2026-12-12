@@ -1,104 +1,148 @@
 package ani.dantotsu.media.novel.novelreader
 
-import android.graphics.Color
-import android.graphics.Typeface
+import androidx.compose.ui.platform.LocalDensity
 import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.widget.LinearLayout
-import android.widget.TextView
-import androidx.lifecycle.lifecycleScope
-import ani.dantotsu.BottomSheetDialogFragment
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
-import ani.dantotsu.databinding.DialogDictionarySheetBinding
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.theme.PoppinsFamily
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.net.URL
 import java.net.URLEncoder
 
-class NovelDictionaryDialog : BottomSheetDialogFragment() {
+/** Looks a word up on dictionaryapi.dev and lists up to three definitions per part of speech. */
+class NovelDictionaryDialog : ComposeBottomSheetFragment() {
 
-    private var _binding: DialogDictionarySheetBinding? = null
-    private val binding get() = _binding!!
-
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = DialogDictionarySheetBinding.inflate(inflater, container, false)
-        return binding.root
+    private sealed interface Lookup {
+        data object Loading : Lookup
+        data class Error(val message: String) : Lookup
+        data class Found(val phonetic: String, val meanings: List<ParsedMeaning>) : Lookup
     }
 
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
+    @Composable
+    override fun Content() {
         val rawWord = arguments?.getString(ARG_WORD).orEmpty().trim()
         val word = rawWord.filter { it.isLetterOrDigit() || it == '-' || it == '\'' }
+        val errorText = stringResource(R.string.error)
+        var state by remember { mutableStateOf<Lookup>(if (word.isBlank()) Lookup.Error(errorText) else Lookup.Loading) }
 
-        binding.dictWordTitle.text = word
-        if (word.isBlank()) {
-            binding.dictProgress.visibility = View.GONE
-            binding.dictError.visibility = View.VISIBLE
-            binding.dictError.text = getString(R.string.error)
-            return
-        }
-
-        lookupWord(word)
-    }
-
-    private fun lookupWord(word: String) {
-        binding.dictProgress.visibility = View.VISIBLE
-        binding.dictError.visibility = View.GONE
-        binding.dictContentScroll.visibility = View.GONE
-
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val encoded = URLEncoder.encode(word.lowercase(), "UTF-8")
-                val url = "https://api.dictionaryapi.dev/api/v2/entries/en/$encoded"
-                val response = URL(url).readText()
-                val json = JSONArray(response)
-                if (json.length() == 0) throw Exception("Empty result")
-
-                val firstEntry = json.getJSONObject(0)
-                val phonetic = firstEntry.optString("phonetic", "")
-                val meanings = firstEntry.optJSONArray("meanings") ?: JSONArray()
-
-                val parsedMeanings = parseMeanings(meanings)
-                withContext(Dispatchers.Main) {
-                    if (!isAdded || _binding == null) return@withContext
-                    binding.dictProgress.visibility = View.GONE
-                    if (phonetic.isNotBlank()) {
-                        binding.dictPhonetic.text = phonetic
-                        binding.dictPhonetic.visibility = View.VISIBLE
-                    } else {
-                        binding.dictPhonetic.visibility = View.GONE
-                    }
-
-                    if (parsedMeanings.isEmpty()) {
-                        binding.dictError.visibility = View.VISIBLE
-                        binding.dictError.text = "No definitions available"
-                        return@withContext
-                    }
-
-                    renderMeanings(parsedMeanings)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    if (!isAdded || _binding == null) return@withContext
-                    binding.dictProgress.visibility = View.GONE
-                    binding.dictError.visibility = View.VISIBLE
-                    binding.dictError.text = "No definition found for \"$word\""
+        LaunchedEffect(word) {
+            if (word.isBlank()) return@LaunchedEffect
+            state = withContext(Dispatchers.IO) {
+                try {
+                    val encoded = URLEncoder.encode(word.lowercase(), "UTF-8")
+                    val response = URL("https://api.dictionaryapi.dev/api/v2/entries/en/$encoded").readText()
+                    val json = JSONArray(response)
+                    if (json.length() == 0) throw Exception("Empty result")
+                    val firstEntry = json.getJSONObject(0)
+                    val phonetic = firstEntry.optString("phonetic", "")
+                    val meanings = parseMeanings(firstEntry.optJSONArray("meanings") ?: JSONArray())
+                    if (meanings.isEmpty()) Lookup.Error("No definitions available")
+                    else Lookup.Found(phonetic, meanings)
+                } catch (e: Exception) {
+                    Lookup.Error("No definition found for \"$word\"")
                 }
             }
         }
-    }
 
-    override fun onDestroyView() {
-        _binding = null
-        super.onDestroyView()
+        val grey = colorResource(R.color.grey_60)
+        // The old meaning rows were TextViews built in code, so their paddings were raw pixels.
+        val density = LocalDensity.current
+        fun px(value: Int) = with(density) { value.toDp() }
+        Column(Modifier.fillMaxWidth().padding(start = 24.dp, top = 16.dp, end = 24.dp, bottom = 24.dp)) {
+            Box(
+                Modifier
+                    .padding(bottom = 16.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .size(width = 40.dp, height = 4.dp)
+                    .background(Color(0x40FFFFFF), RoundedCornerShape(2.dp)),
+            )
+            Text(
+                word,
+                color = MaterialTheme.colorScheme.primary,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp),
+            )
+            when (val st = state) {
+                Lookup.Loading -> CircularProgressIndicator(
+                    Modifier.align(Alignment.CenterHorizontally).padding(vertical = 24.dp)
+                )
+                is Lookup.Error -> Text(
+                    st.message,
+                    color = grey,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 15.sp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                )
+                is Lookup.Found -> {
+                    if (st.phonetic.isNotBlank()) {
+                        Text(
+                            st.phonetic,
+                            color = grey,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                            modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    Column(Modifier.padding(top = 12.dp).verticalScroll(rememberScrollState())) {
+                        st.meanings.forEach { meaning ->
+                            Text(
+                                meaning.partOfSpeech.replaceFirstChar { it.uppercase() },
+                                color = Color(0x80FFFFFF),
+                                style = TextStyle(
+                                    fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, fontSize = 13.sp
+                                ),
+                                modifier = Modifier.padding(top = px(16), bottom = px(4)),
+                            )
+                            meaning.definitions.forEachIndexed { idx, (def, ex) ->
+                                Text(
+                                    "${idx + 1}. $def",
+                                    color = Color.White,
+                                    style = TextStyle(fontSize = 14.sp),
+                                    modifier = Modifier.padding(top = px(4), bottom = px(2)),
+                                )
+                                if (ex != null) {
+                                    Text(
+                                        "   \"$ex\"",
+                                        color = Color(0xA0FFFFFF),
+                                        style = TextStyle(fontStyle = FontStyle.Italic, fontSize = 12.sp),
+                                        modifier = Modifier.padding(bottom = px(6)),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private data class ParsedMeaning(
@@ -116,6 +160,7 @@ class NovelDictionaryDialog : BottomSheetDialogFragment() {
             }
         }
     }
+
     private fun parseMeanings(meanings: JSONArray): List<ParsedMeaning> {
         val parsedMeanings = mutableListOf<ParsedMeaning>()
         for (i in 0 until meanings.length()) {
@@ -137,43 +182,4 @@ class NovelDictionaryDialog : BottomSheetDialogFragment() {
         }
         return parsedMeanings
     }
-
-    private fun renderMeanings(parsedMeanings: List<ParsedMeaning>) {
-        binding.dictContentScroll.visibility = View.VISIBLE
-        binding.dictMeaningsContainer.removeAllViews()
-
-        val ctx = requireContext()
-        for (meaning in parsedMeanings) {
-            val posView = TextView(ctx).apply {
-                text = meaning.partOfSpeech.replaceFirstChar { it.uppercase() }
-                setTypeface(typeface, Typeface.BOLD_ITALIC)
-                setTextColor(Color.parseColor("#80FFFFFF"))
-                textSize = 13f
-                setPadding(0, 16, 0, 4)
-            }
-            binding.dictMeaningsContainer.addView(posView)
-
-            meaning.definitions.forEachIndexed { idx, (def, ex) ->
-                val defView = TextView(ctx).apply {
-                    text = "${idx + 1}. $def"
-                    setTextColor(Color.WHITE)
-                    textSize = 14f
-                    setPadding(0, 4, 0, 2)
-                }
-                binding.dictMeaningsContainer.addView(defView)
-
-                if (ex != null) {
-                    val exView = TextView(ctx).apply {
-                        text = "   \"$ex\""
-                        setTypeface(typeface, Typeface.ITALIC)
-                        setTextColor(Color.parseColor("#A0FFFFFF"))
-                        textSize = 12f
-                        setPadding(0, 0, 0, 6)
-                    }
-                    binding.dictMeaningsContainer.addView(exView)
-                }
-            }
-        }
-    }
-
 }

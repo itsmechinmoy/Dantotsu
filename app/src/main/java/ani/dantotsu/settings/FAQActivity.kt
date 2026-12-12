@@ -1,17 +1,46 @@
 package ani.dantotsu.settings
 
 import android.os.Bundle
+import android.widget.TextView
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ani.dantotsu.others.CustomBottomDialog
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
+import io.noties.markwon.Markwon
+import io.noties.markwon.SoftBreakAddsNewLinePlugin
+import ani.dantotsu.navBarHeight
+import ani.dantotsu.statusBarHeight
 import androidx.appcompat.app.AppCompatActivity
-import androidx.recyclerview.widget.LinearLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.currContext
-import ani.dantotsu.databinding.ActivityFaqBinding
 import ani.dantotsu.initActivity
 import ani.dantotsu.themes.ThemeManager
 
 class FAQActivity : AppCompatActivity() {
-    private lateinit var binding: ActivityFaqBinding
-
     private val faqs by lazy {
         listOf(
 
@@ -112,16 +141,94 @@ class FAQActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         ThemeManager(this).applyTheme()
-        binding = ActivityFaqBinding.inflate(layoutInflater)
-        setContentView(binding.root)
-
         initActivity(this)
 
-        binding.devsTitle2.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
+        val density = resources.displayMetrics.density
+        setContent {
+            DantotsuTheme {
+                Column(Modifier.fillMaxSize().padding(top = (statusBarHeight / density).dp)) {
+                    FaqTitle { onBackPressedDispatcher.onBackPressed() }
+                    LazyColumn(
+                        contentPadding = PaddingValues(
+                            start = 8.dp, top = 8.dp, end = 8.dp,
+                            bottom = 64.dp + (navBarHeight / density).dp,
+                        ),
+                    ) {
+                        itemsIndexed(faqs) { _, faq -> FaqRow(faq.first, faq.second) { showAnswer(faq.second, faq.third) } }
+                    }
+                }
+            }
         }
+    }
 
-        binding.devsRecyclerView.adapter = FAQAdapter(faqs, supportFragmentManager)
-        binding.devsRecyclerView.layoutManager = LinearLayoutManager(this)
+    private fun showAnswer(question: String, answer: String) {
+        CustomBottomDialog.newInstance().apply {
+            setTitleText(question)
+            addView(
+                TextView(this@FAQActivity).apply {
+                    Markwon.builder(this@FAQActivity)
+                        .usePlugin(SoftBreakAddsNewLinePlugin.create()).build()
+                        .setMarkdown(this, answer)
+                }
+            )
+        }.show(supportFragmentManager, "dialog")
+    }
+
+    @Composable
+    private fun FaqTitle(onBack: () -> Unit) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp)
+                .height(64.dp)
+                .clickable(onClick = onBack)
+                .padding(start = 32.dp, end = 64.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_round_arrow_back_ios_new_24),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(24.dp),
+            )
+            Text(
+                stringResource(R.string.faq),
+                color = MaterialTheme.colorScheme.onBackground,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
+        }
+    }
+
+    @Composable
+    private fun FaqRow(icon: Int, question: String, onClick: () -> Unit) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .clickable(onClick = onClick)
+                .padding(start = 32.dp, end = 32.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                painterResource(icon),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
+            )
+            Text(
+                question,
+                color = MaterialTheme.colorScheme.onBackground,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                maxLines = 2,
+                modifier = Modifier.weight(1f).padding(start = 16.dp, end = 16.dp),
+            )
+            Icon(
+                painterResource(R.drawable.ic_round_arrow_back_ios_new_24),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(24.dp).rotate(180f),
+            )
+        }
     }
 }

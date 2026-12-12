@@ -10,8 +10,6 @@ import android.view.ViewGroup
 import androidx.core.view.updateLayoutParams
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ItemChapterTransitionBinding
-import ani.dantotsu.databinding.ItemImageBinding
 import ani.dantotsu.media.manga.MangaChapter
 import ani.dantotsu.settings.CurrentReaderSettings
 import ani.dantotsu.settings.CurrentReaderSettings.Directions.LEFT_TO_RIGHT
@@ -68,17 +66,21 @@ open class ImageAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         return if (viewType == VIEW_TYPE_TRANSITION) {
-            val binding = ItemChapterTransitionBinding.inflate(
-                LayoutInflater.from(parent.context), parent, false
-            )
-            TransitionViewHolder(binding)
+            val ui = TransitionUi()
+            val view = androidx.compose.ui.platform.ComposeView(parent.context).apply {
+                layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+                setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+                setContent { ani.dantotsu.ui.theme.DantotsuTheme { ChapterTransition(ui) } }
+            }
+            TransitionViewHolder(view, ui)
         } else {
-            val binding = ItemImageBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-            ImageViewHolder(binding)
+            ImageViewHolder(readerPageView(parent.context))
         }
     }
 
-    inner class ImageViewHolder(binding: ItemImageBinding) : RecyclerView.ViewHolder(binding.root)
+    inner class ImageViewHolder(view: View) : RecyclerView.ViewHolder(view)
 
     open suspend fun loadBitmap(position: Int, parent: View): Bitmap? {
         val pageItem = items.getOrNull(position) as? ReaderItem.Page ?: return null

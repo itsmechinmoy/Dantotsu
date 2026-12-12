@@ -6,201 +6,64 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
-import androidx.core.view.isVisible
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import ani.dantotsu.ui.components.GroupieList
+import ani.dantotsu.ui.theme.DantotsuTheme
 import androidx.fragment.app.Fragment
-import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
+import androidx.fragment.app.viewModels
 import ani.dantotsu.R
-import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Notification
-import ani.dantotsu.databinding.FragmentNotificationsBinding
 import ani.dantotsu.media.MediaDetailsActivity
-import ani.dantotsu.notifications.comment.CommentStore
-import ani.dantotsu.notifications.subscription.SubscriptionStore
 import ani.dantotsu.profile.ProfileActivity
 import ani.dantotsu.profile.activity.FeedActivity
-import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.COMMENT
-import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.MEDIA
-import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.ONE
-import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.SUBSCRIPTION
-import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType.USER
-import ani.dantotsu.settings.saving.PrefManager
-import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.profile.notification.NotificationFragment.Companion.NotificationType
 import com.xwray.groupie.GroupieAdapter
 import eu.kanade.tachiyomi.util.system.getSerializableCompat
-import kotlinx.coroutines.launch
 
 
 class NotificationFragment : Fragment() {
-    private lateinit var type: NotificationType
-    private var getID: Int = -1
-    private var _binding: FragmentNotificationsBinding? = null
-    private val binding get() = _binding!!
-    private var adapter: GroupieAdapter = GroupieAdapter()
-    private var currentPage = 1
-    private var hasNextPage = false
+    private val viewModel: NotificationViewModel by viewModels()
+    private val adapter = GroupieAdapter()
     private var countResetCallback: ((NotificationType, Boolean) -> Unit)? = null
+
+    private val type: NotificationType
+        get() = requireArguments().getSerializableCompat<NotificationType>("type") as NotificationType
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
-    ): View {
-        _binding = FragmentNotificationsBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding?.notificationRecyclerView?.adapter = null
-        _binding = null
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        arguments?.let {
-            getID = it.getInt("id")
-            type = it.getSerializableCompat<NotificationType>("type") as NotificationType
-        }
-        binding.notificationRecyclerView.adapter = adapter
-        binding.notificationRecyclerView.layoutManager = LinearLayoutManager(context)
-        binding.notificationProgressBar.isVisible = true
-        binding.emptyTextView.text = getString(R.string.nothing_here)
-        viewLifecycleOwner.lifecycleScope.launch {
-            getList()
-            resetCountIfNeeded()
-
-            _binding?.notificationProgressBar?.isVisible = false
-        }
-        binding.notificationSwipeRefresh.setOnRefreshListener {
-            viewLifecycleOwner.lifecycleScope.launch {
-                adapter.clear()
-                currentPage = 1
-                resetCountIfNeeded()
-                getList()
-                _binding?.notificationSwipeRefresh?.isRefreshing = false
-            }
-        }
-        binding.notificationRecyclerView.addOnScrollListener(object :
-            RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                super.onScrolled(recyclerView, dx, dy)
-                if (shouldLoadMore()) {
-                    viewLifecycleOwner.lifecycleScope.launch {
-                        _binding?.notificationRefresh?.isVisible = true
-                        getList()
-                        _binding?.notificationRefresh?.isVisible = false
-                    }
-                }
-            }
-        })
-
-    }
-    private fun resetCountIfNeeded() {
-        if (type == ONE) return
-
-        when (type) {
-            USER -> {
-                PrefManager.setVal(PrefName.UnreadUserNotifications, 0)
-            }
-            MEDIA -> {
-                PrefManager.setVal(PrefName.UnreadMediaNotifications, 0)
-            }
-            SUBSCRIPTION -> {
-                PrefManager.setVal(PrefName.UnreadSubscriptionNotifications, 0)
-            }
-            COMMENT -> {
-                PrefManager.setVal(PrefName.UnreadCommentNotifications, 0)
-            }
-            ONE -> {}
-        }
-
-        countResetCallback?.invoke(type, true)
-    }
-    private suspend fun getList() {
-        val list = when (type) {
-            ONE -> getNotificationsFiltered(false) { it.id == getID }
-            MEDIA -> getNotificationsFiltered(type = true) { it.media != null || it.notificationType == ani.dantotsu.connections.anilist.api.NotificationType.MEDIA_DELETION.value }
-            USER -> getNotificationsFiltered { it.media == null && it.notificationType != ani.dantotsu.connections.anilist.api.NotificationType.RELATED_MEDIA_ADDITION.value }
-            SUBSCRIPTION -> getSubscriptions()
-            COMMENT -> getComments()
-        }
-
-        
-        adapter.addAll(list.map { NotificationItem(it, type, adapter, ::onClick) })
-        if (adapter.itemCount == 0) {
-            binding.emptyTextView.isVisible = true
-        }
-    }
-
-    private suspend fun getNotificationsFiltered(
-        reset: Boolean = true,
-        type: Boolean? = null,
-        filter: (Notification) -> Boolean
-    ): List<Notification> {
-        // opened cold from a notification: the saved sign-in isn't loaded yet
-        if (Anilist.token == null) Anilist.getSavedToken()
-        val userId =
-            Anilist.userid ?: PrefManager.getVal<String>(PrefName.AnilistUserId).toIntOrNull() ?: 0
-        val res = Anilist.query.getNotifications(userId, currentPage, reset, type)?.data?.page
-        currentPage = res?.pageInfo?.currentPage?.plus(1) ?: 1
-        hasNextPage = res?.pageInfo?.hasNextPage ?: false
-        return res?.notifications?.filter(filter) ?: listOf()
-    }
-
-    private fun getSubscriptions(): List<Notification> {
-        val list = PrefManager.getNullableVal<List<SubscriptionStore>>(
-            PrefName.SubscriptionNotificationStore,
-            null
-        ) ?: listOf()
-
-        return list
-            .sortedByDescending { (it.time / 1000L).toInt() }
-            .filter { it.image != null } // to remove old data
-            .map {
-                Notification(
-                    it.type,
-                    System.currentTimeMillis().toInt(),
-                    commentId = it.mediaId,
-                    mediaId = it.mediaId,
-                    notificationType = it.type,
-                    context = it.title + ": " + it.content,
-                    createdAt = (it.time / 1000L).toInt(),
-                    image = it.image,
-                    banner = it.banner ?: it.image
+    ): View = ComposeView(requireContext()).apply {
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        viewModel.start(type, requireArguments().getInt("id")) { countResetCallback?.invoke(type, true) }
+        setContent {
+            DantotsuTheme {
+                val state by viewModel.state.collectAsState()
+                val items by viewModel.items.collectAsState()
+                LaunchedEffect(items) { syncAdapter(items) }
+                GroupieList(
+                    adapter = adapter,
+                    loading = state.loading,
+                    refreshing = state.refreshing,
+                    loadingMore = state.loadingMore,
+                    emptyText = if (state.empty) getString(R.string.nothing_here) else null,
+                    onRefresh = { viewModel.refresh { countResetCallback?.invoke(type, true) } },
+                    onLoadMore = viewModel::loadMore,
                 )
             }
+        }
     }
 
-    private fun getComments(): List<Notification> {
-        val list = PrefManager.getNullableVal<List<CommentStore>>(
-            PrefName.CommentNotificationStore,
-            null
-        ) ?: listOf()
-        return list
-            .sortedByDescending { (it.time / 1000L).toInt() }
-            .map {
-                Notification(
-                    it.type.toString(),
-                    System.currentTimeMillis().toInt(),
-                    commentId = it.commentId,
-                    notificationType = it.type.toString(),
-                    mediaId = it.mediaId,
-                    context = it.title + "\n" + it.content,
-                    createdAt = (it.time / 1000L).toInt(),
-                )
-            }
-    }
-
-    private fun shouldLoadMore(): Boolean {
-        val layoutManager =
-            (binding.notificationRecyclerView.layoutManager as LinearLayoutManager).findLastVisibleItemPosition()
-        val adapter = binding.notificationRecyclerView.adapter
-
-        return hasNextPage && !binding.notificationRefresh.isVisible && adapter?.itemCount != 0 &&
-                layoutManager == adapter!!.itemCount - 1 &&
-                !binding.notificationRecyclerView.canScrollVertically(1)
+    /** Mirrors the view model's list into the Groupie adapter, appending when the list only grew. */
+    private fun syncAdapter(items: List<Notification>) {
+        val shown = adapter.itemCount
+        if (items.size < shown || shown == 0) adapter.clear()
+        val from = if (items.size < shown) 0 else adapter.itemCount
+        adapter.addAll(items.drop(from).map { NotificationItem(it, type, adapter, ::onClick) })
     }
 
     fun onClick(id: Int, optional: Int?, type: NotificationClickType) {
@@ -249,14 +112,8 @@ class NotificationFragment : Fragment() {
             ContextCompat.startActivity(requireContext(), it, null)
         }
     }
-    override fun onResume() {
-        super.onResume()
-        if (_binding != null) {
-            binding.root.requestLayout()
-        }
-    }
     fun onVisible() {
-        resetCountIfNeeded()
+        if (viewModel.resetCountIfNeeded()) countResetCallback?.invoke(type, true)
     }
     companion object {
         enum class NotificationClickType { USER, MEDIA, ACTIVITY, COMMENT, THREAD, UNDEFINED }
