@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.runtime.key
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -21,7 +22,9 @@ abstract class ComposeGroupieItem : Item<GroupieViewHolder>() {
     override fun bind(viewHolder: GroupieViewHolder, position: Int) {
         (viewHolder.itemView as ComposeView).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { DantotsuTheme { this@ComposeGroupieItem.Content() } }
+            // A recycled row must not keep the previous item's remembered state or nested views
+            // (a comment would show another comment's replies after sorting or filtering).
+            setContent { DantotsuTheme { key(this@ComposeGroupieItem) { this@ComposeGroupieItem.Content() } } }
         }
     }
 }
