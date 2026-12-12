@@ -32,7 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TriStateCheckbox
@@ -149,7 +149,9 @@ private fun SearchField(ui: SearchHeaderUi) {
     OutlinedTextField(
         value = ui.query,
         onValueChange = ui::userEdited,
-        modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium).height(56.dp).focusRequester(focus),
+        modifier = Modifier.fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (ui.showListOnly || ui.showAdult) 0.dp else 12.dp)
+            .height(64.dp).focusRequester(focus),
         singleLine = true,
         shape = RoundedCornerShape(28.dp),
         label = { Text(ui.hint) },
@@ -169,9 +171,10 @@ private fun SearchField(ui: SearchHeaderUi) {
             focusManager.clearFocus()
             keyboard?.hide()
         }),
-        colors = TextFieldDefaults.colors(
+        colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = colorResource(R.color.bg),
             unfocusedContainerColor = colorResource(R.color.bg),
+            unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
         ),
     )
 }

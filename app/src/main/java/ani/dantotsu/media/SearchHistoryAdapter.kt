@@ -101,6 +101,7 @@ class SearchHistoryAdapter(type: SearchType, private val searchClicked: (String)
             ) {
                 Text(
                     item, color = MaterialTheme.colorScheme.onBackground, fontSize = 15.sp,
+                    fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).clickable { searchClicked(item) },
                 )

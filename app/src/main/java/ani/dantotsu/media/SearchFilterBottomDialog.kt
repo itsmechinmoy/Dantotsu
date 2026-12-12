@@ -1,5 +1,10 @@
 package ani.dantotsu.media
 
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
 import android.os.Bundle
@@ -23,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -197,9 +201,19 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
                         ChipSection(stringResource(R.string.tags), Anilist.tags?.get(result.isAdult) ?: listOf(), selectedTags, exTags, tagGrid, { tagGrid = it }, tick) { tick++ }
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    OutlinedButton(onClick = { dismiss() }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.cancel)) }
-                    Button(onClick = { commit(true) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.apply)) }
+                HorizontalDivider()
+                // both were outlined buttons with a primaryContainer stroke
+                Row(Modifier.fillMaxWidth()) {
+                    listOf<Pair<Int, () -> Unit>>(R.string.cancel to { dismiss() }, R.string.apply to { commit(true) }).forEach { (label, action) ->
+                        OutlinedButton(
+                            onClick = action,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+                            modifier = Modifier.weight(1f).padding(8.dp).height(56.dp),
+                        ) {
+                            Text(stringResource(label), style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp))
+                        }
+                    }
                 }
             }
         }
@@ -228,7 +242,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
                 stringResource(R.string.filter),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 23.sp),
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 23.sp),
                 modifier = Modifier.weight(1f),
             )
             if (anilist) {
@@ -327,9 +341,15 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
         var open by rememberSaveable { mutableStateOf(false) }
         Box(modifier.padding(horizontal = 8.dp)) {
             OutlinedTextField(
-                value = value, onValueChange = {}, readOnly = true, singleLine = true,
+                value = value.uppercase(), onValueChange = {}, readOnly = true, singleLine = true,
                 label = { Text(label) }, modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(28.dp),
+                shape = RoundedCornerShape(16.dp),
+                textStyle = TextStyle(
+                    fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = open) },
+                colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer),
             )
             Box(Modifier.matchParentSize().clickable { open = true })
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -347,7 +367,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 32.dp, top = 8.dp, end = 32.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp), modifier = Modifier.weight(1f))
-            Text(stringResource(R.string.grid), color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp), modifier = Modifier.padding(end = 10.dp))
+            Text(stringResource(R.string.grid), color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp), modifier = Modifier.padding(end = 10.dp))
             Switch(checked = grid, onCheckedChange = onGrid)
         }
         if (grid) {
