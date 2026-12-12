@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.wrapContentHeight
 import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.BorderStroke
@@ -211,6 +212,11 @@ fun SearchSheet(
                 keyboardActions = KeyboardActions(onSearch = { onSearch() }),
                 textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                 shape = RoundedCornerShape(28.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.background,
+                    focusedContainerColor = MaterialTheme.colorScheme.background,
+                ),
                 modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp),
             )
             if (loading) {

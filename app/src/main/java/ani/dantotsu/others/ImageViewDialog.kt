@@ -1,5 +1,7 @@
 package ani.dantotsu.others
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
 import android.content.Context
@@ -118,8 +120,13 @@ class ImageViewDialog : ComposeBottomSheetFragment() {
         }
         val fade by animateFloatAsState(if (bitmap != null) 1f else 0f, tween(400), label = "imageFade")
 
-        SheetSurface {
-            Column(Modifier.fillMaxWidth()) {
+        SheetSurface(handle = false) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+                // bottom_sheet_image kept its handle closer to the edge than the other sheets
+                Box(
+                    Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally).size(width = 32.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary),
+                )
                 Text(
                     title,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -128,7 +135,7 @@ class ImageViewDialog : ComposeBottomSheetFragment() {
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp),
                 )
                 Box(
-                    Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium).padding(bottom = 72.dp).verticalScroll(rememberScrollState()),
+                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.medium),
                     contentAlignment = Alignment.Center,
                 ) {
                     val viewRef = remember { arrayOfNulls<SubsamplingScaleImageView>(1) }

@@ -59,13 +59,14 @@ class SearchBottomSheet : ComposeBottomSheetFragment() {
                             dismiss()
                         },
                         shape = RectangleShape,
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 32.dp),
                         modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).height(48.dp),
                     ) {
                         Text(
                             stringResource(label),
                             color = MaterialTheme.colorScheme.onBackground,
                             style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }
