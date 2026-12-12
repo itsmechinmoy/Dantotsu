@@ -1,5 +1,14 @@
 package ani.dantotsu.offline
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.Composable
+import androidx.compose.material3.Tab
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.foundation.layout.height
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -51,6 +60,7 @@ class OfflineFragment : Fragment() {
             setContent {
                 DantotsuTheme {
                     Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                        QueueTabs()
                         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
                             Text(
                                 stringResource(R.string.sad), color = MaterialTheme.colorScheme.primary,
@@ -84,6 +94,29 @@ class OfflineFragment : Fragment() {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /** The two "(WIP)" queue tabs the old screen showed along its top edge. */
+    @Composable
+    private fun QueueTabs() {
+        var selected by remember { mutableIntStateOf(0) }
+        PrimaryTabRow(selectedTabIndex = selected, containerColor = Color.Transparent) {
+            listOf(R.string.anime_queue, R.string.manga_queue).forEachIndexed { i, title ->
+                Tab(
+                    selected = selected == i,
+                    onClick = { selected = i },
+                    selectedContentColor = MaterialTheme.colorScheme.primary,
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.height(48.dp),
+                    text = {
+                        Text(
+                            stringResource(title).uppercase(),
+                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                        )
+                    },
+                )
             }
         }
     }

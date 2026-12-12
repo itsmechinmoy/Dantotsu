@@ -1,5 +1,6 @@
 package ani.dantotsu.offline
 
+import androidx.compose.ui.res.colorResource
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
 import android.content.Context
@@ -157,16 +158,20 @@ class OfflinePageHost(
                         trailingIcon = { Icon(painterResource(R.drawable.ic_round_search_24), null) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedContainerColor = glass, unfocusedContainerColor = glass,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
+                            unfocusedLabelColor = colorResource(R.color.bg_opp),
+                            focusedTrailingIconColor = colorResource(R.color.bg_opp),
+                            unfocusedTrailingIconColor = colorResource(R.color.bg_opp),
                         ),
                         modifier = Modifier.weight(1f).height(56.dp).padding(end = 8.dp),
                     )
                     Box(
                         Modifier.padding(top = 4.dp).size(52.dp).clip(CircleShape).background(glass)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                            .border(1.dp, MaterialTheme.colorScheme.primaryContainer, CircleShape)
                             .clickable { onAvatar() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(painterResource(avatarIcon), null, tint = MaterialTheme.colorScheme.onBackground)
+                        Icon(painterResource(avatarIcon), null, tint = colorResource(R.color.bg_opp))
                     }
                 }
                 Row(Modifier.fillMaxWidth().padding(horizontal = 32.dp), verticalAlignment = Alignment.CenterVertically) {
