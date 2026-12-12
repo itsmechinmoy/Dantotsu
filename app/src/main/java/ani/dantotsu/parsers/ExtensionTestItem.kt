@@ -1,5 +1,8 @@
 package ani.dantotsu.parsers
 
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -63,7 +66,8 @@ class ExtensionTestItem(
     @Composable
     override fun Content() {
         val context = LocalContext.current
-        Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.small).clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp)) {
+        // item_extension_test: a flat surface row, the results underneath and the spinner last
+        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).padding(vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AndroidView(
                     factory = { ctx -> ImageView(ctx) },
@@ -73,26 +77,32 @@ class ExtensionTestItem(
                         if (extension.icon != null) img.setImageDrawable(extension.icon)
                         else if (extension.iconUrl != null) Glide.with(img).load(extension.iconUrl).into(img)
                     },
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.padding(start = 10.dp, end = 3.dp).size(40.dp),
                 )
-                Text(extension.name, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
-                if (running) CircularProgressIndicator(Modifier.size(24.dp))
+                Text(
+                    extension.name, color = MaterialTheme.colorScheme.onSurface,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+                    modifier = Modifier.weight(1f).padding(start = 10.dp),
+                )
             }
-            listOf(pingLine, searchLine, episodeLine, serverLine).forEach { line ->
-                if (line != null) {
-                    Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            painterResource(if (line.ok) R.drawable.ic_circle_check else R.drawable.ic_circle_cancel), null,
-                            tint = if (line.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text(
-                            line.text, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp),
-                            color = if (line.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                        )
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                listOf(pingLine, searchLine, episodeLine, serverLine).forEach { line ->
+                    if (line != null) {
+                        val color = if (line.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        Row(Modifier.padding(start = 10.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painterResource(if (line.ok) R.drawable.ic_circle_check else R.drawable.ic_circle_cancel), null,
+                                tint = androidx.compose.ui.graphics.Color.Unspecified,
+                            )
+                            Text(
+                                line.text, color = color, modifier = Modifier.padding(start = 10.dp),
+                                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+                            )
+                        }
                     }
                 }
             }
+            if (running) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(vertical = 10.dp))
         }
     }
 

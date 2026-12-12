@@ -119,7 +119,7 @@ class ExtensionsActivity : AppCompatActivity() {
                                                 focus.clearFocus()
                                             },
                                             text = {
-                                                Text(name, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp))
+                                                Text(name.uppercase(), style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp))
                                             },
                                         )
                                     }
