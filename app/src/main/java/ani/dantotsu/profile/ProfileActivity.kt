@@ -1,5 +1,24 @@
 package ani.dantotsu.profile
 
+import ani.dantotsu.others.ImageViewDialog
+import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.statusBarHeight
+import ani.dantotsu.blurImage
+import com.flaviofaria.kenburnsview.KenBurnsView
+import android.widget.ImageView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Intent
 import android.os.Bundle
@@ -174,7 +193,11 @@ class ProfileActivity : AppCompatActivity() {
                     val visible = (placeable.height + offsetPx.toInt()).coerceAtLeast(0)
                     layout(placeable.width, visible) { placeable.place(0, offsetPx.toInt()) }
                 },
-            ) { ProfileHeader(user) }
+            ) {
+                // old onOffsetChanged: past 65% collapsed the header content slides off to the right
+                val collapsed by remember { derivedStateOf { headerPx > 0 && -offsetPx * 100 / headerPx >= 65 } }
+                ProfileHeader(user, collapsed)
+            }
             FragmentTabsHost(supportFragmentManager, 3, selected, Modifier.weight(1f).fillMaxWidth()) { i ->
                 createTab(i, user)
             }
@@ -188,25 +211,82 @@ class ProfileActivity : AppCompatActivity() {
         else -> ProfileFragment.newInstance(user)
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
     @Composable
-    private fun ProfileHeader(user: Query.UserProfile) {
+    private fun ProfileHeader(user: Query.UserProfile, collapsed: Boolean) {
         val profileState by viewModel.state.collectAsState()
         val context = this
         var menuOpen by rememberSaveable { mutableStateOf(false) }
+        val statusBar = with(LocalDensity.current) { statusBarHeight.toDp() }
+        val animated = remember { PrefManager.getVal<Boolean>(PrefName.BannerAnimations) }
+        val speed = remember { PrefManager.getVal<Float>(PrefName.AnimationSpeed) }
+        val slide by animateFloatAsState(if (collapsed) 1f else 0f, tween((200 * speed).toInt()), label = "profileSlide")
+        val slideOut = Modifier.graphicsLayer { translationX = slide * resources.displayMetrics.widthPixels }
+        val banner = user.bannerImage ?: user.avatar?.medium
         Column(Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth().height(200.dp + 28.dp)) {
-                NetworkImage(user.bannerImage ?: user.avatar?.medium, Modifier.fillMaxSize())
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background.copy(alpha = 0.9f)))
-                    )
+            Box(Modifier.fillMaxWidth().height(200.dp + statusBar)) {
+                AndroidView(
+                    factory = { ctx ->
+                        (if (animated) KenBurnsView(ctx) else ImageView(ctx)).apply {
+                            scaleType = ImageView.ScaleType.CENTER_CROP
+                            blurImage(this, banner)
+                        }
+                    },
+                    update = { (it as? KenBurnsView)?.run { if (collapsed) pause() else resume() } },
+                    modifier = Modifier.fillMaxSize(),
                 )
                 Box(
-                    Modifier.statusBarsPadding().padding(start = 20.dp, top = 20.dp).size(32.dp).clip(CircleShape)
-                        .background(colorResource(R.color.bg_opp)).clickable { onBackPressedDispatcher.onBackPressed() },
+                    Modifier.fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(listOf(colorResource(R.color.nav_bg_inv), MaterialTheme.colorScheme.background))
+                        )
+                        .combinedClickable(
+                            interactionSource = null, indication = null, onClick = {},
+                            onLongClick = { ImageViewDialog.newInstance(context, getString(R.string.banner, user.name), banner ?: "") },
+                        )
+                )
+                Column(
+                    Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp).then(slideOut),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Box(
+                        Modifier.size(82.dp).clip(CircleShape).combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                ImageViewDialog.newInstance(context, getString(R.string.avatar, user.name), user.avatar?.medium ?: "")
+                            },
+                        )
+                    ) {
+                        NetworkImage(user.avatar?.medium, Modifier.fillMaxSize())
+                    }
+                    Text(
+                        user.name, color = MaterialTheme.colorScheme.primary,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
+                        modifier = Modifier.padding(top = 10.dp).clickable { copyToClipboard(user.name, true) },
+                    )
+                    if (user.id != Anilist.userid && Anilist.userid != null) {
+                        OutlinedButton(
+                            onClick = { viewModel.onFollowClick(user) },
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = MaterialTheme.colorScheme.onPrimary,
+                                contentColor = colorResource(R.color.bg_opp),
+                            ),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary),
+                        ) {
+                            Text(
+                                stringResource(profileState.followLabel),
+                                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                            )
+                        }
+                    }
+                }
+                Box(
+                    Modifier.statusBarsPadding().padding(20.dp).size(32.dp).clip(CircleShape)
+                        .background(colorResource(R.color.nav_bg)).clickable { onBackPressedDispatcher.onBackPressed() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(painterResource(R.drawable.ic_round_close_24), null, tint = colorResource(R.color.bg), modifier = Modifier.size(24.dp))
+                    Icon(painterResource(R.drawable.ic_round_close_24), null, tint = colorResource(R.color.bg_opp), modifier = Modifier.size(24.dp))
                 }
                 Box(Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 20.dp, end = 16.dp)) {
                     Icon(
@@ -236,27 +316,13 @@ class ProfileActivity : AppCompatActivity() {
                         DropdownMenuItem(text = { Text("Block User") }, onClick = { menuOpen = false; confirmBlock(user) })
                     }
                 }
-                Column(
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(Modifier.size(82.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)) {
-                        NetworkImage(user.avatar?.medium, Modifier.fillMaxSize())
-                    }
-                    Text(
-                        user.name, color = MaterialTheme.colorScheme.onBackground, fontSize = 18.sp,
-                        modifier = Modifier.padding(top = 10.dp).clickable { copyToClipboard(user.name, true) },
-                    )
-                    if (user.id != Anilist.userid && Anilist.userid != null) {
-                        Button(onClick = { viewModel.onFollowClick(user) }, modifier = Modifier.padding(top = 4.dp)) { Text(stringResource(profileState.followLabel)) }
-                    }
-                }
             }
             Surface(
                 shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 4.dp).offset28(),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 2.dp).then(slideOut),
             ) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
                     Counter(profileState.followerCount, stringResource(R.string.followers), Modifier.weight(1f)) {
                         ContextCompat.startActivity(
                             context,
@@ -264,6 +330,7 @@ class ProfileActivity : AppCompatActivity() {
                             null
                         )
                     }
+                    CounterDivider()
                     Counter(profileState.followingCount, stringResource(R.string.following), Modifier.weight(1f)) {
                         ContextCompat.startActivity(
                             context,
@@ -271,6 +338,7 @@ class ProfileActivity : AppCompatActivity() {
                             null
                         )
                     }
+                    CounterDivider()
                     Counter(user.statistics?.anime?.count ?: 0, stringResource(R.string.anime), Modifier.weight(1f)) {
                         ContextCompat.startActivity(
                             context,
@@ -278,6 +346,7 @@ class ProfileActivity : AppCompatActivity() {
                             null
                         )
                     }
+                    CounterDivider()
                     Counter(user.statistics?.manga?.count ?: 0, stringResource(R.string.manga), Modifier.weight(1f)) {
                         ContextCompat.startActivity(
                             context,
@@ -290,21 +359,17 @@ class ProfileActivity : AppCompatActivity() {
         }
     }
 
-    /** The counters card overlaps the banner's bottom edge by 28dp. */
-    private fun Modifier.offset28(): Modifier = this.layout { measurable, constraints ->
-        val p = measurable.measure(constraints)
-        val up = 28.dp.roundToPx()
-        layout(p.width, p.height - up) { p.place(0, -up) }
+    @Composable
+    private fun CounterDivider() {
+        Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
     }
 
     @Composable
     private fun Counter(count: Int, label: String, modifier: Modifier, onClick: () -> Unit) {
+        val style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
         Column(modifier.clickable(onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                count.toString(), color = MaterialTheme.colorScheme.onSurface,
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-            )
-            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            Text(count.toString(), color = MaterialTheme.colorScheme.primary, style = style)
+            Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = style)
         }
     }
 
