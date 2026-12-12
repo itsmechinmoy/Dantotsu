@@ -1,5 +1,22 @@
 package ani.dantotsu.others.calc
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
+import android.content.res.Configuration
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -26,7 +43,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -64,65 +80,93 @@ class CalcActivity : AppCompatActivity() {
 
         setContent {
             DantotsuTheme {
-                val scope = rememberCoroutineScope()
-                val secondary = MaterialTheme.colorScheme.secondary
-                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Text(
-                            display, color = MaterialTheme.colorScheme.onBackground,
-                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 48.sp),
-                        )
-                        Text(binary, color = MaterialTheme.colorScheme.onBackground, style = TextStyle(fontFamily = PoppinsFamily, fontSize = 28.sp))
-                        Text(hex, color = MaterialTheme.colorScheme.onBackground, style = TextStyle(fontFamily = PoppinsFamily, fontSize = 28.sp))
+                val operatorColor = MaterialTheme.colorScheme.secondary
+                val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+                val screen = Modifier.fillMaxSize().background(colorResource(R.color.bg)).statusBarsPadding().navigationBarsPadding()
+                if (landscape) {
+                    Row(screen, verticalAlignment = Alignment.CenterVertically) {
+                        Displays(Modifier.weight(1f).align(Alignment.Top).padding(top = 16.dp), margin = 16.dp, mainLines = 2)
+                        Keypad(overridePassword, operatorColor)
                     }
-                    Column(Modifier.weight(1f)) {}
-                    Column(Modifier.fillMaxWidth().padding(8.dp)) {
-                        KeyRow("7", "8", "9", "÷") { press(it, secondary) }
-                        KeyRow("4", "5", "6", "×") { press(it, secondary) }
-                        KeyRow("1", "2", "3", "−") { press(it, secondary) }
-                        KeyRow("0", ".", "⌫", "+") { press(it, secondary) }
-                        Row(Modifier.fillMaxWidth()) {
-                            Button(
-                                onClick = {},
-                                shape = RoundedCornerShape(24.dp),
-                                modifier = Modifier.weight(1f).height(64.dp).padding(4.dp).pointerInput(overridePassword) {
-                                    detectTapGestures(
-                                        onPress = {
-                                            val job = if (overridePassword) scope.launch { delay(10000); success() } else null
-                                            tryAwaitRelease()
-                                            job?.cancel()
-                                        },
-                                        onTap = { press("C", secondary) },
-                                    )
-                                },
-                            ) { KeyLabel("C") }
-                            Button(
-                                onClick = { press("=", secondary) },
-                                shape = RoundedCornerShape(24.dp),
-                                modifier = Modifier.weight(1f).height(64.dp).padding(4.dp),
-                            ) { KeyLabel("=") }
-                        }
+                } else {
+                    Column(screen.padding(top = 64.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                        Displays(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 32.dp), margin = 32.dp, mainLines = 1)
+                        Box(Modifier.weight(1f))
+                        Box(Modifier.padding(bottom = 32.dp)) { Keypad(overridePassword, operatorColor) }
                     }
                 }
             }
         }
     }
 
-    @androidx.compose.runtime.Composable
-    private fun KeyLabel(text: String) {
-        Text(text, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Medium, fontSize = 20.sp))
+    /** The old display, binary and hex read-outs: one surfaceVariant block rounded at both ends. */
+    @Composable
+    private fun Displays(modifier: Modifier, margin: Dp, mainLines: Int) {
+        Column(modifier) {
+            Readout(display, 48, mainLines, margin, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            Box(Modifier.height(2.dp))
+            Readout(AnnotatedString(binary), 28, 2, margin, RectangleShape)
+            Box(Modifier.height(2.dp))
+            Readout(AnnotatedString(hex), 28, 2, margin, RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))
+        }
     }
 
-    @androidx.compose.runtime.Composable
-    private fun KeyRow(a: String, b: String, c: String, d: String, onKey: (String) -> Unit) {
-        Row(Modifier.fillMaxWidth()) {
-            listOf(a, b, c, d).forEach { key ->
-                Button(
-                    onClick = { onKey(key) },
-                    shape = RoundedCornerShape(24.dp),
-                    modifier = Modifier.weight(1f).height(64.dp).padding(4.dp),
-                ) { KeyLabel(key) }
+    @Composable
+    private fun Readout(text: AnnotatedString, size: Int, lines: Int, margin: Dp, shape: Shape) {
+        BasicText(
+            text,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = margin).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant),
+            style = TextStyle(fontFamily = PoppinsFamily, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End),
+            maxLines = lines,
+            autoSize = TextAutoSize.StepBased(10.sp, size.sp, 2.sp),
+        )
+    }
+
+    /** Four 70x64dp keys a row, 16dp apart, then C and a full-width equals key. */
+    @Composable
+    private fun Keypad(overridePassword: Boolean, operatorColor: Color) {
+        val scope = rememberCoroutineScope()
+        Column(Modifier.width(328.dp)) {
+            listOf(listOf("7", "8", "9", "\u00f7"), listOf("4", "5", "6", "\u00d7"), listOf("1", "2", "3", "\u2212"), listOf("0", ".", "\u232b", "+")).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    row.forEachIndexed { index, key ->
+                        Key(key, operator = index == 3, modifier = Modifier.width(70.dp).clickable { press(key, operatorColor) })
+                    }
+                }
             }
+            Row(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Key(
+                    "C", operator = true,
+                    modifier = Modifier.width(70.dp).pointerInput(overridePassword) {
+                        detectTapGestures(
+                            onPress = {
+                                val job = if (overridePassword) scope.launch { delay(10000); success() } else null
+                                tryAwaitRelease()
+                                job?.cancel()
+                            },
+                            onTap = { press("C", operatorColor) },
+                        )
+                    },
+                )
+                Key("=", operator = true, modifier = Modifier.weight(1f).clickable { press("=", operatorColor) })
+            }
+        }
+    }
+
+    /** A MaterialButton as styled before: 6dp insets, 16dp corners and the label bottom-end. */
+    @Composable
+    private fun Key(label: String, operator: Boolean, modifier: Modifier) {
+        val colors = MaterialTheme.colorScheme
+        Box(
+            Modifier.height(64.dp).padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp))
+                .background(if (operator) colors.primary else colors.surfaceVariant).then(modifier).height(52.dp),
+            contentAlignment = Alignment.BottomEnd,
+        ) {
+            Text(
+                label, color = if (operator) colors.onPrimary else colors.onSurfaceVariant,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+                modifier = Modifier.padding(end = 24.dp, bottom = 8.dp),
+            )
         }
     }
 
