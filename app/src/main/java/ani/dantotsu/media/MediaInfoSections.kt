@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -127,23 +129,24 @@ fun ChipSection(title: String, chips: List<InfoChip>, titleIcon: Int? = null, on
             InfoHeading(title)
             if (titleIcon != null) Icon(painterResource(titleIcon), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(20.dp))
         }
-        FlowRow(
-            Modifier.padding(horizontal = 28.dp),
+        // old item_title_chipgroup: a single horizontally scrolling ChipGroup of Material chips
+        Row(
+            Modifier.padding(bottom = 8.dp).horizontalScroll(rememberScrollState()).padding(horizontal = 28.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             chips.forEach { chip ->
                 Row(
-                    Modifier.alpha(chip.alpha).padding(vertical = 2.dp).clip(RoundedCornerShape(8.dp))
-                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)), RoundedCornerShape(8.dp))
+                    Modifier.alpha(chip.alpha).padding(horizontal = 4.dp).height(32.dp).clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer), RoundedCornerShape(8.dp))
                         .combinedClickable(onClick = { chip.onClick?.invoke() }, onLongClick = chip.onLongClick)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (chip.icon != null) {
-                        Icon(painterResource(chip.icon), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 6.dp).size(16.dp))
+                        Icon(painterResource(chip.icon), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 6.dp).size(18.dp))
                     }
-                    Text(chip.text, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+                    Text(chip.text, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp))
                 }
             }
         }
