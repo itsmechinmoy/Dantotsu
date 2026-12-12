@@ -3,6 +3,7 @@ package ani.dantotsu.parsers
 import android.content.Context
 import ani.dantotsu.FileUrl
 import ani.dantotsu.currContext
+import ani.dantotsu.media.Media
 import ani.dantotsu.media.MediaNameAdapter
 import ani.dantotsu.media.SubtitleDownloader
 import ani.dantotsu.media.anime.EpisodeAudioHelper
@@ -10,6 +11,10 @@ import ani.dantotsu.media.manga.ImageData
 import ani.dantotsu.media.manga.MangaCache
 import ani.dantotsu.snackString
 import ani.dantotsu.util.Logger
+import io.github.exttracker.AnimeTrackerSearchSource
+import io.github.exttracker.TrackerSearchSource
+import io.github.exttracker.Trackers
+import kotlinx.coroutines.CancellationException
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
@@ -436,6 +441,23 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
         return VideoServerPassthrough(server)
     }
 
+    override suspend fun autoSearch(mediaObj: Media): ShowResponse? {
+        loadSavedShowResponse(mediaObj.id)?.let { return super.autoSearch(mediaObj) }
+        val source = (extension.sources.getOrNull(sourceLanguage)
+            ?: extension.sources.firstOrNull()) as? AnimeTrackerSearchSource
+        if (source != null) {
+            setUserText("Searching by tracker : ${mediaObj.mainName()}")
+            val match = searchByTrackers(mediaObj, source.supportedTrackers) { tracker, externalId ->
+                convertAnimesPageToShowResponse(source.getAnimeByTrackerId(tracker, externalId, 1))
+            }
+            if (match != null) {
+                saveShowResponse(mediaObj.id, match)
+                return match
+            }
+        }
+        return super.autoSearch(mediaObj)
+    }
+
     override suspend fun search(query: String): List<ShowResponse> {
         val source = (extension.sources.getOrNull(sourceLanguage)
             ?: extension.sources.firstOrNull()) as? AnimeCatalogueSource
@@ -742,6 +764,24 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
                 emptyList()
             }
         }
+    }
+
+    override suspend fun autoSearch(mediaObj: Media): ShowResponse? {
+        mediaObj.selected?.langIndex?.let { sourceLanguage = it }
+        loadSavedShowResponse(mediaObj.id)?.let { return super.autoSearch(mediaObj) }
+        val source = (extension.sources.getOrNull(sourceLanguage)
+            ?: extension.sources.firstOrNull()) as? TrackerSearchSource
+        if (source != null) {
+            setUserText("Searching by tracker : ${mediaObj.mainName()}")
+            val match = searchByTrackers(mediaObj, source.supportedTrackers) { tracker, externalId ->
+                convertMangasPageToShowResponse(source.getMangaByTrackerId(tracker, externalId, 1))
+            }
+            if (match != null) {
+                saveShowResponse(mediaObj.id, match)
+                return match
+            }
+        }
+        return super.autoSearch(mediaObj)
     }
 
     override suspend fun search(query: String): List<ShowResponse> {
@@ -1156,4 +1196,39 @@ private suspend fun AnimeSource.getSeasonListCompat(anime: SAnime): List<SAnime>
     } catch (_: Throwable) {
         runCatching { getSeasonList(anime) }.getOrDefault(emptyList())
     }
+}
+
+private suspend fun searchByTrackers(
+    mediaObj: Media,
+    supportedTrackers: Set<String>,
+    lookup: suspend (tracker: String, externalId: String) -> List<ShowResponse>,
+): ShowResponse? {
+    val knownTrackers = buildMap {
+        if (mediaObj.id > 0) put(Trackers.ANILIST, mediaObj.id.toString())
+        mediaObj.idMAL?.takeIf { it > 0 }?.let { put(Trackers.MYANIMELIST, it.toString()) }
+    }
+    if (knownTrackers.isEmpty() || supportedTrackers.isEmpty()) return null
+
+    var attempts = 0
+    for (tracker in supportedTrackers) {
+        val externalId = knownTrackers[tracker] ?: continue
+        if (attempts >= 2) break
+        attempts++
+        try {
+            Logger.log("Tracker search: trying $tracker=$externalId")
+            val results = withContext(Dispatchers.IO) { lookup(tracker, externalId) }
+            if (results.isNotEmpty()) {
+                val first = results.first()
+                Logger.log("Tracker search ($tracker=$externalId) matched: ${first.name} (${first.link})")
+                return first
+            }
+            Logger.log("Tracker search ($tracker=$externalId): no match")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.log("Tracker search ($tracker=$externalId) failed: $e")
+            break
+        }
+    }
+    return null
 }

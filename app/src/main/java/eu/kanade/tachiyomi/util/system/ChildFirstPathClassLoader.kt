@@ -21,6 +21,10 @@ class ChildFirstPathClassLoader(
     private val systemClassLoader: ClassLoader? = getSystemClassLoader()
 
     override fun loadClass(name: String?, resolve: Boolean): Class<*> {
+        if (name != null && name.startsWith("io.github.exttracker.")) {
+            return super.loadClass(name, resolve)
+        }
+
         var c = findLoadedClass(name)
 
         if (c == null && systemClassLoader != null) {
