@@ -1,12 +1,16 @@
 package ani.dantotsu.home
 
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
 import android.content.Intent
 import android.view.ViewGroup
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,31 +75,37 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
             val context = LocalContext.current
             Column(Modifier.fillMaxWidth()) {
                 TrendingHeader(header, isAnime = true, ready = readyState)
-                Row(
-                    Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp)) {
                     listOf(R.string.previous_season, R.string.this_season, R.string.next_season).forEachIndexed { i, res ->
-                        Text(
-                            stringResource(res), color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp,
-                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                                .combinedClickable(onClick = { onSeasonClick(i) }, onLongClick = { onSeasonLongClick(i) })
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
+                        // Material chip: 48dp touch height around a 32dp outlined chip
+                        Box(Modifier.height(48.dp).padding(end = 8.dp), contentAlignment = Alignment.Center) {
+                            Box(
+                                Modifier.height(32.dp).clip(RoundedCornerShape(8.dp))
+                                    .border(1.dp, MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
+                                    .combinedClickable(onClick = { onSeasonClick(i) }, onLongClick = { onSeasonLongClick(i) })
+                                    .padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    stringResource(res), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                                )
+                            }
+                        }
                     }
                 }
-                Column(Modifier.padding(horizontal = 24.dp)) {
-                    WideBannerCard(
+                BannerPair {
+                    BannerCard(
                         stringResource(R.string.genres),
                         "https://s4.anilist.co/file/anilistcdn/media/anime/banner/16498-8jpFCOcDmneX.jpg",
+                        0.75f, FirstBannerMargins,
                     ) {
                         ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "ANIME"), null)
                     }
-                    WideBannerCard(
+                    BannerCard(
                         stringResource(R.string.release_calendar),
                         "https://s4.anilist.co/file/anilistcdn/media/anime/banner/125367-hGPJLSNfprO3.jpg",
-                        Modifier.padding(bottom = 8.dp),
+                        0.75f, SecondBannerMargins,
                     ) {
                         ContextCompat.startActivity(context, Intent(context, CalendarActivity::class.java), null)
                     }

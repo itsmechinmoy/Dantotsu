@@ -1,5 +1,10 @@
 package ani.dantotsu.home
 
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.view.HapticFeedbackConstants
@@ -101,7 +106,7 @@ fun HomeRowSection(row: HomeRow) {
             )
             if (adapter != null) {
                 Icon(
-                    painterResource(R.drawable.ic_round_arrow_forward_ios_24), null, tint = MaterialTheme.colorScheme.onBackground,
+                    painterResource(eltos.simpledialogfragment.R.drawable.ic_arrow_forward), null, tint = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(end = 12.dp).clickable {
                         MediaListViewActivity.passedMedia = ArrayList(row.media)
                         ContextCompat.startActivity(context, Intent(context, MediaListViewActivity::class.java).putExtra("title", row.title), null)
@@ -110,7 +115,7 @@ fun HomeRowSection(row: HomeRow) {
             }
         }
         if (adapter == null) {
-            Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(32.dp)) }
+            Box(Modifier.fillMaxWidth().height(250.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(48.dp)) }
         } else {
             AndroidView(
                 factory = { ctx ->
@@ -129,20 +134,34 @@ fun HomeRowSection(row: HomeRow) {
     }
 }
 
+/** One of the two side-by-side banner buttons under the header (72dp, dimmed image, caps title, underline). */
 @Composable
-fun WideBannerCard(title: String, image: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun RowScope.BannerCard(title: String, image: String, dim: Float, margins: PaddingValues, onClick: () -> Unit) {
     Box(
-        modifier.fillMaxWidth().padding(MaterialTheme.padding.small).height(72.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        Modifier.weight(1f, fill = false).widthIn(max = 272.dp).fillMaxWidth().padding(margins)
+            .height(72.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         NetworkImage(image, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.75f)))
+        Box(Modifier.fillMaxSize().background(colorResource(R.color.bg_black).copy(alpha = dim)))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, color = Color.White, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp))
-            Box(Modifier.size(width = 64.dp, height = 2.dp).background(MaterialTheme.colorScheme.secondary))
+            Text(
+                title.uppercase(), color = colorResource(R.color.bg_white),
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+            )
+            Box(Modifier.size(width = 64.dp, height = 2.dp).background(MaterialTheme.colorScheme.primary))
         }
     }
 }
+
+/** The old ConstraintLayout chain: two cards next to each other, the second with a 16dp bottom margin. */
+@Composable
+fun BannerPair(content: @Composable RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly, content = content)
+}
+
+val FirstBannerMargins = PaddingValues(start = 8.dp, top = 12.dp, end = 8.dp, bottom = 12.dp)
+val SecondBannerMargins = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 16.dp)
 
 @Composable
 fun PopularHeader(title: String, includeList: Boolean, visible: Boolean, onChange: (Boolean) -> Unit) {
@@ -174,9 +193,17 @@ fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean) {
     val density = LocalDensity.current
     val statusBar = with(density) { statusBarHeight.toDp() }
     val haptics = LocalHapticFeedback.current
-    val glass = MaterialTheme.colorScheme.background.copy(alpha = 0.16f)
+    val glass = MaterialTheme.colorScheme.background.copy(alpha = 0x28 / 255f)
     val compactBottom = remember { PrefManager.getVal<Boolean>(PrefName.SmallView) }
-    Box(Modifier.fillMaxWidth().padding(bottom = if (compactBottom) 0.dp else 16.dp)) {
+    // old layout_trending: 16dp below the pager, or pulled up 108dp for the compact carousel
+    val bottom = if (compactBottom) (-108).dp else 16.dp
+    Box(
+        Modifier.fillMaxWidth().layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            val height = (placeable.height + bottom.roundToPx()).coerceAtLeast(0)
+            layout(placeable.width, height) { placeable.place(0, 0) }
+        },
+    ) {
         AndroidView(
             factory = { ctx -> ViewPager2(ctx).also { state.viewPager = it } },
             update = { pager ->
@@ -185,10 +212,10 @@ fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean) {
             },
             modifier = Modifier.fillMaxWidth().height(464.dp + statusBar),
         )
-        Row(Modifier.padding(MaterialTheme.padding.extraLarge).padding(top = statusBar), verticalAlignment = Alignment.Top) {
+        Row(Modifier.padding(32.dp).padding(top = statusBar), verticalAlignment = Alignment.Top) {
             Box(
                 Modifier.weight(1f).height(56.dp).padding(end = 8.dp).clip(RoundedCornerShape(28.dp)).background(glass)
-                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(28.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(28.dp))
                     .clickable {
                         val type = if (isAnime) "ANIME" else "MANGA"
                         if (PrefManager.getVal(PrefName.AniMangaSearchDirect) && HomePageAdapterHelper.isCurrentServiceLoggedIn()) {
@@ -200,12 +227,12 @@ fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean) {
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Text(
-                    stringResource(R.string.search), color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                    stringResource(R.string.search), color = colorResource(R.color.bg_opp),
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                     modifier = Modifier.padding(start = 20.dp),
                 )
                 Icon(
-                    painterResource(R.drawable.ic_round_search_24), null, tint = MaterialTheme.colorScheme.onBackground,
+                    painterResource(R.drawable.ic_round_search_24), null, tint = colorResource(R.color.bg_opp),
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
                 )
             }

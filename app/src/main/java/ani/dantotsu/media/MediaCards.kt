@@ -215,7 +215,7 @@ fun MediaCompactCard(
     val ongoing = media.status == stringResource(R.string.status_releasing)
     Column(
         modifier
-            .width(140.dp)
+            .width(114.dp) // item_media_compact: 146dp frame with -16dp side margins
             .combinedClickable(
                 enabled = !skeleton,
                 onClick = { openMediaDetails(activity, media, cover) },
@@ -236,7 +236,7 @@ fun MediaCompactCard(
             if (ongoing && !skeleton) OngoingDot(Modifier.align(Alignment.BottomStart))
         }
         if (!skeleton && media.relation != null) RelationRow(media)
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp)) {
+        Column(Modifier.width(108.dp).padding(bottom = 10.dp)) {
             if (skeleton) CompactSkeletonText() else CompactCardText(media, fav, showCalendarStreams)
         }
     }
@@ -263,7 +263,7 @@ private fun UnreadBadge(media: Media, modifier: Modifier) {
 @Composable
 private fun RelationRow(media: Media) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 4.dp).alpha(0.58f),
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 4.dp).alpha(0.58f),
         horizontalArrangement = Arrangement.End,
         verticalAlignment = Alignment.CenterVertically,
     ) {

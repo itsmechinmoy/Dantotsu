@@ -1,5 +1,7 @@
 package ani.dantotsu.media.anime
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
 import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -122,7 +124,7 @@ class TrackGroupDialogFragment(
     private fun TrackItem(label: String, selected: Boolean, onClick: () -> Unit) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            color = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF424242) else Color.White,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(48.dp).clickable(onClick = onClick),
         ) {
             Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {

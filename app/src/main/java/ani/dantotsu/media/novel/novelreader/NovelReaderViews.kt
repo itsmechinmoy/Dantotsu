@@ -1,5 +1,7 @@
 package ani.dantotsu.media.novel.novelreader
 
+import androidx.cardview.widget.CardView
+import android.view.ContextThemeWrapper
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -39,10 +41,11 @@ class NovelReaderViews(private val context: Context) {
         width: Int = 48,
         height: Int = 48,
         tint: Int? = Color.WHITE,
-        transparentBg: Boolean = true
+        transparentBg: Boolean = true,
+        fit: Boolean = false,
     ) = ImageButton(context).apply {
         setImageResource(iconRes)
-        scaleType = ImageView.ScaleType.FIT_CENTER
+        scaleType = if (fit) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER
         if (transparentBg) {
             val out = TypedValue()
             context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, out, true)
@@ -81,10 +84,11 @@ class NovelReaderViews(private val context: Context) {
     }
     val novelReaderDownload = iconButton(R.drawable.ic_download_24, tint = null).apply {
         visibility = View.GONE
+        layoutParams = LinearLayout.LayoutParams(wrap, dp(48))
     }
-    val novelReaderTts = iconButton(R.drawable.ic_round_volume_up_24)
-    val novelReaderAutoScroll = iconButton(R.drawable.ic_round_swipe_vertical_24)
-    val novelReaderSettings = iconButton(R.drawable.ic_round_settings_24)
+    val novelReaderTts = iconButton(R.drawable.ic_round_volume_up_24, fit = true)
+    val novelReaderAutoScroll = iconButton(R.drawable.ic_round_swipe_vertical_24, fit = true)
+    val novelReaderSettings = iconButton(R.drawable.ic_round_settings_24, fit = true)
     val novelReaderSource = TextView(context).apply {
         typeface = font(R.font.poppins_bold)
         textAlignment = View.TEXT_ALIGNMENT_VIEW_END
@@ -152,7 +156,7 @@ class NovelReaderViews(private val context: Context) {
     }
     val novelReaderTtsStop = iconButton(R.drawable.ic_round_close_24, 36, 36, Color.parseColor("#FF5252"))
 
-    val novelReaderTtsCard = MaterialCardView(context).apply {
+    val novelReaderTtsCard = CardView(context).apply {
         setCardBackgroundColor(Color.parseColor("#E618181B"))
         radius = 24 * density
         cardElevation = 8 * density
@@ -179,7 +183,7 @@ class NovelReaderViews(private val context: Context) {
         textSize = 12f
         layoutParams = LinearLayout.LayoutParams(wrap, wrap).apply { gravity = Gravity.CENTER_HORIZONTAL }
     }
-    val novelReaderSlider = Slider(context).apply {
+    val novelReaderSlider = Slider(ContextThemeWrapper(context, R.style.ThemeOverlay_Dantotsu_ReaderSlider)).apply {
         valueFrom = 0f
         valueTo = 1f
         labelBehavior = LabelFormatter.LABEL_FLOATING
@@ -213,6 +217,7 @@ class NovelReaderViews(private val context: Context) {
         ellipsize = android.text.TextUtils.TruncateAt.END
         typeface = font(R.font.poppins_bold)
         maxLines = 1
+        isElegantTextHeight = true
         setTextColor(Color.WHITE)
         if (end) textAlignment = View.TEXT_ALIGNMENT_VIEW_END
         layoutParams = LinearLayout.LayoutParams(match, wrap)

@@ -60,7 +60,7 @@ data class OfflineCardData(
 
 @Composable
 fun OfflineCompactCard(d: OfflineCardData) {
-    Column(Modifier.width(140.dp).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.width(114.dp).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
             Surface(shape = RoundedCornerShape(16.dp), shadowElevation = 4.dp) {
                 Box {

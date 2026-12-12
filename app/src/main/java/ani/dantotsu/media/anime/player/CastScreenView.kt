@@ -1,5 +1,19 @@
 package ani.dantotsu.media.anime.player
 
+import com.google.android.material.slider.Slider
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.rememberUpdatedState
+import android.content.res.ColorStateList
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Card
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
 import ani.dantotsu.ui.theme.padding
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
@@ -27,7 +41,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -101,103 +114,221 @@ class CastScreenView(
         }
     }
 
+    private fun poppins(weight: FontWeight, size: Int) = TextStyle(fontFamily = PoppinsFamily, fontWeight = weight, fontSize = size.sp)
+
+    /** layout_cast_screen, portrait and landscape. */
     @Composable
     private fun Screen() {
-        Column(
-            Modifier.fillMaxSize().background(Color(0xFF141416)).clickable(enabled = true, onClick = {}).systemBarsPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val root = Modifier.fillMaxSize().background(Color(0xFF141416)).clickable(onClick = {}).systemBarsPadding()
+        if (landscape) LandscapeScreen(root) else PortraitScreen(root)
+    }
+
+    @Composable
+    private fun PortraitScreen(modifier: Modifier) {
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconAction(R.drawable.ic_round_arrow_back_ios_new_24, 48) { activity.onBackPressedDispatcher.onBackPressed() }
-                Row(Modifier.weight(1f).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_round_cast_24), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-                    Text(
-                        deviceName, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 8.dp),
-                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
-                    )
-                }
+                BackButton()
+                DeviceName(Modifier.weight(1f).padding(horizontal = 8.dp), 22, 16)
                 IconAction(R.drawable.ic_round_close_24, 48) { castManager.disconnect() }
             }
-            Spacer(Modifier.weight(1f))
-            Box(
-                Modifier.size(width = 140.dp, height = 200.dp).clip(RoundedCornerShape(14.dp))
-                    .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(14.dp)),
-            ) {
-                if (coverUrl.isNullOrBlank()) {
-                    Icon(painterResource(R.drawable.ic_dantotsu_round), null, tint = Color.Unspecified, modifier = Modifier.fillMaxSize())
-                } else {
-                    NetworkImage(coverUrl, Modifier.fillMaxSize())
+            Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Cover(Modifier.padding(top = 16.dp).size(width = 140.dp, height = 200.dp))
+                Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Title(2, 18, Modifier)
+                    Subtitle(14, Modifier.padding(top = 2.dp))
                 }
             }
-            Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    title, color = Color.White, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp),
-                )
-                Text(
-                    subtitle, color = Color(0xB3FFFFFF), textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            Column(
-                Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium).clip(RoundedCornerShape(24.dp)).background(Color(0x14FFFFFF)).padding(MaterialTheme.padding.medium),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                if (skipIntroVisible) {
-                    Button(onClick = onSkipIntroClick, modifier = Modifier.height(38.dp)) { Text(skipIntroText, fontSize = 12.sp) }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    IconAction(R.drawable.ic_round_skip_previous_24, 48) { onPreviousClick() }
-                    IconAction(R.drawable.ic_round_fast_rewind_24, 48) { onSeekTo((castManager.currentPositionMs - 10_000L).coerceAtLeast(0L)) }
-                    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
-                        if (buffering) {
-                            CircularProgressIndicator(Modifier.size(36.dp), color = Color.White)
-                        } else {
-                            IconAction(if (playing) R.drawable.ic_round_pause_24 else R.drawable.ic_round_play_arrow_24, 64) { onPlayPauseClick() }
-                        }
-                    }
-                    IconAction(R.drawable.ic_round_fast_forward_24, 48) {
-                        onSeekTo(
-                            if (currentDurationMs > 0) (castManager.currentPositionMs + 10_000L).coerceAtMost(currentDurationMs)
-                            else castManager.currentPositionMs + 10_000L
-                        )
-                    }
-                    IconAction(R.drawable.ic_round_skip_next_24, 48) { onNextClick() }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(timeCurrent, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.width(54.dp))
-                    Slider(
-                        value = progress, valueRange = 0f..100f, modifier = Modifier.weight(1f),
-                        onValueChange = {
-                            isUserSeeking = true
-                            progress = it
-                            if (currentDurationMs > 0) timeCurrent = formatTime((it / 100f * currentDurationMs).toLong())
-                        },
-                        onValueChangeFinished = {
-                            onSeekTo((progress / 100f * currentDurationMs).toLong())
-                            isUserSeeking = false
-                        },
-                    )
-                    Text(timeDuration, color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.width(54.dp))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    IconAction(R.drawable.ic_round_video_library_24, 44) { onPlaylistClick() }
-                    IconAction(R.drawable.ic_round_slow_motion_video_24, 44) { onSpeedClick() }
-                    IconAction(R.drawable.ic_round_subtitles_24, 44) { onSubtitlesClick() }
-                    IconAction(R.drawable.ic_round_audiotrack_24, 44) { onAudioClick() }
-                    IconAction(R.drawable.ic_round_high_quality_24, 44) { onQualityClick() }
-                    IconAction(R.drawable.ic_round_accessible_forward_24, 44) { onCustomSkipClick() }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_round_volume_up_24), null, tint = Color.White, modifier = Modifier.size(22.dp))
-                    Slider(
-                        value = volume, valueRange = 0f..100f, modifier = Modifier.weight(1f).padding(start = 8.dp),
-                        onValueChange = { volume = it; castManager.setRemoteVolume(it / 100f) },
-                    )
-                }
+            Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (skipIntroVisible) SkipIntro(38, Modifier.align(Alignment.End).padding(bottom = 8.dp))
+                PlaybackRow(sideGap = 12, playSize = 64, playMargin = 16, playPadding = 14)
+                SeekRow(Modifier.padding(top = 8.dp))
+                ActionsRow(8, Modifier.padding(top = 4.dp))
+                VolumeRow(Modifier.padding(top = 6.dp).padding(horizontal = 8.dp).padding(start = 4.dp))
             }
         }
+    }
+
+    @Composable
+    private fun LandscapeScreen(modifier: Modifier) {
+        Row(modifier) {
+            Column(Modifier.fillMaxWidth(0.38f).fillMaxHeight().padding(start = 16.dp, top = 8.dp, bottom = 16.dp)) {
+                BackButton()
+                Column(Modifier.weight(1f).fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.weight(1f).padding(bottom = 12.dp), contentAlignment = Alignment.Center) {
+                        Cover(Modifier.aspectRatio(2f / 3f, matchHeightConstraintsFirst = true))
+                    }
+                    Title(1, 15, Modifier.padding(bottom = 2.dp))
+                    Subtitle(13, Modifier)
+                }
+            }
+            Column(Modifier.weight(1f).fillMaxHeight().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 16.dp)) {
+                Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+                    DeviceName(Modifier.weight(1f), 20, 15)
+                    IconAction(R.drawable.ic_round_close_24, 44) { castManager.disconnect() }
+                }
+                if (skipIntroVisible) SkipIntro(36, Modifier.align(Alignment.End).padding(top = 2.dp))
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    PlaybackRow(sideGap = 16, playSize = 58, playMargin = 20, playPadding = 0)
+                }
+                SeekRow(Modifier)
+                ActionsRow(16, Modifier.padding(top = 2.dp))
+                VolumeRow(Modifier.padding(top = 4.dp).padding(horizontal = 16.dp))
+            }
+        }
+    }
+
+    @Composable
+    private fun BackButton() =
+        IconAction(R.drawable.ic_round_arrow_back_ios_new_24, 48) { activity.onBackPressedDispatcher.onBackPressed() }
+
+    @Composable
+    private fun DeviceName(modifier: Modifier, icon: Int, size: Int) {
+        Row(modifier, horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_round_cast_24), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 8.dp).size(icon.dp))
+            Text(deviceName, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, style = poppins(FontWeight.SemiBold, size))
+        }
+    }
+
+    @Composable
+    private fun Cover(modifier: Modifier) {
+        Card(
+            modifier = modifier,
+            shape = RoundedCornerShape(14.dp),
+            elevation = CardDefaults.cardElevation(8.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF222226)),
+            border = BorderStroke(1.dp, Color(0x22FFFFFF)),
+        ) {
+            if (coverUrl.isNullOrBlank()) {
+                Icon(painterResource(R.drawable.ic_dantotsu_round), null, tint = Color.Unspecified, modifier = Modifier.fillMaxSize())
+            } else {
+                NetworkImage(coverUrl, Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    @Composable
+    private fun Title(lines: Int, size: Int, modifier: Modifier) {
+        Text(title, color = Color.White, textAlign = TextAlign.Center, maxLines = lines, overflow = TextOverflow.Ellipsis, style = poppins(FontWeight.Bold, size), modifier = modifier)
+    }
+
+    @Composable
+    private fun Subtitle(size: Int, modifier: Modifier) {
+        Text(subtitle, color = Color(0xB3FFFFFF), textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, style = poppins(FontWeight.Normal, size), modifier = modifier)
+    }
+
+    @Composable
+    private fun SkipIntro(height: Int, modifier: Modifier) {
+        OutlinedButton(
+            onClick = onSkipIntroClick,
+            shape = RoundedCornerShape((height / 2).dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+            contentPadding = PaddingValues(horizontal = 24.dp),
+            modifier = modifier.height(height.dp),
+        ) { Text(skipIntroText, color = MaterialTheme.colorScheme.primary, style = poppins(FontWeight.SemiBold, 12)) }
+    }
+
+    @Composable
+    private fun PlaybackRow(sideGap: Int, playSize: Int, playMargin: Int, playPadding: Int) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            IconAction(R.drawable.ic_round_skip_previous_24, 48) { onPreviousClick() }
+            Spacer(Modifier.width(sideGap.dp))
+            IconAction(R.drawable.ic_round_fast_rewind_24, 48) { onSeekTo((castManager.currentPositionMs - 10_000L).coerceAtLeast(0L)) }
+            Box(Modifier.padding(horizontal = playMargin.dp).size(playSize.dp).clip(CircleShape).clickable { onPlayPauseClick() }, contentAlignment = Alignment.Center) {
+                if (buffering) {
+                    CircularProgressIndicator(Modifier.size(36.dp))
+                } else {
+                    Icon(
+                        painterResource(if (playing) R.drawable.ic_round_pause_24 else R.drawable.ic_round_play_arrow_24), null,
+                        tint = Color.White,
+                        modifier = if (playPadding > 0) Modifier.fillMaxSize().padding(playPadding.dp) else Modifier,
+                    )
+                }
+            }
+            IconAction(R.drawable.ic_round_fast_forward_24, 48) {
+                onSeekTo(
+                    if (currentDurationMs > 0) (castManager.currentPositionMs + 10_000L).coerceAtMost(currentDurationMs)
+                    else castManager.currentPositionMs + 10_000L
+                )
+            }
+            Spacer(Modifier.width(sideGap.dp))
+            IconAction(R.drawable.ic_round_skip_next_24, 48) { onNextClick() }
+        }
+    }
+
+    @Composable
+    private fun SeekRow(modifier: Modifier) {
+        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(timeCurrent, color = Color.White, style = poppins(FontWeight.SemiBold, 13), textAlign = TextAlign.Center, modifier = Modifier.width(54.dp))
+            ThinSlider(
+                value = progress, thumb = 14, track = 4, inactive = Color(0x40FFFFFF), modifier = Modifier.weight(1f),
+                onValueChange = {
+                    isUserSeeking = true
+                    progress = it
+                    if (currentDurationMs > 0) timeCurrent = formatTime((it / 100f * currentDurationMs).toLong())
+                },
+                onValueChangeFinished = {
+                    onSeekTo((progress / 100f * currentDurationMs).toLong())
+                    isUserSeeking = false
+                },
+            )
+            Text(timeDuration, color = Color(0xB3FFFFFF), style = poppins(FontWeight.SemiBold, 13), textAlign = TextAlign.Center, modifier = Modifier.width(54.dp))
+        }
+    }
+
+    @Composable
+    private fun ActionsRow(gap: Int, modifier: Modifier) {
+        Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap.dp, Alignment.CenterHorizontally)) {
+            IconAction(R.drawable.ic_round_video_library_24, 44) { onPlaylistClick() }
+            IconAction(R.drawable.ic_round_slow_motion_video_24, 44) { onSpeedClick() }
+            IconAction(R.drawable.ic_round_subtitles_24, 44) { onSubtitlesClick() }
+            IconAction(R.drawable.ic_round_audiotrack_24, 44) { onAudioClick() }
+            IconAction(R.drawable.ic_round_high_quality_24, 44) { onQualityClick() }
+            IconAction(R.drawable.ic_round_accessible_forward_24, 44) { onCustomSkipClick() }
+        }
+    }
+
+    @Composable
+    private fun VolumeRow(modifier: Modifier) {
+        Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_round_volume_up_24), null, tint = Color.White, modifier = Modifier.size(22.dp))
+            ThinSlider(
+                value = volume, thumb = 12, track = 3, inactive = Color(0x30FFFFFF), modifier = Modifier.weight(1f).padding(start = 8.dp),
+                onValueChange = { volume = it; castManager.setRemoteVolume(it / 100f) },
+            )
+        }
+    }
+
+    /** The XML's Material slider, with its track height, thumb radius and colours. */
+    @Composable
+    private fun ThinSlider(
+        value: Float, thumb: Int, track: Int, inactive: Color, modifier: Modifier,
+        onValueChange: (Float) -> Unit, onValueChangeFinished: () -> Unit = {},
+    ) {
+        val primary = ColorStateList.valueOf(MaterialTheme.colorScheme.primary.toArgb())
+        val latestChange by rememberUpdatedState(onValueChange)
+        val latestFinished by rememberUpdatedState(onValueChangeFinished)
+        AndroidView(
+            modifier = modifier,
+            factory = { context ->
+                Slider(context).apply {
+                    valueFrom = 0f
+                    valueTo = 100f
+                    val density = resources.displayMetrics.density
+                    thumbRadius = (thumb * density / 2).toInt()
+                    trackHeight = (track * density).toInt()
+                    thumbTintList = primary
+                    trackActiveTintList = primary
+                    trackInactiveTintList = ColorStateList.valueOf(inactive.toArgb())
+                    addOnChangeListener { _, changed, fromUser -> if (fromUser) latestChange(changed) }
+                    addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                        override fun onStartTrackingTouch(slider: Slider) {}
+                        override fun onStopTrackingTouch(slider: Slider) = latestFinished()
+                    })
+                }
+            },
+            update = { it.value = value.coerceIn(0f, 100f) },
+        )
     }
 
     fun updateMediaInfo(media: Media, episode: Episode?) {

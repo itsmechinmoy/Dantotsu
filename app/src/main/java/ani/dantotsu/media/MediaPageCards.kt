@@ -130,7 +130,7 @@ fun MediaPageCard(
                         } else {
                             Text(
                                 media.userPreferredName, color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,
-                                maxLines = 3, overflow = TextOverflow.Ellipsis, style = PageTitle.copy(fontSize = 18.sp, lineHeight = 20.sp),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis, style = PageTitle.copy(fontSize = 18.sp),
                             )
                         }
                     }
@@ -203,19 +203,20 @@ fun MediaPageSmallCard(
                         }
                     }
                     Text(
-                        media.status ?: "", color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).alpha(0.66f),
+                        media.status ?: "", color = MaterialTheme.colorScheme.primary, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, style = PageTitle.copy(fontSize = 14.sp),
+                        modifier = Modifier.padding(top = 2.dp).alpha(0.66f),
                     )
                 }
             }
             Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.small)) {
-                Row(Modifier.width(108.dp)) {
+                Row(Modifier.width(108.dp), horizontalArrangement = Arrangement.Center) {
                     Text(totalCount, color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp)
                     Text(totalLabel, color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.alpha(0.66f))
                 }
                 Text(
                     genres, color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(start = 16.dp).alpha(0.66f),
+                    textAlign = TextAlign.End, modifier = Modifier.weight(1f).padding(start = 16.dp).alpha(0.66f),
                 )
             }
         }

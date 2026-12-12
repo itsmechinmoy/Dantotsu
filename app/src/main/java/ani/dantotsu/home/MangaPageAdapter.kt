@@ -61,17 +61,18 @@ class MangaPageAdapter(
             val context = LocalContext.current
             Column(Modifier.fillMaxWidth()) {
                 TrendingHeader(header, isAnime = false, ready = readyState)
-                Column(Modifier.padding(horizontal = 24.dp)) {
-                    WideBannerCard(
+                BannerPair {
+                    BannerCard(
                         stringResource(R.string.genres),
                         "https://s4.anilist.co/file/anilistcdn/media/manga/banner/105778-wk5qQ7zAaTGl.jpg",
+                        0.75f, FirstBannerMargins,
                     ) {
                         ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "MANGA"), null)
                     }
-                    WideBannerCard(
+                    BannerCard(
                         stringResource(R.string.top_score),
                         "https://s4.anilist.co/file/anilistcdn/media/manga/banner/30002-3TuoSMl20fUX.jpg",
-                        Modifier.padding(bottom = 8.dp),
+                        0.75f, SecondBannerMargins,
                     ) {
                         ContextCompat.startActivity(
                             context,

@@ -1,5 +1,6 @@
 package ani.dantotsu.media.manga.mangareader
 
+import android.view.ContextThemeWrapper
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -44,9 +45,9 @@ class MangaReaderViews(private val context: Context) {
         view.setBackgroundResource(out.resourceId)
     }
 
-    private fun iconButton(iconRes: Int, tint: Int? = Color.WHITE, size: Int = 48) = ImageButton(context).apply {
+    private fun iconButton(iconRes: Int, tint: Int? = Color.WHITE, size: Int = 48, fit: Boolean = false) = ImageButton(context).apply {
         setImageResource(iconRes)
-        scaleType = ImageView.ScaleType.FIT_CENTER
+        scaleType = if (fit) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER
         borderlessBackground(this)
         tint?.let { imageTintList = ColorStateList.valueOf(it) }
         layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
@@ -160,8 +161,8 @@ class MangaReaderViews(private val context: Context) {
         visibility = View.GONE
         layoutParams = LinearLayout.LayoutParams(wrap, dp(48))
     }
-    val mangaReaderTranslate = iconButton(R.drawable.ic_round_translate_24)
-    val mangaReaderSettings = iconButton(R.drawable.ic_round_settings_24)
+    val mangaReaderTranslate = iconButton(R.drawable.ic_round_translate_24, fit = true)
+    val mangaReaderSettings = iconButton(R.drawable.ic_round_settings_24, fit = true)
     val mangaReaderSource = TextView(context).apply {
         typeface = font(R.font.poppins_bold)
         textAlignment = View.TEXT_ALIGNMENT_VIEW_END
@@ -212,7 +213,7 @@ class MangaReaderViews(private val context: Context) {
         addView(mangaReaderTopLayout)
     }
 
-    val mangaReaderSlider = Slider(context).apply {
+    val mangaReaderSlider = Slider(ContextThemeWrapper(context, R.style.ThemeOverlay_Dantotsu_ReaderSlider)).apply {
         stepSize = 1f
         valueFrom = 1f
         valueTo = 100f
@@ -244,6 +245,7 @@ class MangaReaderViews(private val context: Context) {
         ellipsize = TextUtils.TruncateAt.END
         typeface = font(R.font.poppins_bold)
         maxLines = 1
+        isElegantTextHeight = true
         setTextColor(Color.WHITE)
         if (end) textAlignment = View.TEXT_ALIGNMENT_VIEW_END
         layoutParams = LinearLayout.LayoutParams(match, wrap)

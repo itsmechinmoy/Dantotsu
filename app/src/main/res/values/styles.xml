@@ -28,4 +28,11 @@
         <item name="mediaRouteButtonStyle">@style/DantotsuCastButton</item>
         <item name="sliderStyle">@style/Widget.Material3.Slider.Legacy</item>
     </style>
+    <style name="Widget.Dantotsu.Slider.Reader" parent="Widget.Material3.Slider">
+        <item name="labelStyle">@style/fontTooltip</item>
+    </style>
+
+    <style name="ThemeOverlay.Dantotsu.ReaderSlider" parent="">
+        <item name="sliderStyle">@style/Widget.Dantotsu.Slider.Reader</item>
+    </style>
 </resources>

@@ -165,7 +165,7 @@ fun TitledRecycler(title: String?, key: Any?, onMore: (() -> Unit)? = null, adap
                 )
                 if (onMore != null) {
                     Icon(
-                        painterResource(R.drawable.ic_round_arrow_forward_ios_24), null, tint = MaterialTheme.colorScheme.onSurface,
+                        painterResource(eltos.simpledialogfragment.R.drawable.ic_arrow_forward), null, tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(end = 16.dp).clickable(onClick = onMore).padding(MaterialTheme.padding.small),
                     )
                 }
@@ -196,7 +196,7 @@ fun VerticalCards(title: String, onMore: () -> Unit, content: @Composable () -> 
                 title, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).padding(start = 24.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
             )
-            Icon(painterResource(R.drawable.ic_round_arrow_forward_ios_24), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 16.dp).clickable(onClick = onMore).padding(MaterialTheme.padding.small))
+            Icon(painterResource(eltos.simpledialogfragment.R.drawable.ic_arrow_forward), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 16.dp).clickable(onClick = onMore).padding(MaterialTheme.padding.small))
         }
         content()
     }

@@ -169,7 +169,7 @@ private fun SectionTitle(title: String, onMore: () -> Unit, onLongClick: (() -> 
                 .combinedClickable(onClick = {}, onLongClick = onLongClick).padding(MaterialTheme.padding.small),
         )
         Icon(
-            painterResource(R.drawable.ic_round_arrow_forward_ios_24), null, tint = MaterialTheme.colorScheme.onBackground,
+            painterResource(eltos.simpledialogfragment.R.drawable.ic_arrow_forward), null, tint = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(end = 8.dp).clickable { onMore() }.padding(MaterialTheme.padding.small),
         )
     }
@@ -250,21 +250,6 @@ private fun StatusSection(state: HomeScreenState, visible: Boolean) {
 }
 
 @Composable
-private fun ListCard(label: String, image: String, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.padding(MaterialTheme.padding.small).height(72.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        NetworkImage(image, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)))
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                label.uppercase(), color = Color.White,
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-            )
-            Box(Modifier.size(width = 64.dp, height = 2.dp).background(MaterialTheme.colorScheme.primary))
-        }
-    }
-}
-
-@Composable
 private fun HomeHeader(state: HomeScreenState) {
     val density = LocalDensity.current
     val statusBar = with(density) { statusBarHeight.toDp() }
@@ -337,11 +322,11 @@ private fun HomeHeader(state: HomeScreenState) {
                 }
             }
             if (state.userLoaded) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                BannerPair {
                     if (state.animeListVisible) {
-                        ListCard(stringResource(state.animeListLabel), state.animeListImage, Modifier.weight(1f).widthIn(max = 256.dp)) { state.onAnimeList() }
+                        BannerCard(stringResource(state.animeListLabel), state.animeListImage, 0.6f, FirstBannerMargins) { state.onAnimeList() }
                     }
-                    ListCard(stringResource(R.string.manga_list), state.mangaListImage, Modifier.weight(1f).widthIn(max = 256.dp)) { state.onMangaList() }
+                    BannerCard(stringResource(R.string.manga_list), state.mangaListImage, 0.6f, SecondBannerMargins) { state.onMangaList() }
                 }
             }
         }
