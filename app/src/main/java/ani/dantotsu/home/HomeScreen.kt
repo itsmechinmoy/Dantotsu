@@ -1,5 +1,10 @@
 package ani.dantotsu.home
 
+import ani.dantotsu.setSlideIn
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.border
+import android.view.animation.LayoutAnimationController
 import ani.dantotsu.ui.theme.padding
 import android.app.Activity
 import android.graphics.drawable.Animatable
@@ -21,7 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -184,6 +189,7 @@ private fun MediaRecycler(row: HomeMediaRow, adapter: MediaAdaptor) {
                 clipToPadding = false
                 val pad = (20 * ctx.resources.displayMetrics.density).toInt()
                 setPadding(pad, 0, pad, 0)
+                layoutAnimation = LayoutAnimationController(setSlideIn(), 0.25f)
                 addOnScrollListener(object : RecyclerView.OnScrollListener() {
                     override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                         if (!recyclerView.canScrollHorizontally(1)) row.onEndReached?.invoke()
@@ -198,23 +204,33 @@ private fun MediaRecycler(row: HomeMediaRow, adapter: MediaAdaptor) {
 
 @Composable
 private fun EmptyState(row: HomeMediaRow) {
+    val favourites = row.emptyText == R.string.empty_fav
+    val wideText = row.emptyText == R.string.no_missing_sequels || row.emptyText == R.string.get_recommendations
     Column(Modifier.fillMaxWidth().height(250.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(painterResource(row.emptyIcon), null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(32.dp).alpha(0.58f))
-        Text(stringResource(row.emptyText), color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.alpha(0.58f), textAlign = TextAlign.Center)
+        Icon(
+            painterResource(row.emptyIcon), null,
+            tint = if (favourites) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.size(32.dp).alpha(if (favourites) 1f else 0.58f),
+        )
+        Text(
+            stringResource(row.emptyText), color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(if (wideText) 16.dp else 0.dp)
+                .padding(horizontal = if (favourites) 32.dp else 0.dp).alpha(0.58f),
+        )
         if (row.browseText != null) {
-            Button(onClick = { row.onBrowse?.invoke() }, shape = RoundedCornerShape(16.dp), modifier = Modifier.padding(top = 12.dp).widthIn(min = 128.dp)) {
-                Text(stringResource(row.browseText))
+            Button(onClick = { row.onBrowse?.invoke() }, shape = RoundedCornerShape(16.dp), modifier = Modifier.padding(top = 12.dp).width(128.dp)) {
+                Text(stringResource(row.browseText), textAlign = TextAlign.Center)
             }
         }
     }
 }
 
 @Composable
-fun HomeMediaSection(row: HomeMediaRow, visible: Boolean = true) {
+fun HomeMediaSection(row: HomeMediaRow, visible: Boolean = true, minHeight: Dp = 250.dp) {
     if (!visible || !row.visible) return
     Column(Modifier.fillMaxWidth()) {
         SectionTitle(row.title, row.onMore, row.onTitleLongClick)
-        Box(Modifier.fillMaxWidth().heightIn(min = 250.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().heightIn(min = minHeight), contentAlignment = Alignment.Center) {
             val adapter = row.adapter
             when {
                 row.loading -> AndroidView({ SkeletonView(it).apply { tag = "covers" } }, Modifier.fillMaxWidth())
@@ -240,6 +256,7 @@ private fun StatusSection(state: HomeScreenState, visible: Boolean) {
                         clipToPadding = false
                         val pad = (20 * ctx.resources.displayMetrics.density).toInt()
                         setPadding(pad, 0, pad, 0)
+                        layoutAnimation = LayoutAnimationController(setSlideIn(), 0.25f)
                     }
                 },
                 update = { if (it.adapter !== adapter) it.adapter = adapter },
@@ -272,13 +289,19 @@ private fun HomeHeader(state: HomeScreenState) {
             },
             modifier = Modifier.fillMaxWidth().height(216.dp + statusBar),
         )
+        val background = MaterialTheme.colorScheme.background
         Box(
-            Modifier.fillMaxWidth().height(216.dp + statusBar).background(
-                Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background.copy(alpha = 0.0f), MaterialTheme.colorScheme.background))
-            )
+            Modifier.matchParentSize().drawBehind {
+                drawRect(
+                    Brush.verticalGradient(
+                        listOf(background.copy(alpha = 0f), background),
+                        startY = -94.dp.toPx(), endY = size.height,
+                    )
+                )
+            }
         )
         Column(Modifier.padding(top = statusBar)) {
-            Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge)) {
+            Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), verticalAlignment = Alignment.Bottom) {
                 Box(Modifier.weight(1f).heightIn(min = 64.dp)) {
                     if (state.userLoaded) {
                         Column {
@@ -286,12 +309,12 @@ private fun HomeHeader(state: HomeScreenState) {
                             if (state.showEpisodes) {
                                 Row {
                                     Text(stringResource(R.string.episodes_watched), fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.alpha(0.58f))
-                                    HomeText(state.episodes, 12, Modifier.padding(start = 4.dp), color = MaterialTheme.colorScheme.tertiary)
+                                    HomeText(state.episodes, 12, Modifier.padding(start = 4.dp), color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                             Row {
                                 Text(stringResource(R.string.chapters_read), fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.alpha(0.58f))
-                                HomeText(state.chapters, 12, Modifier.padding(start = 4.dp), color = MaterialTheme.colorScheme.tertiary)
+                                HomeText(state.chapters, 12, Modifier.padding(start = 4.dp), color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -299,7 +322,8 @@ private fun HomeHeader(state: HomeScreenState) {
                         LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 16.dp).align(Alignment.Center))
                     }
                 }
-                Box(Modifier.padding(end = 10.dp, top = 4.dp).size(52.dp).clip(CircleShape).background(navBg).clickable { state.onSearch() }, contentAlignment = Alignment.Center) {
+                Box(Modifier.padding(end = 10.dp, top = 4.dp).size(52.dp).padding(1.dp).clip(CircleShape).background(navBg)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).clickable { state.onSearch() }, contentAlignment = Alignment.Center) {
                     Icon(painterResource(R.drawable.ic_round_search_24), null, tint = Color.White, modifier = Modifier.size(28.dp))
                 }
                 Box {
@@ -313,6 +337,8 @@ private fun HomeHeader(state: HomeScreenState) {
                             update = { state.avatarTick; HomePageAdapterHelper.bindServiceAvatar(it) },
                             modifier = Modifier.fillMaxSize(),
                         )
+                        // the MaterialCardView outline sat on top of the picture
+                        Box(Modifier.matchParentSize().border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
                     }
                     if (state.notificationVisible) {
                         Box(Modifier.align(Alignment.BottomEnd).size(18.dp).clip(CircleShape).background(Color(0xFFC6140A)), contentAlignment = Alignment.Center) {
@@ -357,7 +383,7 @@ fun HomeScreen(state: HomeScreenState, bottomInset: Int) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             HomeHeader(state)
             if (state.rateLimitVisible) Banner(state.rateLimitText, state.rateLimitProgress)
-            HomeMediaSection(state.hidden)
+            HomeMediaSection(state.hidden, minHeight = 0.dp)
             state.order.forEach { i ->
                 val shown = state.shown.getOrElse(i) { true }
                 if (i == 7) StatusSection(state, shown) else state.rows.getOrNull(i)?.let { HomeMediaSection(it, shown) }

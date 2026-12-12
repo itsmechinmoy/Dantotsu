@@ -1,5 +1,7 @@
 package ani.dantotsu.home
 
+import ani.dantotsu.setSlideIn
+import android.view.animation.LayoutAnimationController
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.layout.widthIn
@@ -125,6 +127,7 @@ fun HomeRowSection(row: HomeRow) {
                         clipToPadding = false
                         val pad = (20 * ctx.resources.displayMetrics.density).toInt()
                         setPadding(pad, 0, pad, 0)
+                        layoutAnimation = LayoutAnimationController(setSlideIn(), 0.25f)
                     }
                 },
                 update = { if (it.adapter !== adapter) it.adapter = adapter },
@@ -139,7 +142,8 @@ fun HomeRowSection(row: HomeRow) {
 fun RowScope.BannerCard(title: String, image: String, dim: Float, margins: PaddingValues, onClick: () -> Unit) {
     Box(
         Modifier.weight(1f, fill = false).widthIn(max = 272.dp).fillMaxWidth().padding(margins)
-            .height(72.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+            .height(72.dp).clip(RoundedCornerShape(16.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         NetworkImage(image, Modifier.fillMaxSize())
@@ -249,7 +253,8 @@ fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean) {
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 HomePageAdapterHelper.openCurrentServiceProfile(context)
                             },
-                        ),
+                        )
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
                 ) {
                     AndroidView(
                         factory = { ctx -> ImageView(ctx) },

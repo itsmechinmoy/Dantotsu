@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.layout.layout
 import ani.dantotsu.ui.theme.padding
 import android.widget.ImageView
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -119,7 +119,12 @@ fun MediaPageCard(
                 }
             }
             Box(
-                Modifier.fillMaxWidth().offset(y = (-48).dp).height(166.dp)
+                // marginTop -48: the title block overlaps the cover and the column is that much shorter
+                Modifier.fillMaxWidth().layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val overlap = 48.dp.roundToPx()
+                    layout(placeable.width, placeable.height - overlap) { placeable.place(0, -overlap) }
+                }.height(118.dp)
                     .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))),
             ) {
                 Column(Modifier.padding(bottom = 8.dp).fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -189,7 +194,7 @@ fun MediaPageSmallCard(
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
                         if (logo != null) {
                             Column {
-                                NetworkImage(logo, Modifier.fillMaxWidth().heightIn(max = 68.dp), ImageView.ScaleType.FIT_START)
+                                NetworkImage(logo, Modifier.fillMaxWidth().heightIn(max = 105.dp), ImageView.ScaleType.FIT_START)
                                 if (synopsis != null) Text(
                                     synopsis, color = MaterialTheme.colorScheme.onBackground, fontSize = 10.5.sp,
                                     maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).alpha(0.72f),
