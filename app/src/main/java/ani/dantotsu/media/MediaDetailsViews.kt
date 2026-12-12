@@ -210,7 +210,7 @@ class MediaDetailsViews(private val context: Context) {
             LinearLayout.LayoutParams(match, match).apply {
                 marginStart = dp(140)
                 marginEnd = dp(16)
-                bottomMargin = dp(16)
+                bottomMargin = if (landscape) 0 else dp(16)
             }
         )
         addView(
@@ -284,14 +284,14 @@ class MediaDetailsViews(private val context: Context) {
     // ----- title row -----
     val mediaTitle = TextView(context).apply {
         id = R.id.mediaTitle
-        setBackgroundColor(themeColor(com.google.android.material.R.attr.colorSurface))
+        if (!landscape) setBackgroundColor(themeColor(com.google.android.material.R.attr.colorSurface))
         ellipsize = TextUtils.TruncateAt.MARQUEE
         isFocusable = true
         isFocusableInTouchMode = true
         typeface = font(R.font.poppins_bold)
         gravity = Gravity.CENTER_VERTICAL
         marqueeRepeatLimit = -1
-        setPadding(dp(64), 0, dp(64), 0)
+        setPadding(dp(if (landscape) 32 else 64), 0, dp(64), 0)
         setHorizontallyScrolling(true)
         isSingleLine = true
         text = context.getString(R.string.slogan)
@@ -336,7 +336,8 @@ class MediaDetailsViews(private val context: Context) {
         gravity = Gravity.CENTER
         setPadding(dp(32), 0, dp(32), 0)
         addView(mediaTotal, LinearLayout.LayoutParams(0, wrap, 1f))
-        addView(mediaMapping, LinearLayout.LayoutParams(dp(36), dp(36)).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
+        // the landscape layout has no mapping button; it stays detached so its click wiring still works
+        if (!landscape) addView(mediaMapping, LinearLayout.LayoutParams(dp(36), dp(36)).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
         addView(mediaFav, LinearLayout.LayoutParams(dp(48), dp(48)).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) })
         addView(mediaNotify, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = -dp(8) })
     }
@@ -372,7 +373,7 @@ class MediaDetailsViews(private val context: Context) {
     // ----- pager -----
     val mediaViewPager = ViewPager2(context).apply {
         id = R.id.mediaViewPager
-        isNestedScrollingEnabled = true
+        isNestedScrollingEnabled = !landscape
     }
     val mediaViewPagerContainer = LinearLayout(context).apply {
         id = R.id.mediaViewPagerContainer
@@ -483,8 +484,14 @@ class MediaDetailsViews(private val context: Context) {
                 marginEnd = dp(8)
             }
         )
-        addView(commentAttachMedia)
-        addView(commentGif)
+        if (landscape) {
+            // old layout-land: GIF first, then a smaller attach button
+            addView(commentGif)
+            addView(commentAttachMedia, LinearLayout.LayoutParams(dp(24), dp(24)).apply { gravity = Gravity.CENTER; marginEnd = dp(8) })
+        } else {
+            addView(commentAttachMedia)
+            addView(commentGif)
+        }
         addView(commentSpoiler)
         addView(commentLabel)
         addView(commentSend)
@@ -492,7 +499,7 @@ class MediaDetailsViews(private val context: Context) {
     val commentMessageContainer = LinearLayout(context).apply {
         id = R.id.commentMessageContainer
         orientation = LinearLayout.VERTICAL
-        background = null
+        if (landscape) setBackgroundColor(context.getColor(R.color.nav_bg)) else background = null
         addView(
             commentReplyToContainer,
             LinearLayout.LayoutParams(match, wrap).apply {
@@ -505,10 +512,16 @@ class MediaDetailsViews(private val context: Context) {
 
     val mediaBottomBar = AnimatedBottomBar(context).apply {
         id = R.id.mediaBottomBar
-        setBackgroundColor(Color.TRANSPARENT)
         setPadding(0, 0, 0, 0)
-        indicatorAppearance = AnimatedBottomBar.IndicatorAppearance.ROUND
-        indicatorLocation = AnimatedBottomBar.IndicatorLocation.TOP
+        textAppearance = R.style.NavBarText
+        if (landscape) {
+            setBackgroundColor(themeColor(com.google.android.material.R.attr.colorSurface))
+            isVerticalBar = true
+        } else {
+            setBackgroundColor(Color.TRANSPARENT)
+            indicatorAppearance = AnimatedBottomBar.IndicatorAppearance.ROUND
+            indicatorLocation = AnimatedBottomBar.IndicatorLocation.TOP
+        }
         selectedTabType = AnimatedBottomBar.TabType.TEXT
         animationInterpolator = AnimationUtils.loadInterpolator(context, R.anim.over_shoot)
         tabColorSelected = themeColor(androidx.appcompat.R.attr.colorPrimary)
@@ -545,9 +558,9 @@ class MediaDetailsViews(private val context: Context) {
     val incognitoImage = ImageFilterView(context).apply {
         id = R.id.incognitoImage
         setImageResource(R.drawable.ic_incognito_24)
-        imageTintList = tinted(context.getColor(R.color.bg))
+        imageTintList = tinted(context.getColor(if (landscape) R.color.incognito else R.color.bg))
     }
-    val incognito = roundCard(32, context.getColor(R.color.bg_opp)).apply {
+    val incognito = roundCard(32, context.getColor(if (landscape) R.color.nav_bg else R.color.bg_opp)).apply {
         id = R.id.incognito
         visibility = View.GONE
         addView(incognitoImage, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
@@ -556,7 +569,7 @@ class MediaDetailsViews(private val context: Context) {
         id = R.id.mediaCloseImage
         setImageResource(R.drawable.ic_round_close_24)
     }
-    val mediaClose = roundCard(32, context.getColor(R.color.nav_bg)).apply {
+    val mediaClose = roundCard(32, if (landscape) themeColor(android.R.attr.colorBackground) else context.getColor(R.color.nav_bg)).apply {
         id = R.id.mediaClose
         addView(mediaCloseImage, FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
     }
