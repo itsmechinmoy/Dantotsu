@@ -1,5 +1,8 @@
 package ani.dantotsu.home.status
 
+import ani.dantotsu.R
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.Alignment
 import android.content.Context
 import android.content.Intent
 import android.util.AttributeSet
@@ -13,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,26 +68,32 @@ class AnilistLinkPreviewView @JvmOverloads constructor(
             media.manga?.totalChapters != null -> media.manga.totalChapters.takeIf { it != 0 }?.let { "$it Chapters" }
             else -> null
         }
+        val white = colorResource(R.color.bg_white)
         Card(
-            shape = RoundedCornerShape(Dp(16f)),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            modifier = Modifier.fillMaxWidth().padding(Dp(4f)).clickable {
+            shape = RoundedCornerShape(Dp(10f)),
+            colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color(0xB3000000)),
+            elevation = CardDefaults.cardElevation(defaultElevation = Dp(4f)),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = Dp(16f), vertical = Dp(4f)).clickable {
                 context.startActivity(Intent(context, MediaDetailsActivity::class.java).apply {
                     putExtra("mediaId", media.id)
                     if (context !is android.app.Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 })
             },
         ) {
-            Row(Modifier.padding(Dp(8f))) {
-                NetworkImage(media.cover, Modifier.size(width = Dp(70f), height = Dp(100f)).clip(RoundedCornerShape(Dp(10f))))
+            Row(Modifier.padding(Dp(8f)), verticalAlignment = Alignment.CenterVertically) {
+                NetworkImage(media.cover, Modifier.size(width = Dp(60f), height = Dp(90f)).clip(RoundedCornerShape(Dp(10f))))
                 Column(Modifier.weight(1f).padding(start = Dp(12f))) {
                     Text(
-                        media.userPreferredName, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+                        media.userPreferredName, color = white, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp),
                     )
-                    for (line in listOf(formatStatus, seasonScore, episodes ?: "")) {
+                    listOf(formatStatus to 0.8f, seasonScore to 0.7f, (episodes ?: "") to 0.7f).forEachIndexed { index, (line, dim) ->
                         if (line.isNotEmpty()) {
-                            Text(line, color = MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, modifier = Modifier.alpha(0.7f))
+                            Text(
+                                line, color = white,
+                                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
+                                modifier = Modifier.padding(top = Dp(if (index == 0) 2f else 1f)).alpha(dim),
+                            )
                         }
                     }
                 }

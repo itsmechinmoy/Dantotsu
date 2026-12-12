@@ -1,5 +1,13 @@
 package ani.dantotsu.media.novel
 
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -329,22 +337,33 @@ private fun NovelCoverCard(
         else -> MaterialTheme.colorScheme.onSurface
     }
     var expanded by remember(novel.link) { mutableStateOf(false) }
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = Dp(8f), vertical = Dp(4f)).clip(RoundedCornerShape(Dp(16f)))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(Dp(8f)),
+    val onSurface = MaterialTheme.colorScheme.onSurface
+    val bold = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 15.sp)
+    val dim = TextStyle(fontSize = 14.sp, lineHeight = 16.sp)
+    Column(
+        Modifier.fillMaxWidth().padding(Dp(8f)).clip(RoundedCornerShape(Dp(16f)))
+            .background(colorResource(R.color.nav_bg))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        NetworkImage(novel.coverUrl.url, Modifier.size(width = Dp(82f), height = Dp(120f)).clip(RoundedCornerShape(Dp(12f))))
-        Column(Modifier.weight(1f).padding(start = Dp(10f))) {
-            Text(novel.name, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp))
-            if (status.isNotEmpty()) Text(status, color = statusColor, fontSize = 11.sp)
-            if (secondary.isNotEmpty()) Text(secondary, color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, modifier = Modifier.alpha(0.58f))
-            if (!desc.isNullOrBlank()) Text(
-                desc, color = MaterialTheme.colorScheme.onSurface, fontSize = 11.sp,
-                maxLines = if (expanded) 100 else 3, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.alpha(0.7f).clickable { expanded = !expanded },
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            // the cover fills the row's full height on a black card
+            NetworkImage(
+                novel.coverUrl.url,
+                Modifier.width(Dp(108f)).fillMaxHeight().clip(RoundedCornerShape(Dp(16f))).background(Color.Black),
             )
+            Column(
+                Modifier.weight(1f).padding(Dp(8f)).heightIn(min = Dp(144f)),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(novel.name, color = onSurface, maxLines = 5, overflow = TextOverflow.Ellipsis, style = bold)
+                if (status.isNotEmpty()) Text(status, color = statusColor, style = bold.copy(fontStyle = FontStyle.Italic))
+                if (secondary.isNotEmpty()) Text(secondary, color = onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis, style = dim, modifier = Modifier.alpha(0.58f))
+            }
         }
+        if (!desc.isNullOrBlank()) Text(
+            desc, color = onSurface, style = dim,
+            maxLines = if (expanded) 100 else 3, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clickable { expanded = !expanded }.padding(Dp(16f)).alpha(0.58f),
+        )
     }
 }

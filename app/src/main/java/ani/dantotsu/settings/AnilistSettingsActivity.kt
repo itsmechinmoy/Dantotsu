@@ -1,5 +1,8 @@
 package ani.dantotsu.settings
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
 import ani.dantotsu.settings.rows.ChoiceSheet
 import ani.dantotsu.settings.rows.ChoiceOption
 import android.content.Intent
@@ -47,8 +50,13 @@ class AnilistSettingsActivity : SettingsScreenActivity() {
         val content = composeDialogView {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 names.forEachIndexed { index, name ->
-                    OutlinedTextField(
+                    TextField(
                         value = name, onValueChange = { names[index] = it }, singleLine = true,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedIndicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        ),
                         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         trailingIcon = {
                             IconButton(onClick = {
