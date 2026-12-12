@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Stable
 import ani.dantotsu.ui.theme.padding
@@ -304,6 +305,7 @@ private fun HeaderDropdown(
     onOpen: () -> Unit = {},
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var anchorWidth by androidx.compose.runtime.remember { mutableStateOf(0) }
     androidx.compose.runtime.LaunchedEffect(expanded) { if (expanded) onOpen() }
     ExposedDropdownMenuBox(expanded, { expanded = it }, modifier) {
         OutlinedTextField(
@@ -312,9 +314,10 @@ private fun HeaderDropdown(
             leadingIcon = { Icon(painterResource(icon), null) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             shape = RoundedCornerShape(8.dp), textStyle = bold(14),
-            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            modifier = Modifier.fillMaxWidth().onSizeChanged { anchorWidth = it.width }.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
-        DropdownMenu(expanded, { expanded = false }) {
+        // matches the anchor field's width like the old AutoCompleteTextView popup
+        DropdownMenu(expanded, { expanded = false }, modifier = Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { anchorWidth.toDp() })) {
             items.forEachIndexed { i, name ->
                 DropdownMenuItem(text = { Text(name) }, onClick = { expanded = false; onSelect(i) })
             }

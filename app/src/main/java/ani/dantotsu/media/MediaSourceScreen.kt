@@ -37,6 +37,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.toPx
+import ani.dantotsu.ui.components.nestedScrollToViews
 import ani.dantotsu.ui.theme.PoppinsFamily
 
 /**
@@ -82,7 +83,7 @@ class MediaSourceUi(context: Context) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaSourceScreen(ui: MediaSourceUi) {
-    Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize().nestedScrollToViews()) {
         PullToRefreshBox(isRefreshing = ui.isRefreshing, onRefresh = ui::refresh, modifier = Modifier.fillMaxSize()) {
             AndroidView({ ui.mediaSourceRecycler }, Modifier.fillMaxSize())
         }

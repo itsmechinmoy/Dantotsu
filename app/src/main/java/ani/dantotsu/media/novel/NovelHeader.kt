@@ -1,5 +1,7 @@
 package ani.dantotsu.media.novel
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Stable
 import ani.dantotsu.ui.theme.padding
@@ -109,6 +111,7 @@ fun NovelHeader(ui: NovelHeaderUi) {
                     )
                 }
                 var expanded by rememberSaveable { mutableStateOf(false) }
+                var anchorWidth by remember { mutableStateOf(0) }
                 ExposedDropdownMenuBox(expanded, { expanded = it }) {
                     OutlinedTextField(
                         value = ui.sourceText.uppercase(), onValueChange = {}, readOnly = true, singleLine = true,
@@ -116,9 +119,9 @@ fun NovelHeader(ui: NovelHeaderUi) {
                         leadingIcon = { Icon(painterResource(R.drawable.ic_round_source_24), null) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                         shape = RoundedCornerShape(8.dp), textStyle = bold(14),
-                        modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                        modifier = Modifier.fillMaxWidth().onSizeChanged { anchorWidth = it.width }.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                     )
-                    androidx.compose.material3.DropdownMenu(expanded, { expanded = false }) {
+                    androidx.compose.material3.DropdownMenu(expanded, { expanded = false }, modifier = Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { anchorWidth.toDp() })) {
                         ui.sourceNames.forEachIndexed { i, name ->
                             DropdownMenuItem(text = { Text(name) }, onClick = { expanded = false; ui.onSource(i) })
                         }

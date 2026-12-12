@@ -1,16 +1,43 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.DropdownMenu
 import android.content.res.Resources
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.painterResource
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -19,7 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
-import ani.dantotsu.ui.components.LabeledField
 import ani.dantotsu.ui.theme.PoppinsFamily
 
 /** Status labels for the media's type (anime or manga wording). */
@@ -35,15 +61,92 @@ internal fun initialStatus(media: Media, statuses: Array<String>, labels: Array<
 internal fun initialScore(media: Media): String =
     if (media.userScore != 0) (media.userScore / 10.0).toString() else ""
 
+private val EditorShape = RoundedCornerShape(16.dp)
+private val EditorTextStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+
+/** Outlined, 16dp-rounded field with a start icon: the old list editor's TextInputLayout. */
+@Composable
+internal fun EditorField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    icon: Int,
+    modifier: Modifier = Modifier,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    singleLine: Boolean = true,
+    suffix: String? = null,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        singleLine = singleLine,
+        label = { Text(label) },
+        leadingIcon = { Icon(painterResource(icon), null) },
+        suffix = suffix?.let { { Text(it) } },
+        shape = EditorShape,
+        textStyle = EditorTextStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+    )
+}
+
+/** Read-only field that opens [onClick] (the date pickers). */
+@Composable
+internal fun EditorPickerField(label: String, value: String, icon: Int?, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier) {
+        OutlinedTextField(
+            value = value, onValueChange = {}, readOnly = true, singleLine = true,
+            label = { Text(label) },
+            leadingIcon = icon?.let { { Icon(painterResource(it), null) } },
+            shape = EditorShape,
+            textStyle = EditorTextStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Box(Modifier.matchParentSize().clickable(onClick = onClick))
+    }
+}
+
+/** Exposed dropdown with the old editor's rounded outline and start icon. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun EditorDropdown(label: String, icon: Int, options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var anchorWidth by remember { mutableStateOf(0) }
+    ExposedDropdownMenuBox(open, { open = it }) {
+        OutlinedTextField(
+            value = selected.uppercase(), onValueChange = {}, readOnly = true, singleLine = true,
+            label = { Text(label) },
+            leadingIcon = { Icon(painterResource(icon), null) },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
+            shape = EditorShape,
+            textStyle = EditorTextStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+            modifier = Modifier.fillMaxWidth().onSizeChanged { anchorWidth = it.width }.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+        )
+        DropdownMenu(open, { open = false }, modifier = Modifier.width(with(LocalDensity.current) { anchorWidth.toDp() })) {
+            options.forEach { option ->
+                DropdownMenuItem(text = { Text(option, style = EditorTextStyle) }, onClick = { open = false; onSelect(option) })
+            }
+        }
+    }
+}
+
 @Composable
 internal fun EditorTitle() {
     Text(
         stringResource(R.string.list_editor),
         color = MaterialTheme.colorScheme.onSurface,
-        textAlign = TextAlign.Center,
         style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp).wrapContentHeight(Alignment.CenterVertically),
     )
+}
+
+@Composable
+private fun StepButton(text: String, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.height(48.dp).offset(y = (-2).dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+    ) { Text(text, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp)) }
 }
 
 /** Progress field with the +1 / -1 buttons. */
@@ -55,34 +158,69 @@ internal fun ProgressRow(
     onPlus: () -> Unit,
     onMinus: () -> Unit,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        LabeledField(
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        EditorField(
             value = progress,
             onValueChange = { v -> if (acceptsCount(v, total)) onProgress(v) },
-            label = stringResource(R.string.progress) + " / ${total ?: '?'}",
+            label = stringResource(R.string.progress),
+            icon = R.drawable.ic_round_add_circle_outline_24,
             keyboardType = KeyboardType.Number,
+            suffix = "/ ${total ?: '?'}",
             modifier = Modifier.weight(1f),
         )
-        OutlinedButton(onClick = onPlus) { Text("+1") }
-        OutlinedButton(onClick = onMinus) { Text("-1") }
+        Box(Modifier.width(8.dp))
+        StepButton("+1\u0020", onPlus)
+        Box(Modifier.width(8.dp))
+        StepButton("-1\u0020", onMinus)
     }
 }
 
 @Composable
 internal fun ScoreField(score: String, onScore: (String) -> Unit) {
-    LabeledField(
+    EditorField(
         value = score,
         onValueChange = { v -> if (acceptsScore(v)) onScore(v) },
         label = stringResource(R.string.score),
+        icon = R.drawable.ic_round_star_24,
         keyboardType = KeyboardType.Decimal,
         modifier = Modifier.fillMaxWidth(),
     )
 }
 
+/** The "Other" header: secondary-coloured, 48dp, with the drop-down arrow at the end. */
+@Composable
+internal fun OtherHeader(open: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onToggle),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.other),
+            color = MaterialTheme.colorScheme.secondary,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+        )
+        Icon(
+            painterResource(R.drawable.ic_round_arrow_drop_down_24), null,
+            tint = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.padding(start = 4.dp).then(if (open) Modifier.rotate(180f) else Modifier),
+        )
+    }
+}
+
 @Composable
 internal fun DeleteSaveRow(onDelete: () -> Unit, onSave: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        OutlinedButton(onClick = onDelete, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.delete)) }
-        Button(onClick = onSave, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.save)) }
+    val stroke = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer)
+    val label = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+    Row(Modifier.fillMaxWidth()) {
+        OutlinedButton(
+            onClick = onDelete, shape = EditorShape, border = stroke,
+            contentPadding = PaddingValues(8.dp),
+            modifier = Modifier.width(128.dp).height(56.dp),
+        ) { Text(stringResource(R.string.delete), style = label) }
+        OutlinedButton(
+            onClick = onSave, shape = EditorShape, border = stroke,
+            contentPadding = PaddingValues(8.dp),
+            modifier = Modifier.padding(start = 16.dp).weight(1f).height(56.dp),
+        ) { Text(stringResource(R.string.save), style = label) }
     }
 }

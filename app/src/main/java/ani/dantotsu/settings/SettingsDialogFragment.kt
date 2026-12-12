@@ -243,8 +243,8 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val iconModifier = Modifier.padding(end = 16.dp).size(24.dp)
-            if (tint) Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = iconModifier)
-            else androidx.compose.foundation.Image(painterResource(icon), null, modifier = iconModifier)
+            // MaterialButton's text-button style tints its icon with colorPrimary, so every row follows the theme
+            Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = iconModifier)
             Text(
                 text,
                 color = MaterialTheme.colorScheme.onBackground,

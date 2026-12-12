@@ -28,17 +28,42 @@ import com.google.android.material.R as MaterialR
 fun DantotsuTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val colors = remember(context) { context.themedColorScheme() }
-    MaterialTheme(colorScheme = colors, typography = DantotsuTypography, content = content)
+    val typography = remember(context) { dantotsuTypography() }
+    MaterialTheme(colorScheme = colors, typography = typography, content = content)
 }
 
-val PoppinsFamily = FontFamily(
+private val BuiltInPoppins = FontFamily(
     Font(R.font.poppins, FontWeight.Normal),
     Font(R.font.poppins_semi_bold, FontWeight.SemiBold),
     Font(R.font.poppins_bold, FontWeight.Bold),
 )
 
-private val DantotsuTypography = Typography().let { base ->
-    fun TextStyle.poppins() = copy(fontFamily = PoppinsFamily)
+private var customTypeface: android.graphics.Typeface? = null
+private var customFamily: FontFamily? = null
+
+/**
+ * The app font: Poppins, unless the user picked a custom font or the system font in the settings
+ * (which the View screens already honour), so Compose text follows the same choice.
+ */
+val PoppinsFamily: FontFamily
+    get() {
+        val custom = ani.dantotsu.themes.CustomFontManager.getActiveTypeface()
+        if (custom != null) {
+            if (custom !== customTypeface) {
+                customTypeface = custom
+                customFamily = FontFamily(custom)
+            }
+            return customFamily!!
+        }
+        if (ani.dantotsu.settings.saving.PrefManager.getVal<Boolean>(ani.dantotsu.settings.saving.PrefName.UseSystemFont)) {
+            return FontFamily.SansSerif
+        }
+        return BuiltInPoppins
+    }
+
+private fun dantotsuTypography(): Typography = Typography().let { base ->
+    val family = PoppinsFamily
+    fun TextStyle.poppins() = copy(fontFamily = family)
     base.copy(
         displayLarge = base.displayLarge.poppins(),
         displayMedium = base.displayMedium.poppins(),

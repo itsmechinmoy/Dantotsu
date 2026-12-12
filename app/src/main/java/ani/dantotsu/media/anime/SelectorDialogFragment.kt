@@ -117,9 +117,11 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
+        // The loading code reads the recycler before the sheet is first composed, so it is created up front.
+        if (ui.recycler == null) ui.recycler = RecyclerView(requireContext()).apply { layoutManager = LinearLayoutManager(requireContext()) }
         val root = ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { DantotsuTheme { SelectorSheet(ui) { RecyclerView(requireContext()).apply { layoutManager = LinearLayoutManager(requireContext()) } } } }
+            setContent { DantotsuTheme { SelectorSheet(ui) { ui.recycler!!.also { (it.parent as? android.view.ViewGroup)?.removeView(it) } } } }
         }
         val window = dialog?.window
         window?.statusBarColor = Color.TRANSPARENT

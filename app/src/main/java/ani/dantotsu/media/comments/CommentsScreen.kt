@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
+import ani.dantotsu.ui.components.nestedScrollToViews
 import ani.dantotsu.ui.theme.PoppinsFamily
 
 /** How the episode/chapter badge in the comments toolbar is drawn. */
@@ -71,11 +73,11 @@ fun CommentsScreen(ui: CommentsUi) {
     PullToRefreshBox(
         isRefreshing = ui.refreshing,
         onRefresh = ui.onRefresh,
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        modifier = Modifier.fillMaxSize().nestedScrollToViews().background(MaterialTheme.colorScheme.background),
     ) {
         Column(Modifier.fillMaxSize()) {
             if (!ui.offline) Toolbar(ui)
-            Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().clipToBounds()) {
                 when {
                     ui.offline -> Text(
                         "You need to have an internet connection to use comments",
@@ -86,7 +88,7 @@ fun CommentsScreen(ui: CommentsUi) {
                     )
                     ui.loading -> CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
                     else -> {
-                        AndroidView({ ui.list }, Modifier.fillMaxSize())
+                        AndroidView({ ui.list.also { (it.parent as? android.view.ViewGroup)?.removeView(it); it.clipChildren = true; it.clipToPadding = true } }, Modifier.fillMaxSize())
                         if (ui.bottomRefresh) {
                             CircularProgressIndicator(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp))
                         }

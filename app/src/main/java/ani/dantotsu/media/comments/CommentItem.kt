@@ -1,5 +1,10 @@
 package ani.dantotsu.media.comments
 
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
 import android.annotation.SuppressLint
@@ -187,11 +192,15 @@ class CommentItem(
         @Suppress("UNUSED_VARIABLE") val version = voteVersion
         val isUserComment = CommentsAPI.userId == comment.userId
         val levelColor = remember { getAvatarColor(comment.totalVotes, backgroundColor) }
+        // old item_comments: avatar + tag column on the left, details and text on the right,
+        // the action row below, then the replies list
         Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 4.dp)) {
             Row(Modifier.fillMaxWidth()) {
-                CommentAvatar()
-                Column(Modifier.weight(1f).padding(MaterialTheme.padding.small)) {
+                Column(Modifier.padding(end = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    CommentAvatar()
                     comment.tag?.let { CommentTag(it.toString()) }
+                }
+                Column(Modifier.weight(1f)) {
                     CommentHeader(levelColor)
                     CommentBody()
                 }
@@ -212,6 +221,9 @@ class CommentItem(
         }
     }
 
+    private fun bold(size: Int) = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = size.sp)
+    private fun semi(size: Int) = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = size.sp)
+
     @Composable
     private fun CommentAvatar() {
         AndroidView(
@@ -220,7 +232,7 @@ class CommentItem(
                 comment.profilePictureUrl?.let { view.loadImage(it) }
                 view.openImage(commentsFragment.activity.getString(R.string.avatar, comment.username), comment.profilePictureUrl ?: "")
             },
-            modifier = Modifier.padding(12.dp).size(42.dp).clip(CircleShape),
+            modifier = Modifier.padding(top = 12.dp).size(42.dp).clip(CircleShape),
         )
     }
 
@@ -229,7 +241,7 @@ class CommentItem(
         val primary = MaterialTheme.colorScheme.primary
         Row(Modifier.clickable { commentsFragment.onTagClicked(tag) }, verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(R.drawable.ic_label_24), null, tint = primary, modifier = Modifier.size(16.dp).alpha(0.9f))
-            Text(tag, color = primary, fontSize = 12.sp, modifier = Modifier.padding(2.dp).alpha(0.9f))
+            Text(tag, color = primary, style = bold(12), maxLines = 1, modifier = Modifier.padding(top = 2.dp).alpha(0.9f))
         }
     }
 
@@ -238,17 +250,24 @@ class CommentItem(
         val onBackground = MaterialTheme.colorScheme.onBackground
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                comment.username, color = MaterialTheme.colorScheme.primary, fontSize = 15.sp,
-                modifier = Modifier.clickable { openProfile() }.padding(MaterialTheme.padding.extraSmall),
+                comment.username, color = MaterialTheme.colorScheme.primary, style = bold(15), maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.clickable { openProfile() }.padding(top = 1.dp, end = 4.dp),
             )
             Text(
-                "[${levelColor.second}]", color = androidx.compose.ui.graphics.Color(levelColor.first), fontSize = 12.sp,
-                modifier = Modifier.padding(6.dp).alpha(0.8f),
+                "[${levelColor.second}]", color = androidx.compose.ui.graphics.Color(levelColor.first), style = bold(12),
+                modifier = Modifier.padding(end = 6.dp).alpha(0.8f),
             )
-            Text("•", color = onBackground, fontSize = 16.sp, modifier = Modifier.padding(MaterialTheme.padding.extraSmall).alpha(0.6f))
-            Text(formatTimestamp(comment.timestamp), color = onBackground, fontSize = 12.sp, modifier = Modifier.padding(6.dp).alpha(0.6f))
-            if (comment.isAdmin == true) Icon(painterResource(R.drawable.ic_crown), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.padding(6.dp))
-            if (comment.isMod == true) Icon(painterResource(R.drawable.ic_shield), null, tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.padding(6.dp))
+            Text("\u2022", color = onBackground, style = semi(16), modifier = Modifier.padding(end = 4.dp).alpha(0.6f))
+            Text(formatTimestamp(comment.timestamp), color = onBackground, style = semi(12), modifier = Modifier.padding(end = 6.dp).alpha(0.6f))
+            if (comment.isAdmin == true) Icon(
+                painterResource(R.drawable.ic_crown), null, tint = androidx.compose.ui.graphics.Color.Unspecified,
+                modifier = Modifier.padding(end = 6.dp).scale(0.9f),
+            )
+            if (comment.isMod == true) Icon(
+                painterResource(R.drawable.ic_shield), null, tint = androidx.compose.ui.graphics.Color.Unspecified,
+                modifier = Modifier.padding(end = 6.dp).scale(0.8f),
+            )
         }
     }
 
@@ -259,6 +278,9 @@ class CommentItem(
             factory = { ctx ->
                 TextView(ctx).apply {
                     textSize = 12f
+                    maxLines = 8
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.poppins_semi_bold)?.let { typeface = it }
                     setOnLongClickListener {
                         copyToClipboard(comment.content)
                         true
@@ -270,7 +292,7 @@ class CommentItem(
                 markwon.setMarkdown(it, comment.content)
                 applyTimestampHighlighting(it)
             },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
         )
     }
 
@@ -280,29 +302,29 @@ class CommentItem(
         val hasReplies = (comment.replyCount ?: 0) > 0 || repliesVisible
         Row(Modifier.fillMaxWidth().padding(start = 52.dp), verticalAlignment = Alignment.CenterVertically) {
             if (hasReplies) {
-                Box(Modifier.padding(MaterialTheme.padding.extraSmall).size(width = 24.dp, height = 3.dp).background(colorResource(R.color.nav_tab)))
+                Box(Modifier.padding(start = 4.dp).size(width = 24.dp, height = 3.dp).background(colorResource(R.color.nav_tab)))
                 Text(
-                    repliesLabel(), color = onBackground, fontSize = 12.sp,
-                    modifier = Modifier.clickable { toggleReplies() }.padding(MaterialTheme.padding.extraSmall).alpha(0.6f),
+                    repliesLabel(), color = onBackground, style = semi(12),
+                    modifier = Modifier.clickable { toggleReplies() }.padding(start = 4.dp).alpha(0.6f),
                 )
             }
             Box(Modifier.weight(1f))
             CommentMenu(isUserComment)
             Text(
-                if (isReplying) stringResource(R.string.cancel) else "Reply", color = onBackground, fontSize = 12.sp,
+                if (isReplying) stringResource(R.string.cancel) else stringResource(R.string.reply), color = onBackground, style = semi(12),
                 modifier = Modifier.clickable {
                     replying(!isReplying)
                     commentsFragment.replyTo(this@CommentItem, comment.username)
                     commentsFragment.replyCallback(this@CommentItem)
-                }.padding(MaterialTheme.padding.extraSmall).alpha(0.6f),
+                }.alpha(0.6f),
             )
             if (isUserComment) {
                 Text(
-                    if (isEditing) stringResource(R.string.cancel) else stringResource(R.string.edit), color = onBackground, fontSize = 12.sp,
+                    if (isEditing) stringResource(R.string.cancel) else stringResource(R.string.edit), color = onBackground, style = semi(12),
                     modifier = Modifier.clickable {
                         editing(!isEditing)
                         commentsFragment.editCallback(this@CommentItem)
-                    }.padding(12.dp).alpha(0.6f),
+                    }.padding(start = 12.dp).alpha(0.6f),
                 )
             }
             VoteButtons()
@@ -324,13 +346,13 @@ class CommentItem(
         Icon(
             painterResource(if (up) R.drawable.ic_round_upvote_active_24 else R.drawable.ic_round_upvote_inactive_24), null,
             tint = onBackground,
-            modifier = Modifier.padding(12.dp).size(24.dp).clickable { vote(1) }.padding(2.dp).alpha(if (up) 1f else 0.6f),
+            modifier = Modifier.padding(start = 12.dp).size(24.dp).clickable { vote(1) }.padding(2.dp).alpha(if (up) 1f else 0.6f),
         )
-        Text((comment.upvotes - comment.downvotes).toString(), color = onBackground, fontSize = 12.sp, modifier = Modifier.padding(MaterialTheme.padding.extraSmall).alpha(0.6f))
+        Text((comment.upvotes - comment.downvotes).toString(), color = onBackground, style = semi(12), modifier = Modifier.padding(start = 4.dp).alpha(0.6f))
         Icon(
             painterResource(if (down) R.drawable.ic_round_upvote_active_24 else R.drawable.ic_round_upvote_inactive_24), null,
             tint = onBackground,
-            modifier = Modifier.padding(MaterialTheme.padding.extraSmall).size(24.dp).clickable { vote(-1) }.padding(2.dp).rotate(180f).alpha(if (down) 1f else 0.6f),
+            modifier = Modifier.padding(start = 4.dp).size(24.dp).clickable { vote(-1) }.padding(2.dp).rotate(180f).alpha(if (down) 1f else 0.6f),
         )
     }
 
@@ -338,10 +360,10 @@ class CommentItem(
     private fun CommentMenu(isUserComment: Boolean) {
         var open by rememberSaveable { mutableStateOf(false) }
         val privileged = CommentsAPI.isAdmin || CommentsAPI.isMod
-        Box {
+        Box(Modifier.padding(end = 16.dp)) {
             Icon(
                 painterResource(R.drawable.ic_round_dots_vertical_24), null, tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(MaterialTheme.padding.medium).size(24.dp).clickable { open = true }.alpha(0.6f),
+                modifier = Modifier.size(24.dp).clickable { open = true }.alpha(0.6f),
             )
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 if (isUserComment || privileged) {

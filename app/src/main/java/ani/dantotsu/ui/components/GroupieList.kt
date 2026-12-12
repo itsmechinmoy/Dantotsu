@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,13 +49,14 @@ fun GroupieList(
     val loadMore by rememberUpdatedState(onLoadMore)
     Column(modifier.fillMaxSize().nestedScroll(rememberNestedScrollInteropConnection())) {
         header?.invoke()
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
                 AndroidView(
                     factory = { ctx ->
                         FadingEdgeRecyclerView(ctx).apply {
                             layoutManager = LinearLayoutManager(ctx)
                             clipToPadding = false
+                            clipChildren = true
                             setPadding((12 * resources.displayMetrics.density).toInt(), 0, (12 * resources.displayMetrics.density).toInt(), 0)
                             this.adapter = adapter
                             addOnScrollListener(object : RecyclerView.OnScrollListener() {

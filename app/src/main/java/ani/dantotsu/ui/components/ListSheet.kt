@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.foundation.layout.wrapContentHeight
 import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -99,7 +100,7 @@ fun ListSheetFrame(
     }
 }
 
-private fun Modifier.wrapCenter(): Modifier = this.then(Modifier.padding(top = 12.dp))
+private fun Modifier.wrapCenter(): Modifier = this.wrapContentHeight(Alignment.CenterVertically)
 
 /** A rounded outlined row card used by the content sheets. */
 @Composable

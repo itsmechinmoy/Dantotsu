@@ -1,5 +1,12 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
 import android.os.Bundle
@@ -57,10 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Observer
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
-import ani.dantotsu.ui.components.DropdownLine
-import ani.dantotsu.ui.components.LabeledField
 import ani.dantotsu.ui.components.SheetSurface
-import ani.dantotsu.ui.components.SwitchLine
 import ani.dantotsu.ui.theme.PoppinsFamily
 
 /** Full list editor: status, progress, volumes, score, dates, repeats, notes, privacy and custom lists. */
@@ -82,12 +86,19 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             model.getMedia().observe(this@MediaListDialogFragment, observer)
             onDispose { model.getMedia().removeObserver(observer) }
         }
-        SheetSurface {
+        SheetSurface(handle = false) {
             val m = media
-            if (m == null) {
-                Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            } else {
-                Editor(m)
+            Box(Modifier.fillMaxWidth()) {
+                if (m == null) {
+                    Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else {
+                    Editor(m)
+                }
+                // the old layout drew the grab handle over the content, 14dp from the top
+                Box(
+                    Modifier.align(Alignment.TopCenter).padding(top = 14.dp).size(width = 32.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary),
+                )
             }
         }
     }
@@ -113,43 +124,45 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             onDispose {}
         }
 
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.extraLarge),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(32.dp)) {
             EditorTitle()
-            DropdownLine(stringResource(R.string.status), statusStrings.toList(), ed.status) { ed.pickStatus(it) }
+            Box(Modifier.height(16.dp))
+            EditorDropdown(stringResource(R.string.status), R.drawable.ic_round_playlist_play_24, statusStrings.toList(), ed.status) { ed.pickStatus(it) }
+            Box(Modifier.height(16.dp))
             ProgressRow(ed.progress, total, { ed.progress = it }, onPlus = { ed.plus() }, onMinus = { ed.minus() })
             if (media.manga != null) {
-                LabeledField(
+                Box(Modifier.height(16.dp))
+                EditorField(
                     value = ed.volumes,
                     onValueChange = { v -> if (acceptsCount(v, volumeTotal)) ed.volumes = v },
-                    label = stringResource(R.string.volume_progress) + " / ${volumeTotal ?: '?'}",
+                    label = stringResource(R.string.volume_progress),
+                    icon = R.drawable.ic_round_add_circle_outline_24,
                     keyboardType = KeyboardType.Number,
+                    suffix = "/ ${volumeTotal ?: '?'}",
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            Box(Modifier.height(16.dp))
             ScoreField(ed.score) { ed.score = it }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DateField(stringResource(R.string.started_at), ed.startText, Modifier.weight(1f)) {
+            Box(Modifier.height(16.dp))
+            Row {
+                EditorPickerField(stringResource(R.string.started_at), ed.startText, R.drawable.ic_round_date_range_24, Modifier.weight(1f)) {
                     tryWith(false) { if (!start.dialog.isShowing) start.dialog.show() }
                 }
-                DateField(stringResource(R.string.completed_at), ed.endText, Modifier.weight(1f)) {
+                Box(Modifier.width(16.dp))
+                EditorPickerField(stringResource(R.string.completed_at), ed.endText, null, Modifier.weight(1f)) {
                     tryWith(false) { if (!end.dialog.isShowing) end.dialog.show() }
                 }
             }
-            Text(
-                stringResource(R.string.other),
-                color = MaterialTheme.colorScheme.primary,
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                modifier = Modifier.fillMaxWidth().clickable { otherOpen = !otherOpen }.padding(vertical = 4.dp),
-            )
+            Box(Modifier.height(16.dp))
+            OtherHeader(otherOpen) { otherOpen = !otherOpen }
             if (otherOpen) {
                 OtherSection(
                     media, ed.rewatch, { ed.rewatch = it }, ed.notes, { ed.notes = it }, ed.private, { ed.private = it },
                     ed.hide, { ed.hide = it; ed.hideChanged = true }, ed.custom, !rescue && !nonAnilist,
                 )
             }
+            Box(Modifier.height(16.dp))
             DeleteSaveRow(
                 onDelete = { scope.launch { deleteListEntry(media, scope) { dismissAllowingStateLoss() } } },
                 onSave = {
@@ -253,24 +266,31 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         custom: MutableMap<String, Boolean>,
         anilistFeatures: Boolean,
     ) {
-        LabeledField(
+        EditorField(
             value = rewatch,
-            onValueChange = { v -> if (v.isEmpty() || v.toIntOrNull() != null) onRewatch(v) },
+            onValueChange = { v -> if (v.isEmpty() || v.toIntOrNull() != null) onRewatch(v.take(4)) },
             label = stringResource(R.string.total_repeats),
+            icon = R.drawable.ic_round_refresh_24,
             keyboardType = KeyboardType.Number,
             modifier = Modifier.fillMaxWidth(),
         )
-        LabeledField(value = notes, onValueChange = onNotes, label = stringResource(R.string.note), modifier = Modifier.fillMaxWidth())
-        if (anilistFeatures) SwitchLine(stringResource(R.string.list_private), null, private) { onPrivate(it); media.isListPrivate = it }
-        SwitchLine(stringResource(R.string.hide_in_home_screen), null, hide) { onHide(it) }
+        Box(Modifier.height(16.dp))
+        EditorField(
+            value = notes, onValueChange = onNotes, label = stringResource(R.string.note),
+            icon = R.drawable.ic_round_edit_note_24, singleLine = false, modifier = Modifier.fillMaxWidth(),
+        )
+        if (anilistFeatures) { Box(Modifier.height(16.dp)); EditorSwitch(stringResource(R.string.list_private), private) { onPrivate(it); media.isListPrivate = it } }
+        Box(Modifier.height(16.dp))
+        EditorSwitch(stringResource(R.string.hide_in_home_screen), hide) { onHide(it) }
         if (anilistFeatures && custom.isNotEmpty()) {
             Text(
                 stringResource(R.string.custom_lists),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.primary,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).wrapContentHeight(Alignment.CenterVertically),
             )
             custom.keys.toList().forEach { key ->
-                SwitchLine(key, null, custom[key] == true) {
+                EditorSwitch(key, custom[key] == true) {
                     custom[key] = it
                     media.inCustomListsOf?.put(key, it)
                 }
@@ -279,13 +299,13 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
     }
 
     @Composable
-    private fun DateField(label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
-        Box(modifier) {
-            OutlinedTextField(
-                value = value, onValueChange = {}, readOnly = true, singleLine = true,
-                label = { Text(label) }, modifier = Modifier.fillMaxWidth(),
+    private fun EditorSwitch(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+        Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
             )
-            Box(Modifier.matchParentSize().clickable(onClick = onClick))
+            androidx.compose.material3.Switch(checked = checked, onCheckedChange = null)
         }
     }
 

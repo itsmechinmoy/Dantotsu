@@ -1,5 +1,8 @@
 package ani.dantotsu.util
 
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -205,6 +208,15 @@ class AlertDialogBuilder(private val context: Context) {
         }
         builder.setCancelable(cancelable)
         val dialog = builder.create()
+        // A Compose view inside the dialog resolves its recomposer from the window's root view, so the
+        // host activity's owners go on the dialog window itself.
+        (context.findHostActivity() as? androidx.activity.ComponentActivity)?.let { host ->
+            dialog.window?.decorView?.let { decor ->
+                decor.setViewTreeLifecycleOwner(host)
+                decor.setViewTreeSavedStateRegistryOwner(host)
+                decor.setViewTreeViewModelStoreOwner(host)
+            }
+        }
         attach?.invoke(dialog)
         dialog.setOnDismissListener {
             onDismiss?.invoke()
@@ -228,4 +240,10 @@ class AlertDialogBuilder(private val context: Context) {
 
 fun Context.customAlertDialog(): AlertDialogBuilder {
     return AlertDialogBuilder(this)
+}
+
+private tailrec fun android.content.Context.findHostActivity(): Activity? = when (this) {
+    is Activity -> this
+    is android.content.ContextWrapper -> baseContext.findHostActivity()
+    else -> null
 }

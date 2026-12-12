@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import ani.dantotsu.ui.components.nestedScrollToViews
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
@@ -475,7 +476,7 @@ class MediaInfoFragment : Fragment() {
                 CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(MaterialTheme.padding.extraLarge))
                 return@Box
             }
-            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(bottom = with(density) { bottomPad.intValue.toDp() })) {
+            Column(Modifier.fillMaxSize().nestedScrollToViews().verticalScroll(scroll).padding(bottom = with(density) { bottomPad.intValue.toDp() })) {
                 MainInfo(m)
                 SectionsBelow(m)
             }
