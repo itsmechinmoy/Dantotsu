@@ -1,5 +1,10 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.layout.layout
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Stable
@@ -155,7 +160,20 @@ fun SourceHeader(ui: SourceHeaderUi) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 itemsIndexed(ui.chipLabels) { index, label ->
-                    FilterChip(ui.chipSelected == index, { ui.chipSelected = index; ui.onChip(index) }, { Text(label, fontSize = 14.sp) })
+                    val selected = ui.chipSelected == index
+                    // item_chip: surface background, primaryContainer outline, a tick when checked
+                    FilterChip(
+                        selected, { ui.chipSelected = index; ui.onChip(index) }, { Text(label, style = bold(14)) },
+                        leadingIcon = if (selected) {
+                            { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp)) }
+                        } else null,
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            selectedContainerColor = MaterialTheme.colorScheme.surface,
+                            labelColor = onBackground, selectedLabelColor = onBackground, selectedLeadingIconColor = onBackground,
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+                    )
                 }
             }
         }
@@ -174,7 +192,7 @@ fun SourceHeader(ui: SourceHeaderUi) {
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     ),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.padding(bottom = 16.dp).height(50.dp),
+                    modifier = Modifier.padding(bottom = 16.dp).height(50.dp).widthIn(min = 120.dp),
                 ) {
                     Icon(painterResource(R.drawable.ic_round_help_outline), null)
                     Text(stringResource(R.string.faq), style = bold(14), modifier = Modifier.padding(start = 8.dp))
@@ -190,7 +208,7 @@ private fun SourceRows(ui: SourceHeaderUi) {
     val onBackground = MaterialTheme.colorScheme.onBackground
     if (ui.showTitle) {
         Text(
-            ui.titleText, color = onBackground, style = bold(14), maxLines = 1,
+            ui.titleText, color = onBackground, style = bold(14), maxLines = 1, textAlign = TextAlign.End,
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).basicMarquee(),
         )
     }
@@ -212,7 +230,16 @@ private fun SourceRows(ui: SourceHeaderUi) {
     if (ui.scanlatorVisible) {
         HeaderDropdown(ui.scanlatorHint, R.drawable.ic_round_filter_list_24, ui.scanlatorText, ui.scanlatorNames, ui.onScanlator, Modifier.fillMaxWidth())
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    // the old FrameLayout reached 12dp past the header padding on both sides
+    Row(
+        Modifier.layout { measurable, constraints ->
+            val extra = 12.dp.roundToPx()
+            val width = constraints.maxWidth + extra * 2
+            val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+            layout(constraints.maxWidth, placeable.height) { placeable.place(-extra, 0) }
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (ui.dubVisible) {
             Switch(ui.dubChecked, { ui.dubChecked = it; ui.onDub(it) }, Modifier.scale(0.8f))
             Text(
@@ -276,18 +303,18 @@ private fun ContinueCard(ui: SourceHeaderUi) {
             NetworkImage(ui.continueImageUrl, Modifier.matchParentSize())
         }
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.6f)))
-        if (ui.continueFiller) Box(Modifier.fillMaxHeight().width(8.dp).background(colorResource(R.color.filler)))
-        Row(Modifier.align(Alignment.Center).padding(MaterialTheme.padding.medium), verticalAlignment = Alignment.CenterVertically) {
+        if (ui.continueFiller) Box(Modifier.matchParentSize().background(colorResource(R.color.filler)))
+        Row(Modifier.align(Alignment.Center).fillMaxWidth().padding(MaterialTheme.padding.medium), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text, color = colorResource(R.color.bg_white), style = bold(14), textAlign = TextAlign.Center,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Icon(painterResource(R.drawable.ic_round_play_arrow_24), null, tint = colorResource(R.color.bg_white))
         }
         ui.continueProgress?.let { fraction ->
-            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(4.dp)) {
+            Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp)) {
                 if (fraction > 0f) Box(Modifier.weight(fraction).fillMaxHeight().alpha(0.75f).background(MaterialTheme.colorScheme.primary))
-                if (fraction < 1f) Box(Modifier.weight(1f - fraction).fillMaxHeight().alpha(0.1f).background(colorResource(R.color.bg_opp)))
+                if (fraction < 1f) Box(Modifier.weight(1f - fraction))
             }
         }
     }
@@ -314,6 +341,11 @@ private fun HeaderDropdown(
             leadingIcon = { Icon(painterResource(icon), null) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
             shape = RoundedCornerShape(8.dp), textStyle = bold(14),
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
+                unfocusedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                focusedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            ),
             modifier = Modifier.fillMaxWidth().onSizeChanged { anchorWidth = it.width }.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         // matches the anchor field's width like the old AutoCompleteTextView popup

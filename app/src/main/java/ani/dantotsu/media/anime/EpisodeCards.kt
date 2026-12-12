@@ -1,5 +1,6 @@
 package ani.dantotsu.media.anime
 
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.shadow
@@ -90,7 +91,9 @@ fun ThumbnailImage(model: Any?, modifier: Modifier) {
     )
 }
 
-private val FillerColor = Color(0x54FF8400)
+/** `@color/filler` differs between the light and dark themes. */
+private val FillerColor
+    @Composable get() = colorResource(R.color.filler)
 private val CoverWhite = Color(0xFFEEEEEE)
 private val RatingBackground = Color(0xB3000000)
 private val Bold = FontWeight.Bold
@@ -280,7 +283,7 @@ fun EpisodeGridCard(s: EpisodeCardState, onClick: () -> Unit, onLongClick: (() -
         }
         ProgressLine(s.progress, Modifier.align(Alignment.BottomStart), emptyColor = Color.Transparent)
         if (s.viewed) {
-            Box(Modifier.matchParentSize().alpha(0.33f).background(CoverWhite))
+            Box(Modifier.matchParentSize().alpha(0.33f).background(colorResource(R.color.bg)))
             Icon(
                 painterResource(R.drawable.ic_round_remove_red_eye_24), null, tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
