@@ -1,5 +1,6 @@
 package ani.dantotsu.profile
 
+import androidx.compose.foundation.layout.height
 import android.os.Bundle
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
@@ -91,6 +92,14 @@ class StatsFragment :
             androidx.compose.material3.OutlinedTextField(
                 value = value.uppercase(Locale.ROOT).replace("_", " "), onValueChange = {}, readOnly = true, singleLine = true,
                 label = { androidx.compose.material3.Text(label) },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+                colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                    unfocusedBorderColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer,
+                ),
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontSize = 14.sp, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                ),
                 trailingIcon = { androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_round_arrow_drop_down_24), null) },
                 modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
             )
@@ -112,16 +121,19 @@ class StatsFragment :
                 .nestedScroll(androidx.compose.ui.platform.rememberNestedScrollInteropConnection())
         ) {
             if (showFilters) {
+                // old filterContainer: topMargin = statusBarHeight, so it stays clear of the bar once the header collapses
+                androidx.compose.foundation.layout.Spacer(
+                    androidx.compose.ui.Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { ani.dantotsu.statusBarHeight.toDp() })
+                )
                 androidx.compose.foundation.layout.Row(
-                    androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                    androidx.compose.ui.Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = if (user.id != Anilist.userid) 0.dp else 16.dp),
                 ) {
-                    TypeDropdown("Type", typeLabel, MediaType.entries.map { it.name.uppercase(Locale.ROOT).replace("_", " ") }, androidx.compose.ui.Modifier.weight(1f)) {
+                    TypeDropdown("Type", typeLabel, MediaType.entries.map { it.name.uppercase(Locale.ROOT).replace("_", " ") }, androidx.compose.ui.Modifier.weight(1f).padding(end = 8.dp)) {
                         type = MediaType.entries[it]
                         typeLabel = type.name
                         loadStats(type == MediaType.ANIME)
                     }
-                    TypeDropdown("View", statTypeLabel, StatType.entries.map { it.name.uppercase(Locale.ROOT).replace("_", " ") }, androidx.compose.ui.Modifier.weight(1f)) {
+                    TypeDropdown("View", statTypeLabel, StatType.entries.map { it.name.uppercase(Locale.ROOT).replace("_", " ") }, androidx.compose.ui.Modifier.weight(1f).padding(end = 8.dp)) {
                         statType = StatType.entries[it]
                         statTypeLabel = statType.name
                         loadStats(type == MediaType.ANIME)
@@ -129,13 +141,15 @@ class StatsFragment :
                 }
                 if (user.id != Anilist.userid) {
                     androidx.compose.foundation.layout.Row(
-                        androidx.compose.ui.Modifier.padding(horizontal = 16.dp),
+                        androidx.compose.ui.Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
                     ) {
                         androidx.compose.material3.Checkbox(compareChecked, { compareChecked = it; onCompare(it) })
                         androidx.compose.material3.Text(
                             androidx.compose.ui.res.stringResource(R.string.compare),
                             color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 12.sp,
+                            fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                         )
                     }
                 }

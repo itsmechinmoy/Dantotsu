@@ -1,5 +1,12 @@
 package ani.dantotsu.profile
 
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.CardDefaults
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.view.View
@@ -11,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -78,20 +84,25 @@ class ChartListAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
 @Composable
 private fun ChartCard(item: ChartItem) {
     Column(Modifier.fillMaxWidth().alpha(if (item.loaded) 1f else 0f)) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Box(Modifier.fillMaxWidth()) {
             Text(
-                item.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp,
-                modifier = Modifier.align(Alignment.CenterStart),
+                item.title, color = MaterialTheme.colorScheme.primary,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                modifier = Modifier.align(Alignment.Center),
             )
             Icon(
-                painterResource(R.drawable.ic_open_24), null, tint = MaterialTheme.colorScheme.onBackground,
+                painterResource(R.drawable.ic_open_24), null, tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.align(Alignment.CenterEnd).size(32.dp).clickable {
                     SingleStatActivity.chartOptions = item.aaOptions
                     item.activity.startActivity(Intent(item.activity, SingleStatActivity::class.java))
                 }.padding(MaterialTheme.padding.extraSmall),
             )
         }
-        Card(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+        OutlinedCard(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+            shape = RoundedCornerShape(64.dp),
+            colors = CardDefaults.outlinedCardColors(containerColor = Color.Transparent),
+        ) {
             AndroidView(
                 factory = { ctx ->
                     item.chartView?.also { (it.parent as? android.view.ViewGroup)?.removeView(it) }
