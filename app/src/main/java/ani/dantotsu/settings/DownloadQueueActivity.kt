@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.height
 import ani.dantotsu.ui.theme.padding
@@ -61,7 +62,6 @@ import ani.dantotsu.media.MediaType
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.ui.components.NetworkImage
-import ani.dantotsu.ui.components.ScreenTopBar
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.util.SizeFormatter
@@ -88,11 +88,19 @@ class DownloadQueueActivity : AppCompatActivity() {
                 Column(
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()
                 ) {
-                    ScreenTopBar(stringResource(R.string.download_queue), onBack = { onBackPressedDispatcher.onBackPressed() }) {
+                    // old header: two 64dp buttons, then the large title and status below them
+                    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 32.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_round_arrow_back_ios_new_24), null,
+                            tint = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp))
+                                .clickable { onBackPressedDispatcher.onBackPressed() }.padding(16.dp),
+                        )
+                        Box(Modifier.weight(1f))
                         Icon(
                             painterResource(R.drawable.ic_round_delete_24), null,
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(40.dp).clickable {
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp)).clickable {
                                 customAlertDialog().apply {
                                     setTitle(R.string.clear_queue)
                                     setMessage(R.string.clear_queue_confirm)
@@ -100,37 +108,48 @@ class DownloadQueueActivity : AppCompatActivity() {
                                     setNegButton(R.string.no)
                                     show()
                                 }
-                            }.padding(MaterialTheme.padding.small),
+                            }.padding(16.dp),
                         )
                     }
-                    Text(
-                        viewModel.statusText, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp)) {
+                        Text(
+                            stringResource(R.string.download_queue), color = MaterialTheme.colorScheme.onBackground,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 28.sp),
+                        )
+                        Text(
+                            viewModel.statusText, color = MaterialTheme.colorScheme.onBackground,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp), modifier = Modifier.alpha(0.58f),
+                        )
+                    }
                     Card(
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
+                        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     ) {
                         Row(Modifier.padding(MaterialTheme.padding.medium), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     stringResource(R.string.auto_delete_downloads), color = MaterialTheme.colorScheme.onSurface,
-                                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                                 )
                                 Text(
                                     stringResource(R.string.auto_delete_downloads_desc), color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp),
+                                    modifier = Modifier.padding(top = 2.dp).alpha(0.7f),
                                 )
                             }
                             Switch(viewModel.autoDelete, onCheckedChange = viewModel::updateAutoDelete)
                         }
                     }
-                    PrimaryTabRow(selectedTabIndex = viewModel.selectedTabPosition, containerColor = MaterialTheme.colorScheme.background) {
+                    PrimaryTabRow(
+                        selectedTabIndex = viewModel.selectedTabPosition, containerColor = MaterialTheme.colorScheme.background,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                    ) {
                         listOf("Anime", "Manga", "Novel").forEachIndexed { i, name ->
                             Tab(
                                 selected = viewModel.selectedTabPosition == i,
+                                selectedContentColor = MaterialTheme.colorScheme.primary,
+                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                 onClick = { viewModel.selectTab(i) },
                                 text = {
                                     Text(
@@ -142,15 +161,23 @@ class DownloadQueueActivity : AppCompatActivity() {
                         }
                     }
                     if (viewModel.items.isEmpty()) {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(
+                            Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_download_24), null, tint = MaterialTheme.colorScheme.onBackground,
+                                modifier = Modifier.size(96.dp).alpha(0.5f),
+                            )
                             Text(
-                                stringResource(R.string.download_not_found), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                stringResource(R.string.download_not_found), color = MaterialTheme.colorScheme.onBackground,
                                 textAlign = TextAlign.Center,
-                                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                                modifier = Modifier.padding(top = 16.dp).alpha(0.7f),
                             )
                         }
                     } else {
-                        LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 64.dp)) {
                             items(viewModel.items, key = { it.key() }) { DownloadRow(it) }
                         }
                     }
