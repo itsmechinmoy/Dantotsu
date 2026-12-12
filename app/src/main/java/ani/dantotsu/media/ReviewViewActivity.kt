@@ -159,7 +159,7 @@ class ReviewViewActivity : AppCompatActivity() {
                         )
                         Column(
                             Modifier.align(Alignment.CenterHorizontally).padding(vertical = 32.dp)
-                                .clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surface)
+                                .clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {

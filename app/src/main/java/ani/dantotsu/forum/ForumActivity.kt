@@ -122,6 +122,7 @@ class ForumActivity : AppCompatActivity() {
                                         selected = selectedCategoryId == id,
                                         onClick = { selectedCategoryId = id; loadThreads(true) },
                                         label = { Text(name) },
+                                        shape = androidx.compose.foundation.shape.CircleShape,
                                     )
                                 }
                             }

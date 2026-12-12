@@ -138,7 +138,7 @@ class ThreadViewActivity : AppCompatActivity() {
                                             style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
                                         )
                                         Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            NetworkImage(t.user?.avatar?.medium, Modifier.size(40.dp).clip(CircleShape))
+                                            NetworkImage(t.user?.avatar?.medium, Modifier.size(40.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp)))
                                             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                                 Text(
                                                     t.user?.name ?: "Unknown", color = onBackground,

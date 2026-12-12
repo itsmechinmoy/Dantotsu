@@ -363,6 +363,7 @@ class ActivityMarkdownCreator : AppCompatActivity() {
 
         editText = EditText(this).apply {
             setHint(R.string.reply_hint)
+            typeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.poppins_semi_bold)
             setPadding(16f.px, 16f.px, 16f.px, 16f.px)
             setTextColor(getThemeColor(com.google.android.material.R.attr.colorOnBackground))
             setTextIsSelectable(true)
@@ -372,6 +373,7 @@ class ActivityMarkdownCreator : AppCompatActivity() {
         }
         previewView = TextView(this).apply {
             setHint(R.string.reply_hint)
+            typeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.poppins_semi_bold)
             setPadding(16f.px, 16f.px, 16f.px, 16f.px)
             setTextColor(getThemeColor(com.google.android.material.R.attr.colorOnBackground))
             setTextIsSelectable(true)
@@ -420,8 +422,8 @@ class ActivityMarkdownCreator : AppCompatActivity() {
                         })
                         Text(getString(R.string.preview), color = onBackground, modifier = Modifier.padding(end = 8.dp))
                         Icon(
-                            painterResource(R.drawable.ic_round_send_24), null, tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(end = 16.dp).size(32.dp).clickable {
+                            painterResource(R.drawable.ic_round_send_24), null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 12.dp).size(32.dp).clickable {
                                 if (validateCreatorInputs()) showPostConfirmationDialog(data)
                             },
                         )
@@ -431,6 +433,7 @@ class ActivityMarkdownCreator : AppCompatActivity() {
                             OutlinedTextField(
                                 threadTitle, { threadTitle = it }, singleLine = true,
                                 label = { Text(getString(R.string.thread_title)) },
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
                             )
                             var open by rememberSaveable { mutableStateOf(false) }
@@ -438,6 +441,7 @@ class ActivityMarkdownCreator : AppCompatActivity() {
                                 OutlinedTextField(
                                     FORUM_CATEGORIES.find { it.first == threadCategoryId }?.second ?: "", {}, readOnly = true,
                                     label = { Text(getString(R.string.forum_category)) },
+                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 Box(Modifier.matchParentSizeClickable { open = true })
@@ -450,19 +454,22 @@ class ActivityMarkdownCreator : AppCompatActivity() {
                         }
                         if (type == "review") {
                             OutlinedTextField(
-                                reviewSummary, { reviewSummary = it },
+                                reviewSummary, { reviewSummary = it.take(120) }, singleLine = true,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                                supportingText = { Text("${reviewSummary.length}/120", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End) },
                                 label = { Text(getString(R.string.review_summary)) },
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                             )
                             OutlinedTextField(
-                                reviewScore, { reviewScore = it }, singleLine = true,
+                                reviewScore, { reviewScore = it.take(3) }, singleLine = true,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 label = { Text(getString(R.string.review_score)) },
                                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                             )
                             Text(
-                                "Review body: $bodyLength / 2200 min characters", color = onBackground,
-                                style = TextStyle(fontSize = 12.sp), modifier = Modifier.padding(bottom = 12.dp).alpha(0.7f),
+                                "Review body: $bodyLength / 2200 min characters", color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontSize = 12.sp), modifier = Modifier.padding(bottom = 12.dp),
                             )
                         }
                         AndroidView(
@@ -479,14 +486,14 @@ class ActivityMarkdownCreator : AppCompatActivity() {
                         )
                     }
                     val formats = MarkdownFormat.entries.filter { it.iconRes != 0 }
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp).padding(8.dp)) {
                         listOf(formats.take(7), formats.drop(7)).forEach { row ->
-                            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 row.forEach { format ->
                                     val enabled = !(format == MarkdownFormat.IMAGE && uploading)
                                     Icon(
                                         painterResource(format.iconRes), null, tint = onBackground,
-                                        modifier = Modifier.size(36.dp).alpha(if (enabled) 1f else 0.4f)
+                                        modifier = Modifier.weight(1f).height(36.dp).alpha(if (enabled) 1f else 0.4f)
                                             .clickable(enabled = enabled) { applyMarkdownFormat(format) }.padding(6.dp),
                                     )
                                 }
