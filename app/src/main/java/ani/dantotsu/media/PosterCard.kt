@@ -78,7 +78,7 @@ fun StoryBubble(
     onLongClick: () -> Unit,
 ) {
     Column(
-        Modifier.padding(horizontal = 6.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick),
+        Modifier.padding(8.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(78.dp), contentAlignment = Alignment.Center) {
@@ -87,7 +87,8 @@ fun StoryBubble(
         }
         Text(
             name, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center, fontSize = 12.sp, modifier = Modifier.width(64.dp),
+            textAlign = TextAlign.Center, fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 8.dp).width(64.dp),
         )
     }
 }

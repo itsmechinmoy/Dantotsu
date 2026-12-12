@@ -1,5 +1,6 @@
 package ani.dantotsu.home.status
 
+import androidx.compose.ui.text.font.FontWeight
 import ani.dantotsu.ui.theme.padding
 import android.content.Context
 import android.content.Intent
@@ -242,7 +243,7 @@ class Stories @JvmOverloads constructor(
                 Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         if (isList) listCaption(story) else "",
-                        color = colorResource(R.color.bg_opp), fontSize = 16.sp, maxLines = 3,
+                        color = colorResource(R.color.bg_opp), fontSize = 16.sp, maxLines = 3, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f).padding(12.dp),
                     )
                     StoryActions(story)
@@ -287,11 +288,11 @@ class Stories @JvmOverloads constructor(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             NetworkImage(story.user?.avatar?.large ?: story.user?.avatar?.medium, Modifier.size(32.dp).clip(CircleShape))
-            Text(story.user?.name.orEmpty(), color = colorResource(R.color.bg_opp), fontSize = 16.sp, modifier = Modifier.padding(MaterialTheme.padding.extraSmall))
-            Text("•", color = colorResource(R.color.bg_opp), fontSize = 18.sp, modifier = Modifier.padding(MaterialTheme.padding.extraSmall).alpha(0.6f))
+            Text(story.user?.name.orEmpty(), color = colorResource(R.color.bg_opp), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(MaterialTheme.padding.extraSmall))
+            Text("•", color = colorResource(R.color.bg_opp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(MaterialTheme.padding.extraSmall).alpha(0.6f))
             Text(
                 ActivityItemBuilder.getDateTime(story.createdAt), color = colorResource(R.color.bg_opp),
-                fontSize = 14.sp, modifier = Modifier.weight(1f).padding(6.dp).alpha(0.6f),
+                fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(6.dp).alpha(0.6f),
             )
         }
     }
@@ -313,7 +314,7 @@ class Stories @JvmOverloads constructor(
     private fun ListStoryBody(story: Activity) {
         val cover = story.media?.coverImage?.extraLarge ?: story.media?.coverImage?.large
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Surface(shape = RoundedCornerShape(16.dp), shadowElevation = 4.dp, modifier = Modifier.padding(MaterialTheme.padding.extraLarge)) {
+            Surface(shape = RoundedCornerShape(16.dp), shadowElevation = 4.dp, modifier = Modifier.padding(bottom = 32.dp)) {
                 NetworkImage(
                     cover,
                     Modifier.size(width = 172.dp, height = 256.dp).clickable {
@@ -361,6 +362,7 @@ class Stories @JvmOverloads constructor(
                 factory = { ctx ->
                     TextView(ctx).apply {
                         setTextColor(ctx.getColor(R.color.bg_white))
+                        typeface = androidx.core.content.res.ResourcesCompat.getFont(ctx, R.font.poppins_semi_bold)
                         textSize = 18f
                         gravity = Gravity.CENTER
                     }
@@ -384,19 +386,19 @@ class Stories @JvmOverloads constructor(
             }
         }
         val opp = colorResource(R.color.bg_opp)
-        Row(
+        Column(
             Modifier.clickable { openReplies(story) }.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(painterResource(R.drawable.ic_round_comment_24), null, tint = opp)
-            Text(story.replyCount.toString(), color = opp, fontSize = 15.sp, modifier = Modifier.padding(MaterialTheme.padding.extraSmall))
+            Text(story.replyCount.toString(), color = opp, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
         }
-        Row(
+        Column(
             Modifier.combinedClickable(onClick = { like() }, onLongClick = { showLikes(story, userList) }).padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(painterResource(R.drawable.ic_round_favorite_24), null, tint = if (story.isLiked == true) colorResource(R.color.yt_red) else opp)
-            Text((story.likeCount ?: 0).toString(), color = opp, fontSize = 15.sp, modifier = Modifier.padding(MaterialTheme.padding.extraSmall))
+            Text((story.likeCount ?: 0).toString(), color = opp, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
         }
     }
 
