@@ -1,5 +1,12 @@
 package ani.dantotsu
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.Animatable
 import ani.dantotsu.ui.theme.padding
 import android.animation.ObjectAnimator
 import android.content.Context
@@ -132,6 +139,31 @@ fun displayTimer(media: Media, view: ViewGroup) {
     when {
         media.anime != null -> countDown(media, view)
         else -> {}
+    }
+}
+
+/**
+ * The Compose form of [setSlideUp] (and [setSlideIn] with [fromSide]): fade in while sliding in by
+ * the view's own size, once. [order] staggers siblings like a 0.25 LayoutAnimationController.
+ */
+@Composable
+fun Modifier.slideEntrance(fromSide: Boolean = false, order: Int = 0): Modifier {
+    if (!remember { PrefManager.getVal<Boolean>(PrefName.LayoutAnimations) }) return this
+    val speed = remember { PrefManager.getVal<Float>(PrefName.AnimationSpeed) }
+    var done by rememberSaveable { mutableStateOf(false) }
+    val alpha = remember { Animatable(if (done) 1f else 0f) }
+    val shift = remember { Animatable(if (done) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (done) return@LaunchedEffect
+        delay((order * 0.25f * 750 * speed).toLong())
+        launch { alpha.animateTo(1f, tween((500 * speed).toInt())) }
+        val overshoot = OvershootInterpolator(1.1f)
+        shift.animateTo(0f, tween((750 * speed).toInt(), easing = Easing { overshoot.getInterpolation(it) }))
+        done = true
+    }
+    return graphicsLayer {
+        this.alpha = alpha.value
+        if (fromSide) translationX = shift.value * size.width else translationY = shift.value * size.height
     }
 }
 

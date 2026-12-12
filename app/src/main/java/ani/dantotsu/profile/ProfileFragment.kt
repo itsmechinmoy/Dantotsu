@@ -1,5 +1,6 @@
 package ani.dantotsu.profile
 
+import ani.dantotsu.slideEntrance
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.alpha
 import ani.dantotsu.ui.theme.padding
@@ -176,7 +177,7 @@ class ProfileFragment : Fragment() {
                 favSection(R.string.fav_manga, favManga, isOther)
                 if (peopleLoaded && favCharacter.isNotEmpty()) {
                     item {
-                        SectionTitle(stringResource(R.string.fav_character), Modifier.padding(start = 8.dp, top = 8.dp))
+                        SectionTitle(stringResource(R.string.fav_character), Modifier.slideEntrance().padding(start = 8.dp, top = 8.dp))
                         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp)) {
                             items(favCharacter) { c ->
                                 PersonCard(c.image, c.name, "", CharacterDetailsActivity::class.java, "character", c)
@@ -186,7 +187,7 @@ class ProfileFragment : Fragment() {
                 }
                 if (peopleLoaded && favStaff.isNotEmpty()) {
                     item {
-                        SectionTitle(stringResource(R.string.fav_staff), Modifier.padding(start = 8.dp, top = 8.dp))
+                        SectionTitle(stringResource(R.string.fav_staff), Modifier.slideEntrance().padding(start = 8.dp, top = 8.dp))
                         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp)) {
                             items(favStaff) { a ->
                                 PersonCard(a.image, a.name, "", AuthorActivity::class.java, "author", a, copyName = false)
@@ -203,7 +204,7 @@ class ProfileFragment : Fragment() {
             if (list == null) {
                 Box(Modifier.fillMaxWidth().padding(90.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else if (list.isNotEmpty()) {
-                SectionTitle(stringResource(title), Modifier.padding(start = 8.dp))
+                SectionTitle(stringResource(title), Modifier.slideEntrance().padding(start = 8.dp))
                 LazyRow(contentPadding = PaddingValues(horizontal = 20.dp)) {
                     items(list, key = { it.id }) { media ->
                         MediaCompactCard(media, activity, fav = true, isOtherUser = isOther)

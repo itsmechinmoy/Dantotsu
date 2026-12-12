@@ -1,5 +1,6 @@
 package ani.dantotsu.home
 
+import ani.dantotsu.slideEntrance
 import ani.dantotsu.setSlideIn
 import android.view.animation.LayoutAnimationController
 import androidx.compose.ui.res.colorResource
@@ -161,7 +162,10 @@ fun RowScope.BannerCard(title: String, image: String, dim: Float, margins: Paddi
 /** The old ConstraintLayout chain: two cards next to each other, the second with a 16dp bottom margin. */
 @Composable
 fun BannerPair(content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly, content = content)
+    Row(
+        Modifier.slideEntrance(fromSide = true).fillMaxWidth().padding(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly, content = content,
+    )
 }
 
 val FirstBannerMargins = PaddingValues(start = 8.dp, top = 12.dp, end = 8.dp, bottom = 12.dp)
@@ -171,7 +175,8 @@ val SecondBannerMargins = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bo
 fun PopularHeader(title: String, includeList: Boolean, visible: Boolean, onChange: (Boolean) -> Unit) {
     var checked by remember { mutableStateOf(includeList) }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp).alpha(if (visible) 1f else 0f),
+        // slides up when the list it heads arrives
+        (if (visible) Modifier.slideEntrance() else Modifier.alpha(0f)).fillMaxWidth().padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -216,7 +221,7 @@ fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean) {
             },
             modifier = Modifier.fillMaxWidth().height(464.dp + statusBar),
         )
-        Row(Modifier.padding(32.dp).padding(top = statusBar), verticalAlignment = Alignment.Top) {
+        Row(Modifier.slideEntrance().padding(32.dp).padding(top = statusBar), verticalAlignment = Alignment.Top) {
             Box(
                 Modifier.weight(1f).height(56.dp).padding(end = 8.dp).clip(RoundedCornerShape(28.dp)).background(glass)
                     .border(1.dp, MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(28.dp))

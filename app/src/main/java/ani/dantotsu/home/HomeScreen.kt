@@ -1,5 +1,6 @@
 package ani.dantotsu.home
 
+import ani.dantotsu.slideEntrance
 import ani.dantotsu.setSlideIn
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.drawBehind
@@ -304,7 +305,7 @@ private fun HomeHeader(state: HomeScreenState) {
             Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), verticalAlignment = Alignment.Bottom) {
                 Box(Modifier.weight(1f).heightIn(min = 64.dp)) {
                     if (state.userLoaded) {
-                        Column {
+                        Column(Modifier.slideEntrance()) {
                             HomeText(state.userName, 16, Modifier.padding(bottom = 0.dp))
                             if (state.showEpisodes) {
                                 Row {
@@ -326,7 +327,7 @@ private fun HomeHeader(state: HomeScreenState) {
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape).clickable { state.onSearch() }, contentAlignment = Alignment.Center) {
                     Icon(painterResource(R.drawable.ic_round_search_24), null, tint = Color.White, modifier = Modifier.size(28.dp))
                 }
-                Box {
+                Box(Modifier.slideEntrance()) {
                     @OptIn(ExperimentalFoundationApi::class)
                     Box(
                         Modifier.padding(top = 4.dp).size(52.dp).clip(CircleShape).background(navBg)
