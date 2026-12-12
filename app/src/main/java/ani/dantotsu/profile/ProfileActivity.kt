@@ -123,14 +123,27 @@ class ProfileActivity : AppCompatActivity() {
             DantotsuTheme {
                 val profileState by viewModel.state.collectAsState()
                 val profile = profileState.user
-                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                val body: @Composable (Modifier) -> Unit = { modifier ->
                     if (profile == null) {
-                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                     } else {
-                        ProfileBody(profile, Modifier.weight(1f))
+                        ProfileBody(profile, modifier)
                     }
-                    Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).navigationBarsPadding()) {
-                        if (profile != null) AndroidView({ navBarContainer }, Modifier.fillMaxWidth().height(64.dp))
+                }
+                if (landscape) {
+                    // as layout-land had it: the content beside a full-height vertical bar
+                    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                        body(Modifier.weight(1f).fillMaxHeight())
+                        Box(Modifier.fillMaxHeight().background(MaterialTheme.colorScheme.surface).navigationBarsPadding()) {
+                            if (profile != null) AndroidView({ navBarContainer }, Modifier.fillMaxHeight().width(72.dp))
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                        body(Modifier.weight(1f).fillMaxWidth())
+                        Box(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface).navigationBarsPadding()) {
+                            if (profile != null) AndroidView({ navBarContainer }, Modifier.fillMaxWidth().height(64.dp))
+                        }
                     }
                 }
             }
@@ -144,10 +157,14 @@ class ProfileActivity : AppCompatActivity() {
         }
     }
 
+    private val landscape: Boolean
+        get() = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+
     private fun setupNavBarTabs() {
         navBar = createAppBottomBar().apply {
             layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             setBackgroundColor(android.graphics.Color.TRANSPARENT)
+            if (landscape) isVerticalBar = true
             addTab(createTab(R.drawable.ic_round_person_24, "Profile"))
             addTab(createTab(R.drawable.ic_round_filter_24, "Feed"))
             addTab(createTab(R.drawable.ic_stats_24, "Stats"))
