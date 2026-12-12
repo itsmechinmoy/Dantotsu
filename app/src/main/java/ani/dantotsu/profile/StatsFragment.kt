@@ -108,7 +108,7 @@ class StatsFragment :
             )
             androidx.compose.material3.DropdownMenu(open, { open = false }) {
                 options.forEachIndexed { i, name ->
-                    androidx.compose.material3.DropdownMenuItem(text = { androidx.compose.material3.Text(name) }, onClick = { open = false; onPick(i) })
+                    androidx.compose.material3.DropdownMenuItem(text = { ani.dantotsu.ui.components.DropdownLabel(name) }, onClick = { open = false; onPick(i) })
                 }
             }
         }

@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.components.DropdownLabel
 import androidx.compose.ui.layout.layout
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.FilterChipDefaults
@@ -351,7 +352,7 @@ private fun HeaderDropdown(
         // matches the anchor field's width like the old AutoCompleteTextView popup
         DropdownMenu(expanded, { expanded = false }, modifier = Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { anchorWidth.toDp() })) {
             items.forEachIndexed { i, name ->
-                DropdownMenuItem(text = { Text(name) }, onClick = { expanded = false; onSelect(i) })
+                DropdownMenuItem(text = { DropdownLabel(name) }, onClick = { expanded = false; onSelect(i) })
             }
         }
     }

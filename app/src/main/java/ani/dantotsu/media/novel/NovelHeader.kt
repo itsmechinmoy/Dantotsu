@@ -1,5 +1,6 @@
 package ani.dantotsu.media.novel
 
+import ani.dantotsu.ui.components.DropdownLabel
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,7 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -103,7 +104,7 @@ fun NovelHeader(ui: NovelHeaderUi) {
     val onBackground = MaterialTheme.colorScheme.onBackground
     Column(Modifier.fillMaxWidth()) {
         if (ui.showSourceContainer) {
-            Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.large)) {
+            Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp)) {
                 if (ui.showTitle) {
                     Text(
                         ui.titleText, color = onBackground, style = bold(14), maxLines = 1,
@@ -119,11 +120,12 @@ fun NovelHeader(ui: NovelHeaderUi) {
                         leadingIcon = { Icon(painterResource(R.drawable.ic_round_source_24), null) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                         shape = RoundedCornerShape(8.dp), textStyle = bold(14),
+                        colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer),
                         modifier = Modifier.fillMaxWidth().onSizeChanged { anchorWidth = it.width }.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                     )
                     androidx.compose.material3.DropdownMenu(expanded, { expanded = false }, modifier = Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { anchorWidth.toDp() })) {
                         ui.sourceNames.forEachIndexed { i, name ->
-                            DropdownMenuItem(text = { Text(name) }, onClick = { expanded = false; ui.onSource(i) })
+                            DropdownMenuItem(text = { DropdownLabel(name) }, onClick = { expanded = false; ui.onSource(i) })
                         }
                     }
                 }
@@ -209,10 +211,11 @@ private fun SearchBox(ui: NovelHeaderUi) {
             focusManager.clearFocus()
             keyboard?.hide()
         }),
-        colors = TextFieldDefaults.colors(
+        colors = OutlinedTextFieldDefaults.colors(
             focusedContainerColor = colorResource(R.color.bg), unfocusedContainerColor = colorResource(R.color.bg),
+            unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
         ),
-        modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium).height(56.dp),
+        modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium).height(64.dp),
     )
 }
 

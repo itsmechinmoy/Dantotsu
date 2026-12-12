@@ -1,5 +1,6 @@
 package ani.dantotsu.torrent
 
+import ani.dantotsu.ui.components.DropdownLabel
 import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Stable
@@ -190,7 +191,7 @@ private fun FolderDropdown(ui: TorrentSheetUi) {
         Box(Modifier.matchParentSize().clip(RoundedCornerShape(8.dp)).clickable { open = true })
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             ui.folderLabels.forEachIndexed { i, label ->
-                DropdownMenuItem(text = { Text(label) }, onClick = { open = false; ui.onFolderPick(i) })
+                DropdownMenuItem(text = { DropdownLabel(label) }, onClick = { open = false; ui.onFolderPick(i) })
             }
         }
     }

@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.components.DropdownLabel
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -353,8 +354,8 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
             )
             Box(Modifier.matchParentSize().clickable { open = true })
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                if (clearable) DropdownMenuItem(text = { Text("—") }, onClick = { open = false; onPick("") })
-                options.forEach { o -> DropdownMenuItem(text = { Text(o) }, onClick = { open = false; onPick(o) }) }
+                if (clearable) DropdownMenuItem(text = { DropdownLabel("—") }, onClick = { open = false; onPick("") })
+                options.forEach { o -> DropdownMenuItem(text = { DropdownLabel(o) }, onClick = { open = false; onPick(o) }) }
             }
         }
     }

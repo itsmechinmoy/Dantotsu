@@ -292,7 +292,7 @@ fun SpinnerLine(label: String, options: List<String>, selected: String, onSelect
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(16.dp)) {
                 options.forEach { option ->
-                    DropdownMenuItem(text = { Text(option) }, onClick = { open = false; onSelect(option) })
+                    DropdownMenuItem(text = { DropdownLabel(option) }, onClick = { open = false; onSelect(option) })
                 }
             }
         }

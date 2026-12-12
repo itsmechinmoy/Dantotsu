@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -166,4 +167,16 @@ fun OutlinedActionButton(text: String, modifier: Modifier = Modifier, onClick: (
     ) {
         Text(text, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp))
     }
+}
+
+/** One dropdown entry as `item_dropdown` styled it: Poppins bold, secondary text colour, one marquee line. */
+@Composable
+fun DropdownLabel(text: String) {
+    androidx.compose.material3.Text(
+        text, maxLines = 1, softWrap = false,
+        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+        fontFamily = ani.dantotsu.ui.theme.PoppinsFamily,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+    )
 }

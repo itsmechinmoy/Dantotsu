@@ -1,5 +1,6 @@
 package ani.dantotsu.media.novel.novelreader
 
+import ani.dantotsu.ui.components.DropdownLabel
 import androidx.compose.ui.unit.em
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.height
@@ -163,7 +164,7 @@ class NovelTranslateDialog : ComposeBottomSheetFragment() {
             }
             DropdownMenu(open, { open = false }) {
                 languages.forEach { (code, name) ->
-                    DropdownMenuItem(text = { Text(name) }, onClick = { open = false; onSelect(code) })
+                    DropdownMenuItem(text = { DropdownLabel(name) }, onClick = { open = false; onSelect(code) })
                 }
             }
         }
