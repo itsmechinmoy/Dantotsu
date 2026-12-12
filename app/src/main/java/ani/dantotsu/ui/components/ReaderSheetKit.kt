@@ -1,5 +1,24 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.background
@@ -42,27 +61,44 @@ import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
 import ani.dantotsu.ui.theme.PoppinsFamily
 
-/** Building blocks of the in-reader settings sheets (manga and novel), shared so both look the same. */
+/** Building blocks of the in-reader settings sheets (manga and novel), laid out as their old XML was. */
+
+/** The side margin of the sheet's rows: 20dp in the manga sheet, 32dp in the novel one. */
+val LocalSheetInset = compositionLocalOf { 20.dp }
+
+private fun poppins(size: Int, weight: FontWeight = FontWeight.Bold) =
+    TextStyle(fontFamily = PoppinsFamily, fontWeight = weight, fontSize = size.sp)
+
+/** The 36x4 drag handle of the tabbed reader sheet. */
+@Composable
+fun SheetHandle() {
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(width = 36.dp, height = 4.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.outline))
+    }
+}
 
 @Composable
 fun SheetTabs(titles: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 14.dp, top = 2.dp, end = 14.dp, bottom = 8.dp).clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
+    ) {
         titles.forEachIndexed { index, title ->
             val on = index == selected
             Box(
                 Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (on) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                    .clickable { onSelect(index) }
-                    .padding(vertical = 10.dp),
+                    .height(38.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
+                    .clickable { onSelect(index) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     title,
                     color = if (on) MaterialTheme.colorScheme.primary else colorResource(R.color.grey_60),
-                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
-                    maxLines = 1,
+                    style = poppins(12, FontWeight.SemiBold),
+                    textAlign = TextAlign.Center,
                 )
             }
         }
@@ -71,56 +107,61 @@ fun SheetTabs(titles: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 
 @Composable
 fun SheetTitleBar(title: String, subtitle: String, onClose: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(start = 20.dp, top = 16.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, top = 6.dp, end = 16.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
             Icon(painterResource(R.drawable.ic_round_menu_book_24), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
-            Text(title, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp))
-            Text(subtitle, color = MaterialTheme.colorScheme.primary, maxLines = 1, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp))
+            Text(title, color = MaterialTheme.colorScheme.onSurface, style = poppins(17))
+            Text(
+                subtitle, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = poppins(11, FontWeight.SemiBold), modifier = Modifier.padding(top = 1.dp),
+            )
         }
-        Icon(
-            painterResource(R.drawable.ic_round_close_24), null,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onClose).padding(MaterialTheme.padding.small),
-        )
+        Box(Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_round_close_24), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
 @Composable
-fun SectionLabel(text: String, icon: Int? = null) {
-    Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        icon?.let { Icon(painterResource(it), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp).size(20.dp)) }
-        Text(text, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp))
+fun SectionLabel(text: String, icon: Int? = null, top: Int = 0) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = LocalSheetInset.current, end = LocalSheetInset.current, top = top.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icon?.let { Icon(painterResource(it), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 12.dp).size(24.dp)) }
+        Text(text, color = MaterialTheme.colorScheme.onSurface, style = poppins(14))
     }
 }
 
 @Composable
-fun InfoText(text: String) {
+fun InfoText(text: String, size: Int = 12) {
     Text(
         text,
         color = MaterialTheme.colorScheme.onSurface,
-        style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp),
-        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 4.dp).alpha(0.6f),
+        style = poppins(size, FontWeight.Normal),
+        modifier = Modifier.fillMaxWidth()
+            .padding(start = LocalSheetInset.current, end = LocalSheetInset.current, bottom = 8.dp).alpha(0.58f),
     )
 }
 
 @Composable
-fun SwitchLine(text: String, icon: Int?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+fun SwitchLine(text: String, icon: Int?, checked: Boolean, enabled: Boolean = true, height: Int = 56, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = height.dp)
             .clickable(enabled = enabled) { onChange(!checked) }
-            .padding(horizontal = 24.dp)
+            .padding(horizontal = LocalSheetInset.current)
             .alpha(if (enabled) 1f else 0.5f),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let { Icon(painterResource(it), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 16.dp).size(24.dp)) }
-        Text(text, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp), modifier = Modifier.weight(1f))
+        Text(text, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
@@ -136,12 +177,13 @@ fun SliderLine(
     step: Float,
     onChange: (Float) -> Unit,
     onFinished: (() -> Unit)? = null,
+    labelStyle: TextStyle = poppins(14),
 ) {
     val steps = if (step > 0f) ((to - from) / step).toInt() - 1 else 0
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp), modifier = Modifier.weight(1f))
-            Text(valueText, color = MaterialTheme.colorScheme.primary, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp))
+    Column(Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current)) {
+        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = MaterialTheme.colorScheme.onSurface, style = labelStyle, modifier = Modifier.weight(1f))
+            Text(valueText, color = MaterialTheme.colorScheme.primary, style = poppins(13))
         }
         Slider(
             value = value,
@@ -149,51 +191,107 @@ fun SliderLine(
             onValueChangeFinished = onFinished,
             valueRange = from..to,
             steps = steps.coerceAtLeast(0),
+            colors = SliderDefaults.colors(activeTickColor = Color.Transparent, inactiveTickColor = Color.Transparent),
         )
     }
 }
 
-/** Icon buttons, the picked one at full strength and the others dimmed, with the picked option's name above. */
+/** Icon buttons, the picked one at full strength and the others dimmed, with the picked option's name beside them. */
 @Composable
-fun IconChoiceLine(title: String, valueText: String, icons: List<Int>, selected: Int, onSelect: (Int) -> Unit, descriptions: List<String> = emptyList()) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(title, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp))
-                Text(valueText, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp), modifier = Modifier.alpha(0.6f))
-            }
-            icons.forEachIndexed { index, icon ->
+fun IconChoiceLine(
+    title: String,
+    valueText: String,
+    icons: List<Int>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    descriptions: List<String> = emptyList(),
+    size: Int = 44,
+    spacing: Int = 6,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    valueStyle: TextStyle = poppins(14),
+    valueColor: Color = MaterialTheme.colorScheme.secondary,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.alpha(0.58f))
+            Text(valueText, color = valueColor, style = valueStyle)
+        }
+        icons.forEachIndexed { index, icon ->
+            Box(
+                Modifier
+                    .padding(start = if (index == 0) 0.dp else spacing.dp)
+                    .size(size.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onSelect(index) },
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
                     painterResource(icon), descriptions.getOrNull(index),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = tint,
                     modifier = Modifier
-                        .padding(start = 4.dp)
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .clickable { onSelect(index) }
-                        .padding(10.dp)
-                        .alpha(if (index == selected) 1f else 0.33f),
+                        .graphicsLayer(scaleX = if (icon == R.drawable.ic_round_amp_stories_24) -1f else 1f)
+                        .alpha(if (icons.size == 1 || index == selected) 1f else 0.33f),
                 )
             }
         }
     }
 }
 
-/** Single-select chips. */
+/** Single-select filter chips, with an optional heading. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ChipChoiceLine(title: String, labels: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)) {
-        Text(title, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp), modifier = Modifier.padding(bottom = 6.dp))
+fun ChipChoiceLine(title: String, labels: List<String>, selected: Int, bottom: Int = 12, onSelect: (Int) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(start = LocalSheetInset.current, end = LocalSheetInset.current, bottom = bottom.dp)) {
+        if (title.isNotEmpty()) {
+            Text(title, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.padding(bottom = 6.dp))
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             labels.forEachIndexed { index, label ->
-                FilterChip(selected = index == selected, onClick = { onSelect(index) }, label = { Text(label) })
+                val on = index == selected
+                FilterChip(
+                    selected = on,
+                    onClick = { onSelect(index) },
+                    label = { Text(label, style = poppins(12, FontWeight.SemiBold)) },
+                    leadingIcon = if (on) {
+                        { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp)) }
+                    } else null,
+                )
             }
         }
     }
 }
 
-/** A number with minus and plus buttons; typing a value commits when the field loses focus. */
+/** The novel sheet's `Spinner` row: a 170x48 drop-down beside its label. */
+@Composable
+fun SpinnerLine(label: String, options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.weight(1f))
+        Box {
+            Row(
+                Modifier.size(width = 170.dp, height = 48.dp).clickable { open = true }.padding(start = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    selected, color = MaterialTheme.colorScheme.onSurface, style = poppins(14, FontWeight.Normal),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                Icon(painterResource(R.drawable.ic_round_arrow_drop_down_24), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(16.dp)) {
+                options.forEach { option ->
+                    DropdownMenuItem(text = { Text(option) }, onClick = { open = false; onSelect(option) })
+                }
+            }
+        }
+    }
+}
+
+/** A number between minus and plus buttons; typing a value commits when the field loses focus. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StepperLine(
     label: String,
@@ -203,29 +301,45 @@ fun StepperLine(
     onCommit: (String) -> Unit,
 ) {
     var text by remember(value) { mutableStateOf(value) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp), modifier = Modifier.weight(1f))
-        Icon(
-            painterResource(R.drawable.ic_minus), null, tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onMinus).padding(10.dp),
-        )
-        androidx.compose.foundation.text.BasicTextField(
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.weight(1f))
+        StepButton(R.drawable.ic_minus, onMinus)
+        BasicTextField(
             value = text,
             onValueChange = { text = it },
             singleLine = true,
-            textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center),
-            cursorBrush = androidx.compose.ui.graphics.SolidColor(MaterialTheme.colorScheme.primary),
-            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal),
+            interactionSource = interaction,
+            textStyle = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier
-                .width(72.dp)
-                .onFocusChanged { if (!it.isFocused && text != value) onCommit(text) }
-                .background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(8.dp))
-                .padding(vertical = 8.dp),
-        )
-        Icon(
-            painterResource(R.drawable.ic_add), null, tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(20.dp)).clickable(onClick = onPlus).padding(10.dp),
-        )
+                .padding(horizontal = 8.dp)
+                .size(width = 64.dp, height = 40.dp)
+                .onFocusChanged { if (!it.isFocused && text != value) onCommit(text) },
+        ) { field ->
+            OutlinedTextFieldDefaults.DecorationBox(
+                value = text, innerTextField = field, enabled = true, singleLine = true,
+                visualTransformation = VisualTransformation.None, interactionSource = interaction,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                container = {
+                    OutlinedTextFieldDefaults.Container(
+                        enabled = true, isError = false, interactionSource = interaction, shape = RoundedCornerShape(4.dp),
+                    )
+                },
+            )
+        }
+        StepButton(R.drawable.ic_add, onPlus)
+    }
+}
+
+@Composable
+private fun StepButton(icon: Int, onClick: () -> Unit) {
+    Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurface)
     }
 }
 

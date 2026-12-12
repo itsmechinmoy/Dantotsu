@@ -1,5 +1,10 @@
 package ani.dantotsu.media.novel.novelreader
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.runtime.CompositionLocalProvider
+import ani.dantotsu.ui.components.LocalSheetInset
+import ani.dantotsu.ui.components.SpinnerLine
+import ani.dantotsu.ui.components.SheetSurface
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -26,7 +31,6 @@ import ani.dantotsu.settings.CurrentNovelReaderSettings
 import ani.dantotsu.settings.CurrentReaderSettings
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
-import ani.dantotsu.ui.components.DropdownLine
 import ani.dantotsu.ui.components.IconChoiceLine
 import ani.dantotsu.ui.components.InfoText
 import ani.dantotsu.ui.components.SliderLine
@@ -83,15 +87,18 @@ class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
             }
         }
 
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 24.dp)) {
+        SheetSurface(handle = false) {
+          CompositionLocalProvider(LocalSheetInset provides 32.dp) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
             Text(
                 stringResource(R.string.reader_settings),
                 color = MaterialTheme.colorScheme.onSurface,
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp),
             )
-            DropdownLine(stringResource(R.string.theme), activity.themes.map { it.name }, theme) { theme = it }
-            DropdownLine("Font", fonts, font) { font = it }
+            SpinnerLine(stringResource(R.string.theme), activity.themes.map { it.name }, theme) { theme = it }
+            SpinnerLine("Font", fonts, font) { font = it }
             StepperLine(
                 "Font Size", fontSize.toString(),
                 onMinus = { fontSize = (fontSize - 5).coerceAtLeast(50); saveFontSize(activity, fontSize) },
@@ -109,6 +116,7 @@ class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                     layout = settings.layout.ordinal
                     activity.applySettings()
                 },
+                size = 48, spacing = 0,
             )
             IconChoiceLine(
                 stringResource(R.string.dual_page), CurrentReaderSettings.DualPageModes[dual].toString(),
@@ -119,6 +127,7 @@ class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                     dual = settings.dualPageMode.ordinal
                     activity.applySettings()
                 },
+                size = 48, spacing = 0,
             )
             StepperLine(
                 "Line Height", lineHeight.toString(),
@@ -148,32 +157,32 @@ class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                 onPlus = { maxInline += 10; settings.maxInlineSize = maxInline; activity.applySettings() },
                 onCommit = { maxInline = it.toIntOrNull() ?: 720; settings.maxInlineSize = maxInline; activity.applySettings() },
             )
-            InfoText("Maximum column width (horizontal writing) or height (vertical writing)")
+            InfoText("Maximum column width (horizontal writing) or height (vertical writing)", size = 14)
             StepperLine(
                 "Maximum Block Size", maxBlock.toString(),
                 onMinus = { maxBlock -= 10; settings.maxBlockSize = maxBlock; activity.applySettings() },
                 onPlus = { maxBlock += 10; settings.maxBlockSize = maxBlock; activity.applySettings() },
                 onCommit = { maxBlock = it.toIntOrNull() ?: 720; settings.maxBlockSize = maxBlock; activity.applySettings() },
             )
-            InfoText("Maximum height (horizontal writing) or width (vertical writing)")
-            SwitchLine(stringResource(R.string.use_dark_theme), R.drawable.ic_round_brightness_4_24, dark) {
+            InfoText("Maximum height (horizontal writing) or width (vertical writing)", size = 14)
+            SwitchLine(stringResource(R.string.use_dark_theme), R.drawable.ic_round_brightness_4_24, dark, height = 64) {
                 dark = it; settings.useDarkTheme = it; activity.applySettings()
             }
-            SwitchLine(stringResource(R.string.use_oled_theme), R.drawable.ic_round_brightness_4_24, oled) {
+            SwitchLine(stringResource(R.string.use_oled_theme), R.drawable.ic_round_brightness_4_24, oled, height = 64) {
                 oled = it; settings.useOledTheme = it; activity.applySettings()
             }
-            SwitchLine("Bold Text", R.drawable.format_bold_24, bold) {
+            SwitchLine("Bold Text", R.drawable.format_bold_24, bold, height = 64) {
                 bold = it
                 PrefManager.setCustomVal(ExtraNovelReaderPrefs.PREF_BOLD_FONT, it)
                 activity.applySettings()
             }
-            SwitchLine(stringResource(R.string.keep_screen_on), R.drawable.ic_baseline_screen_lock_portrait_24, keepOn) {
+            SwitchLine(stringResource(R.string.keep_screen_on), R.drawable.ic_baseline_screen_lock_portrait_24, keepOn, height = 64) {
                 keepOn = it; settings.keepScreenOn = it; activity.applySettings()
             }
-            SwitchLine(stringResource(R.string.volume_buttons), R.drawable.ic_round_touch_app_24, volume) {
+            SwitchLine(stringResource(R.string.volume_buttons), R.drawable.ic_round_touch_app_24, volume, height = 64) {
                 volume = it; settings.volumeButtons = it; activity.applySettings()
             }
-            SwitchLine(stringResource(R.string.auto_scroll), R.drawable.ic_round_swipe_vertical_24, autoScroll) {
+            SwitchLine(stringResource(R.string.auto_scroll), R.drawable.ic_round_swipe_vertical_24, autoScroll, height = 64) {
                 autoScroll = it
                 PrefManager.setCustomVal(ExtraNovelReaderPrefs.PREF_AUTO_SCROLL, it)
                 if (it && settings.layout == CurrentNovelReaderSettings.Layouts.PAGED) {
@@ -190,6 +199,8 @@ class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                     activity.autoScroll.speed = it
                 },
             )
+            }
+          }
         }
     }
 

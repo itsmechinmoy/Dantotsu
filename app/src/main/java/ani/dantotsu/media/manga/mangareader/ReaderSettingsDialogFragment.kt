@@ -1,5 +1,14 @@
 package ani.dantotsu.media.manga.mangareader
 
+import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.key
+import ani.dantotsu.ui.components.SheetHandle
+import ani.dantotsu.ui.components.SheetSurface
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -75,7 +84,9 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
         var tab by rememberSaveable { mutableIntStateOf(0) }
         var layout by remember { mutableIntStateOf(settings.layout.ordinal) }
 
-        Column(Modifier.fillMaxWidth()) {
+        SheetSurface(handle = false) {
+          Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+            SheetHandle()
             SheetTitleBar(stringResource(R.string.reader_settings), layouts[layout]) { dismiss() }
             SheetTabs(
                 listOf(
@@ -84,14 +95,18 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                 ),
                 tab,
             ) { tab = it }
-            Column(Modifier.verticalScroll(rememberScrollState(), enabled = true).padding(bottom = 24.dp)) {
-                when (tab) {
-                    0 -> LayoutTab(activity, settings, layouts, directions, layout) { layout = it }
-                    1 -> NavigationTab(activity, settings)
-                    2 -> DisplayTab(activity, settings)
-                    else -> DataTab(activity, settings)
+            // A fixed 340dp, so switching tabs does not move the sheet.
+            key(tab) {
+                Column(Modifier.fillMaxWidth().height(340.dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+                    when (tab) {
+                        0 -> LayoutTab(activity, settings, layouts, directions, layout) { layout = it }
+                        1 -> NavigationTab(activity, settings)
+                        2 -> DisplayTab(activity, settings)
+                        else -> DataTab(activity, settings)
+                    }
                 }
             }
+          }
         }
     }
 
@@ -236,6 +251,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                 stringResource(R.string.image_quality_lanczos),
             ),
             quality,
+            bottom = 16,
         ) { index ->
             quality = index
             val value = CurrentReaderSettings.ImageQuality.entries[index]
@@ -269,6 +285,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                 stringResource(R.string.filter_custom),
             ),
             modes.indexOf(filterMode).coerceAtLeast(0),
+            bottom = 8,
         ) { index ->
             filterMode = modes[index]
             settings.colorFilterMode = filterMode
@@ -276,25 +293,26 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
             activity.applyColorFilter()
         }
         if (filterMode == MangaColorFilterManager.MODE_CUSTOM) {
-            SliderLine(stringResource(R.string.filter_brightness), brightness.toInt().toString(), brightness, -100f, 100f, 5f, {
+            val filterStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+            SliderLine(stringResource(R.string.filter_brightness), "", brightness, -100f, 100f, 5f, labelStyle = filterStyle, onChange = {
                 brightness = it
                 settings.filterBrightness = it / 100f
                 PrefManager.setVal(PrefName.ReaderFilterBrightness, settings.filterBrightness)
                 activity.applyColorFilter()
             })
-            SliderLine(stringResource(R.string.filter_contrast), contrast.toInt().toString(), contrast, -100f, 100f, 5f, {
+            SliderLine(stringResource(R.string.filter_contrast), "", contrast, -100f, 100f, 5f, labelStyle = filterStyle, onChange = {
                 contrast = it
                 settings.filterContrast = it / 100f
                 PrefManager.setVal(PrefName.ReaderFilterContrast, settings.filterContrast)
                 activity.applyColorFilter()
             })
-            SliderLine(stringResource(R.string.filter_saturation), saturation.toInt().toString(), saturation, 0f, 200f, 5f, {
+            SliderLine(stringResource(R.string.filter_saturation), "", saturation, 0f, 200f, 5f, labelStyle = filterStyle, onChange = {
                 saturation = it
                 settings.filterSaturation = it / 100f
                 PrefManager.setVal(PrefName.ReaderFilterSaturation, settings.filterSaturation)
                 activity.applyColorFilter()
             })
-            SliderLine(stringResource(R.string.filter_temperature), temperature.toInt().toString(), temperature, -100f, 100f, 5f, {
+            SliderLine(stringResource(R.string.filter_temperature), "", temperature, -100f, 100f, 5f, labelStyle = filterStyle, onChange = {
                 temperature = it
                 settings.filterTemperature = it / 100f
                 PrefManager.setVal(PrefName.ReaderFilterTemperature, settings.filterTemperature)
@@ -382,12 +400,17 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
             PrefManager.setVal(PrefName.AlwaysShowChapterTransition, it)
             activity.saveCurrentSettings()
         }
-        SectionLabel(stringResource(R.string.data_saver))
+        SectionLabel(stringResource(R.string.data_saver), top = 16)
         IconChoiceLine(
             stringResource(R.string.data_saver_mode), modeNames[mode],
             listOf(R.drawable.ic_round_close_24, R.drawable.ic_round_refresh_24, R.drawable.ic_round_photo_size_select_actual_24),
             mode,
-            { index ->
+            size = 42,
+            spacing = 8,
+            tint = MaterialTheme.colorScheme.primary,
+            valueColor = MaterialTheme.colorScheme.onSurface,
+            valueStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+            onSelect = { index ->
                 mode = index
                 settings.dataSaverMode = index
                 PrefManager.setVal(PrefName.DataSaverMode, index)
@@ -398,6 +421,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
         )
         SliderLine(
             "${stringResource(R.string.data_saver_quality)} (${quality.toInt()}%)", "", quality, 10f, 100f, 5f,
+            labelStyle = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
             onChange = { quality = it },
             onFinished = {
                 val q = quality.toInt()

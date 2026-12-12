@@ -1,5 +1,16 @@
 package ani.dantotsu.media.novel.novelreader
 
+import androidx.compose.ui.unit.em
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -73,69 +84,106 @@ class NovelTranslateDialog : ComposeBottomSheetFragment() {
             loading = false
         }
 
-        SheetSurface {
+        SheetSurface(handle = false) {
             Column(Modifier.fillMaxWidth().padding(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 20.dp)) {
+                Box(
+                    Modifier.padding(bottom = 16.dp).align(Alignment.CenterHorizontally)
+                        .size(width = 40.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x40FFFFFF)),
+                )
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painterResource(R.drawable.ic_round_translate_24), null,
+                        tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 10.dp).size(24.dp),
+                    )
                     Text(
                         "Translate",
                         color = MaterialTheme.colorScheme.primary,
                         style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
                         modifier = Modifier.weight(1f),
                     )
-                }
-                DropdownLine(
-                    "",
-                    langCodes.map { NovelTextTranslator.languages[it] ?: it },
-                    NovelTextTranslator.languages[lang] ?: lang,
-                ) { name ->
-                    val code = langCodes.firstOrNull { (NovelTextTranslator.languages[it] ?: it) == name } ?: "en"
-                    PrefManager.setCustomVal(ExtraNovelReaderPrefs.PREF_TRANSLATE_LANG, code)
-                    lang = code
-                }
-                Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).padding(top = 8.dp).verticalScroll(rememberScrollState())) {
-                    Label("ORIGINAL", MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextCard(originalText, MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.colorScheme.onSurfaceVariant, 14)
-                    Label("TRANSLATION", MaterialTheme.colorScheme.primary)
-                    if (loading) {
-                        Box(Modifier.fillMaxWidth().padding(14.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(28.dp))
-                        }
-                    } else {
-                        TextCard(result, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, 16)
+                    LanguagePill(langCodes.map { it to (NovelTextTranslator.languages[it] ?: it) }, lang) { code ->
+                        PrefManager.setCustomVal(ExtraNovelReaderPrefs.PREF_TRANSLATE_LANG, code)
+                        lang = code
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.End) {
-                    OutlinedButton(onClick = { dismiss() }, modifier = Modifier.padding(end = 8.dp)) { Text("Close") }
+                Column(Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                    Label("ORIGINAL", colorResource(R.color.grey_60))
+                    TextCard(originalText, MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.onSurfaceVariant, 14, Modifier.padding(top = 6.dp, bottom = 16.dp))
+                    Label("TRANSLATION", MaterialTheme.colorScheme.primary)
+                    Box(
+                        Modifier.padding(top = 6.dp).fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (loading) {
+                            CircularProgressIndicator(Modifier.size(28.dp))
+                        } else {
+                            TextCard(result, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, 16, Modifier)
+                        }
+                    }
+                }
+                val buttonStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    OutlinedButton(onClick = { dismiss() }, modifier = Modifier.weight(1f)) { Text("Close", style = buttonStyle) }
                     Button(
                         enabled = !loading && result.isNotBlank(),
+                        modifier = Modifier.weight(1.4f),
                         onClick = {
                             val ctx = context ?: return@Button
                             val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             clipboard?.setPrimaryClip(ClipData.newPlainText("Translated Text", result))
                             if (isAdded) Toast.makeText(ctx, getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
                         },
-                    ) { Text("Copy translation") }
+                    ) { Text("Copy translation", style = buttonStyle) }
+                }
+            }
+        }
+    }
+
+    /** The rounded language spinner beside the title. */
+    @Composable
+    private fun LanguagePill(languages: List<Pair<String, String>>, selected: String, onSelect: (String) -> Unit) {
+        var open by remember { mutableStateOf(false) }
+        val shape = RoundedCornerShape(20.dp)
+        Box {
+            Row(
+                Modifier.height(40.dp).widthIn(min = 120.dp).clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                    .clickable { open = true }.padding(start = 16.dp, end = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    languages.firstOrNull { it.first == selected }?.second ?: selected,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                    modifier = Modifier.padding(end = 8.dp),
+                )
+                Icon(painterResource(R.drawable.ic_round_arrow_drop_down_24), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            DropdownMenu(open, { open = false }) {
+                languages.forEach { (code, name) ->
+                    DropdownMenuItem(text = { Text(name) }, onClick = { open = false; onSelect(code) })
                 }
             }
         }
     }
 
     @Composable
-    private fun Label(text: String, color: androidx.compose.ui.graphics.Color) {
+    private fun Label(text: String, color: Color) {
         Text(
             text, color = color,
-            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp),
-            modifier = Modifier.padding(top = 8.dp, bottom = 6.dp),
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp, letterSpacing = 0.08.em),
         )
     }
 
     @Composable
-    private fun TextCard(text: String, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color, size: Int) {
-        SelectionContainer {
+    private fun TextCard(text: String, bg: Color, fg: Color, size: Int, modifier: Modifier) {
+        SelectionContainer(modifier) {
             Text(
                 text, color = fg,
-                style = TextStyle(fontFamily = PoppinsFamily, fontSize = size.sp),
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg).padding(14.dp),
+                style = TextStyle(fontFamily = PoppinsFamily, fontSize = size.sp, lineHeight = (size * 1.72f).sp),
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(bg).padding(14.dp),
             )
         }
     }

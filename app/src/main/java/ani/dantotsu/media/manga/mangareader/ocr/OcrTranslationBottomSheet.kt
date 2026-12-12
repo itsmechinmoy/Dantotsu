@@ -1,5 +1,11 @@
 package ani.dantotsu.media.manga.mangareader.ocr
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.res.colorResource
+import androidx.compose.foundation.border
+import androidx.compose.material3.TextButton
 import ani.dantotsu.ui.theme.padding
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -44,7 +50,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,8 +77,12 @@ class OcrTranslationBottomSheet : ComposeBottomSheetFragment() {
 
     @Composable
     override fun Content() {
-        SheetSurface {
-            Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium)) {
+        SheetSurface(handle = false) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Box(
+                    Modifier.padding(bottom = 16.dp).align(Alignment.CenterHorizontally)
+                        .size(width = 32.dp, height = 4.dp).background(colorResource(R.color.grey_60)),
+                )
                 Text(
                     "Manga Translator (OCR)",
                     color = MaterialTheme.colorScheme.onSurface,
@@ -94,18 +103,19 @@ class OcrTranslationBottomSheet : ComposeBottomSheetFragment() {
                         ResultBlock("Detected Text:", detected)
                         ResultBlock("Translated Text:", translated)
                     }
-                    Row(Modifier.fillMaxWidth()) {
-                        Button(
+                    val buttonStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(
                             onClick = {
-                                val ctx = context ?: return@Button
-                                if (copyText.isBlank()) return@Button
+                                val ctx = context ?: return@TextButton
+                                if (copyText.isBlank()) return@TextButton
                                 val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 clipboard?.setPrimaryClip(ClipData.newPlainText(copyLabel, copyText))
                                 if (isAdded) Toast.makeText(ctx, getString(R.string.copied_to_clipboard), Toast.LENGTH_SHORT).show()
                             },
-                            modifier = Modifier.weight(1f).padding(end = 8.dp),
-                        ) { Text("Copy Translation") }
-                        OutlinedButton(onClick = { dismiss() }, modifier = Modifier.weight(1f)) { Text("Close") }
+                            modifier = Modifier.padding(end = 8.dp),
+                        ) { Text("Copy Translation", style = buttonStyle) }
+                        Button(onClick = { dismiss() }) { Text("Close", style = buttonStyle) }
                     }
                 }
             }
@@ -120,11 +130,13 @@ class OcrTranslationBottomSheet : ComposeBottomSheetFragment() {
             modifier = Modifier.padding(bottom = 4.dp),
         )
         SelectionContainer {
+            val shape = RoundedCornerShape(8.dp)
             Text(
                 text, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
-                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp).clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp),
+                modifier = Modifier.padding(bottom = 16.dp).fillMaxWidth().clip(shape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, shape).padding(12.dp),
             )
         }
     }

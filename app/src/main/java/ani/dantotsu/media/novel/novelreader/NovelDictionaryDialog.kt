@@ -1,5 +1,6 @@
 package ani.dantotsu.media.novel.novelreader
 
+import androidx.compose.ui.platform.LocalDensity
 import android.os.Bundle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -75,6 +76,9 @@ class NovelDictionaryDialog : ComposeBottomSheetFragment() {
         }
 
         val grey = colorResource(R.color.grey_60)
+        // The old meaning rows were TextViews built in code, so their paddings were raw pixels.
+        val density = LocalDensity.current
+        fun px(value: Int) = with(density) { value.toDp() }
         Column(Modifier.fillMaxWidth().padding(start = 24.dp, top = 16.dp, end = 24.dp, bottom = 24.dp)) {
             Box(
                 Modifier
@@ -116,21 +120,21 @@ class NovelDictionaryDialog : ComposeBottomSheetFragment() {
                                 style = TextStyle(
                                     fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, fontSize = 13.sp
                                 ),
-                                modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(top = px(16), bottom = px(4)),
                             )
                             meaning.definitions.forEachIndexed { idx, (def, ex) ->
                                 Text(
                                     "${idx + 1}. $def",
                                     color = Color.White,
                                     style = TextStyle(fontSize = 14.sp),
-                                    modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                                    modifier = Modifier.padding(top = px(4), bottom = px(2)),
                                 )
                                 if (ex != null) {
                                     Text(
                                         "   \"$ex\"",
                                         color = Color(0xA0FFFFFF),
                                         style = TextStyle(fontStyle = FontStyle.Italic, fontSize = 12.sp),
-                                        modifier = Modifier.padding(bottom = 6.dp),
+                                        modifier = Modifier.padding(bottom = px(6)),
                                     )
                                 }
                             }
