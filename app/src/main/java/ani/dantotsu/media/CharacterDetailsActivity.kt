@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.unit.sp
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -74,17 +75,28 @@ class CharacterDetailsActivity : AppCompatActivity() {
                 ) {
                     if (loaded) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-                                SectionTitle(getString(R.string.details))
-                                MarkdownText(markwon, describe(c).replace("~!", "||").replace("!~", "||"), Modifier.fillMaxWidth().padding(horizontal = 8.dp))
+                            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+                                androidx.compose.material3.Text(
+                                    getString(R.string.details),
+                                    color = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
+                                    style = androidx.compose.ui.text.TextStyle(
+                                        fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                    ),
+                                    fontSize = 16.sp,
+                                    modifier = Modifier.padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp),
+                                )
+                                MarkdownText(
+                                    markwon, describe(c).replace("~!", "||").replace("!~", "||"),
+                                    Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 32.dp), alpha = 0.58f,
+                                )
                                 val actors = c.voiceActor ?: arrayListOf()
                                 if (actors.isNotEmpty()) {
-                                    SectionTitle(getString(R.string.voice_actors))
-                                    HorizontalRow(actors) { a ->
+                                    SectionTitle(getString(R.string.voice_actors), Modifier.padding(start = 8.dp, top = 8.dp))
+                                    HorizontalRow(actors, 20.dp) { a ->
                                         PersonCard(a.image, a.name, a.role, AuthorActivity::class.java, "author", a, copyName = false)
                                     }
                                 }
-                                SectionTitle(getString(R.string.roles))
+                                SectionTitle(getString(R.string.roles), Modifier.padding(start = 8.dp, top = 8.dp))
                             }
                         }
                         mediaCards(c.roles ?: arrayListOf(), this@CharacterDetailsActivity)

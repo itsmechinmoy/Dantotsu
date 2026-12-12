@@ -1,5 +1,21 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.navBarHeight
+import ani.dantotsu.statusBarHeight
+import ani.dantotsu.loadImage
+import com.flaviofaria.kenburnsview.KenBurnsView
+import android.widget.ImageView
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.widget.TextView
@@ -79,31 +95,60 @@ fun PersonScreen(
     content: LazyGridScope.() -> Unit,
 ) {
     val onBackground = MaterialTheme.colorScheme.onBackground
+    // old activity_character: span = screenWidth / 124, grid inset 12dp + 16dp, cover scaling away by 65% collapse
+    val columns = (LocalConfiguration.current.screenWidthDp / 124).coerceAtLeast(1)
+    val density = LocalDensity.current
+    val statusBar = with(density) { statusBarHeight.toDp() }
+    val navBar = with(density) { navBarHeight.toDp() }
+    val bannerPx = with(density) { (400.dp + statusBar).toPx() }
+    val gridState = rememberLazyGridState()
+    val coverScale by remember {
+        derivedStateOf {
+            val percent = if (gridState.firstVisibleItemIndex > 0) 100f else gridState.firstVisibleItemScrollOffset * 100 / bannerPx
+            ((65 - percent) / 65).coerceIn(0f, 1f)
+        }
+    }
+    val animated = remember { PrefManager.getVal<Boolean>(PrefName.BannerAnimations) }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(124.dp),
-            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 64.dp),
+            columns = GridCells.Fixed(columns),
+            state = gridState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 28.dp, end = 28.dp, bottom = 64.dp + navBar),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Column(Modifier.fillMaxWidth().offset(x = 0.dp)) {
-                    Box(Modifier.fillMaxWidth().height(400.dp).offset(x = 0.dp)) {
-                        NetworkImage(banner ?: cover, Modifier.fillMaxSize())
+                Column(Modifier.bleed(28.dp)) {
+                    Box(Modifier.fillMaxWidth().height(400.dp + statusBar)) {
+                        AndroidView(
+                            factory = { ctx ->
+                                (if (animated) KenBurnsView(ctx) else ImageView(ctx)).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+                            },
+                            update = { view ->
+                                if (banner != null && view.tag != banner) {
+                                    view.tag = banner
+                                    view.loadImage(banner)
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                         Box(
                             Modifier.fillMaxSize().background(
-                                Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background))
+                                Brush.verticalGradient(listOf(colorResource(R.color.nav_bg_inv), MaterialTheme.colorScheme.background))
                             )
                         )
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            shadowElevation = 16.dp,
-                            modifier = Modifier.align(Alignment.BottomCenter).offset(y = 32.dp)
-                                .combinedClickableLong(onCoverLong),
-                        ) {
-                            NetworkImage(cover, Modifier.size(width = 172.dp, height = 256.dp))
+                        if (coverScale > 0f) {
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                shadowElevation = 16.dp,
+                                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp)
+                                    .graphicsLayer { scaleX = coverScale; scaleY = coverScale }
+                                    .combinedClickableLong(onCoverLong),
+                            ) {
+                                NetworkImage(cover, Modifier.size(width = 172.dp, height = 256.dp))
+                            }
                         }
                     }
-                    Row(Modifier.fillMaxWidth().padding(top = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             title ?: "", color = onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
@@ -146,6 +191,13 @@ private fun Modifier.combinedClickableLong(onLong: () -> Unit): Modifier =
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.combinedClickableShare(onClick: () -> Unit, onLong: () -> Unit): Modifier =
     this.combinedClickable(onClick = onClick, onLongClick = onLong)
+
+/** Draws past the grid's side padding by [side] on each edge. */
+fun Modifier.bleed(side: Dp): Modifier = layout { measurable, constraints ->
+    val width = constraints.maxWidth + side.roundToPx() * 2
+    val placeable = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, placeable.height) { placeable.place(-side.roundToPx(), 0) }
+}
 
 /** A markdown block rendered with Markwon, as used for character and staff descriptions. */
 @Composable
@@ -207,6 +259,6 @@ fun LazyGridScope.mediaCards(list: List<Media>, activity: FragmentActivity) {
 }
 
 @Composable
-fun <T> HorizontalRow(list: List<T>, itemContent: @Composable (T) -> Unit) {
-    LazyRow { items(list) { itemContent(it) } }
+fun <T> HorizontalRow(list: List<T>, padding: Dp = 0.dp, itemContent: @Composable (T) -> Unit) {
+    LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = padding)) { items(list) { itemContent(it) } }
 }

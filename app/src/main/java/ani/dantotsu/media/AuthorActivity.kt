@@ -80,15 +80,15 @@ class AuthorActivity : AppCompatActivity() {
                     if (loaded) {
                         val desc = createDesc(a)
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
+                            Column(Modifier.bleed(16.dp)) {
                                 if (desc.isNotBlank()) {
                                     MarkdownText(
-                                        markwon, desc, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp), alpha = 0.58f
+                                        markwon, desc, Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 32.dp), alpha = 0.58f
                                     )
                                 }
                                 val characters = a.character ?: arrayListOf()
                                 if (characters.isNotEmpty()) {
-                                    SectionTitle(getString(R.string.characters))
+                                    SectionTitle(getString(R.string.characters), Modifier.padding(start = 8.dp))
                                     HorizontalRow(characters) { c ->
                                         PersonCard(c.image, c.name, if (c.role.lowercase() == "null") "" else c.role, CharacterDetailsActivity::class.java, "character", c)
                                     }
