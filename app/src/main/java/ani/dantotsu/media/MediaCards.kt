@@ -264,7 +264,7 @@ private fun UnreadBadge(media: Media, modifier: Modifier) {
 private fun RelationRow(media: Media) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 4.dp).alpha(0.58f),
-        horizontalArrangement = Arrangement.End,
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -399,20 +399,6 @@ fun MediaLargeCard(
                     Row {
                         Text(count, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp))
                         Text(label, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.alpha(0.66f), style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp))
-                    }
-                    media.relation?.let { relation ->
-                        Row(Modifier.fillMaxWidth().padding(top = 4.dp).alpha(0.58f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                painterResource(if (media.anime != null) R.drawable.ic_round_movie_filter_24 else R.drawable.ic_round_import_contacts_24),
-                                null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                relation.uppercase(), color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.End,
-                                style = TextStyle(fontFamily = PoppinsFamily, fontStyle = FontStyle.Italic, fontSize = 12.sp),
-                                modifier = Modifier.padding(horizontal = 4.dp),
-                            )
-                        }
                     }
                 }
             }

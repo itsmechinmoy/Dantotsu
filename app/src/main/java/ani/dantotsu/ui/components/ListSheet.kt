@@ -110,6 +110,7 @@ fun SheetRowCard(
     container: Color = MaterialTheme.colorScheme.surfaceVariant,
     borderColor: Color = MaterialTheme.colorScheme.outline,
     borderWidth: Dp = 0.5.dp,
+    verticalMargin: Dp = 5.dp,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -118,7 +119,7 @@ fun SheetRowCard(
         shape = RoundedCornerShape(corner),
         colors = CardDefaults.cardColors(containerColor = container),
         border = BorderStroke(borderWidth, borderColor),
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = verticalMargin),
     ) { content() }
 }
 
@@ -154,7 +155,7 @@ fun InfoRow(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
 /** Icon + title/subtitle + chevron card, as the old item_media_info_card (28dp icon, 12dp corners, 1dp outline). */
 @Composable
 fun MediaInfoCard(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
-    SheetRowCard(onClick = onClick, corner = 12.dp, borderWidth = 1.dp) {
+    SheetRowCard(onClick = onClick, corner = 12.dp, borderWidth = 1.dp, verticalMargin = 6.dp) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 14.dp).size(28.dp))
             Column(Modifier.weight(1f)) {
