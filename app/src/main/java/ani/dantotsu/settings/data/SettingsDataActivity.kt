@@ -1,5 +1,16 @@
 package ani.dantotsu.settings.data
 
+import androidx.compose.foundation.layout.Row as ComposeRow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.Modifier
+import androidx.compose.material3.Text
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Column
 import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
@@ -120,21 +131,26 @@ class SettingsDataActivity : SettingsScreenActivity() {
                 getString(R.string.storage_downloads_path, getReadableDownloadPath(PrefManager.getVal(PrefName.DownloadsDir))),
             )
         }.getOrNull() ?: return
-        androidx.compose.foundation.layout.Column(
-            androidx.compose.ui.Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
-        ) {
-            androidx.compose.material3.Text(
-                getString(R.string.storage_usage), color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-                fontSize = 16.sp,
+        val colors = androidx.compose.material3.MaterialTheme.colorScheme
+        val poppins = ani.dantotsu.ui.theme.PoppinsFamily
+        ComposeRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Icon(
+                painterResource(R.drawable.ic_round_sd_card_24), null, tint = colors.primary,
+                modifier = Modifier.padding(top = 6.dp, end = 16.dp).size(24.dp),
             )
-            androidx.compose.material3.Text(
-                info.second, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
-            )
-            androidx.compose.material3.LinearProgressIndicator(progress = { info.first }, modifier = androidx.compose.ui.Modifier.fillMaxWidth())
-            androidx.compose.material3.Text(
-                info.third, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    getString(R.string.storage_usage), color = colors.onSurface, fontSize = 16.sp,
+                    fontFamily = poppins, fontWeight = FontWeight.SemiBold,
+                )
+                Text(info.second, color = colors.onSurfaceVariant, fontSize = 14.sp, fontFamily = poppins, modifier = Modifier.padding(top = 2.dp))
+                LinearProgressIndicator(
+                    progress = { info.first }, color = colors.primary, trackColor = colors.background,
+                    strokeCap = StrokeCap.Round, gapSize = 0.dp, drawStopIndicator = {},
+                    modifier = Modifier.padding(vertical = 10.dp).fillMaxWidth().height(8.dp),
+                )
+                Text(info.third, color = colors.onSurfaceVariant, fontSize = 12.sp, fontFamily = poppins)
+            }
         }
     }
 

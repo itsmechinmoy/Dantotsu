@@ -1,5 +1,7 @@
 package ani.dantotsu.settings
 
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.layout.heightIn
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.view.HapticFeedbackConstants
@@ -120,22 +122,28 @@ class SettingsAccountActivity : SettingsScreenActivity() {
         trailing: @Composable () -> Unit = {},
     ) {
         val haptic = LocalHapticFeedback.current
-        ComposeRow(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 16.dp).size(31.dp))
-            Column(Modifier.weight(1f)) {
+        ComposeRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            // AniList's mark was narrower than the others, with wider margins
+            val anilistMark = icon == R.drawable.ic_anilist
+            Icon(
+                painterResource(icon), null, tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = if (anilistMark) 4.dp else 0.dp, end = if (anilistMark) 20.dp else 16.dp)
+                    .size(if (anilistMark) 24.dp else 31.dp),
+            )
+            Column(Modifier.weight(1f).heightIn(min = 64.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
                 if (note != null) {
-                    Text(note, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().alpha(0.5f))
+                    Text(note, fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().alpha(0.5f))
                 }
                 if (username != null) {
                     Text(
-                        username, color = MaterialTheme.colorScheme.secondary, fontSize = 16.sp,
+                        username, color = MaterialTheme.colorScheme.secondary, fontSize = 16.sp, fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.Bold,
                         modifier = if (onUsernameClick != null) Modifier.clickable(onClick = onUsernameClick) else Modifier,
                     )
                 }
                 if (actionLabel.isNotEmpty()) {
                     Text(
-                        actionLabel, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp,
-                        modifier = Modifier.clickable(onClick = onAction).padding(vertical = 8.dp),
+                        actionLabel, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClick = onAction),
                     )
                 }
             }
@@ -211,7 +219,8 @@ class SettingsAccountActivity : SettingsScreenActivity() {
                 else -> "Reconnect in $daysLeft days"
             },
             color = MaterialTheme.colorScheme.primary, fontSize = 12.sp,
-            modifier = Modifier.padding(start = 47.dp).clickable { Anilist.loginIntent(this@SettingsAccountActivity) },
+            fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 48.dp).clickable { Anilist.loginIntent(this@SettingsAccountActivity) },
         )
     }
 

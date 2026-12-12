@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.components.switchColors
 import ani.dantotsu.ui.components.SwitchLine
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.themes.ThemeManager
@@ -322,7 +323,7 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
                         style = TextStyle(fontFamily = PoppinsFamily, fontSize = 16.sp),
                         modifier = Modifier.weight(1f).padding(start = 16.dp),
                     )
-                    Switch(checked, { checked = it; currentVisibility[originalIndex] = it })
+                    Switch(checked, { checked = it; currentVisibility[originalIndex] = it }, colors = switchColors())
                 }
             }
         }

@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.components.switchColors
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
 import android.widget.ImageView
@@ -156,7 +157,7 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                 modifier = Modifier.weight(1f),
             )
-            Switch(checked = checked, onCheckedChange = null)
+            Switch(checked = checked, onCheckedChange = null, colors = switchColors())
         }
     }
 

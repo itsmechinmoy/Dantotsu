@@ -1,5 +1,6 @@
 package ani.dantotsu.settings.rows
 
+import ani.dantotsu.ui.components.switchColors
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
 import android.view.LayoutInflater
@@ -472,6 +473,7 @@ private fun RowAccessory(kind: Kind, checked: Boolean, enabled: Boolean, content
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
+            colors = switchColors(),
             modifier = Modifier.padding(start = 16.dp),
         )
         is Kind.Action -> if (kind.opensScreen) {
