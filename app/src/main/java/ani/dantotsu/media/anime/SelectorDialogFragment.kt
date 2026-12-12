@@ -881,10 +881,25 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         RecyclerView.Adapter<ExtractorAdapter.StreamViewHolder>() {
         val links = mutableListOf<VideoExtractor>()
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): StreamViewHolder =
-            StreamViewHolder(RecyclerView(parent.context).apply {
-                layoutManager = LinearLayoutManager(parent.context)
-                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            })
+            parent.context.let { context ->
+                // item_stream: each extractor's rows sat in one 16dp-rounded card with 8dp around it
+                val density = context.resources.displayMetrics.density
+                val recycler = RecyclerView(context).apply {
+                    layoutManager = LinearLayoutManager(context)
+                    isNestedScrollingEnabled = false
+                }
+                val card = androidx.cardview.widget.CardView(context).apply {
+                    radius = 16 * density
+                    addView(recycler)
+                }
+                val root = android.widget.FrameLayout(context).apply {
+                    val pad = (8 * density).toInt()
+                    setPadding(pad, pad, pad, pad)
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    addView(card)
+                }
+                StreamViewHolder(root, recycler)
+            }
 
         override fun onBindViewHolder(holder: StreamViewHolder, position: Int) {
             val extractor = links.getOrNull(position) ?: return
@@ -939,8 +954,8 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
             }
         }
 
-        private inner class StreamViewHolder(val recycler: RecyclerView) :
-            RecyclerView.ViewHolder(recycler)
+        private inner class StreamViewHolder(root: View, val recycler: RecyclerView) :
+            RecyclerView.ViewHolder(root)
     }
 
     private inner class VideoAdapter(private val extractor: VideoExtractor,private val onEpisodeDownloadHandler: EpisodeDownloadHandler?) :

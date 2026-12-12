@@ -1,7 +1,12 @@
 package ani.dantotsu.media.anime
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Stable
-import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -59,46 +64,58 @@ class SelectorUi {
     var onCancel: () -> Unit = {}
 }
 
-private val Heading = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+private fun heading(size: Int) = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = size.sp)
+
+/** A full-width, centred, all-caps line with 10dp padding: the old sheet's title and status text. */
+@Composable
+private fun SheetLine(text: String, size: Int) {
+    Text(
+        text.uppercase(), color = MaterialTheme.colorScheme.onSurface, style = heading(size), textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(10.dp),
+    )
+}
 
 @Composable
 fun SelectorSheet(ui: SelectorUi, newRecycler: () -> RecyclerView) {
-    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(MaterialTheme.padding.medium)) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            .background(MaterialTheme.colorScheme.surface).navigationBarsPadding(),
+    ) {
         if (ui.autoVisible) {
-            Column(Modifier.align(Alignment.Center).padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(ui.title ?: stringResource(R.string.auto_select_server), color = MaterialTheme.colorScheme.onSurface, style = Heading)
-                CircularProgressIndicator(Modifier.padding(MaterialTheme.padding.medium))
-                Text(ui.autoText, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
-                if (ui.cancelVisible) {
-                    Button(onClick = ui.onCancel, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(android.R.string.cancel)) }
-                }
+            SheetLine(ui.title ?: stringResource(R.string.auto_select_server), 20)
+            Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            SheetLine(ui.autoText, 14)
+            if (ui.cancelVisible) {
+                Button(
+                    onClick = ui.onCancel, shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(8.dp),
+                    modifier = Modifier.align(Alignment.End).padding(16.dp),
+                ) { Text(stringResource(android.R.string.cancel), style = heading(16)) }
             }
         }
         if (ui.listVisible) {
-            Column(Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.server_selector), color = MaterialTheme.colorScheme.onSurface, style = Heading, modifier = Modifier.padding(MaterialTheme.padding.small))
-                if (ui.makeDefaultVisible) {
-                    Row(
-                        Modifier.clickable {
-                            ui.makeDefaultChecked = !ui.makeDefaultChecked
-                            PrefManager.setVal(PrefName.MakeDefault, ui.makeDefaultChecked)
-                        },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(ui.makeDefaultChecked, onCheckedChange = {
-                            ui.makeDefaultChecked = it
-                            PrefManager.setVal(PrefName.MakeDefault, it)
-                        })
-                        Text(stringResource(R.string.make_default), color = MaterialTheme.colorScheme.onSurface)
-                    }
+            SheetLine(stringResource(R.string.server_selector), 20)
+            if (ui.makeDefaultVisible) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 32.dp).clickable {
+                        ui.makeDefaultChecked = !ui.makeDefaultChecked
+                        PrefManager.setVal(PrefName.MakeDefault, ui.makeDefaultChecked)
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // the old checkbox was right-to-left: text on the left, box at the far end
+                    Text(stringResource(R.string.make_default), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                    Checkbox(ui.makeDefaultChecked, onCheckedChange = {
+                        ui.makeDefaultChecked = it
+                        PrefManager.setVal(PrefName.MakeDefault, it)
+                    })
                 }
-                AndroidView(
-                    factory = { newRecycler().also { ui.recycler = it } },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (ui.progress) {
-                    Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                }
+            }
+            AndroidView(
+                factory = { newRecycler().also { ui.recycler = it } },
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            )
+            if (ui.progress) {
+                Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             }
         }
     }
@@ -119,24 +136,41 @@ fun UrlCard(
     onSub: () -> Unit,
     onDownload: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    // androidx CardView's own default background, which item_url and item_stream both used
+    val card = if (colors.background.luminance() > 0.5f) Color.White else Color(0xFF424242)
+    val poppins = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp).clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .combinedClickable(onClick = { if (showDownload) onDownload() else onClick() }, onLongClick = onLongClick)
-            .padding(12.dp),
+        Modifier.fillMaxWidth().padding(top = 1.dp).shadow(2.dp).background(card)
+            .combinedClickable(onClick = { if (showDownload) onDownload() else onClick() }, onLongClick = onLongClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(quality, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp))
-            if (details.isNotEmpty()) Text(details, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
+        Column(
+            Modifier.weight(1f).heightIn(min = 64.dp).padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Text(quality, color = colors.secondary, style = heading(16))
+            if (details.isNotEmpty()) {
+                Text(
+                    details, color = colors.onSurface, style = poppins.copy(fontSize = 13.sp, lineHeight = 20.sp),
+                    modifier = Modifier.padding(top = 2.dp).alpha(0.8f),
+                )
+            }
             if (note.isNotEmpty() || size != null) {
                 Row {
-                    if (note.isNotEmpty()) Text(note, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp)
-                    if (size != null) Text(size, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+                    if (note.isNotEmpty()) Text(note, color = colors.onSurface, style = poppins, modifier = Modifier.alpha(0.58f))
+                    if (size != null) Text(size, color = colors.onSurface, style = poppins)
                 }
             }
         }
-        if (showSub) Icon(painterResource(R.drawable.ic_round_subtitles_24), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(40.dp).clickable(onClick = onSub).padding(MaterialTheme.padding.small))
-        if (showDownload) Icon(painterResource(R.drawable.ic_download_24), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(40.dp).clickable(onClick = onDownload).padding(MaterialTheme.padding.small))
+        if (showSub) UrlButton(R.drawable.ic_round_subtitles_24, onSub)
+        if (showDownload) UrlButton(R.drawable.ic_download_24, onDownload)
+    }
+}
+
+@Composable
+private fun UrlButton(icon: Int, onClick: () -> Unit) {
+    Box(Modifier.padding(end = 16.dp).height(48.dp).clickable(onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(24.dp))
     }
 }

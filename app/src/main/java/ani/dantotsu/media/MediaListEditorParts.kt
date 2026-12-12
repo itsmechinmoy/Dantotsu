@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.DropdownMenu
@@ -64,6 +65,10 @@ internal fun initialScore(media: Media): String =
 private val EditorShape = RoundedCornerShape(16.dp)
 private val EditorTextStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
 
+/** `text_input_stroke_color`: the container colour until the field has focus. */
+@Composable
+private fun editorColors() = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer)
+
 /** Outlined, 16dp-rounded field with a start icon: the old list editor's TextInputLayout. */
 @Composable
 internal fun EditorField(
@@ -85,6 +90,7 @@ internal fun EditorField(
         leadingIcon = { Icon(painterResource(icon), null) },
         suffix = suffix?.let { { Text(it) } },
         shape = EditorShape,
+        colors = editorColors(),
         textStyle = EditorTextStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
     )
@@ -99,6 +105,7 @@ internal fun EditorPickerField(label: String, value: String, icon: Int?, modifie
             label = { Text(label) },
             leadingIcon = icon?.let { { Icon(painterResource(it), null) } },
             shape = EditorShape,
+            colors = editorColors(),
             textStyle = EditorTextStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -119,6 +126,7 @@ internal fun EditorDropdown(label: String, icon: Int, options: List<String>, sel
             leadingIcon = { Icon(painterResource(icon), null) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
             shape = EditorShape,
+            colors = editorColors(),
             textStyle = EditorTextStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
             modifier = Modifier.fillMaxWidth().onSizeChanged { anchorWidth = it.width }.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
@@ -145,6 +153,8 @@ private fun StepButton(text: String, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
         modifier = Modifier.height(48.dp).offset(y = (-2).dp),
+        shape = EditorShape,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
         contentPadding = PaddingValues(horizontal = 12.dp),
     ) { Text(text, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp)) }
 }
@@ -198,11 +208,12 @@ internal fun OtherHeader(open: Boolean, onToggle: () -> Unit) {
             stringResource(R.string.other),
             color = MaterialTheme.colorScheme.secondary,
             style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            modifier = Modifier.weight(1f),
         )
         Icon(
             painterResource(R.drawable.ic_round_arrow_drop_down_24), null,
-            tint = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.padding(start = 4.dp).then(if (open) Modifier.rotate(180f) else Modifier),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.then(if (open) Modifier.rotate(180f) else Modifier),
         )
     }
 }
