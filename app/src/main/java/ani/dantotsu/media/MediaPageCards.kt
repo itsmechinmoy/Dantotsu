@@ -1,11 +1,12 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.loadImage
+import ani.dantotsu.FileUrl
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.layout.layout
 import ani.dantotsu.ui.theme.padding
 import android.widget.ImageView
-import com.bumptech.glide.request.target.Target
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -17,11 +18,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -47,7 +46,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.blurImage
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.theme.PoppinsFamily
 import com.flaviofaria.kenburnsview.KenBurnsView
 import com.flaviofaria.kenburnsview.RandomTransitionGenerator
@@ -95,6 +93,33 @@ private fun sanitizeSynopsis(desc: String) = desc
     .replace("&lt;", "<").replace("&gt;", ">")
     .replace(Regex("\\s+"), " ").trim()
 
+/**
+ * The clear logo as the XML ImageView showed it: scaled up to screen size first, so a small file still
+ * fills its bounds, then wrapped to its own shape within them so what follows sits right under it.
+ */
+@Composable
+private fun LogoImage(url: String, modifier: Modifier, maxWidth: Int, maxHeight: Int, scaleType: ImageView.ScaleType) {
+    AndroidView(
+        factory = { context ->
+            ImageView(context).apply {
+                val density = resources.displayMetrics.density
+                adjustViewBounds = true
+                if (maxWidth > 0) this.maxWidth = (maxWidth * density).toInt()
+                this.maxHeight = (maxHeight * density).toInt()
+                this.scaleType = scaleType
+            }
+        },
+        update = { view ->
+            if (view.tag != url) {
+                view.tag = url
+                val metrics = view.resources.displayMetrics
+                view.loadImage(FileUrl(url), metrics.widthPixels, metrics.heightPixels)
+            }
+        },
+        modifier = modifier,
+    )
+}
+
 private val PageTitle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold)
 
 /** A full-bleed carousel page: big centred cover with the title (or logo) and totals underneath. */
@@ -137,8 +162,7 @@ fun MediaPageCard(
                     Box(Modifier.height(48.dp))
                     Box(Modifier.padding(horizontal = 24.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         if (logo != null) {
-                            // decoded at full size and given a fixed box, or a reused view could ask for a tiny one
-                            NetworkImage(logo, Modifier.widthIn(max = 320.dp).fillMaxWidth().height(68.dp), ImageView.ScaleType.FIT_CENTER, Target.SIZE_ORIGINAL)
+                            LogoImage(logo, Modifier, maxWidth = 320, maxHeight = 68, ImageView.ScaleType.FIT_CENTER)
                         } else {
                             Text(
                                 media.userPreferredName, color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,
@@ -201,7 +225,7 @@ fun MediaPageSmallCard(
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
                         if (logo != null) {
                             Column {
-                                NetworkImage(logo, Modifier.fillMaxWidth().heightIn(max = 105.dp), ImageView.ScaleType.FIT_START, Target.SIZE_ORIGINAL)
+                                LogoImage(logo, Modifier.fillMaxWidth(), maxWidth = 0, maxHeight = 105, ImageView.ScaleType.FIT_START)
                                 if (synopsis != null) Text(
                                     synopsis, color = MaterialTheme.colorScheme.onBackground, fontSize = 10.5.sp,
                                     maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).alpha(0.72f),
