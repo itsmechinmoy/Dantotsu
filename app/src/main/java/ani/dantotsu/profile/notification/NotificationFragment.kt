@@ -1,5 +1,6 @@
 package ani.dantotsu.profile.notification
 
+import androidx.compose.ui.unit.dp
 import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
@@ -53,6 +54,8 @@ class NotificationFragment : Fragment() {
                     emptyText = if (state.empty) getString(R.string.nothing_here) else null,
                     onRefresh = { viewModel.refresh { countResetCallback?.invoke(type, true) } },
                     onLoadMore = viewModel::loadMore,
+                    // fragment_notifications gave its bottom spinner no margin, unlike the feed
+                    moreBottom = 0.dp,
                 )
             }
         }

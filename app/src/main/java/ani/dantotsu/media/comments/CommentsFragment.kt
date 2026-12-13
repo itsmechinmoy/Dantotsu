@@ -176,7 +176,7 @@ class CommentsFragment : Fragment() {
 
         setupCommentsRefresh()
 
-        list.adapter = adapter
+        list.adapter = androidx.recyclerview.widget.ConcatAdapter(commentsHeaderAdapter(ui), adapter)
         adapter.add(section)
 
         val model: MediaDetailsViewModel by activityViewModels()

@@ -46,6 +46,7 @@ fun GroupieList(
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
     header: (@Composable () -> Unit)? = null,
+    moreBottom: androidx.compose.ui.unit.Dp = 32.dp,
 ) {
     val loadMore by rememberUpdatedState(onLoadMore)
     Column(modifier.fillMaxSize().nestedScroll(rememberNestedScrollInteropConnection())) {
@@ -81,7 +82,7 @@ fun GroupieList(
             if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
         }
         if (loadingMore) {
-            Box(Modifier.fillMaxWidth().padding(bottom = 32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            Box(Modifier.fillMaxWidth().padding(bottom = moreBottom), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         }
     }
 }

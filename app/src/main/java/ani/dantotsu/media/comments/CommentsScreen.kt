@@ -1,5 +1,6 @@
 package ani.dantotsu.media.comments
 
+import ani.dantotsu.ui.components.ComposeItemHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Stable
 import androidx.compose.foundation.BorderStroke
@@ -76,7 +77,9 @@ fun CommentsScreen(ui: CommentsUi) {
         modifier = Modifier.fillMaxSize().nestedScrollToViews().background(MaterialTheme.colorScheme.background),
     ) {
         Column(Modifier.fillMaxSize()) {
-            if (!ui.offline) Toolbar(ui)
+            // the old toolbar sat inside the scroll view; here it is the list's first row, and only
+            // stands alone while the list is not up yet
+            if (!ui.offline && ui.loading) Toolbar(ui)
             Box(Modifier.fillMaxSize().clipToBounds()) {
                 when {
                     ui.offline -> Text(
@@ -98,6 +101,14 @@ fun CommentsScreen(ui: CommentsUi) {
         }
     }
 }
+
+/** The toolbar as a one-row adapter, so that it scrolls away with the comments. */
+fun commentsHeaderAdapter(ui: CommentsUi): RecyclerView.Adapter<ComposeItemHolder> =
+    object : RecyclerView.Adapter<ComposeItemHolder>() {
+        override fun getItemCount() = 1
+        override fun onCreateViewHolder(parent: android.view.ViewGroup, viewType: Int) = ComposeItemHolder.create(parent)
+        override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) = holder.show { Toolbar(ui) }
+    }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
