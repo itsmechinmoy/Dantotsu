@@ -232,6 +232,7 @@ class MangaReadAdapter(
         val state = SourceOptionsState(
             reversed = media.selected!!.recyclerReversed,
             style = media.selected!!.recyclerStyle ?: PrefManager.getVal(PrefName.MangaDefaultView),
+            coverThumbnails = PrefManager.getVal(PrefName.ChapterCoverThumbnails),
         )
         val local = media.format == "LOCAL"
         val spec = SourceOptionsSpec(
@@ -241,6 +242,7 @@ class MangaReadAdapter(
             ),
             showDownload = !local,
             showWebview = !local,
+            showCoverThumbnails = true,
             resetSummary = context.getString(R.string.clear_stored_chapter),
             onDownload = { showMultiDownloadDialog(state) },
             onWebview = { openSourceWebview(source, state) },
@@ -250,6 +252,7 @@ class MangaReadAdapter(
             setTitle("Options")
             setCustomView(context.sourceOptionsView(state, spec))
             setPosButton("OK") {
+                PrefManager.setVal(PrefName.ChapterCoverThumbnails, state.coverThumbnails)
                 if (state.run) fragment.onIconPressed(state.style, state.reversed)
                 val value = state.downloadCount.toIntOrNull()
                 if (value != null && value > 0) fragment.multiDownload(value)

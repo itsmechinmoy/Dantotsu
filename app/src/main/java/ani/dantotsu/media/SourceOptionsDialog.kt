@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.material3.Switch
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -56,13 +57,16 @@ class SourceOptionsSpec(
     val onWebview: () -> Unit,
     val onReset: () -> Unit,
     val metadata: MetadataOption? = null,
+    /** Manga only: whether to offer the "cover as chapter thumbnail" switch. */
+    val showCoverThumbnails: Boolean = false,
 )
 
 /** The anime-only episode metadata source switch. */
 class MetadataOption(val onToggle: (api: Int) -> Unit, initial: Int)
 
 /** Mutable choices made in the dialog; [run] / [refresh] tell the caller what to redo on OK. */
-class SourceOptionsState(reversed: Boolean, style: Int, metadataApi: Int = 0) {
+class SourceOptionsState(reversed: Boolean, style: Int, metadataApi: Int = 0, coverThumbnails: Boolean = false) {
+    var coverThumbnails by mutableStateOf(coverThumbnails)
     var reversed by mutableStateOf(reversed)
     var style by mutableIntStateOf(style)
     var metadataApi by mutableIntStateOf(metadataApi)
@@ -103,6 +107,17 @@ private fun SourceOptionsContent(state: SourceOptionsState, spec: SourceOptionsS
             OptionLine(stringResource(R.string.set_cookies), stringResource(R.string.open_website), onClick = spec.onWebview) {
                 Image(painterResource(R.drawable.ic_internet), null, Modifier.size(48.dp).padding(12.dp))
             }
+        }
+        if (spec.showCoverThumbnails) {
+            val toggle = {
+                state.coverThumbnails = !state.coverThumbnails
+                state.run = true
+            }
+            OptionLine(
+                stringResource(R.string.chapter_cover_thumbnails),
+                if (state.coverThumbnails) "On" else "Off",
+                onClick = toggle,
+            ) { Switch(state.coverThumbnails, { toggle() }) }
         }
         spec.metadata?.let { metadata ->
             OptionLine("Metadata Source", if (state.metadataApi == 0) "Kitsu" else "AniZip") {

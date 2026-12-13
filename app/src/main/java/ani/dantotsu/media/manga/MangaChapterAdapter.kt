@@ -1,5 +1,7 @@
 package ani.dantotsu.media.manga
 
+import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.settings.saving.PrefManager
 import eu.kanade.tachiyomi.source.online.HttpSource
 import ani.dantotsu.parsers.DynamicMangaParser
 import ani.dantotsu.media.anime.ChapterThumbnailCard
@@ -209,8 +211,9 @@ class MangaChapterAdapter(
             isDownloaded(ep) -> DownloadUi.DONE
             else -> DownloadUi.IDLE
         }
-        val thumbnail = ep.sChapter.thumbnail?.url?.takeIf { it.isNotBlank() }
+        val thumbnail: Any? = ep.sChapter.thumbnail?.url?.takeIf { it.isNotBlank() }
             ?.let { glideUrl(FileUrl(it, imageHeaders())) }
+            ?: coverFallback()
         holderCompose.show {
             if (type != 1 && thumbnail != null) {
                 ChapterThumbnailCard(
@@ -261,11 +264,25 @@ class MangaChapterAdapter(
             .getOrNull().orEmpty()
     }
 
-    // One width for the whole list, from the median shape of its thumbnails, so the titles line up
-    private val thumbnailWidth: Int by lazy {
-        val ratios = arr.mapNotNull { it.sChapter.thumbnail?.aspectRatio }.filter { it > 0 }.sorted()
-        (109 * (ratios.getOrNull(ratios.size / 2) ?: 1.0).coerceIn(0.7, 1.5)).toInt()
+    /** The series cover, standing in for chapters without a thumbnail when that setting is on. */
+    private fun coverFallback(): Any? {
+        if (!PrefManager.getVal<Boolean>(PrefName.ChapterCoverThumbnails)) return null
+        val cover = media.cover?.takeIf { it.isNotBlank() } ?: return null
+        return if (cover.startsWith("http")) glideUrl(FileUrl(cover)) else cover
     }
+
+    private val thumbnailRatio: Double? by lazy {
+        val ratios = arr.mapNotNull { it.sChapter.thumbnail?.aspectRatio }.filter { it > 0 }.sorted()
+        ratios.getOrNull(ratios.size / 2)
+    }
+
+    // One width for the whole list, from the median shape of its thumbnails, so the titles line up.
+    // With none, the cover's portrait shape or a square.
+    private val thumbnailWidth: Int
+        get() {
+            val fallback = if (PrefManager.getVal<Boolean>(PrefName.ChapterCoverThumbnails)) 0.7 else 1.0
+            return (109 * (thumbnailRatio ?: fallback).coerceIn(0.7, 1.5)).toInt()
+        }
 
     private fun onDownloadClick(chapter: MangaChapter) {
         val chapterNumber = chapter.uniqueNumber()

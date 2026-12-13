@@ -36,6 +36,8 @@ object MangaScreen : SettingsScreen("manga", R.string.manga, R.drawable.ic_round
                     Segment(R.drawable.ic_round_view_list_24, R.string.list),
                     Segment(R.drawable.ic_round_view_comfy_24, R.string.compact),
                 )),
+            switchRow(PrefName.ChapterCoverThumbnails, R.string.chapter_cover_thumbnails,
+                R.string.chapter_cover_thumbnails_desc, R.drawable.ic_round_photo_size_select_actual_24),
             switchRow(PrefName.SkipDuplicateChapters, R.string.skip_duplicate_chapters,
                 R.string.skip_duplicate_chapters_desc, R.drawable.view_list_24),
             switchRow(PrefName.ShowMappedChapterCount, R.string.show_mapped_chapter_count,
