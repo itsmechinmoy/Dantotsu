@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -94,7 +95,7 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
         val maxLimit = total ?: 5000
 
         SheetSurface(handle = false) {
-          Box(Modifier.fillMaxWidth()) {
+          Box(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.extraLarge),
                 verticalArrangement = Arrangement.spacedBy(16.dp),

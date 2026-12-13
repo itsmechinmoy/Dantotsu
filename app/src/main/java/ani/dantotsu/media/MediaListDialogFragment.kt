@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -88,7 +89,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         }
         SheetSurface(handle = false) {
             val m = media
-            Box(Modifier.fillMaxWidth()) {
+            Box(Modifier.fillMaxWidth().navigationBarsPadding()) {
                 if (m == null) {
                     Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 } else {
