@@ -1,5 +1,8 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.layout.defaultMinSize
+import android.view.ViewOutlineProvider
+import android.graphics.Outline
 import android.os.Build
 import android.view.View
 import androidx.compose.ui.platform.LocalDensity
@@ -181,6 +184,19 @@ internal fun OngoingDot(modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * Rounds the view itself. A Compose clip on the parent is lost while a shared-element transition
+ * draws the view in the window overlay, which showed square posters until the next screen opened.
+ */
+internal fun View.roundCorners(radiusDp: Float) {
+    val radius = radiusDp * resources.displayMetrics.density
+    outlineProvider = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) =
+            outline.setRoundRect(0, 0, view.width, view.height, radius)
+    }
+    clipToOutline = true
+}
+
 /** The media cover as an ImageView (needed for the shared-element transition), reporting itself to [onView]. */
 @Composable
 internal fun CoverImage(media: Media, width: Int, height: Int, modifier: Modifier = Modifier, onView: (ImageView) -> Unit) {
@@ -191,6 +207,7 @@ internal fun CoverImage(media: Media, width: Int, height: Int, modifier: Modifie
             ImageView(ctx).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
                 transitionName = "mediaCover"
+                roundCorners(16f)
                 onView(this)
             }
         },
@@ -256,6 +273,7 @@ private fun UnreadBadge(media: Media, modifier: Modifier) {
     Box(
         modifier
             .padding(6.dp)
+            .defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.primary)
             .padding(horizontal = 6.dp, vertical = 2.dp),
