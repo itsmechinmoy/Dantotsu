@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import android.widget.ImageView
+import ani.dantotsu.ui.components.startWithSharedImage
 import ani.dantotsu.setAnimation
 import android.content.Intent
 import android.view.ViewGroup
@@ -20,9 +22,14 @@ class StudioAdapter(
         val studio = studioList.getOrNull(position) ?: return
         holder.show {
             val context = LocalContext.current
+            var cover: ImageView? = null
             PosterCard(
+                transitionName = "characterCover",
+                onImage = { cover = it },
                 image = studio.imageUrl, title = studio.name,
-                onClick = { context.startActivity(Intent(context, StudioActivity::class.java).putExtra("studio", studio as Serializable)) },
+                onClick = { startWithSharedImage(
+                        context, Intent(context, StudioActivity::class.java).putExtra("studio", studio as Serializable), cover
+                    ) },
                 onLongClick = { copyToClipboard(studio.name) },
             )
         }

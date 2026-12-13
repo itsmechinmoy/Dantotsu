@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import android.widget.ImageView
+import ani.dantotsu.ui.components.startWithSharedImage
 import ani.dantotsu.setAnimation
 import android.content.Intent
 import android.view.ViewGroup
@@ -20,11 +22,14 @@ class AuthorAdapter(
         val author = authorList.getOrNull(position) ?: return
         holder.show {
             val context = LocalContext.current
+            var cover: ImageView? = null
             PosterCard(
+                transitionName = "characterCover",
+                onImage = { cover = it },
                 image = author.image, title = author.name, subtitle = author.role,
                 onClick = {
-                    if (clickEnabled) context.startActivity(
-                        Intent(context, AuthorActivity::class.java).putExtra("author", author as Serializable)
+                    if (clickEnabled) startWithSharedImage(
+                        context, Intent(context, AuthorActivity::class.java).putExtra("author", author as Serializable), cover
                     )
                 },
             )

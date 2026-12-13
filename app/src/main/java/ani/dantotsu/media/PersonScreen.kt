@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.components.startWithSharedImage
+import ani.dantotsu.ui.components.TransitionImage
 import androidx.compose.foundation.lazy.rememberLazyListState
 import ani.dantotsu.ui.components.fadingEdges
 import androidx.compose.foundation.basicMarquee
@@ -148,7 +150,7 @@ fun PersonScreen(
                                     .graphicsLayer { scaleX = coverScale; scaleY = coverScale }
                                     .combinedClickableLong(onCoverLong),
                             ) {
-                                NetworkImage(cover, Modifier.size(width = 172.dp, height = 256.dp))
+                                TransitionImage(cover, "characterCover", Modifier.size(width = 172.dp, height = 256.dp))
                             }
                         }
                     }
@@ -242,13 +244,16 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun PersonCard(image: String?, name: String?, role: String?, target: Class<*>, extraKey: String, extra: Serializable, copyName: Boolean = true) {
     val context = LocalContext.current
+    var view: ImageView? = null
     Column(
         Modifier.width(110.dp).padding(horizontal = 4.dp).combinedClickable(
-            onClick = { context.startActivity(Intent(context, target).putExtra(extraKey, extra)) },
+            onClick = { startWithSharedImage(context, Intent(context, target).putExtra(extraKey, extra), view) },
             onLongClick = { if (copyName) copyToClipboard(name ?: "") },
         )
     ) {
-        NetworkImage(image, Modifier.padding(6.dp).size(width = 102.dp, height = 154.dp).clip(RoundedCornerShape(16.dp)))
+        Surface(Modifier.padding(6.dp).size(width = 102.dp, height = 154.dp), shape = RoundedCornerShape(16.dp), shadowElevation = 4.dp) {
+            TransitionImage(image, "characterCover", Modifier.fillMaxSize()) { view = it }
+        }
         Text(
             name ?: "", color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
             style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),

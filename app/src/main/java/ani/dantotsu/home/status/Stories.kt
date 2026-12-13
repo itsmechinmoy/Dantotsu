@@ -1,5 +1,7 @@
 package ani.dantotsu.home.status
 
+import ani.dantotsu.ui.components.startWithSharedImage
+import ani.dantotsu.ui.components.TransitionImage
 import ani.dantotsu.ui.components.fadingEdges
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.font.FontWeight
@@ -315,14 +317,17 @@ class Stories @JvmOverloads constructor(
     @Composable
     private fun ListStoryBody(story: Activity) {
         val cover = story.media?.coverImage?.extraLarge ?: story.media?.coverImage?.large
+        var view: android.widget.ImageView? = null
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Surface(shape = RoundedCornerShape(16.dp), shadowElevation = 4.dp, modifier = Modifier.padding(bottom = 32.dp)) {
-                NetworkImage(
-                    cover,
+                TransitionImage(
+                    cover, "mediaCover",
                     Modifier.size(width = 172.dp, height = 256.dp).clickable {
-                        context.startActivity(Intent(context, MediaDetailsActivity::class.java).putExtra("mediaId", story.media?.id))
+                        startWithSharedImage(
+                            context, Intent(context, MediaDetailsActivity::class.java).putExtra("mediaId", story.media?.id), view
+                        )
                     },
-                )
+                ) { view = it }
             }
         }
     }

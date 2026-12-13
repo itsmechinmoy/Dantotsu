@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import android.widget.ImageView
+import ani.dantotsu.ui.components.startWithSharedImage
 import ani.dantotsu.setAnimation
 import android.content.Intent
 import android.view.ViewGroup
@@ -21,12 +23,15 @@ class CharacterAdapter(
         val character = characterList.getOrNull(position) ?: return
         holder.show {
             val context = LocalContext.current
+            var cover: ImageView? = null
             PosterCard(
+                transitionName = "characterCover",
+                onImage = { cover = it },
                 image = character.image, title = character.name,
                 subtitle = if (character.role.lowercase() == "null") "" else character.role,
                 onClick = {
-                    if (clickEnabled) context.startActivity(
-                        Intent(context, CharacterDetailsActivity::class.java).putExtra("character", character as Serializable)
+                    if (clickEnabled) startWithSharedImage(
+                        context, Intent(context, CharacterDetailsActivity::class.java).putExtra("character", character as Serializable), cover
                     )
                 },
                 onLongClick = { copyToClipboard(character.name ?: "") },

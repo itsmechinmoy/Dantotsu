@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import ani.dantotsu.media.roundCorners
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.graphics.luminance
@@ -181,4 +182,39 @@ fun DropdownLabel(text: String) {
         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
         modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
     )
+}
+
+/**
+ * A [NetworkImage] that can be carried into the next screen by a shared-element transition: the view
+ * has a [transitionName], rounds itself (see [roundCorners]) and reports itself through [onView].
+ */
+@Composable
+fun TransitionImage(url: String?, transitionName: String, modifier: Modifier = Modifier, onView: (ImageView) -> Unit = {}) {
+    AndroidView(
+        factory = { ctx ->
+            ImageView(ctx).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                this.transitionName = transitionName
+                roundCorners(16f)
+                onView(this)
+            }
+        },
+        update = { view ->
+            // the transition hides its source view; a reused one must not stay blank
+            view.visibility = android.view.View.VISIBLE
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) view.transitionAlpha = 1f
+            view.loadImage(url)
+        },
+        modifier = modifier.clipToBounds(),
+    )
+}
+
+/** Starts [intent], sharing [image] with the next screen when there is one. */
+fun startWithSharedImage(context: android.content.Context, intent: android.content.Intent, image: ImageView?) {
+    val activity = context as? android.app.Activity
+    val options = if (activity != null && image != null) {
+        androidx.core.app.ActivityOptionsCompat
+            .makeSceneTransitionAnimation(activity, image, image.transitionName).toBundle()
+    } else null
+    context.startActivity(intent, options)
 }

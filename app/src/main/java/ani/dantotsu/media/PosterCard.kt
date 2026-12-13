@@ -1,5 +1,8 @@
 package ani.dantotsu.media
 
+import androidx.compose.material3.Surface
+import android.widget.ImageView
+import ani.dantotsu.ui.components.TransitionImage
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -44,12 +47,21 @@ fun PosterCard(
     subtitle: String? = null,
     expanded: Boolean = false,
     marquee: Boolean = false,
+    transitionName: String? = null,
+    onImage: (ImageView) -> Unit = {},
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
     // item_character: 114dp wide with a 102x154 cover; the labels start 8dp in and are as wide as the cover
     Column(Modifier.width(114.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(bottom = 8.dp)) {
-        NetworkImage(image, Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).size(width = 102.dp, height = 154.dp).clip(RoundedCornerShape(16.dp)))
+        // item_character: the cover sat on a card with a 4dp elevation
+        Surface(
+            Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp).size(width = 102.dp, height = 154.dp),
+            shape = RoundedCornerShape(16.dp), shadowElevation = 4.dp,
+        ) {
+            if (transitionName != null) TransitionImage(image, transitionName, Modifier.fillMaxSize(), onImage)
+            else NetworkImage(image, Modifier.fillMaxSize())
+        }
         Text(
             title ?: "", color = MaterialTheme.colorScheme.onBackground,
             maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
