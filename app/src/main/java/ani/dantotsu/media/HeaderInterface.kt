@@ -22,7 +22,12 @@ abstract class HeaderInterface : RecyclerView.Adapter<HeaderInterface.SearchHead
         val view = ComposeView(context).apply {
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+            ).apply {
+                // item_search_header cancelled the list's 16dp side padding
+                val side = (-16 * context.resources.displayMetrics.density).toInt()
+                marginStart = side
+                marginEnd = side
+            }
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent { DantotsuTheme { SearchHeader(headerUi) } }
         }
