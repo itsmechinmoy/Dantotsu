@@ -180,12 +180,12 @@ fun SourceHeader(ui: SourceHeaderUi) {
         }
         if (ui.progressVisible) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.padding(MaterialTheme.padding.medium).size(32.dp))
+                CircularProgressIndicator(Modifier.padding(bottom = 8.dp).size(48.dp).padding(4.dp))
             }
         }
         ui.notFoundText?.let { text ->
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(text, color = onBackground, style = bold(16), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge))
+                Text(text, color = onBackground, style = bold(16), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp))
                 Button(
                     onClick = ui.onFaq,
                     colors = ButtonDefaults.buttonColors(
@@ -193,7 +193,7 @@ fun SourceHeader(ui: SourceHeaderUi) {
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     ),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.padding(bottom = 16.dp).height(50.dp).widthIn(min = 120.dp),
+                    modifier = Modifier.padding(bottom = 16.dp).height(50.dp).widthIn(min = 120.dp).padding(vertical = 6.dp),
                 ) {
                     Icon(painterResource(R.drawable.ic_round_help_outline), null)
                     Text(stringResource(R.string.faq), style = bold(14), modifier = Modifier.padding(start = 8.dp))
@@ -209,7 +209,7 @@ private fun SourceRows(ui: SourceHeaderUi) {
     val onBackground = MaterialTheme.colorScheme.onBackground
     if (ui.showTitle) {
         Text(
-            ui.titleText, color = onBackground, style = bold(14), maxLines = 1, textAlign = TextAlign.End,
+            ui.titleText, color = onBackground, style = bold(14), maxLines = 1,
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).basicMarquee(),
         )
     }

@@ -197,7 +197,10 @@ class CastScreenView(
             shape = RoundedCornerShape(14.dp),
             elevation = CardDefaults.cardElevation(8.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF222226)),
-            border = BorderStroke(1.dp, Color(0x22FFFFFF)),
+            border = BorderStroke(
+                1.dp,
+                Color(if (LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE) 0x20FFFFFF else 0x22FFFFFF),
+            ),
         ) {
             if (coverUrl.isNullOrBlank()) {
                 Icon(painterResource(R.drawable.ic_dantotsu_round), null, tint = Color.Unspecified, modifier = Modifier.fillMaxSize())
@@ -236,7 +239,7 @@ class CastScreenView(
             IconAction(R.drawable.ic_round_fast_rewind_24, 48) { onSeekTo((castManager.currentPositionMs - 10_000L).coerceAtLeast(0L)) }
             Box(Modifier.padding(horizontal = playMargin.dp).size(playSize.dp).clip(CircleShape).clickable { onPlayPauseClick() }, contentAlignment = Alignment.Center) {
                 if (buffering) {
-                    CircularProgressIndicator(Modifier.size(36.dp))
+                    CircularProgressIndicator(Modifier.size(if (playPadding > 0) 36.dp else 34.dp))
                 } else {
                     Icon(
                         painterResource(if (playing) R.drawable.ic_round_pause_24 else R.drawable.ic_round_play_arrow_24), null,

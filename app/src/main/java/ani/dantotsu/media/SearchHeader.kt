@@ -225,7 +225,7 @@ private fun ActionRow(ui: SearchHeaderUi) {
         }
         if (ui.showFilter) {
             val chips = rememberLazyListState()
-            LazyRow(Modifier.weight(1f).fadingEdges(chips, horizontal = true), chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyRow(Modifier.weight(1f).padding(end = 8.dp).fadingEdges(chips, horizontal = true), chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(ui.chips) { index, chip ->
                     SuggestionChip(
                         onClick = { ui.onChip(index) },

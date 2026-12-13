@@ -154,11 +154,17 @@ fun ExpandableSection(title: String, content: @Composable ColumnScope.() -> Unit
 
 /** The settings screens' Material slider, accent coloured and with the floating value label. */
 @Composable
-fun SettingsSlider(value: Float, from: Float, to: Float, step: Float, onChange: (Float) -> Unit) {
+fun SettingsSlider(
+    value: Float, from: Float, to: Float, step: Float,
+    modifier: Modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+    onStop: () -> Unit = {},
+    onChange: (Float) -> Unit,
+) {
     val secondary = ColorStateList.valueOf(MaterialTheme.colorScheme.secondary.toArgb())
     val latest by rememberUpdatedState(onChange)
+    val latestStop by rememberUpdatedState(onStop)
     AndroidView(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
+        modifier = modifier,
         factory = { context ->
             Slider(android.view.ContextThemeWrapper(context, R.style.ThemeOverlay_Dantotsu_ReaderSlider)).apply {
                 valueFrom = from
@@ -170,6 +176,10 @@ fun SettingsSlider(value: Float, from: Float, to: Float, step: Float, onChange: 
                 tickInactiveTintList = secondary
                 this.value = value.coerceIn(from, to)
                 addOnChangeListener { _, changed, fromUser -> if (fromUser) latest(changed) }
+                addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                    override fun onStartTrackingTouch(slider: Slider) {}
+                    override fun onStopTrackingTouch(slider: Slider) = latestStop()
+                })
             }
         },
     )

@@ -109,7 +109,7 @@ fun HomeRowSection(row: HomeRow) {
             Text(
                 row.title, color = MaterialTheme.colorScheme.onBackground,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                modifier = Modifier.weight(1f).padding(start = 24.dp, top = 8.dp, bottom = 8.dp, end = 8.dp).alpha(if (adapter != null) 1f else 0f),
+                modifier = Modifier.weight(1f).padding(start = 32.dp, top = 8.dp, bottom = 8.dp, end = 8.dp).alpha(if (adapter != null) 1f else 0f),
             )
             if (adapter != null) {
                 Icon(

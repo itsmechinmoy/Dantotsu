@@ -120,13 +120,17 @@ class SettingsAccountActivity : SettingsScreenActivity() {
         onUsernameClick: (() -> Unit)? = null,
         showAvatar: Boolean = true,
         note: String? = null,
+        nameLines: Int = 1,
+        nameSize: Int = 16,
+        underName: @Composable () -> Unit = {},
         trailing: @Composable () -> Unit = {},
     ) {
         ComposeRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             AccountMark(icon)
             Column(Modifier.weight(1f).heightIn(min = 64.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
                 note?.let { AccountNote(it) }
-                username?.let { AccountName(it, onUsernameClick) }
+                username?.let { AccountName(it, nameLines, nameSize, onUsernameClick) }
+                underName()
                 if (actionLabel.isNotEmpty()) AccountAction(actionLabel, onAction)
             }
             trailing()
@@ -151,9 +155,10 @@ class SettingsAccountActivity : SettingsScreenActivity() {
     }
 
     @Composable
-    private fun AccountName(username: String, onClick: (() -> Unit)?) {
+    private fun AccountName(username: String, lines: Int, size: Int, onClick: (() -> Unit)?) {
         Text(
-            username, color = MaterialTheme.colorScheme.secondary, fontSize = 16.sp, fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.Bold,
+            username, color = MaterialTheme.colorScheme.secondary, fontSize = size.sp, fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.Bold,
+            maxLines = lines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
         )
     }
@@ -212,8 +217,8 @@ class SettingsAccountActivity : SettingsScreenActivity() {
                     avatar = if (anilistIn) Anilist.avatar else null,
                     onAvatarClick = if (anilistIn) anilistProfileClick() else null,
                     note = null,
+                    underName = { if (anilistIn) ReconnectNote() },
                 )
-                if (anilistIn) ReconnectNote()
             }
         }
     }
@@ -236,7 +241,7 @@ class SettingsAccountActivity : SettingsScreenActivity() {
             },
             color = MaterialTheme.colorScheme.primary, fontSize = 12.sp,
             fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 48.dp).clickable { Anilist.loginIntent(this@SettingsAccountActivity) },
+            modifier = Modifier.clickable { Anilist.loginIntent(this@SettingsAccountActivity) },
         )
     }
 
@@ -335,6 +340,7 @@ class SettingsAccountActivity : SettingsScreenActivity() {
             Discord.token != null -> AccountLine(
                 icon = R.drawable.ic_discord,
                 username = Discord.username ?: "Discord",
+                nameLines = 2, nameSize = 15,
                 actionLabel = stringResource(R.string.logout),
                 onAction = {
                     Discord.removeSavedToken(context)

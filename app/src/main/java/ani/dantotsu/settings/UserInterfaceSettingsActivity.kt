@@ -8,7 +8,6 @@ import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.initActivity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.draw.rotate
 import androidx.compose.runtime.Composable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.height
@@ -95,10 +94,6 @@ private fun InterfaceSettingsPage(activity: AppCompatActivity) {
                 stringResource(R.string.home_layout_show), color = MaterialTheme.colorScheme.onBackground,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                 modifier = Modifier.weight(1f).padding(start = 16.dp),
-            )
-            Icon(
-                painterResource(R.drawable.ic_round_arrow_back_ios_new_24), null, tint = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.size(24.dp).rotate(180f),
             )
         }
         HorizontalDivider(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))

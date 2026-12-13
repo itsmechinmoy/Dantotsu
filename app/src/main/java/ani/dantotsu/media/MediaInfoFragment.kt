@@ -516,8 +516,8 @@ class MediaInfoFragment : Fragment() {
             InfoRow(stringResource(R.string.favourites), m.favourites.toString())
             NameRows(m)
         }
-        prediction.value?.let { Detail(stringResource(R.string.next_chapter_prediction), it) }
-        adaptation.value?.let { Detail(stringResource(R.string.anime_adaptation), it) }
+        LateDetail(stringResource(R.string.next_chapter_prediction), prediction.value)
+        LateDetail(stringResource(R.string.anime_adaptation), adaptation.value)
         Description(m)
     }
 
@@ -556,6 +556,18 @@ class MediaInfoFragment : Fragment() {
         Spacer(Modifier.height(16.dp))
         if (m.name != null) InfoRow(stringResource(R.string.name_romaji), m.nameRomaji, stacked = true, onLongClick = { copyToClipboard(m.nameRomaji) })
         InfoRow(stringResource(R.string.name), m.name ?: m.nameRomaji, stacked = true, onLongClick = { copyToClipboard(m.name ?: m.nameRomaji) })
+    }
+
+    /** These two arrive late and faded up into place. */
+    @Composable
+    private fun LateDetail(title: String, body: String?) {
+        androidx.compose.animation.AnimatedVisibility(
+            body != null,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(250)) +
+                androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(250)) { 20 },
+        ) {
+            body?.let { Column { Detail(title, it) } }
+        }
     }
 
     @Composable

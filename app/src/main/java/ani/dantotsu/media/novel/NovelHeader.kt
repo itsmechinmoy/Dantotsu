@@ -120,7 +120,11 @@ fun NovelHeader(ui: NovelHeaderUi) {
                         leadingIcon = { Icon(painterResource(R.drawable.ic_round_source_24), null) },
                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
                         shape = RoundedCornerShape(8.dp), textStyle = bold(14),
-                        colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            focusedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
                         modifier = Modifier.fillMaxWidth().onSizeChanged { anchorWidth = it.width }.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                     )
                     androidx.compose.material3.DropdownMenu(expanded, { expanded = false }, modifier = Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { anchorWidth.toDp() })) {
@@ -165,6 +169,9 @@ fun NovelHeader(ui: NovelHeaderUi) {
                     FilterChip(
                         ui.chipSelected == index, { ui.chipSelected = index; ui.onChip(index) },
                         { Text(label, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+                        leadingIcon = if (ui.chipSelected == index) {
+                            { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp)) }
+                        } else null,
                         colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
                             containerColor = MaterialTheme.colorScheme.surface,
                             selectedContainerColor = androidx.compose.ui.res.colorResource(ani.dantotsu.R.color.chip),
@@ -177,7 +184,7 @@ fun NovelHeader(ui: NovelHeaderUi) {
             }
         }
         if (ui.showLocalHeader) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 24.dp, top = 16.dp, end = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Volumes", color = onBackground, style = bold(16), modifier = Modifier.weight(1f))
                 Icon(
                     painterResource(R.drawable.ic_round_filter_24), null, tint = onBackground,
@@ -188,7 +195,7 @@ fun NovelHeader(ui: NovelHeaderUi) {
         if (ui.sourceNotFound) {
             Text(
                 stringResource(R.string.source_not_found), color = onBackground, style = bold(16),
-                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge),
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp),
             )
             Button(
                 onClick = ui.onFaq,
@@ -197,7 +204,7 @@ fun NovelHeader(ui: NovelHeaderUi) {
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ),
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp).height(50.dp),
+                modifier = Modifier.align(Alignment.CenterHorizontally).padding(bottom = 16.dp).width(120.dp).height(50.dp).padding(vertical = 6.dp),
             ) {
                 Icon(painterResource(R.drawable.ic_round_help_outline), null)
                 Text(stringResource(R.string.faq), style = bold(14), modifier = Modifier.padding(start = 8.dp))
@@ -237,10 +244,10 @@ private fun ContinueCard(ui: NovelHeaderUi, text: String) {
     ) {
         NetworkImage(ui.continueImage, Modifier.matchParentSize())
         Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.6f)))
-        Row(Modifier.align(Alignment.Center).padding(MaterialTheme.padding.medium), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.align(Alignment.Center).fillMaxWidth().padding(MaterialTheme.padding.medium), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text, color = colorResource(R.color.bg_white), style = bold(14), textAlign = TextAlign.Center,
-                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Icon(painterResource(R.drawable.ic_round_play_arrow_24), null, tint = colorResource(R.color.bg_white))
         }

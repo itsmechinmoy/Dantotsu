@@ -120,7 +120,7 @@ private fun MangaDefaults() {
         size = 48, iconRotation = 90f * direction,
     )
     Picker(PrefName.DualPageModeReader, R.string.dual_page, dualIcons, ::dualLabel)
-    InfoLine(R.string.dual_page_info, Modifier.padding(bottom = 8.dp))
+    InfoLine(R.string.dual_page_info, Modifier.pullUp(8).padding(bottom = 8.dp))
     Toggle(PrefName.OverScrollMode, R.string.over_scroll, R.drawable.ic_round_swipe_vertical_24)
     Toggle(PrefName.TrueColors, R.string.true_colors, R.drawable.ic_round_high_quality_24)
     InfoLine(R.string.true_colors_info, Modifier.pullUp(8).padding(bottom = 8.dp))

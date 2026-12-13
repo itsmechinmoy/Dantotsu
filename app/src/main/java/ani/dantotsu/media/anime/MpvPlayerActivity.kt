@@ -2,13 +2,12 @@ package ani.dantotsu.media.anime
 
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -1186,26 +1185,22 @@ class MpvPlayerActivity : AppCompatActivity() {
         dialog.setCanceledOnTouchOutside(true)
         dialog.setContentView(composeDialogView {
             var currentTime by remember { mutableIntStateOf(initialTime.coerceIn(0, 120)) }
-            val secondary = MaterialTheme.colorScheme.secondary
             val medium = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.width(500.dp)) {
                 Row(Modifier.padding(start = 24.dp, top = 16.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(getString(R.string.skip_time), style = medium, modifier = Modifier.weight(1f))
                     Text(currentTime.toString(), style = medium)
                 }
-                Slider(
-                    value = currentTime.toFloat(),
-                    onValueChange = {
-                        currentTime = it.toInt()
-                        PrefManager.setVal(PrefName.SkipTime, currentTime)
-                        playerView.findViewById<TextView>(R.id.exo_skip_time).text = currentTime.toString()
-                        onTimeChanged(currentTime)
-                    },
-                    onValueChangeFinished = { dialog.dismiss() },
-                    valueRange = 0f..120f, steps = 119,
-                    colors = SliderDefaults.colors(thumbColor = secondary, activeTrackColor = secondary, inactiveTickColor = secondary),
-                    modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
-                )
+                ani.dantotsu.settings.SettingsSlider(
+                    value = currentTime.toFloat(), from = 0f, to = 120f, step = 1f,
+                    modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
+                    onStop = { dialog.dismiss() },
+                ) {
+                    currentTime = it.toInt()
+                    PrefManager.setVal(PrefName.SkipTime, currentTime)
+                    playerView.findViewById<TextView>(R.id.exo_skip_time).text = currentTime.toString()
+                    onTimeChanged(currentTime)
+                }
             }
         })
         dialog.window?.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)

@@ -156,8 +156,8 @@ fun UrlCard(
             }
             if (note.isNotEmpty() || size != null) {
                 Row {
-                    if (note.isNotEmpty()) Text(note, color = colors.onSurface, style = poppins, modifier = Modifier.alpha(0.58f))
-                    if (size != null) Text(size, color = colors.onSurface, style = poppins)
+                    if (note.isNotEmpty()) Text(note, color = colors.onSurface, style = poppins, modifier = Modifier.weight(1f, fill = note.isNotEmpty()).alpha(0.58f))
+                    if (size != null) Text(size, color = colors.onSurface, style = poppins, modifier = Modifier.weight(1f))
                 }
             }
         }

@@ -96,7 +96,7 @@ private fun SourceOptionsContent(state: SourceOptionsState, spec: SourceOptionsS
         if (spec.showDownload) {
             // the count was an EditText: it can be typed as well as picked
             OptionLine(stringResource(R.string.download), state.downloadCount, onValueChange = { v -> state.downloadCount = v.filter { it.isDigit() }.take(4) }) {
-                IconCard(R.drawable.ic_download_24, 1f, onClick = spec.onDownload)
+                IconCard(R.drawable.ic_download_24, 1f, height = 60, onClick = spec.onDownload)
             }
         }
         if (spec.showWebview) {
@@ -155,7 +155,7 @@ private fun OptionLine(
 }
 
 @Composable
-private fun IconCard(icon: Int, alpha: Float, mirrored: Boolean = false, rotation: Float = 0f, onClick: () -> Unit) {
+private fun IconCard(icon: Int, alpha: Float, mirrored: Boolean = false, rotation: Float = 0f, height: Int = 48, onClick: () -> Unit) {
     // the old 48dp cards sat edge to edge
     Box(Modifier.clip(RoundedCornerShape(16.dp)).background(colorResource(R.color.nav_bg_inv))) {
         Icon(
@@ -163,8 +163,8 @@ private fun IconCard(icon: Int, alpha: Float, mirrored: Boolean = false, rotatio
             modifier = Modifier
                 .alpha(alpha)
                 .clickable(onClick = onClick)
-                .size(48.dp)
-                .padding(12.dp)
+                .size(width = 48.dp, height = height.dp)
+                .padding(horizontal = 12.dp, vertical = ((height - 24) / 2).dp)
                 .graphicsLayer { scaleX = if (mirrored) -1f else 1f }
                 .rotate(rotation),
         )
