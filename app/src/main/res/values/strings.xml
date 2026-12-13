@@ -1246,8 +1246,7 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="textview_sub_stroke">Subtitle Stroke</string>
     <string name="textview_sub_bottom_margin">Bottom Margin</string>
     <string name="add_repository">Add Extension Store</string>
-    <string name="add_repository_desc">An extension store link ends in repo.json, index.min.json, index.json or index.pb, for example https://raw.githubusercontent.com/username/repo/branch/index.min.json\nOr: username/repo/branch</string>
-    <string name="add_novel_repository_desc">Two kinds of novel store work:\n• LNReader plugins: the .json plugin list, for example …/plugins.min.json\n• APK extensions (Tsundoku / Mihon style): repo.json, index.min.json, index.json or index.pb, or username/repo/branch</string>
+    <string name="add_repository_desc">An extension store link should look like this: https://raw.githubusercontent.com/username/repo/branch/index.min.json\nOr: username/repo/branch</string>
     <string name="current_repositories">Current Stores</string>
     <string name="add_repository_warning">Warning: Extensions from the store can run arbitrary code on your device. Only use stores you trust. \n\nBy adding a store, you agree to: \n\n1. Not use the app for viewing or distributing copyrighted content. \n2. Not use the app for any illegal activities. \n3. Not use the app for any activities that violate the terms of service of the content providers. \n\nThe app or it\'s maintainer are not affiliated in any way with extension providers. The developers are not responsible for any damages caused by the app. \n\nBy adding a store, you agree to these terms.</string>
     <string name="privacy_policy">Privacy Policy</string>
