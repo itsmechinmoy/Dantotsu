@@ -96,7 +96,8 @@ fun Context.textBoxView(
                 keyboardType = if (numberMaxLength != null) androidx.compose.ui.text.input.KeyboardType.Number else androidx.compose.ui.text.input.KeyboardType.Text,
             ),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { onDone?.invoke() }),
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            // dialog_edittext (the number box) had no margin; dialog_user_agent kept 8dp above its box
+            modifier = Modifier.fillMaxWidth().padding(top = if (numberMaxLength != null) 0.dp else 8.dp),
         )
     }
 }

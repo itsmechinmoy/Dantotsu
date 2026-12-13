@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -102,7 +102,13 @@ class ChapterLoaderDialog : ComposeBottomSheetFragment() {
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                     modifier = Modifier.fillMaxWidth().padding(10.dp),
                 )
-                TextButton(onClick = { dismiss() }, modifier = Modifier.align(Alignment.End).padding(MaterialTheme.padding.medium)) {
+                // the old cancel was a filled button with 16dp corners
+                Button(
+                    onClick = { dismiss() },
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
+                    modifier = Modifier.align(Alignment.End).padding(MaterialTheme.padding.medium),
+                ) {
                     Text(getString(android.R.string.cancel), style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp))
                 }
             }
