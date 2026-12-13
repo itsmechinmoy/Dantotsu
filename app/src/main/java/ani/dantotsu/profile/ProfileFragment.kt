@@ -207,6 +207,8 @@ class ProfileFragment : Fragment() {
     private fun LazyListScope.favSection(title: Int, list: List<Media>?, isOther: Boolean) {
         item {
             if (list == null) {
+                // the heading held its place, unseen, while the favourites loaded
+                SectionTitle(stringResource(title), Modifier.padding(start = 8.dp).alpha(0f))
                 Box(Modifier.fillMaxWidth().padding(90.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else if (list.isNotEmpty()) {
                 SectionTitle(stringResource(title), Modifier.slideEntrance().padding(start = 8.dp))
