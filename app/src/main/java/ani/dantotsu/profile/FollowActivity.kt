@@ -1,5 +1,8 @@
 package ani.dantotsu.profile
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import ani.dantotsu.ui.components.fadingEdges
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.layout.offset
 import ani.dantotsu.ui.theme.padding
@@ -96,14 +99,17 @@ class FollowActivity : AppCompatActivity() {
                         val list = users
                         if (list != null) {
                             if (layout == 1) {
+                                val grid = rememberLazyGridState()
                                 LazyVerticalGrid(
                                     columns = GridCells.Adaptive(120.dp),
-                                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+                                    state = grid,
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp).fadingEdges(grid),
                                 ) {
                                     items(list, key = { it.id }) { user -> FollowerGridItem(user, ::onUserClick) }
                                 }
                             } else {
-                                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+                                val rows = rememberLazyListState()
+                                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp).fadingEdges(rows), rows) {
                                     items(list, key = { it.id }) { user -> FollowerRow(user, ::onUserClick) }
                                 }
                             }

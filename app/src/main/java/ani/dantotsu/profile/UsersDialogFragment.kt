@@ -1,5 +1,7 @@
 package ani.dantotsu.profile
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import ani.dantotsu.ui.components.fadingEdges
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -70,7 +72,8 @@ class UsersDialogFragment : ComposeBottomSheetFragment() {
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
                 modifier = Modifier.fillMaxWidth().height(48.dp).wrapContentHeight(Alignment.Bottom),
             )
-            LazyColumn(contentPadding = PaddingValues(16.dp)) {
+            val state = rememberLazyListState()
+            LazyColumn(Modifier.fadingEdges(state), state, PaddingValues(16.dp)) {
                 items(userList) { UserCard(it) }
             }
         }

@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import ani.dantotsu.ui.components.fadeEdges
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +55,7 @@ fun GroupieList(
                 AndroidView(
                     factory = { ctx ->
                         FadingEdgeRecyclerView(ctx).apply {
+                            fadeEdges()
                             layoutManager = LinearLayoutManager(ctx)
                             clipToPadding = false
                             clipChildren = true

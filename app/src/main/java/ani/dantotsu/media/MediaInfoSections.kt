@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.components.fadeEdges
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Spacer
@@ -202,6 +203,7 @@ fun TitledRecycler(title: String?, key: Any?, onMore: (() -> Unit)? = null, adap
         AndroidView(
             factory = { ctx ->
                 FadingEdgeRecyclerView(ctx).apply {
+                    fadeEdges(horizontal = true)
                     layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
                     clipToPadding = false
                     setPadding((20 * ctx.resources.displayMetrics.density).toInt(), 0, (20 * ctx.resources.displayMetrics.density).toInt(), 0)

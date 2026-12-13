@@ -1,5 +1,6 @@
 package ani.dantotsu.home.status
 
+import ani.dantotsu.ui.components.fadingEdges
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.font.FontWeight
 import ani.dantotsu.ui.theme.padding
@@ -355,9 +356,10 @@ class Stories @JvmOverloads constructor(
             previews = links.mapNotNull { map[it.id] }
         }
         val markwon = remember { buildMarkwon(context, false) }
+        val scroll = rememberScrollState()
         Column(
             Modifier.fillMaxSize().padding(top = 88.dp, bottom = 108.dp).storyGestures(true)
-                .verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.medium),
+                .fadingEdges(scroll).verticalScroll(scroll).padding(MaterialTheme.padding.medium),
         ) {
             AndroidView(
                 factory = { ctx ->

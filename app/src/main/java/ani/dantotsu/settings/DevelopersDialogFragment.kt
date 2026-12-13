@@ -1,5 +1,7 @@
 package ani.dantotsu.settings
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import ani.dantotsu.ui.components.fadingEdges
 import androidx.compose.foundation.layout.wrapContentHeight
 import ani.dantotsu.ui.components.cardViewColor
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -78,7 +80,8 @@ internal fun PeopleSheet(title: Int, people: List<Developer>?, loading: Boolean)
             if (loading) {
                 CircularProgressIndicator()
             } else if (people != null) {
-                LazyColumn(contentPadding = PaddingValues(16.dp)) {
+                val state = rememberLazyListState()
+                LazyColumn(Modifier.fadingEdges(state), state, PaddingValues(16.dp)) {
                     items(people) { DeveloperCard(it) }
                 }
             }

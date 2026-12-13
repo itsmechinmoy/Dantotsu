@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import ani.dantotsu.ui.components.fadingEdges
 import androidx.compose.foundation.border
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
@@ -93,9 +95,11 @@ class GenreActivity : AppCompatActivity() {
                         style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
                         modifier = Modifier.fillMaxWidth().padding(start = 32.dp, top = 16.dp, end = 32.dp),
                     )
+                    val grid = rememberLazyGridState()
                     LazyVerticalGrid(
+                        state = grid,
                         columns = GridCells.Fixed((androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp / 156).coerceAtLeast(1)),
-                        modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+                        modifier = Modifier.weight(1f).padding(horizontal = 16.dp).fadingEdges(grid),
                     ) {
                         items(genres, key = { it.first }) { (name, image) ->
                             GenreCard(name, image, 72.dp) { type?.let { openGenre(it, name) } }

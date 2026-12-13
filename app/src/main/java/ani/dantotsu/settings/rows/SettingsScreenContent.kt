@@ -1,5 +1,6 @@
 package ani.dantotsu.settings.rows
 
+import ani.dantotsu.ui.components.fadingEdges
 import ani.dantotsu.ui.components.switchColors
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
@@ -57,14 +58,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -124,7 +119,7 @@ fun SettingsScreenContent(
         contentPadding = PaddingValues(top = topInset, bottom = bottomInset + 24.dp),
         modifier = Modifier
             .fillMaxSize()
-            .verticalFadingEdges(),
+            .fadingEdges(listState),
     ) {
         item(key = "screen-title") { ScreenTitle(title, icon, onBack) }
         settingsItems(items, host, tick, iconSlot, highlightId, onToggleSection)
@@ -704,28 +699,6 @@ private fun ViewSlot(
         modifier = modifier,
     )
 }
-
-/** Fades the list into the background over the last 12dp at the top and bottom, like the RecyclerView's fading edge. */
-private fun Modifier.verticalFadingEdges(length: Dp = 12.dp): Modifier = this
-    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-    .drawWithFade(length)
-
-private fun Modifier.drawWithFade(length: Dp): Modifier =
-    this.drawWithContent {
-        drawContent()
-        val px = length.toPx()
-        drawRect(
-            brush = Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = px),
-            size = Size(size.width, px),
-            blendMode = BlendMode.DstIn,
-        )
-        drawRect(
-            brush = Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - px, endY = size.height),
-            topLeft = Offset(0f, size.height - px),
-            size = Size(size.width, px),
-            blendMode = BlendMode.DstIn,
-        )
-    }
 
 /** Clamp to the range and to a whole step. */
 internal object RowSnap {

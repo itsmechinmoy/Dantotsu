@@ -1,5 +1,7 @@
 package ani.dantotsu.settings.rows
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import ani.dantotsu.ui.components.fadingEdges
 import ani.dantotsu.ui.theme.padding
 import android.widget.ImageView
 import androidx.compose.animation.core.Animatable
@@ -106,10 +108,13 @@ fun SettingsHomeContent(
     LaunchedEffect(imeVisible) { if (!imeVisible) focus.clearFocus() }
 
     val searching = query.isNotBlank()
+    val state = rememberLazyListState()
     LazyColumn(
+        state = state,
         contentPadding = PaddingValues(top = topInset, bottom = bottomInset),
         modifier = Modifier
             .fillMaxSize()
+            .fadingEdges(state)
             // A tap outside the search bar closes the keyboard.
             .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } },
     ) {

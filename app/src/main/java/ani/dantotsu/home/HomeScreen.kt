@@ -1,5 +1,6 @@
 package ani.dantotsu.home
 
+import ani.dantotsu.ui.components.fadeEdges
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.draw.clipToBounds
@@ -189,6 +190,7 @@ private fun MediaRecycler(row: HomeMediaRow, adapter: MediaAdaptor) {
     AndroidView(
         factory = { ctx ->
             FadingEdgeRecyclerView(ctx).apply {
+                fadeEdges(horizontal = true)
                 layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
                 clipToPadding = false
                 val pad = (20 * ctx.resources.displayMetrics.density).toInt()
@@ -256,6 +258,7 @@ private fun StatusSection(state: HomeScreenState, visible: Boolean) {
             AndroidView(
                 factory = { ctx ->
                     FadingEdgeRecyclerView(ctx).apply {
+                        fadeEdges(horizontal = true)
                         layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false)
                         clipToPadding = false
                         val pad = (20 * ctx.resources.displayMetrics.density).toInt()

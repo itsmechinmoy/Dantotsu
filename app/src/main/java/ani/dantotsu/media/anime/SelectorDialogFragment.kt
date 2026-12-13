@@ -1,5 +1,6 @@
 package ani.dantotsu.media.anime
 
+import ani.dantotsu.ui.components.fadeEdges
 import ani.dantotsu.ui.components.SheetSurface
 import android.annotation.SuppressLint
 import android.app.Dialog
@@ -119,7 +120,7 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         savedInstanceState: Bundle?
     ): View {
         // The loading code reads the recycler before the sheet is first composed, so it is created up front.
-        if (ui.recycler == null) ui.recycler = RecyclerView(requireContext()).apply { layoutManager = LinearLayoutManager(requireContext()) }
+        if (ui.recycler == null) ui.recycler = RecyclerView(requireContext()).apply { layoutManager = LinearLayoutManager(requireContext()); fadeEdges() }
         val root = ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {

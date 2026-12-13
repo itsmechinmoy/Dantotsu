@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import ani.dantotsu.ui.components.fadingEdges
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Stable
 import ani.dantotsu.ui.theme.padding
@@ -222,7 +224,8 @@ private fun ActionRow(ui: SearchHeaderUi) {
             Box(Modifier.size(8.dp))
         }
         if (ui.showFilter) {
-            LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val chips = rememberLazyListState()
+            LazyRow(Modifier.weight(1f).fadingEdges(chips, horizontal = true), chips, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 itemsIndexed(ui.chips) { index, chip ->
                     SuggestionChip(
                         onClick = { ui.onChip(index) },

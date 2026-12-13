@@ -1,5 +1,7 @@
 package ani.dantotsu.media.user
 
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import ani.dantotsu.ui.components.fadingEdges
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -56,10 +58,12 @@ class ListFragment : Fragment() {
                     val asGrid = grid
                     if (items != null && asGrid != null) {
                         val columns = if (asGrid) (screenWidth / 120f).toInt().coerceAtLeast(1) else 1
+                        val grid = rememberLazyGridState()
                         LazyVerticalGrid(
+                            state = grid,
                             columns = GridCells.Fixed(columns),
                             contentPadding = PaddingValues(8.dp),
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().fadingEdges(grid),
                         ) {
                             itemsIndexed(items) { _, media ->
                                 if (asGrid) MediaCompactCard(media, requireActivity(), showCalendarStreams = calendar && dubOnly, modifier = Modifier.padding(horizontal = 0.dp))

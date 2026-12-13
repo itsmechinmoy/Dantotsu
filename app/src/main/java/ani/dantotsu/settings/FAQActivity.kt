@@ -1,5 +1,7 @@
 package ani.dantotsu.settings
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import ani.dantotsu.ui.components.fadingEdges
 import android.os.Bundle
 import android.widget.TextView
 import androidx.activity.compose.setContent
@@ -148,7 +150,10 @@ class FAQActivity : AppCompatActivity() {
             DantotsuTheme {
                 Column(Modifier.fillMaxSize().padding(top = (statusBarHeight / density).dp)) {
                     FaqTitle { onBackPressedDispatcher.onBackPressed() }
+                    val state = rememberLazyListState()
                     LazyColumn(
+                        modifier = Modifier.fadingEdges(state),
+                        state = state,
                         contentPadding = PaddingValues(
                             start = 8.dp, top = 8.dp, end = 8.dp,
                             bottom = 64.dp + (navBarHeight / density).dp,

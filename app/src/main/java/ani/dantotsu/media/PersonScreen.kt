@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import ani.dantotsu.ui.components.fadingEdges
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.draw.clipToBounds
 import ani.dantotsu.settings.saving.PrefName
@@ -272,5 +274,8 @@ fun LazyGridScope.mediaCards(list: List<Media>, activity: FragmentActivity) {
 
 @Composable
 fun <T> HorizontalRow(list: List<T>, padding: Dp = 0.dp, itemContent: @Composable (T) -> Unit) {
-    LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = padding)) { items(list) { itemContent(it) } }
+    val state = rememberLazyListState()
+    LazyRow(Modifier.fadingEdges(state, horizontal = true), state, androidx.compose.foundation.layout.PaddingValues(horizontal = padding)) {
+        items(list) { itemContent(it) }
+    }
 }

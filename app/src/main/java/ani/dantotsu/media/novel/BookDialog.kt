@@ -1,5 +1,6 @@
 package ani.dantotsu.media.novel
 
+import ani.dantotsu.ui.components.fadingEdges
 import ani.dantotsu.ui.components.cardViewColor
 import ani.dantotsu.ui.theme.padding
 import android.os.Bundle
@@ -104,11 +105,13 @@ class BookDialog : ComposeBottomSheetFragment() {
             onDispose { viewModel.book.removeObserver(observer) }
         }
         val view = LocalView.current
+        val scroll = rememberScrollState()
         Column(
             Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
-                .verticalScroll(rememberScrollState()),
+                .fadingEdges(scroll)
+                .verticalScroll(scroll),
         ) {
             Box(
                 Modifier

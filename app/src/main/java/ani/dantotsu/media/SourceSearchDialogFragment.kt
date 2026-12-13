@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.components.fadeEdges
 import ani.dantotsu.ui.components.SheetSurface
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -85,6 +86,7 @@ class SourceSearchDialogFragment : ComposeBottomSheetFragment() {
                 AndroidView(
                     factory = { ctx ->
                         RecyclerView(ctx).apply {
+                            fadeEdges()
                             clipToPadding = false
                             setPadding(16f.px, 16f.px, 16f.px, 16f.px)
                             layoutManager = GridLayoutManager(

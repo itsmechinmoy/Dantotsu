@@ -1,5 +1,6 @@
 package ani.dantotsu.home
 
+import ani.dantotsu.ui.components.fadeEdges
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -126,6 +127,7 @@ fun HomeRowSection(row: HomeRow) {
             AndroidView(
                 factory = { ctx ->
                     FadingEdgeRecyclerView(ctx).apply {
+                        fadeEdges(horizontal = true)
                         setHasFixedSize(true)
                         layoutManager = LinearLayoutManager(ctx, LinearLayoutManager.HORIZONTAL, false).apply { initialPrefetchItemCount = 4 }
                         clipToPadding = false

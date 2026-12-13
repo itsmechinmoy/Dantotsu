@@ -1,5 +1,7 @@
 package ani.dantotsu.profile
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import ani.dantotsu.ui.components.fadingEdges
 import ani.dantotsu.ui.components.nestedScrollToViews
 import ani.dantotsu.slideEntrance
 import androidx.compose.foundation.layout.height
@@ -179,7 +181,8 @@ class ProfileFragment : Fragment() {
                 if (peopleLoaded && favCharacter.isNotEmpty()) {
                     item {
                         SectionTitle(stringResource(R.string.fav_character), Modifier.slideEntrance().padding(start = 8.dp, top = 8.dp))
-                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp)) {
+                        val row = rememberLazyListState()
+                        LazyRow(Modifier.fadingEdges(row, horizontal = true), row, PaddingValues(horizontal = 20.dp)) {
                             items(favCharacter) { c ->
                                 PersonCard(c.image, c.name, "", CharacterDetailsActivity::class.java, "character", c)
                             }
@@ -189,7 +192,8 @@ class ProfileFragment : Fragment() {
                 if (peopleLoaded && favStaff.isNotEmpty()) {
                     item {
                         SectionTitle(stringResource(R.string.fav_staff), Modifier.slideEntrance().padding(start = 8.dp, top = 8.dp))
-                        LazyRow(contentPadding = PaddingValues(horizontal = 20.dp)) {
+                        val row = rememberLazyListState()
+                        LazyRow(Modifier.fadingEdges(row, horizontal = true), row, PaddingValues(horizontal = 20.dp)) {
                             items(favStaff) { a ->
                                 PersonCard(a.image, a.name, "", AuthorActivity::class.java, "author", a, copyName = false)
                             }
@@ -206,7 +210,8 @@ class ProfileFragment : Fragment() {
                 Box(Modifier.fillMaxWidth().padding(90.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else if (list.isNotEmpty()) {
                 SectionTitle(stringResource(title), Modifier.slideEntrance().padding(start = 8.dp))
-                LazyRow(contentPadding = PaddingValues(horizontal = 20.dp)) {
+                val row = rememberLazyListState()
+                LazyRow(Modifier.fadingEdges(row, horizontal = true), row, PaddingValues(horizontal = 20.dp)) {
                     items(list, key = { it.id }) { media ->
                         MediaCompactCard(media, activity, fav = true, isOtherUser = isOther)
                     }

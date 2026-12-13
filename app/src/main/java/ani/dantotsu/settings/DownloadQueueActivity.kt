@@ -1,5 +1,7 @@
 package ani.dantotsu.settings
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import ani.dantotsu.ui.components.fadingEdges
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.height
@@ -177,7 +179,8 @@ class DownloadQueueActivity : AppCompatActivity() {
                             )
                         }
                     } else {
-                        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 64.dp)) {
+                        val state = rememberLazyListState()
+                        LazyColumn(Modifier.fillMaxSize().fadingEdges(state), state, androidx.compose.foundation.layout.PaddingValues(bottom = 64.dp)) {
                             items(viewModel.items, key = { it.key() }) { DownloadRow(it) }
                         }
                     }
