@@ -217,7 +217,7 @@ private fun ResultCard(result: ImageSearchViewModel.ImageResult, onClick: () -> 
                         stringResource(R.string.time_range, toTimestamp(result.from), toTimestamp(result.to)),
                         color = MaterialTheme.colorScheme.onSurface,
                         style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
-                        modifier = dim.weight(1f).padding(horizontal = 8.dp),
+                        modifier = dim.weight(1f).padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
                     )
                 }
             }

@@ -138,7 +138,8 @@ private fun RepoAction(icon: Int, onClick: () -> Unit) {
             .padding(start = 2.dp)
             .size(38.dp)
             .clickable(onClick = onClick)
-            .padding(7.dp),
+            // the ImageView stretched its icon to 38dp and was then drawn at 0.8 scale
+            .padding(4.dp),
     )
 }
 

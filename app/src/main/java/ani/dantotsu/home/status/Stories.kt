@@ -248,7 +248,7 @@ class Stories @JvmOverloads constructor(
                     Text(
                         if (isList) listCaption(story) else "",
                         color = colorResource(R.color.bg_opp), fontSize = 16.sp, maxLines = 3, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f).padding(12.dp),
+                        modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                     )
                     StoryActions(story)
                 }
@@ -271,7 +271,7 @@ class Stories @JvmOverloads constructor(
     private fun ProgressBars() {
         val primary = MaterialTheme.colorScheme.primary
         val onPrimary = MaterialTheme.colorScheme.onPrimary
-        Row(Modifier.fillMaxWidth().height(24.dp).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(top = 10.dp).height(24.dp).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
             for (i in 1..activityList.size) {
                 val fill = when {
                     i < storyIndex -> 1f
@@ -292,11 +292,11 @@ class Stories @JvmOverloads constructor(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             NetworkImage(story.user?.avatar?.large ?: story.user?.avatar?.medium, Modifier.size(32.dp).clip(CircleShape))
-            Text(story.user?.name.orEmpty(), color = colorResource(R.color.bg_opp), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(MaterialTheme.padding.extraSmall))
-            Text("•", color = colorResource(R.color.bg_opp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(MaterialTheme.padding.extraSmall).alpha(0.6f))
+            Text(story.user?.name.orEmpty(), color = colorResource(R.color.bg_opp), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
+            Text("•", color = colorResource(R.color.bg_opp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 4.dp).alpha(0.6f))
             Text(
                 ActivityItemBuilder.getDateTime(story.createdAt), color = colorResource(R.color.bg_opp),
-                fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(6.dp).alpha(0.6f),
+                fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(end = 6.dp).alpha(0.6f),
             )
         }
     }
@@ -364,7 +364,7 @@ class Stories @JvmOverloads constructor(
         val scroll = rememberScrollState()
         Column(
             Modifier.fillMaxSize().padding(top = 88.dp, bottom = 108.dp).storyGestures(true)
-                .fadingEdges(scroll).verticalScroll(scroll).padding(MaterialTheme.padding.medium),
+                .fadingEdges(scroll).verticalScroll(scroll).padding(horizontal = 16.dp),
         ) {
             AndroidView(
                 factory = { ctx ->

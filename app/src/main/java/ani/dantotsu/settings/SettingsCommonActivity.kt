@@ -171,17 +171,19 @@ class SettingsCommonActivity : SettingsScreenActivity() {
                     androidx.compose.ui.Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
                 ) {
-                    androidx.compose.material3.OutlinedTextField(
+                    androidx.compose.material3.TextField(
+                        colors = ani.dantotsu.util.underlineFieldColors(),
                         value = passwordBox.text, onValueChange = { if (it.length <= 32) passwordBox.text = it },
                         keyboardOptions = numberPassword,
-                        label = { androidx.compose.material3.Text(stringResource(R.string.enter_password)) },
+                        placeholder = { androidx.compose.material3.Text(stringResource(R.string.enter_password)) },
                         singleLine = true, visualTransformation = PasswordVisualTransformation(),
                         modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
                     )
-                    androidx.compose.material3.OutlinedTextField(
+                    androidx.compose.material3.TextField(
+                        colors = ani.dantotsu.util.underlineFieldColors(),
                         value = confirmBox.text, onValueChange = { if (it.length <= 32) confirmBox.text = it },
                         keyboardOptions = numberPassword,
-                        label = { androidx.compose.material3.Text(stringResource(R.string.confirm_password)) },
+                        placeholder = { androidx.compose.material3.Text(stringResource(R.string.confirm_password)) },
                         singleLine = true, visualTransformation = PasswordVisualTransformation(),
                         modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
                     )

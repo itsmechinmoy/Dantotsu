@@ -83,7 +83,7 @@ class OfflineFragment : Fragment() {
                                 }
                             },
                             shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 128.dp),
+                            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 128.dp).height(64.dp).padding(vertical = 6.dp),
                         ) {
                             Icon(painterResource(R.drawable.ic_round_refresh_24), null, modifier = Modifier.size(18.dp))
                             Text(

@@ -287,8 +287,11 @@ object ChoiceSheet {
                 .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RadioButton(selected = chosen, onClick = null, enabled = option.enabled, modifier = Modifier.padding(MaterialTheme.padding.small))
-            OptionText(option, chosen, Modifier.weight(1f))
+            // item_choice_option: a 40dp radio, then the labels 8dp after it
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                RadioButton(selected = chosen, onClick = null, enabled = option.enabled)
+            }
+            OptionText(option, chosen, Modifier.weight(1f).padding(start = 8.dp))
         }
     }
     private fun optionShape(first: Boolean, last: Boolean): RoundedCornerShape {

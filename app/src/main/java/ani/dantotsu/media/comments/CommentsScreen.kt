@@ -103,7 +103,7 @@ fun CommentsScreen(ui: CommentsUi) {
 @Composable
 private fun Toolbar(ui: CommentsUi) {
     val onBackground = MaterialTheme.colorScheme.onBackground
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f))
         ui.badge?.let { text ->
             val shape = RoundedCornerShape(16.dp)

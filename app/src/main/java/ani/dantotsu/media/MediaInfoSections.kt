@@ -188,7 +188,7 @@ fun TitledRecycler(title: String?, key: Any?, onMore: (() -> Unit)? = null, adap
         if (title != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    title, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).padding(start = 24.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+                    title, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).padding(start = 32.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
                 )
                 if (onMore != null) {
@@ -222,12 +222,13 @@ fun VerticalCards(title: String, onMore: () -> Unit, content: @Composable () -> 
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                title, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).padding(start = 24.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+                title, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).padding(start = 32.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
             )
             Icon(painterResource(eltos.simpledialogfragment.R.drawable.ic_arrow_forward), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 16.dp).clickable(onClick = onMore).padding(MaterialTheme.padding.small))
         }
-        content()
+        // the old RecyclerView kept 20dp at both sides
+        Column(Modifier.padding(horizontal = 20.dp)) { content() }
     }
 }
 

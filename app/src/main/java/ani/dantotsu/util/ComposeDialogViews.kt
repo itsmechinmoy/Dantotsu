@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
@@ -53,7 +55,15 @@ fun Context.composeDialogView(content: @androidx.compose.runtime.Composable () -
     }
 }
 
-/** A single text box dialog body: optional explanatory subtitle plus an outlined field. */
+/** The plain EditText look: no box, just the line under the text. */
+@androidx.compose.runtime.Composable
+fun underlineFieldColors() = TextFieldDefaults.colors(
+    focusedContainerColor = Color.Transparent,
+    unfocusedContainerColor = Color.Transparent,
+    disabledContainerColor = Color.Transparent,
+)
+
+/** A single text box dialog body: optional explanatory subtitle plus an underlined field. */
 fun Context.textBoxView(
     state: TextBoxState,
     hint: String,
@@ -71,12 +81,14 @@ fun Context.textBoxView(
                 style = TextStyle(fontFamily = PoppinsFamily, fontSize = 18.sp),
             )
         }
-        OutlinedTextField(
+        // a TextInputEditText with no TextInputLayout: an underlined EditText showing its hint
+        TextField(
             value = state.text,
             onValueChange = { v ->
                 if (numberMaxLength == null || (v.length <= numberMaxLength && v.all { it.isDigit() })) state.text = v
             },
-            label = { Text(hint) },
+            placeholder = { Text(hint) },
+            colors = underlineFieldColors(),
             singleLine = singleLine,
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(

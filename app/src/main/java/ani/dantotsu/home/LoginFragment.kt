@@ -134,7 +134,8 @@ class LoginFragment : Fragment() {
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ),
-                modifier = Modifier.padding(top = 32.dp, bottom = 16.dp).size(width = 156.dp, height = 64.dp),
+                // 64dp including the insets a MaterialButton keeps above and below
+                modifier = Modifier.padding(top = 32.dp, bottom = 16.dp).size(width = 156.dp, height = 64.dp).padding(vertical = 6.dp),
             ) {
                 Icon(painterResource(icon), null, modifier = Modifier.size(18.dp))
                 Text(
@@ -155,7 +156,7 @@ class LoginFragment : Fragment() {
             Text(
                 stringResource(R.string.restore_settings_underline), color = MaterialTheme.colorScheme.outline,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp),
-                modifier = Modifier.padding(MaterialTheme.padding.medium).clickable { openDocumentLauncher.launch(arrayOf("*/*")) },
+                modifier = Modifier.padding(8.dp).clickable { openDocumentLauncher.launch(arrayOf("*/*")) },
             )
         }
     }

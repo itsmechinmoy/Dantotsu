@@ -1522,13 +1522,20 @@ class MangaReaderActivity : AppCompatActivity() {
     private fun showProgressUpdateDialog(runnable: Runnable) {
         val dialogView = composeDialogView {
             var checked by rememberSaveable { mutableStateOf(false) }
-            Row(Modifier.padding(horizontal = androidx.compose.ui.unit.Dp(16f)), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(androidx.compose.ui.unit.Dp(16f)), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked, {
                     checked = it
                     PrefManager.setCustomVal("${media.id}_progressDialog", !it)
                     showProgressDialog = !it
                 })
-                Text(getString(R.string.dont_ask_again, media.userPreferredName), color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    getString(R.string.dont_ask_again, media.userPreferredName), color = MaterialTheme.colorScheme.onSurface,
+                    style = androidx.compose.ui.text.TextStyle(
+                        fontFamily = ani.dantotsu.ui.theme.PoppinsFamily,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    ),
+                )
             }
         }
         customAlertDialog().apply {

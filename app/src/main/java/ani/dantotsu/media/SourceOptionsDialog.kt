@@ -1,5 +1,9 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.BasicTextField
 import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -90,7 +94,8 @@ private fun SourceOptionsContent(state: SourceOptionsState, spec: SourceOptionsS
             }
         }
         if (spec.showDownload) {
-            OptionLine(stringResource(R.string.download), state.downloadCount) {
+            // the count was an EditText: it can be typed as well as picked
+            OptionLine(stringResource(R.string.download), state.downloadCount, onValueChange = { v -> state.downloadCount = v.filter { it.isDigit() }.take(4) }) {
                 IconCard(R.drawable.ic_download_24, 1f, onClick = spec.onDownload)
             }
         }
@@ -115,7 +120,13 @@ private fun SourceOptionsContent(state: SourceOptionsState, spec: SourceOptionsS
 }
 
 @Composable
-private fun OptionLine(title: String, value: String, onClick: (() -> Unit)? = null, trailing: @Composable () -> Unit) {
+private fun OptionLine(
+    title: String,
+    value: String,
+    onClick: (() -> Unit)? = null,
+    onValueChange: ((String) -> Unit)? = null,
+    trailing: @Composable () -> Unit,
+) {
     Row(
         Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick) else it },
         verticalAlignment = Alignment.CenterVertically,
@@ -126,9 +137,17 @@ private fun OptionLine(title: String, value: String, onClick: (() -> Unit)? = nu
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                 modifier = Modifier.alpha(0.58f),
             )
-            Text(
-                value, color = MaterialTheme.colorScheme.secondary,
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            val valueStyle = TextStyle(
+                fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                color = MaterialTheme.colorScheme.secondary,
+            )
+            if (onValueChange == null) Text(value, style = valueStyle)
+            else BasicTextField(
+                value = value, onValueChange = onValueChange, singleLine = true,
+                textStyle = valueStyle.copy(fontSize = 12.sp),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.secondary),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth(),
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) { trailing() }
@@ -137,7 +156,8 @@ private fun OptionLine(title: String, value: String, onClick: (() -> Unit)? = nu
 
 @Composable
 private fun IconCard(icon: Int, alpha: Float, mirrored: Boolean = false, rotation: Float = 0f, onClick: () -> Unit) {
-    Box(Modifier.padding(start = 8.dp).clip(RoundedCornerShape(16.dp)).background(colorResource(R.color.nav_bg_inv))) {
+    // the old 48dp cards sat edge to edge
+    Box(Modifier.clip(RoundedCornerShape(16.dp)).background(colorResource(R.color.nav_bg_inv))) {
         Icon(
             painterResource(icon), null, tint = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier

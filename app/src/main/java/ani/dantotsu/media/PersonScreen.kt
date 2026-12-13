@@ -261,7 +261,7 @@ fun PersonCard(image: String?, name: String?, role: String?, target: Class<*>, e
         )
         if (!role.isNullOrBlank() && role != "null") {
             Text(
-                role, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                role.uppercase(), color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.End,
                 style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp).alpha(0.58f),
