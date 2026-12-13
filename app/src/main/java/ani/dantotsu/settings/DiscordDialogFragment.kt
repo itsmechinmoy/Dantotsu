@@ -139,7 +139,7 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                     showIcon = it
                     PrefManager.setVal(iconPref(manga), it)
                 }
-                ToggleRow(stringResource(R.string.discord_disable_adult_media_rpc), adult, top = 8, bottom = 16) {
+                ToggleRow(stringResource(R.string.discord_disable_adult_media_rpc), adult, top = 0, bottom = 8) {
                     adult = it
                     PrefManager.setVal(PrefName.DiscordRPCDisableAdultMedia, it)
                 }
@@ -235,7 +235,8 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
             onClick = {},
             shape = RoundedCornerShape(50),
             border = BorderStroke(1.5.dp, Color(0xFF2F3136)),
-            modifier = Modifier.fillMaxWidth().padding(top = top),
+            // insetTop/insetBottom were 0, so the outline filled the whole 48dp
+            modifier = Modifier.fillMaxWidth().padding(top = top).height(48.dp),
         ) {
             Text(text, color = Color(0xFFE8E8E8), style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp))
         }

@@ -1,5 +1,6 @@
 package ani.dantotsu.media.comments
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.background
@@ -83,7 +84,8 @@ class GifPickerBottomDialog : ComposeBottomSheetFragment() {
                     .align(Alignment.CenterHorizontally)
                     .size(width = 36.dp, height = 4.dp)
                     .alpha(0.4f)
-                    .background(MaterialTheme.colorScheme.onSurface, RoundedCornerShape(2.dp)),
+                    // the colour of the rounded_top_nav drawable
+                    .background(Color(0xA8000000), RoundedCornerShape(2.dp)),
             )
             Text(
                 "GIFs",
@@ -95,7 +97,7 @@ class GifPickerBottomDialog : ComposeBottomSheetFragment() {
                 value = query,
                 onValueChange = { query = it },
                 singleLine = true,
-                placeholder = { Text("Search GIFs") },
+                label = { Text("Search GIFs") },
                 shape = RoundedCornerShape(12.dp),
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp),

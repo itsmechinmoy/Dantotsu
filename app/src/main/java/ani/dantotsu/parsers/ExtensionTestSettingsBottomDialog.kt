@@ -1,5 +1,7 @@
 package ani.dantotsu.parsers
 
+import androidx.compose.ui.res.colorResource
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.res.painterResource
@@ -100,7 +102,12 @@ class ExtensionTestSettingsBottomDialog : ComposeBottomSheetFragment() {
                 value = query,
                 onValueChange = { query = it; searchQuery = it },
                 singleLine = true,
-                placeholder = { Text(stringResource(R.string.search)) },
+                placeholder = { Text(stringResource(R.string.search), fontWeight = FontWeight.Bold, fontSize = 14.sp) },
+                textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = colorResource(R.color.bg),
+                    unfocusedContainerColor = colorResource(R.color.bg),
+                ),
                 trailingIcon = { Icon(painterResource(R.drawable.ic_round_search_24), null) },
                 shape = RoundedCornerShape(28.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -108,7 +115,7 @@ class ExtensionTestSettingsBottomDialog : ComposeBottomSheetFragment() {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
             LazyColumn(
-                Modifier.heightIn(max = 420.dp).padding(top = 8.dp),
+                Modifier.heightIn(max = 420.dp),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
             ) {
                 items(data, key = { it.name }) { ext ->
