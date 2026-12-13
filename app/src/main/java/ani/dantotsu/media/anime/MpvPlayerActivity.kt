@@ -1745,6 +1745,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         playerErrorRetryCount = 0
         hideSystemBarsExtendView()
 
+        playerManager.mpvView.audioPreferenceKey = "${media.id}_audio"
         playerManager.loadVideo(
             video = resolvedPlaybackVideo,
             startPositionMs = savedPosition,
@@ -2096,6 +2097,7 @@ class MpvPlayerActivity : AppCompatActivity() {
             val extSubtitles = subtitleManager.buildExternalSubtitles(
                 ext.subtitles, ext.server.embed.url, v.file.url, hasExtSubtitles, targetSubLang
             )
+            playerManager.mpvView.audioPreferenceKey = "${media.id}_audio"
             playerManager.loadVideo(
                 video = v,
                 startPositionMs = savedPos,

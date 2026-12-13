@@ -100,6 +100,10 @@ class MpvVideoView @JvmOverloads constructor(
     private var wasSeeking = false
     private var eofNotified = false
     private var userDisabledAudio = false
+
+    /** Where the audio track the user picks is remembered, so the next episode starts with it too. */
+    var audioPreferenceKey: String? = null
+    private var preferredAudioApplied = false
     private var pendingMediaState: PendingMediaState? = null
     private var lastGoodPositionMs = 0L
     private var wasBackgrounded = false
@@ -735,6 +739,7 @@ class MpvVideoView @JvmOverloads constructor(
         _audioTracks.value = audio
         _subtitleTracks.value = sub
         _videoTracks.value = video
+        applyPreferredAudio(m, audio)
         val aid = m.getPropertyString("aid")?.toIntOrNull()
         var currentAudio = audio.firstOrNull { it.id == aid } ?: audio.firstOrNull { it.isSelected }
         if (currentAudio == null && audio.isNotEmpty() && !userDisabledAudio) {
@@ -796,6 +801,7 @@ class MpvVideoView @JvmOverloads constructor(
         wasSeeking = false
         eofNotified = false
         userDisabledAudio = false
+        preferredAudioApplied = false
         httpError = null
         mainHandler.removeCallbacks(startPlaybackFallbackRunnable)
         _playbackState.value = PlaybackState.BUFFERING
@@ -895,9 +901,28 @@ class MpvVideoView @JvmOverloads constructor(
         _playbackSpeed.value = clamped
     }
 
+    /** The language (or title) of a track, without the codec details that differ between files. */
+    private fun AudioTrack.label() = name.substringBefore(" (")
+
+    /** Switches to the remembered audio once per load; external tracks can arrive after the first list. */
+    private fun applyPreferredAudio(m: MPV, tracks: List<AudioTrack>) {
+        if (preferredAudioApplied || userDisabledAudio) return
+        val key = audioPreferenceKey ?: return
+        val wanted = PrefManager.getCustomVal(key, "").takeIf { it.isNotBlank() } ?: return
+        val match = tracks.firstOrNull { it.name == wanted }
+            ?: tracks.firstOrNull { it.label().equals(wanted.substringBefore(" ("), ignoreCase = true) }
+            ?: return
+        preferredAudioApplied = true
+        m.setPropertyInt("aid", match.id)
+    }
+
     fun selectAudioTrack(trackId: Int) {
         if (!isInitialized || isShutdown.get()) return
         val m = mpv ?: return
+        preferredAudioApplied = true
+        val key = audioPreferenceKey
+        val picked = _audioTracks.value.firstOrNull { it.id == trackId }
+        if (key != null && picked != null) PrefManager.setCustomVal(key, picked.name)
         if (trackId == -1) {
             userDisabledAudio = true
             m.setPropertyString("aid", "no")

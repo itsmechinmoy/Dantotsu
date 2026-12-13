@@ -1070,6 +1070,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             "${media.userPreferredName} - Ep ${ep.number}"
 
         binding.compactPlayerView?.setSeekPreviewSource(ext.server)
+        playerMgr.mpvView.audioPreferenceKey = "${media.id}_audio"
         playerMgr.loadVideo(
             video = video,
             startPositionMs = savedPos,
