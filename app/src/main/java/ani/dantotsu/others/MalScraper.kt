@@ -88,7 +88,7 @@ object MalScraper {
     }
 
     private suspend fun fallbackToJikan(media: Media, malId: Int) {
-        // 2. Fallback to Jikan API (which uses multi-mirror fallback: Jikan, midnightignite, tenrai)
+        // 2. Fallback to Jikan API (which uses multi-mirror fallback: midnightignite, tenrai)
         try {
             if (media.anime != null && media.anime.op.isEmpty() && media.anime.ed.isEmpty()) {
                 val jikanData = MAL.jikan.getAnimeById(malId)

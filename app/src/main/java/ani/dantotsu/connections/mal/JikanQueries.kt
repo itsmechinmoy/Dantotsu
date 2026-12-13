@@ -6,21 +6,22 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.net.URLEncoder
+import ani.dantotsu.Mapper
 
 class JikanQueries {
 
     companion object {
         val apiUrls = listOf(
-            "https://api.jikan.moe/v4",
             "https://jikanfortheweebs.midnightignite.me/v4",
-            "https://api.tenrai.org/v1"
+            "https://api.tenrai.org/v1",
+            JikanEdge.BASE
         )
         private val rateMutex = Mutex()
         private var lastRequestTime = 0L
         private const val MIN_INTERVAL_MS = 350L
     }
 
-    private suspend fun rateLimitedGet(url: String): com.lagradost.nicehttp.NiceResponse {
+    private suspend fun rateLimitedGet(url: String): com.lagradost.nicehttp.NiceResponse? {
         rateMutex.withLock {
             val now = System.currentTimeMillis()
             val elapsed = now - lastRequestTime
@@ -29,18 +30,21 @@ class JikanQueries {
             }
             lastRequestTime = System.currentTimeMillis()
         }
-        return client.get(url)
+        return kotlinx.coroutines.withTimeoutOrNull(5_000L) { client.get(url) }
     }
 
     private suspend inline fun <reified T : Any> fetchWithFallback(path: String): T? {
         val cleanPath = if (path.startsWith("/")) path else "/$path"
 
         for (baseUrl in apiUrls) {
-            val url = "$baseUrl$cleanPath"
+            val edge = baseUrl == JikanEdge.BASE
+            val url = if (edge) JikanEdge.url(cleanPath) ?: continue else "$baseUrl$cleanPath"
             try {
                 val response = rateLimitedGet(url)
-                if (response.code in 200..299) {
-                    val parsed = response.parsed<T>()
+                if (response != null && response.code in 200..299) {
+                    val parsed: T? = if (edge) {
+                        JikanEdge.convert(cleanPath, response.text)?.let { Mapper.parse<T>(it) }
+                    } else response.parsed<T>()
                     if (parsed != null) {
                         return parsed
                     }

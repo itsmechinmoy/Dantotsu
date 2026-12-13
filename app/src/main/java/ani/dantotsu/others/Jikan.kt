@@ -1,6 +1,8 @@
 package ani.dantotsu.others
 
+import ani.dantotsu.Mapper
 import ani.dantotsu.client
+import ani.dantotsu.connections.mal.JikanEdge
 import ani.dantotsu.media.anime.Episode
 import ani.dantotsu.tryWithSuspend
 import kotlinx.serialization.SerialName
@@ -9,18 +11,21 @@ import kotlinx.serialization.Serializable
 object Jikan {
 
     val apiUrls = listOf(
-        "https://api.jikan.moe/v4/",
         "https://jikanfortheweebs.midnightignite.me/v4/",
-        "https://api.tenrai.org/v1/"
+        "https://api.tenrai.org/v1/",
+        "${JikanEdge.BASE}/"
     )
 
     suspend inline fun <reified T : Any> query(endpoint: String): T? {
         val cleanEndpoint = endpoint.removePrefix("/")
         for (base in apiUrls) {
+            val edge = base == "${JikanEdge.BASE}/"
+            val url = if (edge) JikanEdge.url(cleanEndpoint) ?: continue else "$base$cleanEndpoint"
             val res = tryWithSuspend {
-                val response = client.get("$base$cleanEndpoint")
-                if (response.code in 200..299) {
-                    response.parsed<T>()
+                val response = kotlinx.coroutines.withTimeoutOrNull(5_000L) { client.get(url) }
+                if (response != null && response.code in 200..299) {
+                    if (edge) JikanEdge.convert(cleanEndpoint, response.text)?.let { Mapper.parse<T>(it) }
+                    else response.parsed<T>()
                 } else null
             }
             if (res != null) return res
