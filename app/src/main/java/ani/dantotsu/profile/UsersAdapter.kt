@@ -1,5 +1,6 @@
 package ani.dantotsu.profile
 
+import ani.dantotsu.setAnimation
 import android.content.Intent
 import android.view.ViewGroup
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ class UsersAdapter(private val user: MutableList<User>, private val grid: Boolea
         ComposeItemHolder.create(parent, matchWidth = !grid)
 
     override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
+        setAnimation(holder.itemView.context, holder.itemView)
         val u = user.getOrNull(position) ?: return
         holder.show {
             val context = LocalContext.current

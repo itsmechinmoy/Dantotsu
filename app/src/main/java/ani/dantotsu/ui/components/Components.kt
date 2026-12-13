@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
@@ -98,7 +99,8 @@ fun NetworkImage(url: String?, modifier: Modifier = Modifier, scaleType: ImageVi
     AndroidView(
         factory = { ctx -> ImageView(ctx).apply { this.scaleType = scaleType } },
         update = { it.loadImage(url) },
-        modifier = modifier,
+        // Compose does not clip embedded views, so a centre-cropped image would paint past its box
+        modifier = modifier.clipToBounds(),
     )
 }
 

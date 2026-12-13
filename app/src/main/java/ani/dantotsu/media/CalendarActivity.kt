@@ -81,7 +81,8 @@ class CalendarActivity : AppCompatActivity() {
                     onTabSelected = { selectedTabIdx = it },
                     adapter = pagerAdapter,
                     loading = loading,
-                    topInset = immersive,
+                    // edge-to-edge is forced on new Android, so the bar is padded in both modes
+                    topInset = true,
                 )
             }
         }

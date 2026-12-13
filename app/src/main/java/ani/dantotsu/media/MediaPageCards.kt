@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.layout.layout
 import ani.dantotsu.ui.theme.padding
 import android.widget.ImageView
@@ -25,7 +27,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,7 +65,7 @@ private fun PageBanner(media: Media) {
             } else ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP }).also { it.id = ani.dantotsu.R.id.itemCompactBanner }
         },
         update = { blurImage(it, media.banner ?: media.cover) },
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().clipToBounds(),
     )
 }
 
@@ -72,15 +73,19 @@ private fun PageBanner(media: Media) {
 @Composable
 private fun rememberLogo(media: Media): String? {
     if (!PrefManager.getVal<Boolean>(PrefName.CarouselClearLogo)) return null
-    return produceState(media.clearLogo?.takeIf { it.isNotBlank() }, media.id) {
-        if (value == null) {
-            val logo = CarouselLogoResolver.resolve(media)
-            if (!logo.isNullOrBlank()) {
-                media.clearLogo = logo
-                value = logo
+    // Keyed on the media: a carousel page is reused for other entries, and produceState kept the
+    // previous entry's logo (so logos ended up under the wrong titles).
+    var logo by remember(media.id) { mutableStateOf(media.clearLogo?.takeIf { it.isNotBlank() }) }
+    LaunchedEffect(media.id) {
+        if (logo == null) {
+            val resolved = CarouselLogoResolver.resolve(media)
+            if (!resolved.isNullOrBlank()) {
+                media.clearLogo = resolved
+                logo = resolved
             }
         }
-    }.value
+    }
+    return logo
 }
 
 private fun sanitizeSynopsis(desc: String) = desc
@@ -111,7 +116,7 @@ fun MediaPageCard(
                     Modifier.shadow(8.dp, RoundedCornerShape(16.dp)).clip(RoundedCornerShape(16.dp))
                         .combinedClickable(onClick = { onClick(cover) }, onLongClick = onLongClick),
                 ) {
-                    CoverImage(media, Modifier.size(width = 172.dp, height = 256.dp)) { cover = it }
+                    CoverImage(media, 172, 256) { cover = it }
                     ScoreBadge(media, Modifier.align(Alignment.BottomEnd))
                 }
                 if (media.status == stringResourceOf(ani.dantotsu.R.string.status_releasing)) {
@@ -180,7 +185,7 @@ fun MediaPageSmallCard(
                         Modifier.clip(RoundedCornerShape(16.dp))
                             .combinedClickable(onClick = { onClick(cover) }, onLongClick = onLongClick),
                     ) {
-                        CoverImage(media, Modifier.size(width = 108.dp, height = 160.dp)) { cover = it }
+                        CoverImage(media, 108, 160) { cover = it }
                         ScoreBadge(media, Modifier.align(Alignment.BottomEnd))
                     }
                     if (media.status == stringResourceOf(ani.dantotsu.R.string.status_releasing)) {

@@ -188,6 +188,7 @@ class MangaChapterAdapter(
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        setAnimation(holder.itemView.context, holder.itemView)
         val ep = arr[position]
         val holderCompose = holder as ComposeItemHolder
         val chapterNumber = MediaNameAdapter.findChapterNumber(ep.number)

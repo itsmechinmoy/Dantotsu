@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.setAnimation
 import android.content.Intent
 import android.view.ViewGroup
 import androidx.compose.ui.platform.LocalContext
@@ -24,6 +25,7 @@ class MediaSocialAdapter(
         ComposeItemHolder.create(parent, matchWidth = false)
 
     override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
+        setAnimation(holder.itemView.context, holder.itemView)
         val u = user[position]
         val score = u.score?.div(10.0) ?: 0.0
         val info = when (u.status) {

@@ -112,7 +112,6 @@ private fun InterfaceSettingsPage(activity: AppCompatActivity) {
         IconLabel(stringResource(R.string.animation_speed), R.drawable.ic_round_slow_motion_video_24)
         SettingsSlider(UserInterfaceScreen.speedPosition(), 0f, 2f, 0.25f) {
             UserInterfaceScreen.setSpeed(it)
-            activity.restartApp()
         }
 
         SectionTitle(stringResource(R.string.blur))
@@ -120,12 +119,12 @@ private fun InterfaceSettingsPage(activity: AppCompatActivity) {
         IconLabel(stringResource(R.string.radius), R.drawable.adjust)
         SettingsSlider(PrefManager.getVal(PrefName.BlurRadius), 1f, 10f, 1f) {
             PrefManager.setVal(PrefName.BlurRadius, it)
-            activity.restartApp()
+            UserInterfaceScreen.applyOnLeave()
         }
         IconLabel(stringResource(R.string.sampling), R.drawable.stacks)
         SettingsSlider(PrefManager.getVal(PrefName.BlurSampling), 1f, 10f, 1f) {
             PrefManager.setVal(PrefName.BlurSampling, it)
-            activity.restartApp()
+            UserInterfaceScreen.applyOnLeave()
         }
     }
 }
@@ -154,7 +153,18 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
 
     fun speedPosition(): Float = speedPositions[PrefManager.getVal<Float>(PrefName.AnimationSpeed)] ?: 1f
 
-    fun setSpeed(position: Float) = PrefManager.setVal(PrefName.AnimationSpeed, speeds[position] ?: 1f)
+    fun setSpeed(position: Float) {
+        // nearest stop: a snapped slider value can be off by a rounding error
+        val stop = speeds.keys.minBy { kotlin.math.abs(it - position) }
+        PrefManager.setVal(PrefName.AnimationSpeed, speeds.getValue(stop))
+        applyOnLeave()
+    }
+
+    /**
+     * Sliders used to restart the screen on every change, which dropped the drag. The value is read
+     * when a screen is built, so the app only needs rebuilding once the user leaves the settings.
+     */
+    fun applyOnLeave() = PrefManager.setCustomVal("reload", true)
 
     override fun sections() = listOf(
         Section(R.string.app, listOf(
@@ -193,8 +203,7 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
                     from = 0f, to = 2f, step = 0.25f,
                     get = { speedPositions[PrefManager.getVal<Float>(PrefName.AnimationSpeed)] ?: 1f },
                     set = { host, value ->
-                        PrefManager.setVal(PrefName.AnimationSpeed, speeds[value] ?: 1f)
-                        host.activity.restartApp()
+                        setSpeed(value)
                     },
                     format = { _, value -> "%.2f".format(value) },
                 ),
@@ -204,9 +213,9 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
             switchRow(PrefName.BlurBanners, R.string.blur_banners, null, R.drawable.blur_on,
                 onChange = { host, _ -> host.activity.restartApp() }),
             sliderRow(PrefName.BlurRadius, R.string.radius, null, R.drawable.adjust, from = 1f, to = 10f, step = 1f,
-                format = { _, v -> v.toInt().toString() }, onChange = { host, _ -> host.activity.restartApp() }),
+                format = { _, v -> v.toInt().toString() }, onChange = { _, _ -> applyOnLeave() }),
             sliderRow(PrefName.BlurSampling, R.string.sampling, null, R.drawable.adjust, from = 1f, to = 10f, step = 1f,
-                format = { _, v -> v.toInt().toString() }, onChange = { host, _ -> host.activity.restartApp() }),
+                format = { _, v -> v.toInt().toString() }, onChange = { _, _ -> applyOnLeave() }),
         )),
     )
 

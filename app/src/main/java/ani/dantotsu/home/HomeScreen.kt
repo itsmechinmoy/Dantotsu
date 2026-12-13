@@ -1,5 +1,8 @@
 package ani.dantotsu.home
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.draw.clipToBounds
 import ani.dantotsu.slideEntrance
 import ani.dantotsu.setSlideIn
 import androidx.compose.ui.unit.Dp
@@ -288,7 +291,7 @@ private fun HomeHeader(state: HomeScreenState) {
                     img.setImageDrawable(null)
                 }
             },
-            modifier = Modifier.fillMaxWidth().height(216.dp + statusBar),
+            modifier = Modifier.fillMaxWidth().height(216.dp + statusBar).clipToBounds(),
         )
         val background = MaterialTheme.colorScheme.background
         Box(
@@ -302,20 +305,20 @@ private fun HomeHeader(state: HomeScreenState) {
             }
         )
         Column(Modifier.padding(top = statusBar)) {
-            Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), verticalAlignment = Alignment.Bottom) {
+            Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), verticalAlignment = Alignment.Top) {
                 Box(Modifier.weight(1f).heightIn(min = 64.dp)) {
                     if (state.userLoaded) {
                         Column(Modifier.slideEntrance()) {
                             HomeText(state.userName, 16, Modifier.padding(bottom = 0.dp))
                             if (state.showEpisodes) {
                                 Row {
-                                    Text(stringResource(R.string.episodes_watched), fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.alpha(0.58f))
-                                    HomeText(state.episodes, 12, Modifier.padding(start = 4.dp), color = MaterialTheme.colorScheme.primary)
+                                    Text(stringResource(R.string.episodes_watched), fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.alignByBaseline().alpha(0.58f))
+                                    HomeText(state.episodes, 12, Modifier.alignByBaseline().padding(start = 4.dp), color = MaterialTheme.colorScheme.primary)
                                 }
                             }
                             Row {
-                                Text(stringResource(R.string.chapters_read), fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.alpha(0.58f))
-                                HomeText(state.chapters, 12, Modifier.padding(start = 4.dp), color = MaterialTheme.colorScheme.primary)
+                                Text(stringResource(R.string.chapters_read), fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.alignByBaseline().alpha(0.58f))
+                                HomeText(state.chapters, 12, Modifier.alignByBaseline().padding(start = 4.dp), color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -328,10 +331,14 @@ private fun HomeHeader(state: HomeScreenState) {
                     Icon(painterResource(R.drawable.ic_round_search_24), null, tint = Color.White, modifier = Modifier.size(28.dp))
                 }
                 Box(Modifier.slideEntrance()) {
+                    val haptics = LocalHapticFeedback.current
                     @OptIn(ExperimentalFoundationApi::class)
                     Box(
                         Modifier.padding(top = 4.dp).size(52.dp).clip(CircleShape).background(navBg)
-                            .combinedClickable(onClick = { state.onSettings() }, onLongClick = { state.onProfile() }),
+                            .combinedClickable(
+                                onClick = { state.onSettings() },
+                                onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); state.onProfile() },
+                            ),
                     ) {
                         AndroidView(
                             factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER; setImageResource(R.drawable.ic_round_settings_24) } },
@@ -341,19 +348,15 @@ private fun HomeHeader(state: HomeScreenState) {
                         // the MaterialCardView outline sat on top of the picture
                         Box(Modifier.matchParentSize().border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
                     }
-                    if (state.notificationVisible) {
-                        Box(Modifier.align(Alignment.BottomEnd).size(18.dp).clip(CircleShape).background(Color(0xFFC6140A)), contentAlignment = Alignment.Center) {
-                            Text(state.notificationCount.toString(), color = Color(0xFFF3F3F3), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+                    if (state.notificationVisible) NotificationBadge(state.notificationCount, Modifier.align(Alignment.BottomEnd))
                 }
             }
             if (state.userLoaded) {
                 BannerPair {
                     if (state.animeListVisible) {
-                        BannerCard(stringResource(state.animeListLabel), state.animeListImage, 0.6f, FirstBannerMargins) { state.onAnimeList() }
+                        BannerCard(stringResource(state.animeListLabel), state.animeListImage, 0.6f, order = 0) { state.onAnimeList() }
                     }
-                    BannerCard(stringResource(R.string.manga_list), state.mangaListImage, 0.6f, SecondBannerMargins) { state.onMangaList() }
+                    BannerCard(stringResource(R.string.manga_list), state.mangaListImage, 0.6f, order = 1) { state.onMangaList() }
                 }
             }
         }
@@ -384,6 +387,7 @@ fun HomeScreen(state: HomeScreenState, bottomInset: Int) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             HomeHeader(state)
             if (state.rateLimitVisible) Banner(state.rateLimitText, state.rateLimitProgress)
+            if (7 !in state.order) StatusSection(state, state.shown.getOrElse(7) { true })
             HomeMediaSection(state.hidden, minHeight = 0.dp)
             state.order.forEach { i ->
                 val shown = state.shown.getOrElse(i) { true }

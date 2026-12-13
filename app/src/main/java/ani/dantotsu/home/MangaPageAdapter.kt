@@ -65,14 +65,14 @@ class MangaPageAdapter(
                     BannerCard(
                         stringResource(R.string.genres),
                         "https://s4.anilist.co/file/anilistcdn/media/manga/banner/105778-wk5qQ7zAaTGl.jpg",
-                        0.75f, FirstBannerMargins,
+                        0.75f, order = 0,
                     ) {
                         ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "MANGA"), null)
                     }
                     BannerCard(
                         stringResource(R.string.top_score),
                         "https://s4.anilist.co/file/anilistcdn/media/manga/banner/30002-3TuoSMl20fUX.jpg",
-                        0.75f, SecondBannerMargins,
+                        0.75f, order = 1,
                     ) {
                         ContextCompat.startActivity(
                             context,

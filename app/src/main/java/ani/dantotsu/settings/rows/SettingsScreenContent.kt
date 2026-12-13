@@ -626,14 +626,15 @@ private fun SegmentedControl(kind: Kind.Segmented, host: SettingsHost, enabled: 
                 shape = SegmentedButtonDefaults.itemShape(i, kind.options.size),
                 enabled = enabled,
                 // An icon segment keeps its icon when selected (the fill marks the choice); a text segment gains a check.
-                icon = {
+                // The icon goes in the label slot: with no label the button lays nothing out.
+                icon = { if (option.icon == null) SegmentedButtonDefaults.Icon(active) },
+                label = {
                     if (option.icon != null) {
                         Icon(painterResource(option.icon), contentDescription = option.text(context), modifier = Modifier.size(18.dp))
                     } else {
-                        SegmentedButtonDefaults.Icon(active)
+                        Text(option.text(context), maxLines = 1)
                     }
                 },
-                label = { if (option.icon == null) Text(option.text(context), maxLines = 1) },
             )
         }
     }

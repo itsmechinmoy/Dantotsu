@@ -91,7 +91,10 @@ class PreferencePackager {
                 }
                 deserializedMap[prefName] = innerMap
             }
-            return unpackagePreferences(deserializedMap)
+            val restored = unpackagePreferences(deserializedMap)
+            // the backup names the custom font but does not carry the file
+            ani.dantotsu.themes.CustomFontManager.restoreMissingFont(uy.kohesive.injekt.Injekt.get<android.app.Application>())
+            return restored
         }
 
         /**

@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.ui.draw.clipToBounds
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.navBarHeight
@@ -129,7 +131,7 @@ fun PersonScreen(
                                     view.loadImage(banner)
                                 }
                             },
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxSize().clipToBounds(),
                         )
                         Box(
                             Modifier.fillMaxSize().background(
@@ -152,7 +154,7 @@ fun PersonScreen(
                         Text(
                             title ?: "", color = onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                            modifier = Modifier.weight(1f).padding(start = 24.dp),
+                            modifier = Modifier.weight(1f).padding(start = 24.dp).basicMarquee(),
                         )
                         if (showFav) {
                             Icon(

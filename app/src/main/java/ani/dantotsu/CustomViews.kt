@@ -140,6 +140,11 @@ fun ViewPager2.playEntranceForPage(position: Int) {
 
 class FadingEdgeRecyclerView : RecyclerView {
 
+    init {
+        // every carousel follows the "Bounce effect" setting
+        post { ani.dantotsu.util.BounceEffect.apply(this) }
+    }
+
     constructor(context: Context) : super(context)
     constructor(context: Context, attrs: AttributeSet?) : super(context, attrs)
     constructor(context: Context, attrs: AttributeSet?, defStyleAttr: Int) : super(

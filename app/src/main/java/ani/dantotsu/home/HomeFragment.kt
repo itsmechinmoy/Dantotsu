@@ -426,7 +426,9 @@ class HomeFragment : Fragment() {
         val show: List<Boolean> = ani.dantotsu.settings.HomeLayoutPrefs.show(service)
         val order: List<Int> = ani.dantotsu.settings.HomeLayoutPrefs.order(service)
         ui.shown = List(9) { show.getOrElse(it) { true } }
-        ui.order = order.filter { it in 0 until 9 }.distinct().let { o -> o + (0 until 9).filter { it !in o } }
+        // the social feed (7) is not in the saved order: the old layout kept it fixed above the rest
+        ui.order = order.filter { it in 0 until 9 }.distinct()
+            .let { o -> o + (0 until 9).filter { it != ani.dantotsu.settings.HomeLayoutPrefs.SOCIAL && it !in o } }
         return ui.shown.none { it }
     }
 

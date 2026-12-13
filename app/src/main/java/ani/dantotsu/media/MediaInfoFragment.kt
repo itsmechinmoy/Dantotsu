@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.runtime.key
+import androidx.compose.runtime.neverEqualPolicy
 import ani.dantotsu.ui.theme.PoppinsFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
@@ -116,7 +118,9 @@ class MediaInfoFragment : Fragment() {
     private val model: MediaDetailsViewModel by activityViewModels()
     private var type = "ANIME"
 
-    private val media = mutableStateOf<Media?>(null)
+    // the view model posts the same Media again after filling it in, so every post must redraw
+    private val media = mutableStateOf<Media?>(null, neverEqualPolicy())
+    private val mediaRevision = mutableIntStateOf(0)
     private val subDub = mutableStateOf<Pair<Int, Int>?>(null)
     private val adaptation = mutableStateOf<String?>(null)
     private val prediction = mutableStateOf<String?>(null)
@@ -147,6 +151,7 @@ class MediaInfoFragment : Fragment() {
             if (m != null) {
                 if (m.manga != null) type = "MANGA"
                 media.value = m
+                mediaRevision.intValue++
                 if (m.manga != null && !offline) {
                     model.loadMangaExtras(m)
                     model.adaptation.observe(viewLifecycleOwner) { it?.let(::displayAnimeAdaptation) }
@@ -480,8 +485,11 @@ class MediaInfoFragment : Fragment() {
                 return@Box
             }
             Column(Modifier.fillMaxSize().nestedScrollToViews().verticalScroll(scroll).padding(bottom = with(density) { bottomPad.intValue.toDp() })) {
-                MainInfo(m)
-                SectionsBelow(m)
+                // rebuilt on each post, as the old screen re-bound every view
+                key(mediaRevision.intValue) {
+                    MainInfo(m)
+                    SectionsBelow(m)
+                }
             }
         }
     }

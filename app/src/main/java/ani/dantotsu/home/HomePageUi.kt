@@ -1,5 +1,8 @@
 package ani.dantotsu.home
 
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
 import ani.dantotsu.slideEntrance
 import ani.dantotsu.setSlideIn
 import android.view.animation.LayoutAnimationController
@@ -140,9 +143,9 @@ fun HomeRowSection(row: HomeRow) {
 
 /** One of the two side-by-side banner buttons under the header (72dp, dimmed image, caps title, underline). */
 @Composable
-fun RowScope.BannerCard(title: String, image: String, dim: Float, margins: PaddingValues, onClick: () -> Unit) {
+fun RowScope.BannerCard(title: String, image: String, dim: Float, order: Int, onClick: () -> Unit) {
     Box(
-        Modifier.weight(1f, fill = false).widthIn(max = 272.dp).fillMaxWidth().padding(margins)
+        Modifier.weight(1f, fill = false).widthIn(max = 272.dp).fillMaxWidth().slideEntrance(fromSide = true, order = order).padding(BannerMargins)
             .height(72.dp).clip(RoundedCornerShape(16.dp))
             .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -159,17 +162,27 @@ fun RowScope.BannerCard(title: String, image: String, dim: Float, margins: Paddi
     }
 }
 
-/** The old ConstraintLayout chain: two cards next to each other, the second with a 16dp bottom margin. */
+/** The old ConstraintLayout chain: two cards next to each other. */
 @Composable
 fun BannerPair(content: @Composable RowScope.() -> Unit) {
-    Row(
-        Modifier.slideEntrance(fromSide = true).fillMaxWidth().padding(horizontal = 24.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly, content = content,
-    )
+    Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly, content = content)
 }
 
-val FirstBannerMargins = PaddingValues(start = 8.dp, top = 12.dp, end = 8.dp, bottom = 12.dp)
-val SecondBannerMargins = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 16.dp)
+private val BannerMargins = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 16.dp)
+
+/** The unread count on the avatar, centred in its red dot. */
+@Composable
+fun NotificationBadge(count: Int, modifier: Modifier = Modifier) {
+    Box(modifier.size(18.dp).clip(CircleShape).background(Color(0xFFC6140A)), contentAlignment = Alignment.Center) {
+        Text(
+            count.toString(), color = Color(0xFFF3F3F3), textAlign = TextAlign.Center, maxLines = 1,
+            style = TextStyle(
+                fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp, lineHeight = 12.sp,
+                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+            ),
+        )
+    }
+}
 
 @Composable
 fun PopularHeader(title: String, includeList: Boolean, visible: Boolean, onChange: (Boolean) -> Unit) {
@@ -221,7 +234,7 @@ fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean) {
             },
             modifier = Modifier.fillMaxWidth().height(464.dp + statusBar),
         )
-        Row(Modifier.slideEntrance().padding(32.dp).padding(top = statusBar), verticalAlignment = Alignment.Top) {
+        Row(Modifier.zIndex(1f).slideEntrance().padding(32.dp).padding(top = statusBar), verticalAlignment = Alignment.Top) {
             Box(
                 Modifier.weight(1f).height(56.dp).padding(end = 8.dp).clip(RoundedCornerShape(28.dp)).background(glass)
                     .border(1.dp, MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(28.dp))
@@ -274,11 +287,7 @@ fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean) {
                 val show = MediaServiceType.current() == MediaServiceType.ANILIST &&
                     Anilist.unreadNotificationCount > 0 &&
                     PrefManager.getVal<Boolean>(PrefName.ShowNotificationRedDot)
-                if (show) {
-                    Box(Modifier.align(Alignment.BottomEnd).size(18.dp).clip(CircleShape).background(Color(0xFFC6140A)), contentAlignment = Alignment.Center) {
-                        Text(Anilist.unreadNotificationCount.toString(), color = Color(0xFFF3F3F3), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
+                if (show) NotificationBadge(Anilist.unreadNotificationCount, Modifier.align(Alignment.BottomEnd))
             }
         }
         if (state.trendingAdapter == null) {

@@ -51,6 +51,7 @@ class UserStatusAdapter(userList: ArrayList<User>) :
         ComposeItemHolder.create(parent, matchWidth = false)
 
     override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
+        setAnimation(holder.itemView.context, holder.itemView)
         val u = user[position]
         val watched = PrefManager.getCustomVal<Set<String>>("activities", emptySet())
             .mapNotNull { it.toIntOrNull() }.toSet()

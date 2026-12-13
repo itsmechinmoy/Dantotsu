@@ -1,5 +1,6 @@
 package ani.dantotsu.profile
 
+import ani.dantotsu.ui.components.nestedScrollToViews
 import androidx.compose.foundation.layout.height
 import android.os.Bundle
 import androidx.compose.foundation.clickable
@@ -118,7 +119,7 @@ class StatsFragment :
     private fun StatsContent() {
         androidx.compose.foundation.layout.Column(
             androidx.compose.ui.Modifier.fillMaxSize()
-                .nestedScroll(androidx.compose.ui.platform.rememberNestedScrollInteropConnection())
+                .nestedScrollToViews()
         ) {
             if (showFilters) {
                 // old filterContainer: topMargin = statusBarHeight, so it stays clear of the bar once the header collapses

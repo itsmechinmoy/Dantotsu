@@ -1,5 +1,6 @@
 package ani.dantotsu.home.status
 
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.font.FontWeight
 import ani.dantotsu.ui.theme.padding
 import android.content.Context
@@ -259,7 +260,7 @@ class Stories @JvmOverloads constructor(
         AndroidView(
             factory = { ctx -> (if (animated) KenBurnsView(ctx) else ImageView(ctx)).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
             update = { blurImage(it as ImageView, story.media?.bannerImage ?: cover) },
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().clipToBounds(),
         )
     }
 

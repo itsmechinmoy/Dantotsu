@@ -22,6 +22,7 @@ class NovelSearchResultAdapter(
         holder.show {
             var expanded by remember(item) { mutableStateOf(false) }
             PosterCard(
+                marquee = true,
                 image = item.coverUrl.url, title = item.name, expanded = expanded,
                 onClick = { onClick(item) },
                 onLongClick = { expanded = !expanded },

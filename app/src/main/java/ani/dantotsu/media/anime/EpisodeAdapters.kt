@@ -88,11 +88,13 @@ class EpisodeAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
         if (position !in arr.indices) return
+        setAnimation(holder.itemView.context, holder.itemView)
         bindCard(holder as ComposeItemHolder, position)
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         if (position !in arr.indices) return
+        setAnimation(holder.itemView.context, holder.itemView)
         bindCard(holder as ComposeItemHolder, position)
     }
 

@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.components.SheetSurface
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
@@ -44,6 +45,11 @@ class SourceSearchDialogFragment : ComposeBottomSheetFragment() {
 
     @Composable
     override fun Content() {
+        SheetSurface(handle = false) { Body() }
+    }
+
+    @Composable
+    private fun Body() {
         val loaded by model.getMedia().observeAsState()
         val responses by model.responses.observeAsState()
         val m = loaded

@@ -151,6 +151,7 @@ class NovelResponseAdapter(
     override fun getItemCount(): Int = list.size
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        setAnimation(holder.itemView.context, holder.itemView)
         val novel = list[position]
         val h = holder as ComposeItemHolder
         val context = fragment.requireContext()

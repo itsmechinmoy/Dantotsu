@@ -1,5 +1,6 @@
 package ani.dantotsu.profile
 
+import ani.dantotsu.ui.components.nestedScrollToViews
 import ani.dantotsu.slideEntrance
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.alpha
@@ -131,7 +132,7 @@ class ProfileFragment : Fragment() {
         val locked = isPrivateLocked()
         val isOther = user.id != Anilist.userid
         LazyColumn(
-            Modifier.fillMaxSize().nestedScroll(rememberNestedScrollInteropConnection()),
+            Modifier.fillMaxSize().nestedScrollToViews(),
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
             if (locked) {

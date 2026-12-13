@@ -25,6 +25,7 @@ abstract class SourceAdapter(
         holder.show {
             var expanded by remember(source) { mutableStateOf(false) }
             PosterCard(
+                marquee = true,
                 image = source.coverUrl.url, title = source.name, expanded = expanded,
                 onClick = {
                     dialogFragment.dismiss()

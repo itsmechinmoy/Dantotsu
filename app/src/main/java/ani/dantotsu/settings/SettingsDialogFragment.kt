@@ -1,5 +1,7 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.home.NotificationBadge
+import ani.dantotsu.ui.components.SheetSurface
 import androidx.compose.foundation.border
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
@@ -94,6 +96,12 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
 
     @Composable
     override fun Content() {
+        // old bottom_sheet_background: the theme surface, not the window's background
+        SheetSurface(handle = false) { Body() }
+    }
+
+    @Composable
+    private fun Body() {
         val service = remember { MediaServiceType.current() }
         val isAnilist = service == MediaServiceType.ANILIST
         val loggedIn = remember { isServiceLoggedIn(service) }
@@ -223,17 +231,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                     tint = colorResource(R.color.bg_opp),
                 )
             }
-            if (unread > 0) {
-                Box(
-                    Modifier.align(Alignment.BottomEnd).size(18.dp).clip(CircleShape).background(Color(0xFFC6140A)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        unread.toString(), color = Color(0xFFF3F3F3),
-                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
-                    )
-                }
-            }
+            if (unread > 0) NotificationBadge(unread, Modifier.align(Alignment.BottomEnd))
         }
     }
 

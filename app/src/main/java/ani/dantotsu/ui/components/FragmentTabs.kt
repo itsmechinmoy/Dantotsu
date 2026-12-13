@@ -39,11 +39,15 @@ fun FragmentTabsHost(
     selected: Int,
     modifier: Modifier = Modifier,
     onShown: (Int, Fragment) -> Unit = { _, _ -> },
+    visible: Boolean = true,
     create: (Int) -> Fragment,
 ) {
     AndroidView(
-        factory = { ctx -> FragmentContainerView(ctx).apply { id = R.id.tabsFragmentContainer } },
+        // Compose drops the children's nested scroll unless the hosted view has it enabled, which
+        // left collapsing headers (profile) stuck in place.
+        factory = { ctx -> FragmentContainerView(ctx).apply { id = R.id.tabsFragmentContainer; isNestedScrollingEnabled = true } },
         update = { view ->
+            view.visibility = if (visible) android.view.View.VISIBLE else android.view.View.GONE
             view.post {
                 val tx = fragmentManager.beginTransaction().setReorderingAllowed(true)
                 var shown: Fragment? = null

@@ -75,6 +75,7 @@ class App : Application(), GraphProvider<AppGraph> {
     override fun onCreate() {
         super.onCreate()
         PrefManager.init(this)
+        ani.dantotsu.themes.CustomFontManager.restoreMissingFont(this)
         graph.inject(this)
         Injekt.importModule(interopModule)
 

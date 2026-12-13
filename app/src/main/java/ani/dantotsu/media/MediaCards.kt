@@ -1,5 +1,8 @@
 package ani.dantotsu.media
 
+import android.os.Build
+import android.view.View
+import androidx.compose.ui.platform.LocalDensity
 import ani.dantotsu.ui.theme.padding
 import android.app.Activity
 import android.content.Intent
@@ -52,7 +55,7 @@ import androidx.fragment.app.FragmentActivity
 import ani.dantotsu.R
 import ani.dantotsu.blurImage
 import ani.dantotsu.connections.mapping.IdMapper
-import ani.dantotsu.loadMediaCover
+import ani.dantotsu.loadCardCover
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.ui.theme.PoppinsFamily
@@ -180,7 +183,9 @@ internal fun OngoingDot(modifier: Modifier = Modifier) {
 
 /** The media cover as an ImageView (needed for the shared-element transition), reporting itself to [onView]. */
 @Composable
-internal fun CoverImage(media: Media, modifier: Modifier, onView: (ImageView) -> Unit) {
+internal fun CoverImage(media: Media, width: Int, height: Int, modifier: Modifier = Modifier, onView: (ImageView) -> Unit) {
+    val density = LocalDensity.current
+    val (widthPx, heightPx) = with(density) { width.dp.roundToPx() to height.dp.roundToPx() }
     AndroidView(
         factory = { ctx ->
             ImageView(ctx).apply {
@@ -190,10 +195,13 @@ internal fun CoverImage(media: Media, modifier: Modifier, onView: (ImageView) ->
             }
         },
         update = { view ->
+            // the shared-element transition hides its source view; a reused one must not stay blank
+            view.visibility = View.VISIBLE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) view.transitionAlpha = 1f
             if (media.id < 0) view.setImageResource(R.drawable.skeleton_cover_placeholder)
-            else view.loadMediaCover(media)
+            else view.loadCardCover(media, widthPx, heightPx)
         },
-        modifier = modifier,
+        modifier = modifier.size(width = width.dp, height = height.dp),
     )
 }
 
@@ -226,7 +234,7 @@ fun MediaCompactCard(
         Box(Modifier.padding(vertical = 6.dp, horizontal = 6.dp)) {
             Surface(shape = RoundedCornerShape(16.dp), shadowElevation = 4.dp) {
                 Box {
-                    CoverImage(media, Modifier.size(width = 102.dp, height = 154.dp)) { cover = it }
+                    CoverImage(media, 102, 154) { cover = it }
                     if (!skeleton) {
                         ScoreBadge(media, Modifier.align(Alignment.BottomEnd))
                         UnreadBadge(media, Modifier.align(Alignment.TopStart))
@@ -371,7 +379,7 @@ fun MediaLargeCard(
                 Box(Modifier.padding(MaterialTheme.padding.small)) {
                     Surface(shape = RoundedCornerShape(16.dp), shadowElevation = 4.dp) {
                         Box {
-                            CoverImage(media, Modifier.size(width = 108.dp, height = 160.dp)) { cover = it }
+                            CoverImage(media, 108, 160) { cover = it }
                             ScoreBadge(media, Modifier.align(Alignment.BottomEnd))
                         }
                     }

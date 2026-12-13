@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -42,6 +43,7 @@ fun PosterCard(
     title: String?,
     subtitle: String? = null,
     expanded: Boolean = false,
+    marquee: Boolean = false,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -52,7 +54,7 @@ fun PosterCard(
             title ?: "", color = MaterialTheme.colorScheme.onBackground,
             maxLines = if (expanded) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis,
             style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
-            modifier = Modifier.padding(start = 8.dp).width(102.dp),
+            modifier = Modifier.padding(start = 8.dp).width(102.dp).then(if (marquee) Modifier.basicMarquee() else Modifier),
         )
         if (!subtitle.isNullOrBlank() && subtitle != "null") {
             Text(

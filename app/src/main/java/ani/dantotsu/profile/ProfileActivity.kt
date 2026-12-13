@@ -1,5 +1,8 @@
 package ani.dantotsu.profile
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
 import ani.dantotsu.others.ImageViewDialog
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.settings.saving.PrefManager
@@ -204,7 +207,11 @@ class ProfileActivity : AppCompatActivity() {
         }
         Column(modifier.fillMaxWidth().nestedScroll(connection)) {
             Box(
-                Modifier.fillMaxWidth().clipToBounds().layout { measurable, constraints ->
+                // the old AppBarLayout also scrolled when the header itself was dragged
+                Modifier.fillMaxWidth().draggable(
+                    rememberDraggableState { offsetPx = (offsetPx + it).coerceIn(-headerPx.toFloat(), 0f) },
+                    Orientation.Vertical,
+                ).clipToBounds().layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
                     headerPx = placeable.height
                     val visible = (placeable.height + offsetPx.toInt()).coerceAtLeast(0)
@@ -250,7 +257,7 @@ class ProfileActivity : AppCompatActivity() {
                         }
                     },
                     update = { (it as? KenBurnsView)?.run { if (collapsed) pause() else resume() } },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().clipToBounds(),
                 )
                 Box(
                     Modifier.fillMaxSize()

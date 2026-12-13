@@ -1,5 +1,6 @@
 package ani.dantotsu.media.anime
 
+import ani.dantotsu.ui.components.SheetSurface
 import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.ActivityNotFoundException
@@ -121,7 +122,13 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         if (ui.recycler == null) ui.recycler = RecyclerView(requireContext()).apply { layoutManager = LinearLayoutManager(requireContext()) }
         val root = ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { DantotsuTheme { SelectorSheet(ui) { ui.recycler!!.also { (it.parent as? android.view.ViewGroup)?.removeView(it) } } } }
+            setContent {
+                DantotsuTheme {
+                    SheetSurface(handle = false) {
+                        SelectorSheet(ui) { ui.recycler!!.also { (it.parent as? android.view.ViewGroup)?.removeView(it) } }
+                    }
+                }
+            }
         }
         val window = dialog?.window
         window?.statusBarColor = Color.TRANSPARENT

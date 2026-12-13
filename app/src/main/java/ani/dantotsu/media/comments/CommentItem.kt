@@ -1,5 +1,7 @@
 package ani.dantotsu.media.comments
 
+import com.xwray.groupie.GroupieViewHolder
+import ani.dantotsu.setAnimation
 import ani.dantotsu.ui.theme.PoppinsFamily
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.layout.heightIn
@@ -187,6 +189,11 @@ class CommentItem(
 
     // ---- UI ------------------------------------------------------------------------------------
 
+    override fun bind(viewHolder: GroupieViewHolder, position: Int) {
+        super.bind(viewHolder, position)
+        setAnimation(viewHolder.itemView.context, viewHolder.itemView)
+    }
+
     @Composable
     override fun Content() {
         @Suppress("UNUSED_VARIABLE") val version = voteVersion
@@ -292,7 +299,8 @@ class CommentItem(
                 markwon.setMarkdown(it, comment.content)
                 applyTimestampHighlighting(it)
             },
-            modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp),
+            // room for a capped image and the text after it (maxLines still limits long text)
+            modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp),
         )
     }
 

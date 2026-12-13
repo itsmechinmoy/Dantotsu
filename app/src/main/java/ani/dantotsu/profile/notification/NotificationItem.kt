@@ -1,5 +1,7 @@
 package ani.dantotsu.profile.notification
 
+import com.xwray.groupie.GroupieViewHolder
+import ani.dantotsu.setAnimation
 import androidx.compose.material3.MaterialTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -133,6 +135,11 @@ class NotificationItem(
             NotificationType.MEDIA_SUBMISSION_UPDATE, NotificationType.STAFF_SUBMISSION_UPDATE,
             NotificationType.CHARACTER_SUBMISSION_UPDATE -> Look(false, coverUrl = n.media?.coverImage?.large, bannerUrl = mediaBanner)
         }
+    }
+
+    override fun bind(viewHolder: GroupieViewHolder, position: Int) {
+        super.bind(viewHolder, position)
+        setAnimation(viewHolder.itemView.context, viewHolder.itemView)
     }
 
     @Composable

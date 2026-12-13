@@ -155,11 +155,12 @@ fun Modifier.slideEntrance(fromSide: Boolean = false, order: Int = 0): Modifier 
     val shift = remember { Animatable(if (done) 0f else 1f) }
     LaunchedEffect(Unit) {
         if (done) return@LaunchedEffect
+        // marked at the start: a header that is rebuilt mid-way shows in place instead of hidden
+        done = true
         delay((order * 0.25f * 750 * speed).toLong())
         launch { alpha.animateTo(1f, tween((500 * speed).toInt())) }
         val overshoot = OvershootInterpolator(1.1f)
         shift.animateTo(0f, tween((750 * speed).toInt(), easing = Easing { overshoot.getInterpolation(it) }))
-        done = true
     }
     return graphicsLayer {
         this.alpha = alpha.value

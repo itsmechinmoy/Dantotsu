@@ -98,14 +98,14 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
                     BannerCard(
                         stringResource(R.string.genres),
                         "https://s4.anilist.co/file/anilistcdn/media/anime/banner/16498-8jpFCOcDmneX.jpg",
-                        0.75f, FirstBannerMargins,
+                        0.75f, order = 0,
                     ) {
                         ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "ANIME"), null)
                     }
                     BannerCard(
                         stringResource(R.string.release_calendar),
                         "https://s4.anilist.co/file/anilistcdn/media/anime/banner/125367-hGPJLSNfprO3.jpg",
-                        0.75f, SecondBannerMargins,
+                        0.75f, order = 1,
                     ) {
                         ContextCompat.startActivity(context, Intent(context, CalendarActivity::class.java), null)
                     }

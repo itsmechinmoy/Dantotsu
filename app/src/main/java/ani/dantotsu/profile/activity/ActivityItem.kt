@@ -1,5 +1,7 @@
 package ani.dantotsu.profile.activity
 
+import com.xwray.groupie.GroupieViewHolder
+import ani.dantotsu.setAnimation
 import ani.dantotsu.blurImage
 import ani.dantotsu.ui.theme.PoppinsFamily
 import androidx.compose.ui.res.stringResource
@@ -73,6 +75,11 @@ class ActivityItem(
     private val parentAdapter: GroupieAdapter,
     val clickCallback: (Int, type: String) -> Unit,
 ) : ComposeGroupieItem() {
+
+    override fun bind(viewHolder: GroupieViewHolder, position: Int) {
+        super.bind(viewHolder, position)
+        setAnimation(viewHolder.itemView.context, viewHolder.itemView)
+    }
 
     @Composable
     override fun Content() {

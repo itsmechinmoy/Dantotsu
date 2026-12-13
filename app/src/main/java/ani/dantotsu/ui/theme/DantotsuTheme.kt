@@ -1,5 +1,10 @@
 package ani.dantotsu.ui.theme
 
+import androidx.compose.material3.ProvideTextStyle
+import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.settings.saving.PrefManager
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.LocalOverscrollFactory
 import android.content.Context
 import androidx.annotation.AttrRes
 import androidx.compose.material3.ColorScheme
@@ -29,7 +34,15 @@ fun DantotsuTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
     val colors = remember(context) { context.themedColorScheme() }
     val typography = remember(context) { dantotsuTypography() }
-    MaterialTheme(colorScheme = colors, typography = typography, content = content)
+    val bounce = remember(context) { PrefManager.getVal<Boolean>(PrefName.BounceEffect) }
+    MaterialTheme(colorScheme = colors, typography = typography) {
+        // the "Bounce effect" setting also covers the Compose scrollers (home tab, lists, rows)
+        // MaterialTheme hands every Text a 24sp line height and 0.5sp tracking; the XML TextViews had
+        // neither, so text sat lower than its neighbours and overflowed small badges.
+        ProvideTextStyle(TextStyle(fontFamily = PoppinsFamily)) {
+            if (bounce) content() else CompositionLocalProvider(LocalOverscrollFactory provides null, content = content)
+        }
+    }
 }
 
 private val BuiltInPoppins = FontFamily(

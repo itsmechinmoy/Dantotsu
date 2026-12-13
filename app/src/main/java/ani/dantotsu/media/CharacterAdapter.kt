@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.setAnimation
 import android.content.Intent
 import android.view.ViewGroup
 import androidx.compose.ui.platform.LocalContext
@@ -16,6 +17,7 @@ class CharacterAdapter(
         ComposeItemHolder.create(parent, matchWidth = false)
 
     override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
+        setAnimation(holder.itemView.context, holder.itemView)
         val character = characterList.getOrNull(position) ?: return
         holder.show {
             val context = LocalContext.current

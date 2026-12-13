@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import kotlin.math.roundToInt
+import ani.dantotsu.preloadMediaCover
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -70,7 +72,13 @@ class MediaAdaptor(
     }
 
     private fun bindComposeViewHolder(holder: ComposeItemHolder, position: Int) {
+        setAnimation(activity, holder.itemView)
         val media = mediaList?.getOrNull(position) ?: return
+        if (media.id >= 0) {
+            val density = activity.resources.displayMetrics.density
+            val (width, height) = if (type == 0) 102 to 154 else 108 to 160
+            preloadMediaCover(activity, media, (width * density).roundToInt(), (height * density).roundToInt())
+        }
         holder.show {
             if (type == 0) {
                 MediaCompactCard(media, activity, fav = fav, isOtherUser = isOtherUser, showCalendarStreams = showCalendarStreams)

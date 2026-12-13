@@ -126,14 +126,15 @@ class ExtensionsActivity : AppCompatActivity() {
                                 }
                             }
                             Box(Modifier.weight(1f).fillMaxWidth()) {
-                                if (!prefShown) {
-                                    FragmentTabsHost(
-                                        supportFragmentManager,
-                                        tabCount = tabs.size,
-                                        selected = selectedTab,
-                                        modifier = Modifier.fillMaxSize(),
-                                    ) { createTab(it) }
-                                }
+                                // Stays composed while a settings page is open: a new container would not
+                                // get the already-added fragments' views back, leaving the lists empty.
+                                FragmentTabsHost(
+                                    supportFragmentManager,
+                                    tabCount = tabs.size,
+                                    selected = selectedTab,
+                                    modifier = Modifier.fillMaxSize(),
+                                    visible = !prefShown,
+                                ) { createTab(it) }
                                 AndroidView(
                                     factory = { ctx ->
                                         android.widget.FrameLayout(ctx).apply { id = R.id.fragmentExtensionsContainer }

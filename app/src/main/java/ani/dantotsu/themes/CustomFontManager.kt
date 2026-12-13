@@ -1,5 +1,8 @@
 package ani.dantotsu.themes
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import ani.dantotsu.App
 import android.content.Context
 import android.graphics.Typeface
 import android.net.Uri
@@ -54,6 +57,23 @@ object CustomFontManager {
             file.isFile && (ext == "ttf" || ext == "otf")
         }.orEmpty()
         return files.sortedBy { it.name.lowercase() }
+    }
+
+    /**
+     * A backup carries the selected font's path but not the file, so after a restore the path points
+     * at nothing. Re-points it at a saved copy, or downloads the Google font of that name again.
+     */
+    fun restoreMissingFont(context: Context) {
+        val path = PrefManager.getVal<String>(PrefName.CustomFontPath)
+        if (path.isBlank() || File(path).isFile) return
+        val app = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            val saved = File(fontsDir(app), File(path).name)
+            val font = if (saved.isFile) saved else downloadGoogleFont(app, saved.nameWithoutExtension)
+            if (font != null) withContext(Dispatchers.Main) {
+                if (activateCustomFont(font)) App.currentActivity()?.recreate()
+            }
+        }
     }
 
     fun getActiveCustomFontFile(): File? {
