@@ -168,7 +168,10 @@ class AddRepositoryBottomSheet : ComposeBottomSheetFragment() {
                     modifier = Modifier.padding(bottom = 16.dp),
                 )
                 Text(
-                    stringResource(R.string.add_repository_desc),
+                    stringResource(
+                        if (mediaType == MediaType.NOVEL) R.string.add_novel_repository_desc
+                        else R.string.add_repository_desc
+                    ),
                     color = MaterialTheme.colorScheme.onSurface,
                     style = TextStyle(fontFamily = PoppinsFamily, fontSize = 16.sp),
                     modifier = Modifier.padding(bottom = 16.dp),
@@ -271,8 +274,10 @@ class AddRepositoryBottomSheet : ComposeBottomSheetFragment() {
     private fun isValidUrl(input: String): String? {
         if (input.startsWith("http://") || input.startsWith("https://")) {
             if (mediaType == MediaType.NOVEL) {
-                if (!input.removeSuffix("/").endsWith(".json")) {
-                    return "URL must end with a .json file"
+                // LNReader plugin lists use any .json name; APK stores may also be index.pb
+                val clean = input.removeSuffix("/")
+                if (!clean.endsWith(".json") && !clean.endsWith(".pb")) {
+                    return "URL must end with .json (LNReader or APK store) or index.pb (APK store)"
                 }
             } else {
                 val clean = input.removeSuffix("/")
