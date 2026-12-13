@@ -1,5 +1,7 @@
 package ani.dantotsu.settings
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import ani.dantotsu.ui.components.switchColors
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
@@ -83,7 +85,7 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-                    modifier = Modifier.fillMaxWidth().height(48.dp).padding(top = 14.dp),
+                    modifier = Modifier.fillMaxWidth().height(48.dp).wrapContentHeight(Alignment.Bottom),
                 )
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 24.dp, top = 24.dp, end = 24.dp)) {
                     listOf("ANIME", "MANGA").forEachIndexed { index, label ->
@@ -133,11 +135,11 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                         )
                     }
                 }
-                ToggleRow(stringResource(R.string.use_anilist_icon), showIcon) {
+                ToggleRow(stringResource(R.string.use_anilist_icon), showIcon, top = 16, bottom = 16) {
                     showIcon = it
                     PrefManager.setVal(iconPref(manga), it)
                 }
-                ToggleRow(stringResource(R.string.discord_disable_adult_media_rpc), adult) {
+                ToggleRow(stringResource(R.string.discord_disable_adult_media_rpc), adult, top = 8, bottom = 16) {
                     adult = it
                     PrefManager.setVal(PrefName.DiscordRPCDisableAdultMedia, it)
                 }
@@ -146,9 +148,10 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
     }
 
     @Composable
-    private fun ToggleRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    private fun ToggleRow(text: String, checked: Boolean, top: Int, bottom: Int, onChange: (Boolean) -> Unit) {
         Row(
-            Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().clickable { onChange(!checked) }.heightIn(min = 48.dp)
+                .padding(start = 16.dp, top = top.dp, end = 16.dp, bottom = bottom.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -210,6 +213,9 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                             progress = { 0.3f },
                             color = Color(0xFFB9BBBE),
                             trackColor = Color(0xFF4F545C),
+                            // the old indicator had neither a gap nor a stop dot
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
                             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                         )
                         Text("24:00", color = Color(0xFFB9BBBE), style = TextStyle(fontSize = 12.sp))

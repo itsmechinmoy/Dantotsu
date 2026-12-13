@@ -238,7 +238,8 @@ internal fun DeleteSaveRow(onDelete: () -> Unit, onSave: () -> Unit) {
 
 @Composable
 internal fun EditorSwitch(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
+    // MaterialSwitch kept a 48dp touch target
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onChange(!checked) }, verticalAlignment = Alignment.CenterVertically) {
         Text(
             text, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
             style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),

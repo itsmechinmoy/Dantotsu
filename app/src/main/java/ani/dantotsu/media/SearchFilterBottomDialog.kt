@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxSize
 import ani.dantotsu.ui.components.DropdownLabel
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -128,7 +130,8 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
         var genreGrid by rememberSaveable { mutableStateOf(false) }
         var tagGrid by rememberSaveable { mutableStateOf(false) }
         var tick by rememberSaveable { mutableIntStateOf(0) }
-        val spin = remember { Animatable(0f) }
+        // the old reset button sat rotated by half a turn
+        val spin = remember { Animatable(180f) }
         val scope = rememberCoroutineScope()
 
         fun reset() {
@@ -170,9 +173,9 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
             dismiss()
         }
 
-        SheetSurface {
+        SheetSurface(handle = false) {
             Column(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
                     FilterHeader(
                         anilist, country, sort,
                         onReset = {
@@ -244,15 +247,18 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 23.sp),
-                modifier = Modifier.weight(1f),
+                // the old title started 45dp after the reset button, to sit mid-sheet
+                modifier = Modifier.weight(1f).padding(start = 45.dp),
             )
             if (anilist) {
-                SelectorIcon(countryIcon(country), listOf("Global" to null, "China" to "CN", "South Korea" to "KR", "Japan" to "JP", "Taiwan" to "TW"), onCountry)
+                SelectorIcon(countryIcon(country), listOf("Global" to null, "China" to "CN", "South Korea" to "KR", "Japan" to "JP", "Taiwan" to "TW"), 30, onCountry)
+                Box(Modifier.width(10.dp))
             }
             SelectorIcon(
                 sortIcon(sort),
                 listOf("Score", "Popular", "Trending", "New Releases", "A-Z", "Z-A", "Pure pain", "Favourites", "Recently Updated")
                     .mapIndexed { i, name -> name to Anilist.sortBy.getOrNull(i) },
+                35,
                 onSort,
             )
         }
@@ -319,16 +325,18 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
     @Composable
     private fun ClickIcon(icon: Int, modifier: Modifier = Modifier, onLongClick: () -> Unit, onClick: () -> Unit) {
         Box(
-            modifier.size(40.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick),
+            modifier.size(30.dp).combinedClickable(onClick = onClick, onLongClick = onLongClick),
             contentAlignment = Alignment.Center,
         ) { Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary) }
     }
 
     @Composable
-    private fun SelectorIcon(icon: Int, options: List<Pair<String, String?>>, onPick: (String?) -> Unit) {
+    private fun SelectorIcon(icon: Int, options: List<Pair<String, String?>>, size: Int, onPick: (String?) -> Unit) {
         var open by rememberSaveable { mutableStateOf(false) }
         Box {
-            IconButton(onClick = { open = true }) { Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary) }
+            Box(Modifier.size(size.dp).clickable { open = true }, contentAlignment = Alignment.Center) {
+                Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxSize())
+            }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { (name, value) ->
                     DropdownMenuItem(text = { Text(name) }, onClick = { open = false; onPick(value) })
@@ -372,8 +380,17 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
             Switch(checked = grid, onCheckedChange = onGrid)
         }
         if (grid) {
-            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                all.forEach { FilterChip(it, selected, excluded, tick, changed) }
+            // the grid switch swapped the old list for a two-column grid
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                all.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth()) {
+                        pair.forEach { Box(Modifier.weight(1f)) { FilterChip(it, selected, excluded, tick, changed) } }
+                        if (pair.size == 1) Box(Modifier.weight(1f))
+                    }
+                }
             }
         } else {
             LazyRow(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 28.dp)) {

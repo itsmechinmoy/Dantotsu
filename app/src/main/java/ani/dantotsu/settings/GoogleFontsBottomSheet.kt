@@ -87,8 +87,8 @@ class GoogleFontsBottomSheet(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .height(340.dp)
                     .padding(top = 8.dp)
+                    .height(340.dp)
                     .verticalScroll(rememberScrollState()),
             ) {
                 if (q.isNotBlank() && matches.none { it.equals(q, ignoreCase = true) }) {

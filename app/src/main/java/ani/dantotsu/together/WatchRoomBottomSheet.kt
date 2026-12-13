@@ -1,5 +1,11 @@
 package ani.dantotsu.together
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Intent
 import android.os.Bundle
@@ -14,8 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -68,7 +72,8 @@ class WatchRoomBottomSheet : ComposeBottomSheetFragment() {
             chatInput = ""
         }
 
-        SheetSurface {
+        // bottom_sheet_watch_room had no grab handle
+        SheetSurface(handle = false) {
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 RoomHeader(st)
                 RoomStatusLine(st)
@@ -154,7 +159,8 @@ class WatchRoomBottomSheet : ComposeBottomSheetFragment() {
                                 )
                             }
                         },
-                        modifier = Modifier.padding(start = 8.dp),
+                        // 52dp less the insets a MaterialButton keeps above and below
+                        modifier = Modifier.padding(start = 8.dp).height(52.dp).padding(vertical = 6.dp),
                     ) { Text("Join") }
                 }
             }
@@ -214,14 +220,17 @@ class WatchRoomBottomSheet : ComposeBottomSheetFragment() {
                         keyboardActions = KeyboardActions(onSend = { submitChat() }),
                         modifier = Modifier.weight(1f),
                     )
-                    IconButton(
-                        onClick = { submitChat() },
-                        colors = IconButtonDefaults.iconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        ),
-                        modifier = Modifier.padding(start = 8.dp).size(44.dp),
-                    ) { Icon(painterResource(R.drawable.ic_round_send_24), getString(R.string.send)) }
+                    // a 44dp rounded square, as round_corner made it
+                    Box(
+                        Modifier.padding(start = 8.dp).size(44.dp).clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer).clickable { submitChat() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_round_send_24), getString(R.string.send),
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
                 }
                 TextButton(
                     onClick = { WatchRoomManager.leaveRoom() },

@@ -1,5 +1,10 @@
 package ani.dantotsu.settings
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -45,7 +50,8 @@ class ProxyDialogFragment : ComposeBottomSheetFragment() {
         var password by remember { mutableStateOf(PrefManager.getVal<String>(PrefName.Socks5ProxyPassword).orEmpty()) }
         var auth by remember { mutableStateOf(PrefManager.getVal<Boolean>(PrefName.ProxyAuthEnabled)) }
 
-        SheetSurface {
+        SheetSurface(handle = false) {
+          Box(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge)) {
                 Text(
                     stringResource(R.string.socks5),
@@ -101,6 +107,12 @@ class ProxyDialogFragment : ComposeBottomSheetFragment() {
                     if (proxyEnabled) activity?.restartApp()
                 }
             }
+            // the old layout drew the grab handle over the content, 14dp from the top
+            Box(
+                Modifier.align(Alignment.TopCenter).padding(top = 14.dp).size(width = 32.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary),
+            )
+          }
         }
     }
 }

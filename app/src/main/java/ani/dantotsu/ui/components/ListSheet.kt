@@ -190,7 +190,8 @@ fun SearchSheet(
     loading: Boolean,
     content: @Composable () -> Unit,
 ) {
-    SheetSurface {
+    // bottom_sheet_source_search had no grab handle
+    SheetSurface(handle = false) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Text(
                 title, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center,

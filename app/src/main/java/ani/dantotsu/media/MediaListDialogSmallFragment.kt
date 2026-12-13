@@ -1,5 +1,11 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.MaterialTheme
 import ani.dantotsu.ui.theme.padding
@@ -87,7 +93,8 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
         val scope = rememberCoroutineScope()
         val maxLimit = total ?: 5000
 
-        SheetSurface {
+        SheetSurface(handle = false) {
+          Box(Modifier.fillMaxWidth()) {
             Column(
                 Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.extraLarge),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -107,9 +114,12 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                         if (init > 0) progress = "${init - 1}"
                     },
                 )
-                ScoreField(score) { score = it }
-                if (!rescue) {
-                    EditorSwitch(stringResource(R.string.list_private), private) { private = it; media.isListPrivate = it }
+                // no gap between the score and the first switch
+                Column {
+                    ScoreField(score) { score = it }
+                    if (!rescue) {
+                        EditorSwitch(stringResource(R.string.list_private), private) { private = it; media.isListPrivate = it }
+                    }
                 }
                 EditorSwitch(stringResource(R.string.hide_in_home_screen), hide) { hide = it; hideChanged = true }
                 DeleteSaveRow(
@@ -130,6 +140,12 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                     },
                 )
             }
+            // the old layout drew the grab handle over the content, 14dp from the top
+            Box(
+                Modifier.align(Alignment.TopCenter).padding(top = 14.dp).size(width = 32.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary),
+            )
+          }
         }
     }
 

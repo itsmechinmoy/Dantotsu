@@ -98,16 +98,19 @@ internal fun TorrentSheetContent(
             InputRow(ui, onLoad, onPickFile)
             LinkRow(ui, onLink)
             LoadStatus(ui)
-            if (ui.folderVisible) FolderDropdown(ui)
-            AndroidView(
-                factory = { ctx ->
-                    RecyclerView(ctx).apply {
-                        layoutManager = LinearLayoutManager(ctx)
-                        this.adapter = adapter
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(320.dp),
-            )
+            // both sat inside torrentInfoContainer, which only showed once a torrent had loaded
+            if (ui.info) {
+                if (ui.folderVisible) FolderDropdown(ui)
+                AndroidView(
+                    factory = { ctx ->
+                        RecyclerView(ctx).apply {
+                            layoutManager = LinearLayoutManager(ctx)
+                            this.adapter = adapter
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp).height(320.dp),
+                )
+            }
         }
     }
 }

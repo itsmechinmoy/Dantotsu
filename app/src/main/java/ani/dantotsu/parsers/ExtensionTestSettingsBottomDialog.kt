@@ -1,5 +1,9 @@
 package ani.dantotsu.parsers
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.res.painterResource
+import androidx.compose.material3.Icon
 import android.graphics.drawable.Drawable
 import ani.dantotsu.parsers.novel.NovelExtensionManager
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
@@ -70,7 +74,7 @@ class ExtensionTestSettingsBottomDialog : ComposeBottomSheetFragment() {
 
         Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
             Heading(stringResource(R.string.extension_type), 0)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 listOf("anime" to R.string.anime, "manga" to R.string.manga, "novel" to R.string.novels).forEach { (key, label) ->
                     Choice(stringResource(label), type == key) {
                         if (type != key) {
@@ -83,7 +87,7 @@ class ExtensionTestSettingsBottomDialog : ComposeBottomSheetFragment() {
                 }
             }
             Heading(stringResource(R.string.test_type), 16)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 listOf("ping" to R.string.ping, "basic" to R.string.basic, "full" to R.string.full).forEach { (key, label) ->
                     Choice(stringResource(label), test == key) {
                         test = key
@@ -97,11 +101,16 @@ class ExtensionTestSettingsBottomDialog : ComposeBottomSheetFragment() {
                 onValueChange = { query = it; searchQuery = it },
                 singleLine = true,
                 placeholder = { Text(stringResource(R.string.search)) },
+                trailingIcon = { Icon(painterResource(R.drawable.ic_round_search_24), null) },
+                shape = RoundedCornerShape(28.dp),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
-            LazyColumn(Modifier.heightIn(max = 420.dp).padding(top = 8.dp, bottom = 16.dp)) {
+            LazyColumn(
+                Modifier.heightIn(max = 420.dp).padding(top = 8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            ) {
                 items(data, key = { it.name }) { ext ->
                     val on = ext.name in selected
                     Row(
@@ -149,8 +158,8 @@ class ExtensionTestSettingsBottomDialog : ComposeBottomSheetFragment() {
 
     @Composable
     private fun Choice(label: String, selected: Boolean, onClick: () -> Unit) {
-        Row(Modifier.clickable(onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = selected, onClick = null)
+        Row(Modifier.clickable(onClick = onClick).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(start = 6.dp))
             Text(label, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontSize = 16.sp), modifier = Modifier.padding(start = 8.dp))
         }
     }
