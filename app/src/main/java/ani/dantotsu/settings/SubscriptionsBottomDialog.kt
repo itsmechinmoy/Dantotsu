@@ -158,7 +158,8 @@ class SubscriptionsBottomDialog : ComposeBottomSheetFragment() {
             Modifier
                 .fillMaxWidth()
                 .combinedClickable(onClick = onClick, onLongClick = onClear)
-                .padding(start = 28.dp, top = 10.dp, bottom = 10.dp),
+                // the old row gave the icon a left margin of 28 raw pixels
+                .padding(start = with(androidx.compose.ui.platform.LocalDensity.current) { 28.toDp() }, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val bitmap = remember(icon) { icon?.toBitmap()?.asImageBitmap() }
