@@ -1,15 +1,17 @@
 package ani.dantotsu.media.novel.novelreader
 
+import ani.dantotsu.ui.components.sheetScroller
+import android.view.ViewGroup
+import android.view.View
+import android.view.LayoutInflater
+import android.os.Bundle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.CompositionLocalProvider
 import ani.dantotsu.ui.components.LocalSheetInset
 import ani.dantotsu.ui.components.SpinnerLine
-import ani.dantotsu.ui.components.SheetSurface
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,8 +49,12 @@ class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
         "AccessibleDfA", "IA Writer Duospace",
     )
 
+    // The whole sheet scrolls in a NestedScrollView, as the XML one did.
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        requireContext().sheetScroller { Settings() }.apply { setBackgroundResource(R.drawable.bottom_sheet_background) }
+
     @Composable
-    override fun Content() {
+    private fun Settings() {
         val activity = requireActivity() as NovelReaderActivity
         val settings = activity.defaultSettings
 
@@ -87,9 +93,8 @@ class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
             }
         }
 
-        SheetSurface(handle = false) {
-          CompositionLocalProvider(LocalSheetInset provides 32.dp) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+        CompositionLocalProvider(LocalSheetInset provides 32.dp) {
+            Column(Modifier.fillMaxWidth().padding(bottom = 32.dp)) {
             Text(
                 stringResource(R.string.reader_settings),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -201,7 +206,6 @@ class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                 },
             )
             }
-          }
         }
     }
 

@@ -1,5 +1,7 @@
 package ani.dantotsu.ui.components
 
+import androidx.core.widget.NestedScrollView
+import android.content.Context
 import androidx.compose.foundation.layout.wrapContentHeight
 import ani.dantotsu.media.roundCorners
 import androidx.compose.ui.draw.clipToBounds
@@ -75,14 +77,31 @@ abstract class ComposeBottomSheetFragment : BottomSheetDialogFragment() {
             ?.doOnLayout { ViewCompat.setWindowInsetsAnimationCallback(it, null) }
     }
 
+    /** The sheet in Compose. Sheets built from views override [onCreateView] instead. */
     @Composable
-    abstract fun Content()
+    open fun Content() {}
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
         ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent { DantotsuTheme { this@ComposeBottomSheetFragment.Content() } }
         }
+}
+
+/** Compose content to place inside a sheet that is otherwise built from views. */
+fun Context.sheetCompose(content: @Composable () -> Unit) = ComposeView(this).apply {
+    setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+    setContent { DantotsuTheme { content() } }
+}
+
+/**
+ * A scrolling sheet body built the way the XML sheets were. A bottom sheet only shares drags with a
+ * view scroller: with a Compose `verticalScroll` inside it, scrolling back drags the whole sheet.
+ */
+fun Context.sheetScroller(content: @Composable () -> Unit) = NestedScrollView(this).apply {
+    isFillViewport = true
+    overScrollMode = View.OVER_SCROLL_NEVER
+    addView(sheetCompose(content))
 }
 
 /** The sheet surface (rounded top, theme surface) with the accent drag handle on top. */

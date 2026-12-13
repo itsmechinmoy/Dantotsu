@@ -1,5 +1,11 @@
 package ani.dantotsu.media.manga.mangareader
 
+import android.os.Bundle
+import ani.dantotsu.ui.components.sheetScroller
+import ani.dantotsu.ui.components.sheetCompose
+import android.widget.LinearLayout
+import android.view.ViewGroup
+import android.view.LayoutInflater
 import ani.dantotsu.ui.theme.PoppinsFamily
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
@@ -8,13 +14,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.key
 import ani.dantotsu.ui.components.SheetHandle
-import ani.dantotsu.ui.components.SheetSurface
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -28,7 +30,6 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import android.view.View
-import androidx.fragment.app.FragmentActivity
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import ani.dantotsu.R
 import ani.dantotsu.media.manga.MangaCache
@@ -71,8 +72,12 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
         try { Injekt.get<MangaCache>().clearBitmaps() } catch (_: Exception) {}
     }
 
-    @Composable
-    override fun Content() {
+    private var tab by mutableIntStateOf(0)
+    private var layout by mutableIntStateOf(0)
+
+    // A fixed header above a NestedScrollView, as the XML sheet was, so scrolling and swiping hand over.
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
+        val context = requireContext()
         val activity = requireActivity() as MangaReaderActivity
         val settings = activity.defaultSettings
         // Defensive null safety for settings deserialized from older versions
@@ -80,26 +85,15 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
         settings.layout = settings.layout.orDefault(CurrentReaderSettings.Layouts.CONTINUOUS)
         settings.direction = settings.direction.orDefault(Directions.TOP_TO_BOTTOM)
         settings.dualPageMode = settings.dualPageMode.orDefault(CurrentReaderSettings.DualPageModes.Automatic)
+        layout = settings.layout.ordinal
+        tab = savedInstanceState?.getInt(KEY_TAB) ?: 0
 
-        val layouts = stringArrayResource(R.array.manga_layouts)
-        val directions = stringArrayResource(R.array.manga_directions)
-        var tab by rememberSaveable { mutableIntStateOf(0) }
-        var layout by remember { mutableIntStateOf(settings.layout.ordinal) }
-
-        SheetSurface(handle = false) {
-          Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-            SheetHandle()
-            SheetTitleBar(stringResource(R.string.reader_settings), layouts[layout]) { dismiss() }
-            SheetTabs(
-                listOf(
-                    stringResource(R.string.tab_layout), stringResource(R.string.tab_navigation),
-                    stringResource(R.string.tab_display), stringResource(R.string.tab_data_preload),
-                ),
-                tab,
-            ) { tab = it }
-            // A fixed 340dp, so switching tabs does not move the sheet.
+        // A fixed 340dp, so switching tabs does not move the sheet.
+        val body = context.sheetScroller {
+            val layouts = stringArrayResource(R.array.manga_layouts)
+            val directions = stringArrayResource(R.array.manga_directions)
             key(tab) {
-                Column(Modifier.fillMaxWidth().height(340.dp).verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+                Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
                     when (tab) {
                         0 -> LayoutTab(activity, settings, layouts, directions, layout) { layout = it }
                         1 -> NavigationTab(activity, settings)
@@ -108,8 +102,37 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                     }
                 }
             }
-          }
         }
+        val header = context.sheetCompose {
+            val layouts = stringArrayResource(R.array.manga_layouts)
+            Column(Modifier.fillMaxWidth()) {
+                SheetHandle()
+                SheetTitleBar(stringResource(R.string.reader_settings), layouts[layout]) { dismiss() }
+                SheetTabs(
+                    listOf(
+                        stringResource(R.string.tab_layout), stringResource(R.string.tab_navigation),
+                        stringResource(R.string.tab_display), stringResource(R.string.tab_data_preload),
+                    ),
+                    tab,
+                ) {
+                    tab = it
+                    body.scrollTo(0, 0)
+                }
+            }
+        }
+        val density = resources.displayMetrics.density
+        return LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bottom_sheet_background)
+            setPadding(0, 0, 0, (16 * density).toInt())
+            addView(header, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            addView(body, LinearLayout.LayoutParams.MATCH_PARENT, (340 * density).toInt())
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_TAB, tab)
     }
 
     @Composable
@@ -470,6 +493,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
     }
 
     companion object {
+        private const val KEY_TAB = "tab"
         fun newInstance() = ReaderSettingsDialogFragment()
     }
 }
