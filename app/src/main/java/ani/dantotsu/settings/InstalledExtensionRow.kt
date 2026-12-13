@@ -58,7 +58,7 @@ fun InstalledExtensionRow(
                 name, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
             )
-            Text(version, color = tint, fontSize = 10.sp, modifier = Modifier.alpha(0.58f))
+            Text(version, color = tint, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp))
         }
         if (hasUpdate) {
             Icon(painterResource(R.drawable.ic_round_sync_24), null, tint = tint, modifier = Modifier.padding(end = 10.dp).clickable { onUpdate() })

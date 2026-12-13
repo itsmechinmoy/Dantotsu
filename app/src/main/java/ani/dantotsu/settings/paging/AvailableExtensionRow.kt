@@ -10,6 +10,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -47,15 +47,16 @@ fun AvailableExtensionRow(
 ) {
     var installing by remember(key) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (showIcon) NetworkImage(iconUrl, Modifier.padding(end = 3.dp).size(40.dp)) else Modifier.size(40.dp)
-        Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+        if (showIcon) NetworkImage(iconUrl, Modifier.padding(end = 3.dp).size(40.dp))
+        else Spacer(Modifier.padding(end = 3.dp).size(40.dp))
+        Column(Modifier.weight(1f)) {
             Text(
                 name, color = MaterialTheme.colorScheme.onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
             )
             Text(
-                version, color = MaterialTheme.colorScheme.onBackground, fontSize = 10.sp,
-                modifier = Modifier.alpha(0.58f),
+                version, color = MaterialTheme.colorScheme.onBackground,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp),
             )
         }
         val angle = if (installing) {

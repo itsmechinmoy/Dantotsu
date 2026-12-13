@@ -121,50 +121,65 @@ class SettingsAccountActivity : SettingsScreenActivity() {
         note: String? = null,
         trailing: @Composable () -> Unit = {},
     ) {
-        val haptic = LocalHapticFeedback.current
         ComposeRow(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            // AniList's mark was narrower than the others, with wider margins
-            val anilistMark = icon == R.drawable.ic_anilist
-            Icon(
-                painterResource(icon), null, tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = if (anilistMark) 4.dp else 0.dp, end = if (anilistMark) 20.dp else 16.dp)
-                    .size(if (anilistMark) 24.dp else 31.dp),
-            )
+            AccountMark(icon)
             Column(Modifier.weight(1f).heightIn(min = 64.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
-                if (note != null) {
-                    Text(note, fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().alpha(0.5f))
-                }
-                if (username != null) {
-                    Text(
-                        username, color = MaterialTheme.colorScheme.secondary, fontSize = 16.sp, fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.Bold,
-                        modifier = if (onUsernameClick != null) Modifier.clickable(onClick = onUsernameClick) else Modifier,
-                    )
-                }
-                if (actionLabel.isNotEmpty()) {
-                    Text(
-                        actionLabel, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable(onClick = onAction),
-                    )
-                }
+                note?.let { AccountNote(it) }
+                username?.let { AccountName(it, onUsernameClick) }
+                if (actionLabel.isNotEmpty()) AccountAction(actionLabel, onAction)
             }
             trailing()
-            if (showAvatar) {
-                Box(
-                    Modifier.padding(top = 4.dp).size(51.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
-                        .then(
-                            if (onAvatarClick != null) Modifier.clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onAvatarClick()
-                            } else Modifier
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (!avatar.isNullOrBlank()) {
-                        NetworkImage(avatar, Modifier.fillMaxSize())
-                    } else {
-                        Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                }
+            if (showAvatar) AccountAvatar(avatar, onAvatarClick)
+        }
+    }
+
+    /** AniList's mark was narrower than the others, with wider margins. */
+    @Composable
+    private fun AccountMark(icon: Int) {
+        val anilistMark = icon == R.drawable.ic_anilist
+        Icon(
+            painterResource(icon), null, tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = if (anilistMark) 4.dp else 0.dp, end = if (anilistMark) 20.dp else 16.dp)
+                .size(if (anilistMark) 24.dp else 31.dp),
+        )
+    }
+
+    @Composable
+    private fun AccountNote(note: String) {
+        Text(note, fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().alpha(0.5f))
+    }
+
+    @Composable
+    private fun AccountName(username: String, onClick: (() -> Unit)?) {
+        Text(
+            username, color = MaterialTheme.colorScheme.secondary, fontSize = 16.sp, fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.Bold,
+            modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
+        )
+    }
+
+    @Composable
+    private fun AccountAction(label: String, onClick: () -> Unit) {
+        Text(
+            label, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.Bold,
+            modifier = Modifier.clickable(onClick = onClick),
+        )
+    }
+
+    @Composable
+    private fun AccountAvatar(avatar: String?, onClick: (() -> Unit)?) {
+        val haptic = LocalHapticFeedback.current
+        val click = if (onClick == null) Modifier else Modifier.clickable {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            onClick()
+        }
+        Box(
+            Modifier.padding(top = 4.dp).size(51.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface).then(click),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (!avatar.isNullOrBlank()) {
+                NetworkImage(avatar, Modifier.fillMaxSize())
+            } else {
+                Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
             }
         }
     }
