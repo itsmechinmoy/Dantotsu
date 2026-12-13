@@ -96,7 +96,6 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
     private var media: Media? = null
     private var episode: Episode? = null
     private var prevEpisode: String? = null
-    private var makeDefault = false
     private var selected: String? = null
     private var launch: Boolean? = null
     private var isDownloadMenu: Boolean? = null
@@ -196,8 +195,7 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
     ) {
         ui.recycler!!.adapter = null
         ui.progress = true
-        makeDefault = PrefManager.getVal(PrefName.MakeDefault)
-        ui.makeDefaultChecked = makeDefault
+        ui.makeDefaultChecked = PrefManager.getVal(PrefName.MakeDefault)
         ui.recycler!!.layoutManager =
             LinearLayoutManager(
                 requireActivity(),
@@ -1304,7 +1302,8 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                     media?.anime?.episodes?.get(epKey)?.selectedExtractor = extractor.server.name
                     media?.anime?.episodes?.get(epKey)?.selectedVideo = position
                 }
-                if (makeDefault) {
+                // the box as it is now, not as it was when the sheet opened
+                if (ui.makeDefaultChecked) {
                     media!!.selected!!.server = extractor.server.name
                     media!!.selected!!.video = position
                     model.saveSelected(media!!.id, media!!.selected!!)
