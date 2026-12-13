@@ -113,6 +113,7 @@ private fun DeveloperCard(dev: Developer) {
                 dev.role,
                 color = MaterialTheme.colorScheme.onSurface,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

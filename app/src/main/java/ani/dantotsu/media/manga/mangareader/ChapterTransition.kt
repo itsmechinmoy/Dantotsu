@@ -72,7 +72,7 @@ fun ChapterTransition(ui: TransitionUi) {
                 }
             }
             ui.buttonText?.let { text ->
-                FilledTonalButton(onClick = ui.onButton, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 32.dp).height(48.dp)) {
+                FilledTonalButton(onClick = ui.onButton, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 32.dp).height(48.dp).padding(vertical = 6.dp)) {
                     if (!ui.buttonIconAtEnd) {
                         Icon(painterResource(ui.buttonIcon), null, Modifier.size(18.dp))
                         Box(Modifier.size(8.dp))

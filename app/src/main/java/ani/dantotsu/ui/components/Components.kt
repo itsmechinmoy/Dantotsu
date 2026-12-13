@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.foundation.layout.wrapContentHeight
 import ani.dantotsu.media.roundCorners
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.basicMarquee
@@ -180,7 +181,8 @@ fun DropdownLabel(text: String) {
         color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
         fontFamily = ani.dantotsu.ui.theme.PoppinsFamily,
         fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-        modifier = Modifier.basicMarquee(iterations = Int.MAX_VALUE),
+        // item_dropdown rows were 56dp tall
+        modifier = Modifier.heightIn(min = 56.dp).wrapContentHeight().basicMarquee(iterations = Int.MAX_VALUE),
     )
 }
 
