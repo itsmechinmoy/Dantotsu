@@ -1,5 +1,7 @@
 package ani.dantotsu.parsers
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.os.Bundle
 import android.view.ViewGroup
 import androidx.appcompat.app.AppCompatActivity
@@ -53,7 +55,11 @@ class ParserTestActivity : AppCompatActivity() {
         initActivity(this)
         setContent {
             DantotsuTheme {
-                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()) {
+                // the old page was one NestedScrollView: the title and options scroll away with the results
+                Column(
+                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).navigationBarsPadding()
+                        .verticalScroll(rememberScrollState())
+                ) {
                     ScreenTopBar(getString(R.string.extension_test), onBack = { onBackPressedDispatcher.onBackPressed() })
                     Row(
                         Modifier.fillMaxWidth().clickable {
@@ -77,7 +83,7 @@ class ParserTestActivity : AppCompatActivity() {
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         ),
-                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 16.dp).height(50.dp),
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 16.dp).height(50.dp).padding(vertical = 6.dp),
                     ) {
                         Text(getString(R.string.start_test), style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold))
                     }
@@ -90,7 +96,7 @@ class ParserTestActivity : AppCompatActivity() {
                                 adapter = this@ParserTestActivity.adapter
                             }
                         },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }

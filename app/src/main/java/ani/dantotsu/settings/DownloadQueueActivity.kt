@@ -96,7 +96,7 @@ class DownloadQueueActivity : AppCompatActivity() {
                             painterResource(R.drawable.ic_round_arrow_back_ios_new_24), null,
                             tint = MaterialTheme.colorScheme.onBackground,
                             modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp))
-                                .clickable { onBackPressedDispatcher.onBackPressed() }.padding(16.dp),
+                                .clickable { onBackPressedDispatcher.onBackPressed() }.padding(20.dp),
                         )
                         Box(Modifier.weight(1f))
                         Icon(
@@ -110,7 +110,7 @@ class DownloadQueueActivity : AppCompatActivity() {
                                     setNegButton(R.string.no)
                                     show()
                                 }
-                            }.padding(16.dp),
+                            }.padding(20.dp),
                         )
                     }
                     Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp)) {

@@ -77,7 +77,7 @@ fun BespokeSettingsPage(
                 Modifier.padding(start = 16.dp, top = 32.dp).size(64.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_round_arrow_back_ios_new_24), null, Modifier.size(32.dp))
+                Icon(painterResource(R.drawable.ic_round_arrow_back_ios_new_24), null, Modifier.size(24.dp))
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(32.dp)) {

@@ -179,7 +179,7 @@ private fun ScreenTitle(title: Int, icon: Int, onBack: () -> Unit) {
                 painterResource(R.drawable.ic_round_arrow_back_ios_new_24),
                 contentDescription = stringResource(R.string.back),
                 tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(32.dp),
+                modifier = Modifier.size(24.dp),
             )
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
