@@ -1,5 +1,10 @@
 package ani.dantotsu.media.manga
 
+import eu.kanade.tachiyomi.source.online.HttpSource
+import ani.dantotsu.parsers.DynamicMangaParser
+import ani.dantotsu.media.anime.ChapterThumbnailCard
+import ani.dantotsu.glideUrl
+import ani.dantotsu.FileUrl
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -204,8 +209,28 @@ class MangaChapterAdapter(
             isDownloaded(ep) -> DownloadUi.DONE
             else -> DownloadUi.IDLE
         }
+        val thumbnail = ep.sChapter.thumbnail?.url?.takeIf { it.isNotBlank() }
+            ?.let { glideUrl(FileUrl(it, imageHeaders())) }
         holderCompose.show {
-            if (type == 1) {
+            if (type != 1 && thumbnail != null) {
+                ChapterThumbnailCard(
+                    state = EpisodeCardState(
+                        number = chapterNumber?.toInt()?.toString() ?: "",
+                        title = ep.title?.takeIf { it.isNotBlank() } ?: ep.number,
+                        thumbnail = thumbnail,
+                        date = formatDate(ep.date),
+                        viewed = viewed,
+                        downloadStatus = ep.progress,
+                        download = download,
+                    ),
+                    scanlator = ep.scanlator?.takeIf { it != "Unknown" }
+                        ?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() },
+                    thumbnailWidth = thumbnailWidth,
+                    onClick = { fragment.onMangaChapterClick(ep) }, onLongClick = long,
+                    onDownloadClick = { onDownloadClick(ep) },
+                    onDownloadLongClick = { onDownloadLongClick(ep, holderCompose.bindingAdapterPosition) },
+                )
+            } else if (type == 1) {
                 EpisodeCompactCard(
                     EpisodeCardState(
                         number = chapterNumber?.toInt()?.toString() ?: ep.number, title = "", thumbnail = null,
@@ -224,6 +249,22 @@ class MangaChapterAdapter(
                 )
             }
         }
+    }
+
+    /** Sources often refuse images requested without their own headers (referer, user agent). */
+    private fun imageHeaders(): Map<String, String> {
+        val index = media.selected?.sourceIndex ?: return emptyMap()
+        val parser = fragment.model.mangaReadSources?.get(index) as? DynamicMangaParser ?: return emptyMap()
+        val source = parser.extension.sources.getOrNull(parser.sourceLanguage)
+            ?: parser.extension.sources.firstOrNull()
+        return runCatching { (source as? HttpSource)?.headers?.toMultimap()?.mapValues { it.value.first() } }
+            .getOrNull().orEmpty()
+    }
+
+    // One width for the whole list, from the median shape of its thumbnails, so the titles line up
+    private val thumbnailWidth: Int by lazy {
+        val ratios = arr.mapNotNull { it.sChapter.thumbnail?.aspectRatio }.filter { it > 0 }.sorted()
+        (109 * (ratios.getOrNull(ratios.size / 2) ?: 1.0).coerceIn(0.7, 1.5)).toInt()
     }
 
     private fun onDownloadClick(chapter: MangaChapter) {

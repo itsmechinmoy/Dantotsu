@@ -83,7 +83,7 @@ import kotlin.math.roundToInt
 open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
     private var _binding: MediaSourceUi? = null
     private val binding get() = _binding!!
-    private val model: MediaDetailsViewModel by activityViewModels()
+    internal val model: MediaDetailsViewModel by activityViewModels()
 
     private lateinit var media: Media
 

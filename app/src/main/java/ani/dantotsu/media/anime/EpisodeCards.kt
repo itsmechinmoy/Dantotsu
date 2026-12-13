@@ -362,3 +362,72 @@ fun ChapterListCard(
         if (viewed) Box(Modifier.matchParentSize().alpha(0.33f).background(MaterialTheme.colorScheme.background))
     }
 }
+
+/** A manga chapter with a thumbnail: the episode list card, with the metadata chapters actually have. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ChapterThumbnailCard(
+    state: EpisodeCardState,
+    scanlator: String?,
+    thumbnailWidth: Int,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)?,
+    onDownloadClick: () -> Unit,
+    onDownloadLongClick: () -> Unit,
+) {
+    val onBackground = MaterialTheme.colorScheme.onBackground
+    Box(
+        Modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.fillMaxHeight().heightIn(min = 109.dp).width(thumbnailWidth.dp)
+                        .clip(RoundedCornerShape(16.dp)).background(Color.Black),
+                ) {
+                    ThumbnailImage(state.thumbnail, Modifier.align(Alignment.Center).size(width = thumbnailWidth.dp, height = 109.dp))
+                    if (state.number.isNotEmpty()) {
+                        Box(
+                            Modifier.offset(x = (-10).dp, y = (-18).dp).clip(RoundedCornerShape(16.dp)).background(onBackground),
+                        ) {
+                            Text(
+                                state.number, color = MaterialTheme.colorScheme.background, style = bold(20),
+                                modifier = Modifier.padding(start = 16.dp, top = 19.dp, end = 8.dp),
+                            )
+                        }
+                    }
+                    if (state.viewed) {
+                        Icon(
+                            painterResource(R.drawable.ic_round_remove_red_eye_24), null, tint = Color.White,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp),
+                        )
+                    }
+                }
+                Column(
+                    Modifier.weight(1f).heightIn(min = 92.dp).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(state.title, color = onBackground, maxLines = 3, overflow = TextOverflow.Ellipsis, style = bold(14, 17))
+                    val meta = listOfNotNull(state.date?.takeIf { it.isNotEmpty() }, scanlator?.takeIf { it.isNotEmpty() })
+                    if (meta.isNotEmpty()) {
+                        Text(
+                            meta.joinToString(" \u2022 "), color = onBackground, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 11.sp),
+                            modifier = Modifier.padding(top = 4.dp).alpha(0.6f),
+                        )
+                    }
+                    if (!state.downloadStatus.isNullOrEmpty()) {
+                        Text(
+                            state.downloadStatus, color = onBackground, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            style = bold(12), modifier = Modifier.padding(top = 4.dp).alpha(0.66f),
+                        )
+                    }
+                }
+                DownloadButton(state.download, onDownloadClick, onDownloadLongClick)
+            }
+        }
+        if (state.viewed) Box(Modifier.matchParentSize().alpha(0.33f).background(MaterialTheme.colorScheme.background))
+    }
+}

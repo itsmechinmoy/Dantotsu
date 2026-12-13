@@ -49,7 +49,7 @@ fun ImageView.loadImage(file: FileUrl?, size: Int = 0) {
     }
 }
 
-private fun glideUrl(file: FileUrl): GlideUrl = GlideUrl(
+fun glideUrl(file: FileUrl): GlideUrl = GlideUrl(
     file.url,
     LazyHeaders.Builder().apply { file.headers.forEach { (key, value) -> addHeader(key, value) } }.build(),
 )
