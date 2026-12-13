@@ -544,7 +544,7 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
             FileUrl(targetUrl, headersMap),
             null,
             video
-        )
+        ).also { it.source = source as? AnimeHttpSource }
     }
 
     private suspend fun fetchHosterVideos(source: AnimeSource, hostersToFetch: List<Hoster>): List<Video> {

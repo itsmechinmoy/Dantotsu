@@ -1724,6 +1724,7 @@ class MpvPlayerActivity : AppCompatActivity() {
 
     private fun startPlaybackWithVideo(ext: VideoExtractor, playbackVideo: Video, lang: String) {
         val resolvedPlaybackVideo = resolveOfflineVideo(ext, playbackVideo)
+        playerView.setSeekPreviewSource(ext.server)
         val (subsEnabled, targetSubLang) = resolvePlaybackSubtitleState(lang)
         val extSubtitles: List<ExternalSubtitle> = subtitleManager.buildExternalSubtitles(
             ext.subtitles,

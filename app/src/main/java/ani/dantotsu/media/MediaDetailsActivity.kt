@@ -1069,6 +1069,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         binding.compactPlayerView?.findViewById<android.widget.TextView>(R.id.exo_anime_title)?.text =
             "${media.userPreferredName} - Ep ${ep.number}"
 
+        binding.compactPlayerView?.setSeekPreviewSource(ext.server)
         playerMgr.loadVideo(
             video = video,
             startPositionMs = savedPos,
@@ -1120,6 +1121,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             mpv.onSeekCompleted = null
         }
         binding.compactPlayerView?.keepScreenOn = false
+        binding.compactPlayerView?.setSeekPreviewSource(null)
         compactPlayerManager?.release()
         compactSubtitleManager?.release()
         compactPlayerManager = null

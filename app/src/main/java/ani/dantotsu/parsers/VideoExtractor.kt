@@ -67,6 +67,10 @@ data class VideoServer(
     val video: eu.kanade.tachiyomi.animesource.model.Video? = null,
     val offline: Boolean = false
 ) : Serializable {
+    /** The extension that listed this server, asked for seek thumbnails. */
+    @Transient
+    var source: eu.kanade.tachiyomi.animesource.online.AnimeHttpSource? = null
+
     val isPreferred: Boolean
         get() = video?.preferred == true
     val hoster: String?
