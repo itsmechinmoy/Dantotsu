@@ -246,7 +246,6 @@ class ProfileFragment : Fragment() {
                     settings.useWideViewPort = true
                     setInitialScale(1)
                     setBackgroundColor(ContextCompat.getColor(ctx, android.R.color.transparent))
-                    setLayerType(View.LAYER_TYPE_HARDWARE, null)
                     webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView?, url: String?) {
                             super.onPageFinished(view, url)
