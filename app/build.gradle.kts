@@ -184,6 +184,7 @@ dependencies {
     // Kotlin
     implementation(libs.kotlin.reflect)
     implementation(libs.kotlin.stdlib)
+    implementation("com.github.Akariusedyeet:exttracker:231ccea")
 
     // Core libs
     implementation(libs.bundles.misc)
