@@ -53,6 +53,8 @@ import uy.kohesive.injekt.api.get
 /** Live manga reader settings: every change is applied to the open reader straight away. */
 class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
 
+    override val opensOverImmersiveScreen = true
+
     override fun onStart() {
         super.onStart()
         // Lock the bottom sheet to expanded so tab switches don't change its height/position

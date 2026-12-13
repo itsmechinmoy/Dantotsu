@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
+import androidx.viewpager2.adapter.FragmentStateAdapter
+import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
 import ani.dantotsu.initActivity
 import ani.dantotsu.media.MediaType
@@ -49,7 +51,6 @@ import ani.dantotsu.parsers.ParserTestActivity
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
-import ani.dantotsu.ui.components.FragmentTabsHost
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.util.customAlertDialog
@@ -113,11 +114,7 @@ class ExtensionsActivity : AppCompatActivity() {
                                     tabs.forEachIndexed { i, name ->
                                         Tab(
                                             selected = selectedTab == i,
-                                            onClick = {
-                                                selectedTab = i
-                                                query = ""
-                                                focus.clearFocus()
-                                            },
+                                            onClick = { selectedTab = i },
                                             text = {
                                                 Text(name.uppercase(), style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp))
                                             },
@@ -126,15 +123,16 @@ class ExtensionsActivity : AppCompatActivity() {
                                 }
                             }
                             Box(Modifier.weight(1f).fillMaxWidth()) {
-                                // Stays composed while a settings page is open: a new container would not
-                                // get the already-added fragments' views back, leaving the lists empty.
-                                FragmentTabsHost(
-                                    supportFragmentManager,
-                                    tabCount = tabs.size,
-                                    selected = selectedTab,
+                                // A ViewPager2 as before, so the tabs can be swiped. It stays composed while a
+                                // settings page is open: a new one would leave the lists empty.
+                                AndroidView(
+                                    factory = { ctx -> createPager(ctx) { focus.clearFocus() } },
+                                    update = { pager ->
+                                        pager.visibility = if (prefShown) android.view.View.GONE else android.view.View.VISIBLE
+                                        if (pager.currentItem != selectedTab) pager.currentItem = selectedTab
+                                    },
                                     modifier = Modifier.fillMaxSize(),
-                                    visible = !prefShown,
-                                ) { createTab(it) }
+                                )
                                 AndroidView(
                                     factory = { ctx ->
                                         android.widget.FrameLayout(ctx).apply { id = R.id.fragmentExtensionsContainer }
@@ -150,7 +148,7 @@ class ExtensionsActivity : AppCompatActivity() {
                             value = query,
                             onValueChange = {
                                 query = it
-                                (supportFragmentManager.findFragmentByTag("tab$selectedTab") as? SearchQueryHandler)
+                                (supportFragmentManager.findFragmentByTag("f$selectedTab") as? SearchQueryHandler)
                                     ?.updateContentBasedOnQuery(it.trim())
                             },
                             singleLine = true,
@@ -179,6 +177,26 @@ class ExtensionsActivity : AppCompatActivity() {
         )
     }
 
+    private fun createPager(context: android.content.Context, onPageChanged: () -> Unit): ViewPager2 =
+        ViewPager2(context).apply {
+            id = R.id.extensionsViewPager
+            offscreenPageLimit = 1
+            adapter = object : FragmentStateAdapter(this@ExtensionsActivity) {
+                override fun getItemCount(): Int = tabs.size
+                override fun createFragment(position: Int): Fragment = createTab(position)
+            }
+            setCurrentItem(selectedTab, false)
+            registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+                override fun onPageSelected(position: Int) {
+                    selectedTab = position
+                    query = ""
+                    onPageChanged()
+                    (supportFragmentManager.findFragmentByTag("f$position") as? SearchQueryHandler)
+                        ?.updateContentBasedOnQuery("")
+                }
+            })
+        }
+
     private fun createTab(position: Int): Fragment = when (position) {
         0 -> InstalledAnimeExtensionsFragment()
         1 -> AnimeExtensionsFragment()
@@ -200,7 +218,7 @@ class ExtensionsActivity : AppCompatActivity() {
             setTitle("Language")
             singleChoiceItems(languageOptions, index) { selected ->
                 PrefManager.setVal(PrefName.LangSort, LanguageMapper.Companion.Language.entries[selected].code)
-                (supportFragmentManager.findFragmentByTag("tab$selectedTab") as? SearchQueryHandler)?.notifyDataChanged()
+                (supportFragmentManager.findFragmentByTag("f$selectedTab") as? SearchQueryHandler)?.notifyDataChanged()
             }
             show()
         }

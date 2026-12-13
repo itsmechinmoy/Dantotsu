@@ -10,7 +10,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -76,26 +75,22 @@ fun CommentsScreen(ui: CommentsUi) {
         onRefresh = ui.onRefresh,
         modifier = Modifier.fillMaxSize().nestedScrollToViews().background(MaterialTheme.colorScheme.background),
     ) {
-        Column(Modifier.fillMaxSize()) {
-            // the old toolbar sat inside the scroll view; here it is the list's first row, and only
-            // stands alone while the list is not up yet
-            if (!ui.offline && ui.loading) Toolbar(ui)
-            Box(Modifier.fillMaxSize().clipToBounds()) {
-                when {
-                    ui.offline -> Text(
-                        "You need to have an internet connection to use comments",
-                        color = MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Center,
-                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp),
-                        modifier = Modifier.fillMaxWidth().padding(top = 64.dp),
-                    )
-                    ui.loading -> CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
-                    else -> {
-                        AndroidView({ ui.list.also { (it.parent as? android.view.ViewGroup)?.removeView(it); it.clipChildren = true; it.clipToPadding = true } }, Modifier.fillMaxSize())
-                        if (ui.bottomRefresh) {
-                            CircularProgressIndicator(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp))
-                        }
-                    }
+        // As in the XML: the list (with the toolbar as its first row) stays put while comments load,
+        // and the spinner sits over it, so the progress badge is there and tappable throughout.
+        Box(Modifier.fillMaxSize().clipToBounds()) {
+            if (ui.offline) {
+                Text(
+                    "You need to have an internet connection to use comments",
+                    color = MaterialTheme.colorScheme.onBackground,
+                    textAlign = TextAlign.Center,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 64.dp),
+                )
+            } else {
+                AndroidView({ ui.list.also { (it.parent as? android.view.ViewGroup)?.removeView(it); it.clipChildren = true; it.clipToPadding = true } }, Modifier.fillMaxSize())
+                if (ui.loading) CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
+                if (ui.bottomRefresh) {
+                    CircularProgressIndicator(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp))
                 }
             }
         }
@@ -128,7 +123,7 @@ private fun Toolbar(ui: CommentsUi) {
                 color = if (ui.badgeStyle == BadgeStyle.FILTERED) MaterialTheme.colorScheme.onPrimary else onBackground,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp),
                 modifier = Modifier.padding(end = 4.dp).then(badgeModifier)
-                    .combinedClickable(onClick = ui.onBadge, onLongClick = ui.onBadgeLong)
+                    .combinedClickable(onClick = { ui.onBadge() }, onLongClick = { ui.onBadgeLong() })
                     .padding(horizontal = 10.dp, vertical = 3.dp),
             )
         }

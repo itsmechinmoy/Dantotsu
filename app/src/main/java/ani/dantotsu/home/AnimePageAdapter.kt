@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import android.content.Intent
 import android.view.ViewGroup
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -81,6 +82,7 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
                         Box(Modifier.height(48.dp).padding(end = 8.dp), contentAlignment = Alignment.Center) {
                             Box(
                                 Modifier.height(32.dp).clip(RoundedCornerShape(8.dp))
+                                    .background(MaterialTheme.colorScheme.surface)
                                     .border(1.dp, MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
                                     .combinedClickable(onClick = { onSeasonClick(i) }, onLongClick = { onSeasonLongClick(i) })
                                     .padding(horizontal = 16.dp),

@@ -1,6 +1,7 @@
 package ani.dantotsu
 
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
@@ -154,13 +155,19 @@ fun Modifier.slideEntrance(fromSide: Boolean = false, order: Int = 0): Modifier 
     val alpha = remember { Animatable(if (done) 1f else 0f) }
     val shift = remember { Animatable(if (done) 0f else 1f) }
     LaunchedEffect(Unit) {
-        if (done) return@LaunchedEffect
-        // marked at the start: a header that is rebuilt mid-way shows in place instead of hidden
-        done = true
-        delay((order * 0.25f * 750 * speed).toLong())
-        launch { alpha.animateTo(1f, tween((500 * speed).toInt())) }
-        val overshoot = OvershootInterpolator(1.1f)
-        shift.animateTo(0f, tween((750 * speed).toInt(), easing = Easing { overshoot.getInterpolation(it) }))
+        if (!done) {
+            val wait = (order * 0.25f * 750 * speed).toLong()
+            // timed on the clock as well: a stalled animation must not leave a row faded or off to the side
+            withTimeoutOrNull(wait + (750 * speed).toLong() + 100) {
+                delay(wait)
+                launch { alpha.animateTo(1f, tween((500 * speed).toInt())) }
+                val overshoot = OvershootInterpolator(1.1f)
+                shift.animateTo(0f, tween((750 * speed).toInt(), easing = Easing { overshoot.getInterpolation(it) }))
+            }
+            done = true
+        }
+        alpha.snapTo(1f)
+        shift.snapTo(0f)
     }
     return graphicsLayer {
         this.alpha = alpha.value

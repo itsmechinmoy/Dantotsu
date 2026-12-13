@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -94,6 +95,11 @@ private val InnerCorner = 4.dp
 private val CardSide = 16.dp
 private val CardGap = 2.dp
 private const val DisabledAlpha = 0.38f
+
+// Android TextViews pad the first and last line by the font's tallest glyphs; without it the two lines
+// of a row sit closer together than they did in the XML layout
+@Suppress("DEPRECATION")
+private val XmlTextPadding = PlatformTextStyle(includeFontPadding = true)
 
 internal val SemiBold14 = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
 
@@ -434,7 +440,7 @@ private fun RowTitle(row: Row, kind: Kind, context: android.content.Context, ove
         Text(
             row.titleText(context).toString(),
             color = MaterialTheme.colorScheme.onSurface,
-            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, platformStyle = XmlTextPadding),
             modifier = Modifier.alpha(contentAlpha),
         )
         val summary = rowSummary(row, kind, context, override)
@@ -442,7 +448,7 @@ private fun RowTitle(row: Row, kind: Kind, context: android.content.Context, ove
             Text(
                 summary.toString(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp, platformStyle = XmlTextPadding),
                 modifier = Modifier
                     .padding(top = 2.dp)
                     .alpha(contentAlpha),
@@ -670,6 +676,9 @@ private fun CustomRow(
     } }
     if (kind.inSection) {
         SectionCard(first, last, topMargin, flash = flash) { view() }
+    } else if (composed != null) {
+        // the account logins are not a card: they keep only their own 32dp padding, as before
+        view()
     } else {
         Box(Modifier.padding(start = CardSide, end = CardSide, top = 8.dp)) { view() }
     }

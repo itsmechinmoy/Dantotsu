@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import ani.dantotsu.ui.components.ListDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +62,7 @@ class ActivityFilterBottomSheet : ComposeBottomSheetFragment() {
                 style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
                 modifier = Modifier.padding(top = 4.dp),
             )
-            HorizontalDivider(Modifier.padding(vertical = 16.dp))
+            ListDivider(Modifier.padding(vertical = 16.dp))
             Text(
                 stringResource(R.string.filter_by_type),
                 color = MaterialTheme.colorScheme.onSurface,

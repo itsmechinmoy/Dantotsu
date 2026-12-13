@@ -302,7 +302,8 @@ private fun HomeHeader(state: HomeScreenState) {
                 drawRect(
                     Brush.verticalGradient(
                         listOf(background.copy(alpha = 0f), background),
-                        startY = -94.dp.toPx(), endY = size.height,
+                        // solid by the foot of the picture, or a taller header leaves a hard edge there
+                        startY = -94.dp.toPx(), endY = (216.dp + statusBar).toPx(),
                     )
                 )
             }

@@ -275,6 +275,11 @@ fun TrailerSection(trailerId: String, chrome: WebChromeClient) {
             AndroidView(
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        // must fill the box: a wrap-content WebView gives the page no height and shows nothing
+                        layoutParams = android.view.ViewGroup.LayoutParams(
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true

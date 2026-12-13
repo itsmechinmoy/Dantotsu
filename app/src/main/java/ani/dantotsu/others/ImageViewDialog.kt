@@ -1,5 +1,7 @@
 package ani.dantotsu.others
 
+import androidx.core.widget.NestedScrollView
+import android.widget.FrameLayout
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -120,41 +122,40 @@ class ImageViewDialog : ComposeBottomSheetFragment() {
         }
         val fade by animateFloatAsState(if (bitmap != null) 1f else 0f, tween(400), label = "imageFade")
 
+        // bottom_sheet_image: the page scrolls under the buttons, which stay pinned to the bottom
         SheetSurface(handle = false) {
-            Column(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
-                // bottom_sheet_image kept its handle closer to the edge than the other sheets
-                Box(
-                    Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally).size(width = 32.dp, height = 4.dp)
-                        .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary),
-                )
-                Text(
-                    title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 16.dp),
-                )
-                Box(
-                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(MaterialTheme.padding.medium),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    val viewRef = remember { arrayOfNulls<SubsamplingScaleImageView>(1) }
-                    AndroidView(
-                        factory = { ctx ->
-                            SubsamplingScaleImageView(ctx).apply {
-                                isFocusable = false
-                                viewRef[0] = this
-                            }
-                        },
-                        update = { view -> bitmap?.let { view.setImage(ImageSource.cachedBitmap(it)) } },
-                        onRelease = { it.recycle() },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).alpha(fade),
+            Box(Modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+                Column(Modifier.fillMaxWidth()) {
+                    // this sheet kept its handle closer to the edge than the other sheets
+                    Box(
+                        Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally).size(width = 32.dp, height = 4.dp)
+                            .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary),
                     )
-                    if (failed) Icon(painterResource(R.drawable.ic_round_heart_broken_24), stringResource(R.string.no_internet), tint = MaterialTheme.colorScheme.onSurface)
-                    else if (bitmap == null) CircularProgressIndicator()
+                    Text(
+                        title,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    )
+                    // A real NestedScrollView: the image view claims touches, so a Compose scroller never
+                    // saw drags that started on the page, and the sheet could not be swiped down.
+                    AndroidView(
+                        factory = { ctx -> createPageScroller(ctx) },
+                        update = { scroller ->
+                            val view = scroller.findViewById<SubsamplingScaleImageView>(R.id.bottomImageView)
+                            val loaded = bitmap
+                            if (loaded != null && !view.hasImage()) view.setImage(ImageSource.cachedBitmap(loaded))
+                        },
+                        onRelease = { it.findViewById<SubsamplingScaleImageView>(R.id.bottomImageView).recycle() },
+                        modifier = Modifier.weight(1f, fill = false).fillMaxWidth().alpha(if (bitmap == null) 1f else fade),
+                    )
                 }
+                if (failed) Icon(painterResource(R.drawable.ic_round_heart_broken_24), stringResource(R.string.no_internet), Modifier.align(Alignment.Center), tint = MaterialTheme.colorScheme.onSurface)
+                else if (bitmap == null) CircularProgressIndicator(Modifier.align(Alignment.Center))
                 Row(
                     Modifier
+                        .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
@@ -181,6 +182,22 @@ class ImageViewDialog : ComposeBottomSheetFragment() {
                 }
             }
         }
+    }
+
+    override val opensOverImmersiveScreen = true
+
+    private fun createPageScroller(ctx: Context): NestedScrollView = NestedScrollView(ctx).apply {
+        val density = ctx.resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+        val page = FrameLayout(ctx).apply { setPadding(pad, pad, pad, pad) }
+        val image = SubsamplingScaleImageView(ctx).apply {
+            id = R.id.bottomImageView
+            isFocusable = false
+            minimumHeight = (240 * density).toInt()
+        }
+        page.addView(image, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        // the 72dp bottom margin keeps the end of the page clear of the buttons
+        addView(page, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = (72 * density).toInt() })
     }
 
     @OptIn(ExperimentalFoundationApi::class)

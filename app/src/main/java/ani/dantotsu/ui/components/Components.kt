@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,12 +52,28 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.ViewCompat
+import androidx.core.view.doOnLayout
 import ani.dantotsu.BottomSheetDialogFragment
 import ani.dantotsu.loadImage
 import ani.dantotsu.ui.theme.DantotsuTheme
 
 /** A bottom sheet fragment whose content is Compose. Subclasses only write [Content]. */
 abstract class ComposeBottomSheetFragment : BottomSheetDialogFragment() {
+
+    /**
+     * Over the immersive readers the status bar hiding made Material slide the sheet in from the top of
+     * the screen. Sheets without a text field can turn that keyboard/insets animation off.
+     */
+    protected open val opensOverImmersiveScreen: Boolean get() = false
+
+    override fun onStart() {
+        super.onStart()
+        if (!opensOverImmersiveScreen) return
+        dialog?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            // the behaviour installs the callback during the first layout, so remove it after that
+            ?.doOnLayout { ViewCompat.setWindowInsetsAnimationCallback(it, null) }
+    }
 
     @Composable
     abstract fun Content()
@@ -97,10 +114,13 @@ fun cardViewColor(): Color = if (MaterialTheme.colorScheme.background.luminance(
 
 /** A remote or local image loaded with the app's Glide setup (headers, proxy URL, caching). */
 @Composable
-fun NetworkImage(url: String?, modifier: Modifier = Modifier, scaleType: ImageView.ScaleType = ImageView.ScaleType.CENTER_CROP) {
+fun NetworkImage(
+    url: String?, modifier: Modifier = Modifier, scaleType: ImageView.ScaleType = ImageView.ScaleType.CENTER_CROP,
+    size: Int = 0,
+) {
     AndroidView(
         factory = { ctx -> ImageView(ctx).apply { this.scaleType = scaleType } },
-        update = { it.loadImage(url) },
+        update = { it.loadImage(url, size) },
         // Compose does not clip embedded views, so a centre-cropped image would paint past its box
         modifier = modifier.clipToBounds(),
     )
@@ -219,4 +239,19 @@ fun startWithSharedImage(context: android.content.Context, intent: android.conte
             .makeSceneTransitionAnimation(activity, image, image.transitionName).toBundle()
     } else null
     context.startActivity(intent, options)
+}
+
+/** The 1dp line the XML layouts drew with `?android:attr/listDivider`, much fainter than a Material divider. */
+@Composable
+fun ListDivider(modifier: Modifier = Modifier) {
+    AndroidView(
+        factory = { ctx ->
+            android.view.View(ctx).apply {
+                val attrs = ctx.obtainStyledAttributes(intArrayOf(android.R.attr.listDivider))
+                background = attrs.getDrawable(0)
+                attrs.recycle()
+            }
+        },
+        modifier = modifier.fillMaxWidth().height(1.dp),
+    )
 }

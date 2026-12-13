@@ -1,5 +1,8 @@
 package ani.dantotsu.profile
 
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.foundation.shape.GenericShape
 import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -39,6 +42,8 @@ import ani.dantotsu.R
 import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.theme.PoppinsFamily
 
+private val OvalShape = GenericShape { size, _ -> addOval(Rect(0f, 0f, size.width, size.height)) }
+
 /** A circular avatar with its name below and optional list status / score / progress lines. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -59,18 +64,22 @@ fun UserGridCard(
         ) {
             NetworkImage(avatar, Modifier.fillMaxSize())
             if (score != null) {
+                // drawable/score and user_score: an oval, so the badge has a domed top inside the round avatar
                 Row(
                     Modifier.width(80.dp)
                         .background(
-                            if (score == 0.0) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary,
-                            RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
+                            if (score == 0.0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary,
+                            OvalShape,
                         ).padding(start = 8.dp, end = 6.dp, top = 2.dp),
                     horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
                         score.toString(), color = MaterialTheme.colorScheme.onPrimary,
-                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp),
-                        modifier = Modifier.padding(end = 4.dp),
+                        style = TextStyle(
+                            fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                            platformStyle = @Suppress("DEPRECATION") PlatformTextStyle(includeFontPadding = true),
+                        ),
+                        modifier = Modifier.padding(start = 6.dp),
                     )
                     Icon(painterResource(R.drawable.ic_round_star_24), null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(12.dp))
                 }

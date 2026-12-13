@@ -126,4 +126,6 @@
     <item name="mediaViewPager" type="id" />
     <item name="mediaViewPagerContainer" type="id" />
     <item name="bg" type="id" />
+    <item name="extensionsViewPager" type="id" />
+    <item name="bottomImageView" type="id" />
 </resources>

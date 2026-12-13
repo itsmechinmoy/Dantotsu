@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.layout.layout
 import ani.dantotsu.ui.theme.padding
 import android.widget.ImageView
+import com.bumptech.glide.request.target.Target
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -136,7 +137,8 @@ fun MediaPageCard(
                     Box(Modifier.height(48.dp))
                     Box(Modifier.padding(horizontal = 24.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         if (logo != null) {
-                            NetworkImage(logo, Modifier.heightIn(max = 68.dp).widthIn(max = 320.dp), ImageView.ScaleType.FIT_CENTER)
+                            // decoded at full size and given a fixed box, or a reused view could ask for a tiny one
+                            NetworkImage(logo, Modifier.widthIn(max = 320.dp).fillMaxWidth().height(68.dp), ImageView.ScaleType.FIT_CENTER, Target.SIZE_ORIGINAL)
                         } else {
                             Text(
                                 media.userPreferredName, color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,
@@ -199,7 +201,7 @@ fun MediaPageSmallCard(
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.BottomStart) {
                         if (logo != null) {
                             Column {
-                                NetworkImage(logo, Modifier.fillMaxWidth().heightIn(max = 105.dp), ImageView.ScaleType.FIT_START)
+                                NetworkImage(logo, Modifier.fillMaxWidth().heightIn(max = 105.dp), ImageView.ScaleType.FIT_START, Target.SIZE_ORIGINAL)
                                 if (synopsis != null) Text(
                                     synopsis, color = MaterialTheme.colorScheme.onBackground, fontSize = 10.5.sp,
                                     maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp).alpha(0.72f),

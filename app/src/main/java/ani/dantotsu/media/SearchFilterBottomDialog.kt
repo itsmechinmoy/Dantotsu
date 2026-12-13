@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import ani.dantotsu.ui.components.DropdownLabel
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.HorizontalDivider
+import ani.dantotsu.ui.components.ListDivider
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -209,7 +209,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
                         ChipSection(stringResource(R.string.tags), Anilist.tags?.get(result.isAdult) ?: listOf(), selectedTags, exTags, tagGrid, { tagGrid = it }, tick) { tick++ }
                     }
                 }
-                HorizontalDivider()
+                ListDivider()
                 // both were outlined buttons with a primaryContainer stroke
                 Row(Modifier.fillMaxWidth()) {
                     listOf<Pair<Int, () -> Unit>>(R.string.cancel to { dismiss() }, R.string.apply to { commit(true) }).forEach { (label, action) ->

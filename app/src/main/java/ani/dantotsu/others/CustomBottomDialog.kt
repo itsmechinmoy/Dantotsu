@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
+import ani.dantotsu.ui.components.ListDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -97,7 +97,7 @@ open class CustomBottomDialog : ComposeBottomSheetFragment() {
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp),
                     modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
                 )
-                HorizontalDivider()
+                ListDivider()
                 Column(Modifier.fillMaxWidth().padding(horizontal = (horizontalMarginDp ?: 32).dp)) {
                     viewList.forEach { child ->
                         AndroidView(
@@ -106,7 +106,7 @@ open class CustomBottomDialog : ComposeBottomSheetFragment() {
                         )
                     }
                 }
-                HorizontalDivider()
+                ListDivider()
                 checkText?.let { text ->
                     Row(
                         Modifier

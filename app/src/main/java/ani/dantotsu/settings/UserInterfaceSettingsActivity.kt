@@ -9,7 +9,7 @@ import ani.dantotsu.initActivity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.Composable
-import androidx.compose.material3.HorizontalDivider
+import ani.dantotsu.ui.components.ListDivider
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.clickable
 import androidx.activity.compose.setContent
@@ -84,7 +84,7 @@ private fun InterfaceSettingsPage(activity: AppCompatActivity) {
             PrefManager.setVal(PrefName.ShowNotificationRedDot, !it)
         }
         Spacer(Modifier.height(8.dp))
-        HorizontalDivider(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
+        ListDivider(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
         Row(
             Modifier.fillMaxWidth().height(64.dp).clickable { UserInterfaceScreen.showHomeLayoutDialog(activity) }.padding(horizontal = 32.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -96,7 +96,7 @@ private fun InterfaceSettingsPage(activity: AppCompatActivity) {
                 modifier = Modifier.weight(1f).padding(start = 16.dp),
             )
         }
-        HorizontalDivider(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
+        ListDivider(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
         Toggle(PrefName.SmallView, R.string.small_view, R.drawable.ic_round_art_track_24, restart)
         Toggle(PrefName.CarouselClearLogo, R.string.carousel_clearlogo, R.drawable.ic_round_auto_awesome_24, restart)
         Toggle(PrefName.HideSpoilerTags, R.string.hide_spoiler_tags, R.drawable.format_spoiler_24)

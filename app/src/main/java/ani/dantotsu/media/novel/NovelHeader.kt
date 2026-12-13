@@ -32,7 +32,7 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import ani.dantotsu.ui.components.ListDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -151,7 +151,7 @@ fun NovelHeader(ui: NovelHeaderUi) {
                 }
             }
         }
-        if (ui.showDivider) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
+        if (ui.showDivider) ListDivider(Modifier.padding(horizontal = 16.dp))
         if (ui.showSearch) SearchBox(ui)
         if (ui.progressVisible) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
