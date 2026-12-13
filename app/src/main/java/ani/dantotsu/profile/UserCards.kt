@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,6 +26,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
@@ -107,20 +107,40 @@ fun UserBannerCard(
     onChipClick: () -> Unit,
     onClick: () -> Unit,
 ) {
+    // item_follower: 90dp nav-colour card, the banner under a gradient rising from nav_bg
     Box(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).height(90.dp).clip(RoundedCornerShape(24.dp))
+        Modifier.fillMaxWidth().padding(top = 16.dp).height(90.dp).clip(RoundedCornerShape(24.dp))
+            .background(colorResource(R.color.bg_white))
             .combinedClickable(onClick = onClick),
     ) {
         NetworkImage(banner, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent))))
-        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(64.dp).clip(CircleShape)) { NetworkImage(avatar, Modifier.fillMaxSize()) }
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(colorResource(R.color.nav_bg_inv), colorResource(R.color.nav_bg)))
+            )
+        )
+        Box(Modifier.align(Alignment.CenterStart).padding(start = 16.dp).size(64.dp).clip(CircleShape)) {
+            NetworkImage(avatar, Modifier.fillMaxSize())
+        }
+        Row(Modifier.fillMaxSize().padding(start = 100.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                name, color = Color.White, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = 16.dp),
+                name, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 18.sp),
+                modifier = Modifier.weight(1f),
             )
             if (chip != null) {
-                AssistChip(onClick = onChipClick, label = { Text(chip, fontSize = 10.sp) })
+                Box(
+                    Modifier.padding(start = 8.dp).height(24.dp).clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.onPrimary)
+                        .combinedClickable(onClick = onChipClick)
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        chip, color = MaterialTheme.colorScheme.primary,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp),
+                    )
+                }
             }
         }
     }

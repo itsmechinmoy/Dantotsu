@@ -118,7 +118,7 @@ class NovelDictionaryDialog : ComposeBottomSheetFragment() {
                                 meaning.partOfSpeech.replaceFirstChar { it.uppercase() },
                                 color = Color(0x80FFFFFF),
                                 style = TextStyle(
-                                    fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, fontSize = 13.sp
+                                    fontFamily = ani.dantotsu.ui.theme.PoppinsFamily,fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic, fontSize = 13.sp
                                 ),
                                 modifier = Modifier.padding(top = px(16), bottom = px(4)),
                             )
@@ -126,14 +126,14 @@ class NovelDictionaryDialog : ComposeBottomSheetFragment() {
                                 Text(
                                     "${idx + 1}. $def",
                                     color = Color.White,
-                                    style = TextStyle(fontSize = 14.sp),
+                                    style = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontSize = 14.sp),
                                     modifier = Modifier.padding(top = px(4), bottom = px(2)),
                                 )
                                 if (ex != null) {
                                     Text(
                                         "   \"$ex\"",
                                         color = Color(0xA0FFFFFF),
-                                        style = TextStyle(fontStyle = FontStyle.Italic, fontSize = 12.sp),
+                                        style = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontStyle = FontStyle.Italic, fontSize = 12.sp),
                                         modifier = Modifier.padding(bottom = px(6)),
                                     )
                                 }

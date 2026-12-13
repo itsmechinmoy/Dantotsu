@@ -170,7 +170,7 @@ fun SourceHeader(ui: SourceHeaderUi) {
                         } else null,
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = MaterialTheme.colorScheme.surface,
-                            selectedContainerColor = MaterialTheme.colorScheme.surface,
+                            selectedContainerColor = androidx.compose.ui.res.colorResource(R.color.chip),
                             labelColor = onBackground, selectedLabelColor = onBackground, selectedLeadingIconColor = onBackground,
                         ),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),

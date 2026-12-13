@@ -109,8 +109,8 @@ private fun Toolbar(ui: CommentsUi) {
             val shape = RoundedCornerShape(16.dp)
             val badgeModifier = when (ui.badgeStyle) {
                 BadgeStyle.FILTERED -> Modifier.background(MaterialTheme.colorScheme.primary, shape)
-                BadgeStyle.AUTO -> Modifier.border(BorderStroke(1.dp, Color.White), shape)
-                BadgeStyle.IDLE -> Modifier.alpha(0.33f).border(BorderStroke(1.dp, Color.White), shape)
+                BadgeStyle.AUTO -> Modifier.border(BorderStroke(1.dp, onBackground), shape)
+                BadgeStyle.IDLE -> Modifier.alpha(0.33f).border(BorderStroke(1.dp, onBackground), shape)
             }
             Text(
                 text,

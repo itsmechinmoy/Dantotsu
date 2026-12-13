@@ -130,7 +130,7 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                         Text(
                             label,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (enabled) 1f else 0.5f),
-                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
                             modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 12.dp),
                         )
                     }
@@ -208,7 +208,7 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                         style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
                     )
                     Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("00:00", color = Color(0xFFB9BBBE), style = TextStyle(fontSize = 12.sp))
+                        Text("00:00", color = Color(0xFFB9BBBE), style = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontSize = 12.sp))
                         LinearProgressIndicator(
                             progress = { 0.3f },
                             color = Color(0xFFB9BBBE),
@@ -218,7 +218,7 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                             drawStopIndicator = {},
                             modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                         )
-                        Text("24:00", color = Color(0xFFB9BBBE), style = TextStyle(fontSize = 12.sp))
+                        Text("24:00", color = Color(0xFFB9BBBE), style = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontSize = 12.sp))
                     }
                 }
             }

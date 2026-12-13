@@ -97,7 +97,7 @@ fun InfoRow(
     val click = if (onClick != null || onLongClick != null) {
         Modifier.combinedClickable(onClick = { onClick?.invoke() }, onLongClick = onLongClick)
     } else Modifier
-    val labelStyle = TextStyle(fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    val labelStyle = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
     val valueStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
     val valueColor = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     if (stacked) {
@@ -130,7 +130,7 @@ fun SubDubInfoRow(sub: Int, dub: Int) {
     Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(
             stringResource(R.string.sub_dub_label), color = color,
-            style = TextStyle(fontWeight = FontWeight.Bold, fontSize = 14.sp), modifier = Modifier.weight(1f).alpha(0.58f),
+            style = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp), modifier = Modifier.weight(1f).alpha(0.58f),
         )
         if (sub > 0) Count(R.drawable.ic_sub_cc_outline_24, sub)
         if (sub > 0 && dub > 0) Text("|", color = color, style = value, modifier = Modifier.padding(horizontal = 8.dp).alpha(0.45f))

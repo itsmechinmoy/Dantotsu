@@ -121,7 +121,7 @@ class WatchRoomBottomSheet : ComposeBottomSheetFragment() {
                     if (!mediaTitle.isNullOrBlank()) "Start a room and play an episode to watch $mediaTitle together."
                     else "Start a Syncplay room so friends can watch together."
             },
-            color = onSurface, style = TextStyle(fontSize = 13.sp),
+            color = onSurface, style = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontSize = 13.sp),
             modifier = Modifier.padding(top = 4.dp).alpha(0.78f),
         )
     }
@@ -209,7 +209,7 @@ class WatchRoomBottomSheet : ComposeBottomSheetFragment() {
                     }
                 }.ifBlank { st.username }
                 Text(
-                    "In room: $memberNames", color = onSurface, style = TextStyle(fontSize = 12.sp),
+                    "In room: $memberNames", color = onSurface, style = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontSize = 12.sp),
                     modifier = Modifier.padding(top = 10.dp).alpha(0.8f),
                 )
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

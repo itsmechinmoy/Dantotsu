@@ -340,7 +340,7 @@ private fun NovelCoverCard(
     var expanded by remember(novel.link) { mutableStateOf(false) }
     val onSurface = MaterialTheme.colorScheme.onSurface
     val bold = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 15.sp)
-    val dim = TextStyle(fontSize = 14.sp, lineHeight = 16.sp)
+    val dim = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontSize = 14.sp, lineHeight = 16.sp)
     Column(
         Modifier.fillMaxWidth().padding(Dp(8f)).clip(RoundedCornerShape(Dp(16f)))
             .background(colorResource(R.color.nav_bg))

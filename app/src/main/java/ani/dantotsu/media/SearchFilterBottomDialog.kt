@@ -288,12 +288,14 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
         tick.let {}
         val isSel = name in selected
         val isEx = name in excluded
+        // item_chip: surface with a primary-container outline, @color/chip when picked, a close icon when excluded
         Surface(
             shape = RoundedCornerShape(8.dp),
-            color = if (isSel) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+            color = if (isSel) androidx.compose.ui.res.colorResource(R.color.chip) else MaterialTheme.colorScheme.surface,
             modifier = Modifier
-                .padding(horizontal = 4.dp)
-                .border(1.dp, if (isEx) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+                .padding(horizontal = 4.dp, vertical = 4.dp)
+                .height(32.dp)
+                .border(1.dp, MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
                 .combinedClickable(
                     onClick = {
                         if (isSel) {
@@ -311,11 +313,19 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
                     },
                 ),
         ) {
-            Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
                 Text(
-                    if (isEx) "$name  ✕" else name,
-                    color = if (isEx) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
+                    name,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                )
+                if (isEx) Icon(
+                    painterResource(R.drawable.ic_round_close_24), null, tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(start = 4.dp).size(18.dp),
                 )
             }
         }

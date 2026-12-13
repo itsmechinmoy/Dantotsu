@@ -162,7 +162,17 @@ fun NovelHeader(ui: NovelHeaderUi) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 itemsIndexed(ui.chipLabels) { index, label ->
-                    FilterChip(ui.chipSelected == index, { ui.chipSelected = index; ui.onChip(index) }, { Text(label, fontSize = 14.sp) })
+                    FilterChip(
+                        ui.chipSelected == index, { ui.chipSelected = index; ui.onChip(index) },
+                        { Text(label, fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
+                        colors = androidx.compose.material3.FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            selectedContainerColor = androidx.compose.ui.res.colorResource(ani.dantotsu.R.color.chip),
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedLabelColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+                    )
                 }
             }
         }

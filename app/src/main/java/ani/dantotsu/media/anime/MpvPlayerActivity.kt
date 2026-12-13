@@ -1187,7 +1187,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         dialog.setContentView(composeDialogView {
             var currentTime by remember { mutableIntStateOf(initialTime.coerceIn(0, 120)) }
             val secondary = MaterialTheme.colorScheme.secondary
-            val medium = TextStyle(fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val medium = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Column(Modifier.width(500.dp)) {
                 Row(Modifier.padding(start = 24.dp, top = 16.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(getString(R.string.skip_time), style = medium, modifier = Modifier.weight(1f))
