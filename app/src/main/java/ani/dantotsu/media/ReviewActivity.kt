@@ -84,7 +84,7 @@ class ReviewActivity : AppCompatActivity() {
                         }
                     }
                     Box(Modifier.fillMaxSize()) {
-                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp)) {
+                        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
                             itemsIndexed(reviews, key = { _, r -> r.id }) { _, review -> ReviewCard(review) }
                         }
                         if (loading || loadingMore) {

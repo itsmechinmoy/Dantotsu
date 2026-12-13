@@ -1,5 +1,6 @@
 package ani.dantotsu.forum
 
+import androidx.compose.material3.FilterChipDefaults
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -123,6 +124,14 @@ class ForumActivity : AppCompatActivity() {
                                         onClick = { selectedCategoryId = id; loadThreads(true) },
                                         label = { Text(name) },
                                         shape = androidx.compose.foundation.shape.CircleShape,
+                                        // Chip.Choice: a filled grey pill, tinted primary when chosen
+                                        border = null,
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                            labelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.87f),
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
+                                            selectedLabelColor = MaterialTheme.colorScheme.primary,
+                                        ),
                                     )
                                 }
                             }

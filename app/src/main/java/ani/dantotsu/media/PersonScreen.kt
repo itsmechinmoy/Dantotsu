@@ -158,7 +158,7 @@ fun PersonScreen(
                         Text(
                             title ?: "", color = onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                            modifier = Modifier.weight(1f).padding(start = 24.dp).basicMarquee(),
+                            modifier = Modifier.weight(1f).padding(start = 24.dp).basicMarquee(iterations = Int.MAX_VALUE),
                         )
                         if (showFav) {
                             Icon(

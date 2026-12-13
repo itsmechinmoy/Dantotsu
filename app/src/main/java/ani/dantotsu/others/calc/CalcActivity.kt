@@ -105,9 +105,9 @@ class CalcActivity : AppCompatActivity() {
         Column(modifier) {
             Readout(display, 48, mainLines, margin, RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
             Box(Modifier.height(2.dp))
-            Readout(AnnotatedString(binary), 28, 2, margin, RectangleShape)
+            Readout(AnnotatedString(binary), 48, 2, margin, RectangleShape)
             Box(Modifier.height(2.dp))
-            Readout(AnnotatedString(hex), 28, 2, margin, RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))
+            Readout(AnnotatedString(hex), 48, 2, margin, RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp))
         }
     }
 

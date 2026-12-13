@@ -166,7 +166,7 @@ class MediaListViewActivity : AppCompatActivity() {
             Icon(
                 painterResource(R.drawable.ic_round_grid_view_24), null,
                 tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.alpha(if (mode != 1) 1f else 0.33f).clickable { onMode(0) }.padding(MaterialTheme.padding.small).padding(end = 16.dp),
+                modifier = Modifier.alpha(if (mode != 1) 1f else 0.33f).clickable { onMode(0) }.padding(MaterialTheme.padding.small).padding(end = 24.dp),
             )
         }
     }
