@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.zoomEntrance
 import androidx.compose.foundation.lazy.rememberLazyListState
 import ani.dantotsu.ui.components.fadingEdges
 import android.os.Bundle
@@ -210,6 +211,7 @@ class FAQActivity : AppCompatActivity() {
     private fun FaqRow(icon: Int, question: String, onClick: () -> Unit) {
         Row(
             Modifier
+                .zoomEntrance()
                 .fillMaxWidth()
                 .height(64.dp)
                 .clickable(onClick = onClick)

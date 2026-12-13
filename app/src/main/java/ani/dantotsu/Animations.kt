@@ -222,3 +222,37 @@ suspend fun View.pop() {
     }
     delay(100.milliseconds)
 }
+
+/** The Compose form of [setAnimation]: a list row grows into place as it appears. */
+@Composable
+fun Modifier.zoomEntrance(): Modifier {
+    if (!remember { PrefManager.getVal<Boolean>(PrefName.LayoutAnimations) }) return this
+    val speed = remember { PrefManager.getVal<Float>(PrefName.AnimationSpeed) }
+    val scale = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        val overshoot = OvershootInterpolator(1.4f)
+        scale.animateTo(1f, tween((150 * speed).toInt(), easing = Easing { overshoot.getInterpolation(it) }))
+    }
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
+/** anim/bounce_zoom: replayed each time [trigger] changes. */
+@Composable
+fun Modifier.bounceZoom(trigger: Any?): Modifier {
+    val scale = remember { Animatable(1f) }
+    var previous by remember { mutableStateOf(trigger) }
+    LaunchedEffect(trigger) {
+        if (previous == trigger) return@LaunchedEffect
+        previous = trigger
+        val overshoot = OvershootInterpolator()
+        scale.snapTo(0.3f)
+        scale.animateTo(1f, tween(1000, easing = Easing { overshoot.getInterpolation(it) }))
+    }
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}

@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.zoomEntrance
 import androidx.compose.foundation.lazy.rememberLazyListState
 import ani.dantotsu.ui.components.fadingEdges
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -93,6 +94,7 @@ internal fun PeopleSheet(title: Int, people: List<Developer>?, loading: Boolean)
 private fun DeveloperCard(dev: Developer) {
     Row(
         Modifier
+            .zoomEntrance()
             .fillMaxWidth()
             .padding(MaterialTheme.padding.small)
             .clip(RoundedCornerShape(16.dp))

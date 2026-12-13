@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.bounceZoom
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.heightIn
 import ani.dantotsu.ui.theme.padding
@@ -345,7 +346,7 @@ class SettingsAccountActivity : SettingsScreenActivity() {
                 trailing = {
                     Image(
                         painterResource(statusIcon), getString(R.string.discord_rich_presence),
-                        modifier = Modifier.padding(MaterialTheme.padding.medium).size(24.dp).combinedClickableStatus(
+                        modifier = Modifier.padding(MaterialTheme.padding.medium).size(24.dp).bounceZoom(status).combinedClickableStatus(
                             onClick = {
                                 val next = when (status) {
                                     "online" -> "idle"

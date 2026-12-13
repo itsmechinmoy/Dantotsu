@@ -1,5 +1,6 @@
 package ani.dantotsu.settings.rows
 
+import ani.dantotsu.zoomEntrance
 import androidx.compose.foundation.lazy.rememberLazyListState
 import ani.dantotsu.ui.components.fadingEdges
 import ani.dantotsu.ui.theme.padding
@@ -283,6 +284,7 @@ private fun EmptyResults() {
 private fun SearchResultRow(item: SearchableSetting, onClick: () -> Unit) {
     Row(
         Modifier
+            .zoomEntrance()
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .heightIn(min = 72.dp)

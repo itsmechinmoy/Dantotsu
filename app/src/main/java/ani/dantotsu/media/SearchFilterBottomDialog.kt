@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.bounceZoom
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import ani.dantotsu.ui.components.DropdownLabel
@@ -132,6 +133,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
         var tick by rememberSaveable { mutableIntStateOf(0) }
         // the old reset button sat rotated by half a turn
         val spin = remember { Animatable(180f) }
+        var fullResets by remember { mutableIntStateOf(0) }
         val scope = rememberCoroutineScope()
 
         fun reset() {
@@ -183,6 +185,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
                             reset()
                         },
                         onFullReset = {
+                            fullResets++
                             scope.launch { spin.snapTo(180f); spin.animateTo(540f, tween(500)) }
                             scope.launch {
                                 reset()
@@ -192,6 +195,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
                             }
                         },
                         spin = spin,
+                        fullResets = fullResets,
                         onCountry = { country = it; result.countryOfOrigin = it },
                         onSort = { sort = it; result.sort = it },
                     )
@@ -237,11 +241,11 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
     @Composable
     private fun FilterHeader(
         anilist: Boolean, country: String?, sort: String?,
-        onReset: () -> Unit, onFullReset: () -> Unit, spin: Animatable<Float, *>,
+        onReset: () -> Unit, onFullReset: () -> Unit, spin: Animatable<Float, *>, fullResets: Int,
         onCountry: (String?) -> Unit, onSort: (String?) -> Unit,
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 17.dp, top = 17.dp, end = 17.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            ClickIcon(R.drawable.ic_round_reset_star_24, Modifier.graphicsLayer { rotationZ = spin.value }, onLongClick = onFullReset, onClick = onReset)
+            ClickIcon(R.drawable.ic_round_reset_star_24, Modifier.graphicsLayer { rotationZ = spin.value }.bounceZoom(fullResets), onLongClick = onFullReset, onClick = onReset)
             Text(
                 stringResource(R.string.filter),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -345,7 +349,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
         var open by rememberSaveable { mutableStateOf(false) }
         Box {
             Box(Modifier.size(size.dp).clickable { open = true }, contentAlignment = Alignment.Center) {
-                Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxSize())
+                Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxSize().bounceZoom(icon))
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { (name, value) ->
