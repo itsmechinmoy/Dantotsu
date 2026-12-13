@@ -1,5 +1,6 @@
 package ani.dantotsu.media.anime
 
+import androidx.compose.ui.draw.clipToBounds
 import ani.dantotsu.ui.components.cardViewColor
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.alpha
@@ -111,7 +112,8 @@ fun SelectorSheet(ui: SelectorUi, newRecycler: () -> RecyclerView) {
             }
             AndroidView(
                 factory = { newRecycler().also { ui.recycler = it } },
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                // Compose does not clip embedded views: scrolled rows painted over the title above
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false).clipToBounds(),
             )
             if (ui.progress) {
                 Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
