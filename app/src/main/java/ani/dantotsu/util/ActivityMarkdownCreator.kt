@@ -412,7 +412,7 @@ class ActivityMarkdownCreator : AppCompatActivity() {
                         Box(Modifier.weight(1f))
                         if (showPrivate) {
                             Checkbox(privateChecked, { privateChecked = it; data.isPrivate = it })
-                            Text(getString(R.string.private_mode), color = onBackground, modifier = Modifier.padding(end = 8.dp))
+                            Text(getString(R.string.private_mode), color = onBackground, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 8.dp))
                         }
                         Checkbox(previewing, {
                             previewing = it
@@ -420,7 +420,7 @@ class ActivityMarkdownCreator : AppCompatActivity() {
                             previewMarkdown(it)
                             toast(if (it) "Preview enabled" else "Preview disabled")
                         })
-                        Text(getString(R.string.preview), color = onBackground, modifier = Modifier.padding(end = 8.dp))
+                        Text(getString(R.string.preview), color = onBackground, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 8.dp))
                         Icon(
                             painterResource(R.drawable.ic_round_send_24), null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(end = 12.dp).size(32.dp).clickable {
@@ -428,63 +428,24 @@ class ActivityMarkdownCreator : AppCompatActivity() {
                             },
                         )
                     }
-                    Column(Modifier.weight(1f).fillMaxWidth().padding(16.dp)) {
-                        if (type == "thread") {
-                            OutlinedTextField(
-                                threadTitle, { threadTitle = it }, singleLine = true,
-                                label = { Text(getString(R.string.thread_title)) },
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                            )
-                            var open by rememberSaveable { mutableStateOf(false) }
-                            Box(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-                                OutlinedTextField(
-                                    FORUM_CATEGORIES.find { it.first == threadCategoryId }?.second ?: "", {}, readOnly = true,
-                                    label = { Text(getString(R.string.forum_category)) },
-                                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                Box(Modifier.matchParentSizeClickable { open = true })
-                                DropdownMenu(open, { open = false }) {
-                                    FORUM_CATEGORIES.forEach { (id, name) ->
-                                        DropdownMenuItem(text = { Text(name) }, onClick = { threadCategoryId = id; open = false })
-                                    }
-                                }
+                    // one scroller for the fields and the text box, as in the XML, so they move together
+                    AndroidView(
+                        factory = { ctx ->
+                            android.widget.ScrollView(ctx).apply {
+                                isFillViewport = true
+                                addView(android.widget.LinearLayout(ctx).apply {
+                                    orientation = android.widget.LinearLayout.VERTICAL
+                                    setPadding(16f.px, 16f.px, 16f.px, 16f.px)
+                                    addView(androidx.compose.ui.platform.ComposeView(ctx).apply {
+                                        setContent { DantotsuTheme { TypeFields() } }
+                                    }, android.widget.LinearLayout.LayoutParams(-1, -2))
+                                    addView(editText, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+                                    addView(previewView, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+                                })
                             }
-                        }
-                        if (type == "review") {
-                            OutlinedTextField(
-                                reviewSummary, { reviewSummary = it.take(120) }, singleLine = true,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                                supportingText = { Text("${reviewSummary.length}/120", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End) },
-                                label = { Text(getString(R.string.review_summary)) },
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                            )
-                            OutlinedTextField(
-                                reviewScore, { reviewScore = it.take(3) }, singleLine = true,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                label = { Text(getString(R.string.review_score)) },
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                            )
-                            Text(
-                                "Review body: $bodyLength / 2200 min characters", color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontSize = 12.sp), modifier = Modifier.padding(bottom = 12.dp),
-                            )
-                        }
-                        AndroidView(
-                            factory = { ctx ->
-                                android.widget.ScrollView(ctx).apply {
-                                    addView(android.widget.LinearLayout(ctx).apply {
-                                        orientation = android.widget.LinearLayout.VERTICAL
-                                        addView(editText, android.widget.LinearLayout.LayoutParams(-1, -2))
-                                        addView(previewView, android.widget.LinearLayout.LayoutParams(-1, -2))
-                                    })
-                                }
-                            },
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                        )
-                    }
+                        },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                    )
                     val formats = MarkdownFormat.entries.filter { it.iconRes != 0 }
                     Column(Modifier.fillMaxWidth().padding(horizontal = 13.dp).padding(8.dp)) {
                         listOf(formats.take(7), formats.drop(7)).forEach { row ->
@@ -503,6 +464,62 @@ class ActivityMarkdownCreator : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /** The thread title and category, or the review summary, score and length counter. */
+    @Composable
+    private fun TypeFields() {
+        Column(Modifier.fillMaxWidth()) {
+            if (type == "thread") ThreadFields()
+            if (type == "review") ReviewFields()
+        }
+    }
+
+    @Composable
+    private fun ThreadFields() {
+        OutlinedTextField(
+            threadTitle, { threadTitle = it }, singleLine = true,
+            label = { Text(getString(R.string.thread_title)) },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        )
+        var open by rememberSaveable { mutableStateOf(false) }
+        Box(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            OutlinedTextField(
+                FORUM_CATEGORIES.find { it.first == threadCategoryId }?.second ?: "", {}, readOnly = true,
+                label = { Text(getString(R.string.forum_category)) },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Box(Modifier.matchParentSizeClickable { open = true })
+            DropdownMenu(open, { open = false }) {
+                FORUM_CATEGORIES.forEach { (id, name) ->
+                    DropdownMenuItem(text = { Text(name) }, onClick = { threadCategoryId = id; open = false })
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun ReviewFields() {
+        OutlinedTextField(
+            reviewSummary, { reviewSummary = it.take(120) }, singleLine = true,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            supportingText = { Text("${reviewSummary.length}/120", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End) },
+            label = { Text(getString(R.string.review_summary)) },
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        )
+        OutlinedTextField(
+            reviewScore, { reviewScore = it.take(3) }, singleLine = true,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            label = { Text(getString(R.string.review_score)) },
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        )
+        Text(
+            "Review body: $bodyLength / 2200 min characters", color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontSize = 12.sp), modifier = Modifier.padding(bottom = 12.dp),
+        )
     }
 
     private fun Modifier.matchParentSizeClickable(onClick: () -> Unit): Modifier =

@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import androidx.compose.foundation.layout.Spacer
 import ani.dantotsu.ui.components.switchColors
 import ani.dantotsu.ui.components.SwitchLine
 import ani.dantotsu.ui.theme.DantotsuTheme
@@ -77,11 +78,13 @@ private fun InterfaceSettingsPage(activity: AppCompatActivity) {
         val restart = { _: Boolean -> activity.restartApp() }
         SectionTitle(stringResource(R.string.app))
         Toggle(PrefName.ImmersiveMode, R.string.immersive_mode, R.drawable.ic_round_fullscreen_24, restart)
+        Spacer(Modifier.height(8.dp))
         var hideDot by remember { mutableStateOf(!PrefManager.getVal<Boolean>(PrefName.ShowNotificationRedDot)) }
         SwitchLine(stringResource(R.string.hide_notification_dot), R.drawable.ic_round_notifications_active_24, hideDot, height = 64) {
             hideDot = it
             PrefManager.setVal(PrefName.ShowNotificationRedDot, !it)
         }
+        Spacer(Modifier.height(8.dp))
         HorizontalDivider(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp))
         Row(
             Modifier.fillMaxWidth().height(64.dp).clickable { UserInterfaceScreen.showHomeLayoutDialog(activity) }.padding(horizontal = 32.dp),
@@ -109,6 +112,7 @@ private fun InterfaceSettingsPage(activity: AppCompatActivity) {
         Toggle(PrefName.TrailerBanner, R.string.trailer_banner, R.drawable.ic_round_play_circle_24)
         Toggle(PrefName.LayoutAnimations, R.string.layout_animations, R.drawable.ic_round_animation_24, restart)
         Toggle(PrefName.TrendingScroller, R.string.trending_scroller, R.drawable.trail_length_short)
+        Spacer(Modifier.height(8.dp))
         IconLabel(stringResource(R.string.animation_speed), R.drawable.ic_round_slow_motion_video_24)
         SettingsSlider(UserInterfaceScreen.speedPosition(), 0f, 2f, 0.25f) {
             UserInterfaceScreen.setSpeed(it)

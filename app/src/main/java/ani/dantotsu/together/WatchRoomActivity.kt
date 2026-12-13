@@ -1,9 +1,10 @@
 package ani.dantotsu.together
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.alpha
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ButtonDefaults
@@ -194,7 +195,8 @@ class WatchRoomActivity : AppCompatActivity() {
             OutlinedTextField(roomInput, { roomInput = it }, label = { Text("Room Code or Invite Link") }, singleLine = true, modifier = Modifier.weight(1f))
             FilledTonalButton(
                 onClick = { roomInput = WatchRoomManager.generateRandomRoomName() },
-                modifier = Modifier.padding(start = 8.dp).height(52.dp),
+                // 52dp less the insets a MaterialButton keeps above and below
+                modifier = Modifier.padding(start = 8.dp).height(52.dp).padding(vertical = 6.dp),
             ) { Text("Random") }
         }
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -308,14 +310,17 @@ class WatchRoomActivity : AppCompatActivity() {
                 keyboardActions = KeyboardActions(onSend = { submitChat() }),
                 modifier = Modifier.weight(1f),
             )
-            IconButton(
-                onClick = { submitChat() },
-                colors = IconButtonDefaults.iconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                ),
-                modifier = Modifier.padding(start = 8.dp).size(46.dp),
-            ) { Icon(painterResource(R.drawable.ic_round_send_24), stringResource(R.string.send)) }
+            // the old send button was a 46dp rounded square, not a circle
+            Box(
+                Modifier.padding(start = 8.dp).size(46.dp).clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer).clickable { submitChat() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_round_send_24), stringResource(R.string.send),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
         }
     }
 

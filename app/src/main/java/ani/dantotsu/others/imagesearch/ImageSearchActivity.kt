@@ -140,7 +140,8 @@ class ImageSearchActivity : AppCompatActivity() {
                             .align(Alignment.BottomEnd)
                             .padding(MaterialTheme.padding.medium)
                             .padding(bottom = (navBarHeight / density).dp)
-                            .height(64.dp),
+                            .height(64.dp)
+                            .padding(vertical = 6.dp),
                     ) {
                         Icon(painterResource(R.drawable.ic_round_image_search_24), contentDescription = null)
                         Text(

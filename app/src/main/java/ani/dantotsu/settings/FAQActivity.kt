@@ -200,7 +200,8 @@ class FAQActivity : AppCompatActivity() {
                 stringResource(R.string.faq),
                 color = MaterialTheme.colorScheme.onBackground,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-                modifier = Modifier.weight(1f).padding(start = 8.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                modifier = Modifier.weight(1f),
             )
         }
     }

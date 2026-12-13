@@ -153,20 +153,19 @@ class CalcActivity : AppCompatActivity() {
         }
     }
 
-    /** A MaterialButton as styled before: 6dp insets, 16dp corners and the label bottom-end. */
+    /** A MaterialButton as styled before: 6dp insets, 16dp corners and a centred label. */
     @Composable
     private fun Key(label: String, operator: Boolean, modifier: Modifier) {
         val colors = MaterialTheme.colorScheme
         Box(
             Modifier.height(64.dp).padding(vertical = 6.dp).clip(RoundedCornerShape(16.dp))
                 .background(if (operator) colors.primary else colors.surfaceVariant).then(modifier).height(52.dp),
-            contentAlignment = Alignment.BottomEnd,
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 label, color = if (operator) colors.onPrimary else colors.onSurfaceVariant,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-                modifier = Modifier.padding(end = 24.dp, bottom = 8.dp),
-            )
+                            )
         }
     }
 

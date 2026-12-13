@@ -157,6 +157,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                 dual = settings.dualPageMode.ordinal
                 activity.applySettings()
             },
+            bottom = 4,
         )
         InfoText(stringResource(R.string.dual_page_info))
         SliderLine(
@@ -178,7 +179,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
         SwitchLine(stringResource(R.string.wrap_images), R.drawable.ic_round_fullscreen_24, wrap) {
             wrap = it; settings.wrapImages = it; activity.applySettings()
         }
-        InfoText(stringResource(R.string.wrap_images_info))
+        InfoText(stringResource(R.string.wrap_images_info), pull = 4)
     }
 
     @Composable
@@ -196,7 +197,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
             PrefManager.setVal(PrefName.OneHandZoom, it)
             activity.applyOneHandZoom(it)
         }
-        InfoText(stringResource(R.string.one_hand_zoom_info))
+        InfoText(stringResource(R.string.one_hand_zoom_info), pull = 4)
         SwitchLine(stringResource(R.string.auto_scroll), R.drawable.ic_round_swipe_vertical_24, autoScroll) {
             autoScroll = it
             settings.autoScroll = it
@@ -204,6 +205,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
         }
         SliderLine(
             stringResource(R.string.auto_scroll_speed), "${speed.toInt()}x", speed, 1f, 10f, 1f,
+            top = 4,
             onChange = {
                 speed = it
                 settings.autoScrollSpeed = it
@@ -244,7 +246,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
         var horizontalBar by remember { mutableStateOf(settings.horizontalScrollBar) }
 
         SectionLabel(stringResource(R.string.image_quality), R.drawable.ic_round_high_quality_24)
-        InfoText(stringResource(R.string.image_quality_info))
+        InfoText(stringResource(R.string.image_quality_info), pull = 4)
         ChipChoiceLine(
             "",
             listOf(
@@ -339,11 +341,11 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
             PrefManager.setVal(PrefName.EInkFlashPageChange, it)
             activity.saveCurrentSettings()
         }
-        InfoText(stringResource(R.string.e_ink_flash_info))
+        InfoText(stringResource(R.string.e_ink_flash_info), pull = 4)
         SwitchLine(stringResource(R.string.true_colors), R.drawable.ic_round_high_quality_24, trueColors) {
             trueColors = it; settings.trueColors = it; activity.applySettings()
         }
-        InfoText(stringResource(R.string.true_colors_info))
+        InfoText(stringResource(R.string.true_colors_info), pull = 4)
         SwitchLine(stringResource(R.string.use_webgpu_renderer), R.drawable.ic_round_high_quality_24, webGpu, enabled = webGpuSupported) {
             webGpu = it
             settings.webGpuRenderer = it
@@ -353,7 +355,8 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
         }
         InfoText(
             stringResource(R.string.use_webgpu_renderer_info) +
-                if (webGpuSupported) "" else " (Unsupported on this device/OS)"
+                if (webGpuSupported) "" else " (Unsupported on this device/OS)",
+            pull = 4,
         )
         SwitchLine(stringResource(R.string.image_rotation), R.drawable.ic_round_screen_rotation_alt_24, imageRotation) {
             imageRotation = it; settings.rotation = it; activity.applySettings()
@@ -408,6 +411,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
             mode,
             size = 42,
             spacing = 8,
+            end = 4,
             tint = MaterialTheme.colorScheme.primary,
             valueColor = MaterialTheme.colorScheme.onSurface,
             valueStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
@@ -423,6 +427,8 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
         SliderLine(
             "${stringResource(R.string.data_saver_quality)} (${quality.toInt()}%)", "", quality, 10f, 100f, 5f,
             labelStyle = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),
+            top = 12,
+            labelAlpha = 0.58f,
             onChange = { quality = it },
             onFinished = {
                 val q = quality.toInt()
@@ -453,7 +459,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
             clearBitmaps()
             activity.applySettings()
         }
-        InfoText(stringResource(R.string.data_saver_image_format_info))
+        InfoText(stringResource(R.string.data_saver_image_format_info), pull = 4)
     }
 
     override fun onDestroyView() {

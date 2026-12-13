@@ -201,7 +201,8 @@ class AddRepositoryBottomSheet : ComposeBottomSheetFragment() {
                     stringResource(R.string.current_repositories),
                     color = MaterialTheme.colorScheme.onSurface,
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
-                    modifier = Modifier.padding(top = 16.dp, bottom = 16.dp),
+                    // no space above under the buttons; the private-install row needs some
+                    modifier = Modifier.padding(top = if (mediaType == MediaType.NOVEL) 0.dp else 16.dp, bottom = 16.dp),
                 )
                 repos.toList().forEach { repo ->
                     key(repo) {

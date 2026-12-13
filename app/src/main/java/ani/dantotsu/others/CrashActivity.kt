@@ -161,7 +161,7 @@ private fun CrashScreen(
             OutlinedButton(
                 onClick = { showingLogcat = !showingLogcat },
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.height(56.dp).padding(bottom = 0.dp),
+                modifier = Modifier.height(56.dp).padding(vertical = 6.dp),
             ) {
                 Text(
                     stringResource(if (showingLogcat) R.string.show_crash_report else R.string.show_logcat),
@@ -176,7 +176,7 @@ private fun CrashScreen(
                 Button(
                     onClick = { onCopy(showingLogcat, content) },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.height(64.dp).padding(end = 8.dp),
+                    modifier = Modifier.padding(end = 8.dp).height(64.dp).padding(vertical = 6.dp),
                 ) {
                     Text(
                         stringResource(R.string.copy_report),
@@ -187,7 +187,7 @@ private fun CrashScreen(
                 Button(
                     onClick = { onShare(showingLogcat, content) },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.height(64.dp).padding(start = 8.dp),
+                    modifier = Modifier.padding(start = 8.dp).height(64.dp).padding(vertical = 6.dp),
                 ) {
                     Text(
                         stringResource(R.string.share_as_file),

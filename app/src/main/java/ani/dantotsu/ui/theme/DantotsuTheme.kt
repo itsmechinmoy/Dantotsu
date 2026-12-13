@@ -46,6 +46,7 @@ fun DantotsuTheme(content: @Composable () -> Unit) {
 }
 
 private val BuiltInPoppins = FontFamily(
+    Font(R.font.poppins_thin, FontWeight.Thin),
     Font(R.font.poppins, FontWeight.Normal),
     Font(R.font.poppins_semi_bold, FontWeight.SemiBold),
     Font(R.font.poppins_bold, FontWeight.Bold),

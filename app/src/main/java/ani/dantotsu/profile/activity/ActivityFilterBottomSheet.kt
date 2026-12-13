@@ -71,7 +71,7 @@ class ActivityFilterBottomSheet : ComposeBottomSheetFragment() {
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 labels.forEach { (type, label) ->
                     FilterChip(
@@ -89,7 +89,8 @@ class ActivityFilterBottomSheet : ComposeBottomSheetFragment() {
                     onFilterApplied?.invoke(selected)
                     dismiss()
                 },
-                modifier = Modifier.fillMaxWidth().padding(top = 24.dp).height(48.dp),
+                // 48dp less the insets a MaterialButton keeps above and below
+                modifier = Modifier.fillMaxWidth().padding(top = 24.dp).height(48.dp).padding(vertical = 6.dp),
             ) {
                 Text(
                     stringResource(R.string.apply_filters),

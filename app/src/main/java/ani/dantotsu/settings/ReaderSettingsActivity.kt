@@ -1,5 +1,7 @@
 package ani.dantotsu.settings
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import ani.dantotsu.ui.components.StepperLine
 import ani.dantotsu.ui.components.IconChoiceLine
 import ani.dantotsu.ui.components.SwitchLine
@@ -51,7 +53,9 @@ private fun ReaderSettingsPage(onBack: () -> Unit) {
         ExpandableSection(stringResource(R.string.default_novel_settings)) { NovelDefaults() }
         SectionTitle(stringResource(R.string.general), top = 28)
         Toggle(PrefName.ShowSource, R.string.source_info, R.drawable.ic_round_info_24)
+        Spacer(Modifier.height(8.dp))
         Toggle(PrefName.ShowSystemBars, R.string.show_system_bars, R.drawable.ic_round_smart_button_24)
+        Spacer(Modifier.height(8.dp))
         SectionTitle(stringResource(R.string.update_progress), top = 16)
         var ask by remember { mutableStateOf(PrefManager.getVal<Boolean>(PrefName.AskIndividualReader)) }
         SwitchLine(stringResource(R.string.ask_update_progress_manga), R.drawable.ic_anilist, ask, height = 64) {
@@ -65,6 +69,7 @@ private fun ReaderSettingsPage(onBack: () -> Unit) {
         Toggle(PrefName.UpdateForHReader, R.string.ask_update_progress_doujin, R.drawable.ic_round_auto_awesome_24) {
             if (it) snackString(veryBold)
         }
+        Spacer(Modifier.height(8.dp))
     }
 }
 
@@ -82,11 +87,12 @@ private fun Toggle(key: PrefName, title: Int, icon: Int, enabled: Boolean = true
 /** A row of dimmed icon buttons bound to an ordinal preference. */
 @Composable
 private fun Picker(key: PrefName, title: Int, icons: List<Int>, label: (Int) -> String) {
+    // the rows of the old layout sat 16dp below what was above them and 8dp above what followed
     var selected by remember { mutableIntStateOf(PrefManager.getVal<Int>(key).coerceIn(0, icons.lastIndex)) }
     IconChoiceLine(
         stringResource(title), label(selected), icons, selected,
         { selected = it; PrefManager.setVal(key, it) },
-        size = 48, spacing = 0,
+        size = 48, spacing = 0, top = 16,
     )
 }
 
@@ -117,7 +123,7 @@ private fun MangaDefaults() {
     InfoLine(R.string.dual_page_info, Modifier.padding(bottom = 8.dp))
     Toggle(PrefName.OverScrollMode, R.string.over_scroll, R.drawable.ic_round_swipe_vertical_24)
     Toggle(PrefName.TrueColors, R.string.true_colors, R.drawable.ic_round_high_quality_24)
-    InfoLine(R.string.true_colors_info, Modifier.padding(bottom = 8.dp))
+    InfoLine(R.string.true_colors_info, Modifier.pullUp(8).padding(bottom = 8.dp))
     Toggle(PrefName.Rotation, R.string.image_rotation, R.drawable.ic_round_screen_rotation_alt_24)
     Toggle(PrefName.CropBorders, R.string.crop_borders, R.drawable.ic_round_auto_awesome_24)
     Toggle(PrefName.Padding, R.string.spaced_pages, R.drawable.ic_round_space_bar_24)
@@ -127,7 +133,7 @@ private fun MangaDefaults() {
     Toggle(PrefName.KeepScreenOn, R.string.keep_screen_on, R.drawable.ic_baseline_screen_lock_portrait_24)
     Toggle(PrefName.VolumeButtonsReader, R.string.volume_buttons, R.drawable.ic_round_touch_app_24)
     Toggle(PrefName.WrapImages, R.string.wrap_images, R.drawable.ic_round_fullscreen_24)
-    InfoLine(R.string.wrap_images_info, Modifier.padding(bottom = 8.dp))
+    InfoLine(R.string.wrap_images_info, Modifier.pullUp(8).padding(bottom = 8.dp))
     Toggle(PrefName.LongClickImage, R.string.image_long_clicking, R.drawable.ic_round_touch_app_24)
 }
 
@@ -160,6 +166,7 @@ private fun FloatStepper(key: PrefName, title: Int, step: Float, fallback: Float
         stringResource(title), value.toString(),
         onMinus = { set(value - step) }, onPlus = { set(value + step) },
         onCommit = { set(it.toFloatOrNull() ?: fallback) },
+        top = 16,
     )
 }
 
@@ -174,6 +181,7 @@ private fun IntStepper(key: PrefName, title: Int) {
         stringResource(title), value.toString(),
         onMinus = { set(value - 10) }, onPlus = { set(value + 10) },
         onCommit = { set(it.toIntOrNull() ?: 720) },
+        top = 16,
     )
 }
 

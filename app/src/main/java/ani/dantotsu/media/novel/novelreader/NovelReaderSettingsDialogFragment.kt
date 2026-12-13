@@ -98,7 +98,7 @@ class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                 modifier = Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 16.dp),
             )
             SpinnerLine(stringResource(R.string.theme), activity.themes.map { it.name }, theme) { theme = it }
-            SpinnerLine("Font", fonts, font) { font = it }
+            SpinnerLine("Font", fonts, font, top = 4) { font = it }
             StepperLine(
                 "Font Size", fontSize.toString(),
                 onMinus = { fontSize = (fontSize - 5).coerceAtLeast(50); saveFontSize(activity, fontSize) },
@@ -127,7 +127,7 @@ class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                     dual = settings.dualPageMode.ordinal
                     activity.applySettings()
                 },
-                size = 48, spacing = 0,
+                size = 48, spacing = 0, top = 16,
             )
             StepperLine(
                 "Line Height", lineHeight.toString(),
@@ -193,6 +193,7 @@ class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
             }
             SliderLine(
                 stringResource(R.string.auto_scroll_speed), "${speed}x", speed, 0.5f, 10f, 0.5f,
+                top = 4,
                 onChange = {
                     speed = it
                     PrefManager.setCustomVal(ExtraNovelReaderPrefs.PREF_AUTO_SCROLL_SPEED, it)

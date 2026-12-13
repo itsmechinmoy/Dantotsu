@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import androidx.compose.ui.layout.layout
 import android.content.res.ColorStateList
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -104,6 +105,13 @@ fun SectionTitle(text: String, top: Int = 8) {
         text, style = bold(), color = MaterialTheme.colorScheme.secondary,
         modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = top.dp),
     )
+}
+
+/** The old layouts' negative top margin: draws [dp] higher and takes that much less room. */
+fun Modifier.pullUp(dp: Int) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val pull = dp.dp.roundToPx()
+    layout(placeable.width, (placeable.height - pull).coerceAtLeast(0)) { placeable.place(0, -pull) }
 }
 
 /** The faded explanation under a row. */

@@ -154,7 +154,7 @@ class ExtensionsActivity : AppCompatActivity() {
                                     ?.updateContentBasedOnQuery(it.trim())
                             },
                             singleLine = true,
-                            placeholder = { Text(getString(R.string.search), style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)) },
+                            label = { Text(getString(R.string.search), style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)) },
                             trailingIcon = { Icon(painterResource(R.drawable.ic_round_search_24), null) },
                             textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
@@ -163,7 +163,7 @@ class ExtensionsActivity : AppCompatActivity() {
                                 focusedContainerColor = MaterialTheme.colorScheme.background,
                                 unfocusedContainerColor = MaterialTheme.colorScheme.background,
                             ),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         )
                     }
                 }

@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import ani.dantotsu.settings.pullUp
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -134,18 +135,18 @@ fun SectionLabel(text: String, icon: Int? = null, top: Int = 0) {
         Modifier.fillMaxWidth().padding(start = LocalSheetInset.current, end = LocalSheetInset.current, top = top.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        icon?.let { Icon(painterResource(it), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(end = 12.dp).size(24.dp)) }
+        icon?.let { Icon(painterResource(it), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 12.dp).size(24.dp)) }
         Text(text, color = MaterialTheme.colorScheme.onSurface, style = poppins(14))
     }
 }
 
 @Composable
-fun InfoText(text: String, size: Int = 12) {
+fun InfoText(text: String, size: Int = 12, pull: Int = 0) {
     Text(
         text,
         color = MaterialTheme.colorScheme.onSurface,
         style = poppins(size, FontWeight.Normal),
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier.fillMaxWidth().pullUp(pull)
             .padding(start = LocalSheetInset.current, end = LocalSheetInset.current, bottom = 8.dp).alpha(0.58f),
     )
 }
@@ -186,11 +187,13 @@ fun SliderLine(
     onChange: (Float) -> Unit,
     onFinished: (() -> Unit)? = null,
     labelStyle: TextStyle = poppins(14),
+    top: Int = 8,
+    labelAlpha: Float = 1f,
 ) {
     val steps = if (step > 0f) ((to - from) / step).toInt() - 1 else 0
     Column(Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current)) {
-        Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = MaterialTheme.colorScheme.onSurface, style = labelStyle, modifier = Modifier.weight(1f))
+        Row(Modifier.padding(top = top.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, color = MaterialTheme.colorScheme.onSurface, style = labelStyle, modifier = Modifier.weight(1f).alpha(labelAlpha))
             Text(valueText, color = MaterialTheme.colorScheme.primary, style = poppins(13))
         }
         Slider(
@@ -219,9 +222,12 @@ fun IconChoiceLine(
     valueStyle: TextStyle = poppins(14),
     valueColor: Color = MaterialTheme.colorScheme.secondary,
     iconRotation: Float = 0f,
+    top: Int = 8,
+    bottom: Int = 8,
+    end: Int = 0,
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current, vertical = 8.dp),
+        Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current).padding(top = top.dp, end = end.dp, bottom = bottom.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -275,9 +281,12 @@ fun ChipChoiceLine(title: String, labels: List<String>, selected: Int, bottom: I
 
 /** The novel sheet's `Spinner` row: a 170x48 drop-down beside its label. */
 @Composable
-fun SpinnerLine(label: String, options: List<String>, selected: String, onSelect: (String) -> Unit) {
+fun SpinnerLine(label: String, options: List<String>, selected: String, top: Int = 0, onSelect: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current).padding(top = top.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(label, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.weight(1f))
         Box {
             Row(
@@ -308,11 +317,12 @@ fun StepperLine(
     onMinus: () -> Unit,
     onPlus: () -> Unit,
     onCommit: (String) -> Unit,
+    top: Int = 10,
 ) {
     var text by remember(value) { mutableStateOf(value) }
     val interaction = remember { MutableInteractionSource() }
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current).padding(top = top.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.weight(1f))
