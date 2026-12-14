@@ -544,6 +544,10 @@ class MpvVideoView @JvmOverloads constructor(
                     onError?.invoke(detail)
                     return
                 }
+                // "stop" means the file was replaced by another load, which also reaches here when
+                // an episode is loaded twice in a row. Only "eof" means it was watched to the end.
+                val reason = data.asMap()?.get("reason")?.asString()
+                if (reason != null && reason != "eof") return
                 if (pendingMediaState != null || !isFileLoaded || wasBackgrounded) return
                 if (_duration.value > 0L) {
                     _playbackState.value = PlaybackState.ENDED
