@@ -827,7 +827,7 @@
     <string name="translate_subtitle_choose">Translate to…</string>
     <string name="translating_subtitle">Translating… %1$d%%</string>
     <string name="bounce_effect">Bounce effect</string>
-    <string name="bounce_effect_desc">Stretch/bounce lists when you scroll past the top or bottom. Turn off if it flickers.</string>
+    <string name="bounce_effect_desc">Stretch lists scrolled past their ends and bounce tab pages on switching. Turn off if it flickers.</string>
     <string name="use_material_you">Material You</string>
     <string name="use_app_theme">Use App Theme</string>
     <string name="extension_specific_dns">Extension-specific DNS</string>

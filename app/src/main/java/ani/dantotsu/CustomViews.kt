@@ -110,6 +110,8 @@ private val lastEntranceAt = java.util.WeakHashMap<View, Long>()
  */
 fun playPageEntrance(view: View) {
     if (!PrefManager.getVal<Boolean>(PrefName.LayoutAnimations)) return
+    // turning "Bounce effect" off stops this bounce too, not only the list overscroll
+    if (!PrefManager.getVal<Boolean>(PrefName.BounceEffect)) return
     val speed = PrefManager.getVal(PrefName.AnimationSpeed) as Float
     val now = SystemClock.elapsedRealtime()
     val runningFor = (300 * speed).toLong() + 100L
