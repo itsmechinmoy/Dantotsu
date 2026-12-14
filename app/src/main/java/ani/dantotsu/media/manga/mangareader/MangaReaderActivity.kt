@@ -1,5 +1,8 @@
 package ani.dantotsu.media.manga.mangareader
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -1522,12 +1525,18 @@ class MangaReaderActivity : AppCompatActivity() {
     private fun showProgressUpdateDialog(runnable: Runnable) {
         val dialogView = composeDialogView {
             var checked by rememberSaveable { mutableStateOf(false) }
-            Row(Modifier.padding(androidx.compose.ui.unit.Dp(16f)), verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked, {
-                    checked = it
-                    PrefManager.setCustomVal("${media.id}_progressDialog", !it)
-                    showProgressDialog = !it
-                })
+            val onChecked = { value: Boolean ->
+                checked = value
+                PrefManager.setCustomVal("${media.id}_progressDialog", !value)
+                showProgressDialog = !value
+            }
+            // the text is part of the box, as it was on the old CheckBox
+            Row(
+                Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChecked)
+                    .padding(androidx.compose.ui.unit.Dp(16f)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked, onChecked)
                 Text(
                     getString(R.string.dont_ask_again, media.userPreferredName), color = MaterialTheme.colorScheme.onSurface,
                     style = androidx.compose.ui.text.TextStyle(
