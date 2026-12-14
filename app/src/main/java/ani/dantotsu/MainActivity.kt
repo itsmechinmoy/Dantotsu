@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AnticipateInterpolator
@@ -68,6 +69,7 @@ import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.ui.components.createFloatingBottomBar
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.tv.keepFocusOnCurrentPage
+import ani.dantotsu.ui.tv.FloatingBarFocus
 import ani.dantotsu.util.TextBoxState
 import ani.dantotsu.util.textBoxView
 import ani.dantotsu.databinding.SplashScreenBinding
@@ -352,6 +354,7 @@ class MainActivity : AppCompatActivity() {
                 mainViewPager.setCurrentItem(selectedOption, false)
             }
             binding.navbarBottomPx = navBarHeight
+            barFocus.takeBack()
         }
     }
 
@@ -526,6 +529,13 @@ class MainActivity : AppCompatActivity() {
         val launched = handleStartupExtras()
         initializeAppData(launched)
         startBackgroundServices()
+    }
+
+    private val barFocus by lazy { FloatingBarFocus(this, binding.navbar, { selectedOption }) { binding.viewpager } }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val used = super.dispatchKeyEvent(event)
+        return if (::binding.isInitialized) barFocus.dispatch(event, used) else used
     }
 
     override fun onRestart() {
