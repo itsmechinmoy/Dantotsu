@@ -33,6 +33,7 @@ import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Query
 import ani.dantotsu.initActivity
+import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.util.ActivityMarkdownCreator
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.ui.components.ScreenTopBar
@@ -85,7 +86,8 @@ class ReviewActivity : AppCompatActivity() {
                     }
                     Box(Modifier.fillMaxSize()) {
                         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                            itemsIndexed(reviews, key = { _, r -> r.id }) { _, review -> ReviewCard(review) }
+                            val keys = reviews.uniqueKeys { it.id }
+                            itemsIndexed(reviews, key = { i, _ -> keys[i] }) { _, review -> ReviewCard(review) }
                         }
                         if (loading || loadingMore) {
                             CircularProgressIndicator(

@@ -60,6 +60,7 @@ import ani.dantotsu.profile.activity.ActivityItemBuilder
 import ani.dantotsu.snackString
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.util.ActivityMarkdownCreator
@@ -183,7 +184,8 @@ class ThreadViewActivity : AppCompatActivity() {
                                     }
                                 }
                             }
-                            itemsIndexed(comments, key = { _, c -> c.id }) { _, comment ->
+                            val keys = comments.uniqueKeys { it.id }
+                            itemsIndexed(comments, key = { i, _ -> keys[i] }) { _, comment ->
                                 ThreadCommentCard(comment, threadId, this@ThreadViewActivity) { comments.remove(comment) }
                             }
                         }

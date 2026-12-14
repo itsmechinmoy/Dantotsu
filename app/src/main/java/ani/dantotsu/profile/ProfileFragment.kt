@@ -1,11 +1,13 @@
 package ani.dantotsu.profile
 
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import ani.dantotsu.ui.components.fadingEdges
 import ani.dantotsu.ui.components.nestedScrollToViews
 import ani.dantotsu.slideEntrance
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.draw.alpha
+import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.ui.theme.padding
 import android.annotation.SuppressLint
 import android.os.Bundle
@@ -214,7 +216,8 @@ class ProfileFragment : Fragment() {
                 SectionTitle(stringResource(title), Modifier.slideEntrance().padding(start = 8.dp))
                 val row = rememberLazyListState()
                 LazyRow(Modifier.fadingEdges(row, horizontal = true), row, PaddingValues(horizontal = 20.dp)) {
-                    items(list, key = { it.id }) { media ->
+                    val keys = list.uniqueKeys { it.id }
+                    itemsIndexed(list, key = { i, _ -> keys[i] }) { _, media ->
                         MediaCompactCard(media, activity, fav = true, isOtherUser = isOther)
                     }
                 }

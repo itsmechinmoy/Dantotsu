@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -35,6 +35,7 @@ import ani.dantotsu.tryWithSuspend
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.components.SearchSheet
+import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.ui.theme.PoppinsFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -77,7 +78,8 @@ class LocalMappingSearchDialog : ComposeBottomSheetFragment() {
                 columns = GridCells.Adaptive(124.dp),
                 modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(horizontal = 16.dp),
             ) {
-                items(results, key = { it.id }) { media ->
+                val keys = results.uniqueKeys { it.id }
+                itemsIndexed(results, key = { i, _ -> keys[i] }) { _, media ->
                     Column(
                         Modifier.padding(6.dp).clickable {
                             val mapKey = folderName ?: return@clickable

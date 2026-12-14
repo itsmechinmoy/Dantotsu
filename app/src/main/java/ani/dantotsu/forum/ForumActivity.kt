@@ -51,6 +51,7 @@ import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.ForumThread
 import ani.dantotsu.initActivity
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.util.ActivityMarkdownCreator
@@ -138,7 +139,8 @@ class ForumActivity : AppCompatActivity() {
                         }
                         PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; loadThreads(true) }, modifier = Modifier.fillMaxSize()) {
                             LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 80.dp), modifier = Modifier.fillMaxSize()) {
-                                itemsIndexed(threads, key = { _, t -> t.id }) { _, thread -> ForumThreadCard(thread, this@ForumActivity) }
+                                val keys = threads.uniqueKeys { it.id }
+                                itemsIndexed(threads, key = { i, _ -> keys[i] }) { _, thread -> ForumThreadCard(thread, this@ForumActivity) }
                             }
                             if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
                             if (empty && !loading) {

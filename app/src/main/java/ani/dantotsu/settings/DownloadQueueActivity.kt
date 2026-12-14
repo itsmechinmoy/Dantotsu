@@ -1,10 +1,12 @@
 package ani.dantotsu.settings
 
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import ani.dantotsu.ui.components.fadingEdges
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.height
+import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.os.Bundle
@@ -23,7 +25,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -181,7 +182,8 @@ class DownloadQueueActivity : AppCompatActivity() {
                     } else {
                         val state = rememberLazyListState()
                         LazyColumn(Modifier.fillMaxSize().fadingEdges(state), state, androidx.compose.foundation.layout.PaddingValues(bottom = 64.dp)) {
-                            items(viewModel.items, key = { it.key() }) { DownloadRow(it) }
+                            val keys = viewModel.items.uniqueKeys { it.key() }
+                            itemsIndexed(viewModel.items, key = { i, _ -> keys[i] }) { _, item -> DownloadRow(item) }
                         }
                     }
                 }

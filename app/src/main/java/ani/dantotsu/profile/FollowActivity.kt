@@ -1,10 +1,13 @@
 package ani.dantotsu.profile
 
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import ani.dantotsu.ui.components.fadingEdges
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.layout.offset
+import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.os.Bundle
@@ -24,8 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -105,12 +106,14 @@ class FollowActivity : AppCompatActivity() {
                                     state = grid,
                                     modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp).fadingEdges(grid),
                                 ) {
-                                    items(list, key = { it.id }) { user -> FollowerGridItem(user, ::onUserClick) }
+                                    val keys = list.uniqueKeys { it.id }
+                                    itemsIndexed(list, key = { i, _ -> keys[i] }) { _, user -> FollowerGridItem(user, ::onUserClick) }
                                 }
                             } else {
                                 val rows = rememberLazyListState()
                                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 12.dp).fadingEdges(rows), rows) {
-                                    items(list, key = { it.id }) { user -> FollowerRow(user, ::onUserClick) }
+                                    val keys = list.uniqueKeys { it.id }
+                                    itemsIndexed(list, key = { i, _ -> keys[i] }) { _, user -> FollowerRow(user, ::onUserClick) }
                                 }
                             }
                         }

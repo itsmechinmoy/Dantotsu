@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.ui.theme.padding
 import android.os.Bundle
 import android.view.Window
@@ -21,7 +23,6 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -95,7 +96,8 @@ class MediaListViewActivity : AppCompatActivity() {
                             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 20.dp),
                             modifier = Modifier.fillMaxSize().navigationBarsPadding(),
                         ) {
-                            items(mediaList, key = { it.id }) { media ->
+                            val keys = mediaList.uniqueKeys { it.id }
+                            itemsIndexed(mediaList, key = { i, _ -> keys[i] }) { _, media ->
                                 if (mode == 1) MediaLargeCard(media, this@MediaListViewActivity)
                                 else MediaCompactCard(media, this@MediaListViewActivity)
                             }
