@@ -39,6 +39,8 @@ class SChapterImpl : SChapter {
 
     override var note: String? = null
 
+    override var thumbnail: SChapter.Thumbnail? = null
+
     @Transient
     private var _memo: JsonObject? = JsonObject(emptyMap())
 

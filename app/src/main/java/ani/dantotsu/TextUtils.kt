@@ -42,6 +42,7 @@ private const val MARKDOWN_IMAGE_MAX_SCREEN_SCALE_FACTOR = 2L
 
 /** User-written images (comments etc.) are shown at most this fraction of the screen height tall. */
 private const val COMMENT_IMAGE_MAX_HEIGHT_FRACTION = 0.4f
+private const val COMMENT_IMAGE_MAX_HEIGHT_DP = 220
 
 /**
  * Fits images to the available width like Markwon does, then shrinks over-tall ones so a single
@@ -174,7 +175,10 @@ fun buildMarkwon(
                 if (userInputContent) {
                     builder.imageSizeResolver(
                         HeightCappedImageSizeResolver(
-                            (metrics.heightPixels * COMMENT_IMAGE_MAX_HEIGHT_FRACTION).toInt()
+                            minOf(
+                                (metrics.heightPixels * COMMENT_IMAGE_MAX_HEIGHT_FRACTION).toInt(),
+                                (COMMENT_IMAGE_MAX_HEIGHT_DP * metrics.density).toInt(),
+                            )
                         )
                     )
                 }

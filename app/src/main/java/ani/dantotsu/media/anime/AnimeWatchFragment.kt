@@ -29,8 +29,10 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.FileUrl
 import ani.dantotsu.R
+import ani.dantotsu.media.MediaSourceScreen
+import ani.dantotsu.media.MediaSourceUi
+import ani.dantotsu.media.setupMediaScrollTop
 import ani.dantotsu.addons.download.DownloadAddonManager
-import ani.dantotsu.databinding.FragmentMediaSourceBinding
 import ani.dantotsu.download.DownloadedType
 import ani.dantotsu.download.DownloadsManager
 import ani.dantotsu.download.DownloadsManager.Companion.compareName
@@ -82,7 +84,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListener {
-    private var _binding: FragmentMediaSourceBinding? = null
+    private var _binding: MediaSourceUi? = null
     private val binding get() = _binding!!
     private val model: MediaDetailsViewModel by activityViewModels()
 
@@ -110,8 +112,12 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View? {
-        _binding = FragmentMediaSourceBinding.inflate(inflater, container, false)
-        return _binding?.root
+        val ui = MediaSourceUi(requireContext())
+        _binding = ui
+        return androidx.compose.ui.platform.ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { ani.dantotsu.ui.theme.DantotsuTheme { MediaSourceScreen(ui) } }
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -206,26 +212,7 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
     }
 
     private fun setupScrollTop(gridLayoutManager: GridLayoutManager) {
-        binding.ScrollTop.setOnClickListener {
-            binding.mediaSourceRecycler.scrollToPosition(10)
-            binding.mediaSourceRecycler.smoothScrollToPosition(0)
-        }
-        binding.mediaSourceRecycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
-                super.onScrolled(recyclerView, dx, dy)
-
-                val position = gridLayoutManager.findFirstVisibleItemPosition()
-                if (position > 2) {
-                    binding.ScrollTop.translationY = -(navBarHeight + 12.toPx).toFloat()
-                    binding.ScrollTop.visibility = View.VISIBLE
-                } else {
-                    binding.ScrollTop.visibility = View.GONE
-                }
-            }
-        })
-        model.scrolledToTop.observe(viewLifecycleOwner) {
-            if (it) binding.mediaSourceRecycler.scrollToPosition(0)
-        }
+        setupMediaScrollTop(binding, gridLayoutManager, navBarHeight, model.scrolledToTop, viewLifecycleOwner)
     }
 
     private fun observeViewModel() {
@@ -290,7 +277,7 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
         reverse = media.selected!!.recyclerReversed
 
         progress = View.GONE
-        binding.mediaInfoProgressBar.visibility = progress
+        binding.progressVisibility = progress
 
         if (!loaded) {
             setupInitialMediaAdapters(it)
@@ -1114,7 +1101,7 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
     var state: Parcelable? = null
     override fun onResume() {
         super.onResume()
-        binding.mediaInfoProgressBar.visibility = progress
+        binding.progressVisibility = progress
         binding.mediaSourceRecycler.layoutManager?.onRestoreInstanceState(state)
 
         requireActivity().setNavigationTheme()

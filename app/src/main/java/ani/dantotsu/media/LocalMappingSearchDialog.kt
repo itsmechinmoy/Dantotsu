@@ -1,127 +1,109 @@
 package ani.dantotsu.media
 
-import android.content.Context
-import android.os.Bundle
-import android.view.LayoutInflater
-import android.view.View
-import android.view.ViewGroup
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import androidx.core.math.MathUtils.clamp
-import androidx.core.view.updateLayoutParams
-import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.RecyclerView
-import ani.dantotsu.BottomSheetDialogFragment
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.databinding.BottomSheetSourceSearchBinding
-import ani.dantotsu.databinding.ItemMediaCompactBinding
-import ani.dantotsu.loadImage
-import ani.dantotsu.loadMediaCover
-import ani.dantotsu.navBarHeight
-import ani.dantotsu.px
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.snackString
 import ani.dantotsu.tryWithSuspend
+import ani.dantotsu.ui.components.ComposeBottomSheetFragment
+import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.components.SearchSheet
+import ani.dantotsu.ui.theme.PoppinsFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-
-class LocalMappingSearchDialog : BottomSheetDialogFragment() {
-
-    private var _binding: BottomSheetSourceSearchBinding? = null
-    private val binding get() = _binding!!
-    private var searched = false
+class LocalMappingSearchDialog : ComposeBottomSheetFragment() {
 
     var folderName: String? = null
     var searchType: String = "ANIME" // ANIME or MANGA
     var searchFormat: String? = null // NOVEL for local novels
     var onMappingSelected: ((Int) -> Unit)? = null
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = BottomSheetSourceSearchBinding.inflate(inflater, container, false)
-        return binding.root
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        binding.mediaListContainer.updateLayoutParams<ViewGroup.MarginLayoutParams> { bottomMargin += navBarHeight }
-
-        val scope = viewLifecycleOwner.lifecycleScope
-        val imm =
-            requireActivity().getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-
-        binding.mediaListProgressBar.visibility = View.GONE
-        binding.mediaListLayout.visibility = View.VISIBLE
-        binding.searchRecyclerView.visibility = View.GONE
-        binding.searchProgress.visibility = View.VISIBLE
-
-        binding.searchSourceTitle.text = "Map to AniList"
-        binding.searchBarText.setText(folderName ?: "")
+    @Composable
+    override fun Content() {
+        var query by remember { mutableStateOf(folderName ?: "") }
+        var loading by rememberSaveable { mutableStateOf(true) }
+        var results by remember { mutableStateOf<List<Media>>(emptyList()) }
+        val scope = rememberCoroutineScope()
 
         fun search() {
-            binding.searchBarText.clearFocus()
-            imm.hideSoftInputFromWindow(binding.searchBarText.windowToken, 0)
-            binding.searchRecyclerView.visibility = View.GONE
-            binding.searchProgress.visibility = View.VISIBLE
+            loading = true
             scope.launch {
-                val results = withContext(Dispatchers.IO) {
+                val found = withContext(Dispatchers.IO) {
                     tryWithSuspend {
-                        Anilist.query.searchAniManga(
-                            type = searchType,
-                            search = binding.searchBarText.text.toString(),
-                            format = searchFormat
-                        )
+                        Anilist.query.searchAniManga(type = searchType, search = query, format = searchFormat)
                     }
                 }
-                if (results != null && results.results.isNotEmpty()) {
-                    binding.searchRecyclerView.visibility = View.VISIBLE
-                    binding.searchProgress.visibility = View.GONE
-                    binding.searchRecyclerView.adapter =
-                        LocalMappingResultAdapter(results.results) { selectedMedia ->
-                            // Save the mapping
-                            val mapKey = folderName ?: return@LocalMappingResultAdapter
-                            PrefManager.setCustomVal("local_mapping_$mapKey", selectedMedia.id)
-                            snackString("Mapped to: ${selectedMedia.userPreferredName}")
-                            onMappingSelected?.invoke(selectedMedia.id)
-                            dismiss()
-                        }
-                    binding.searchRecyclerView.layoutManager = GridLayoutManager(
-                        requireActivity(),
-                        clamp(
-                            requireActivity().resources.displayMetrics.widthPixels / 124f.px,
-                            1,
-                            4
-                        )
-                    )
+                if (found != null && found.results.isNotEmpty()) {
+                    results = found.results
                 } else {
-                    binding.searchProgress.visibility = View.GONE
                     snackString("No results found")
                 }
+                loading = false
             }
         }
+        androidx.compose.runtime.LaunchedEffect(Unit) { search() }
 
-        binding.searchBarText.setOnEditorActionListener { _, actionId, _ ->
-            return@setOnEditorActionListener when (actionId) {
-                EditorInfo.IME_ACTION_SEARCH -> {
-                    search()
-                    true
+        SearchSheet("Map to AniList", query, { query = it }, { search() }, loading) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(124.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(horizontal = 16.dp),
+            ) {
+                items(results, key = { it.id }) { media ->
+                    Column(
+                        Modifier.padding(6.dp).clickable {
+                            val mapKey = folderName ?: return@clickable
+                            PrefManager.setCustomVal("local_mapping_$mapKey", media.id)
+                            snackString("Mapped to: ${media.userPreferredName}")
+                            onMappingSelected?.invoke(media.id)
+                            dismiss()
+                        },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(Modifier.size(width = 102.dp, height = 154.dp).clip(RoundedCornerShape(16.dp))) {
+                            NetworkImage(media.cover, Modifier.size(width = 102.dp, height = 154.dp))
+                        }
+                        Text(
+                            media.userPreferredName, color = MaterialTheme.colorScheme.onSurface, maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        media.meanScore?.let {
+                            Text("$it%", color = MaterialTheme.colorScheme.primary, style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp))
+                        }
+                    }
                 }
-                else -> false
             }
         }
-        binding.searchBar.setEndIconOnClickListener { search() }
-        if (!searched) search()
-        searched = true
-    }
-
-    override fun onDestroyView() {
-        super.onDestroyView()
-        _binding = null
     }
 
     companion object {
@@ -137,34 +119,6 @@ class LocalMappingSearchDialog : BottomSheetDialogFragment() {
                 this.searchFormat = if (isNovel) "NOVEL" else null
                 this.onMappingSelected = onMappingSelected
             }
-        }
-    }
-}
-
-
-private class LocalMappingResultAdapter(
-    private val results: List<Media>,
-    private val onItemClick: (Media) -> Unit
-) : RecyclerView.Adapter<LocalMappingResultAdapter.ViewHolder>() {
-
-    inner class ViewHolder(val binding: ItemMediaCompactBinding) :
-        RecyclerView.ViewHolder(binding.root)
-
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-        return ViewHolder(
-            ItemMediaCompactBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        )
-    }
-
-    override fun getItemCount(): Int = results.size
-
-    override fun onBindViewHolder(holder: ViewHolder, position: Int) {
-        val media = results[position]
-        holder.binding.itemCompactImage.loadMediaCover(media)
-        holder.binding.itemCompactTitle.text = media.userPreferredName
-        holder.binding.itemCompactScore.text = media.meanScore?.let { "$it%" } ?: ""
-        holder.binding.root.setOnClickListener {
-            onItemClick(media)
         }
     }
 }

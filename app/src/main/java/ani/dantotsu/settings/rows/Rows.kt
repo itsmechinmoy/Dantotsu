@@ -117,6 +117,8 @@ sealed interface Kind {
         val bind: (SettingsHost, View) -> Unit,
         /** Drawn as a row of its section card; false for layouts that are a card themselves. */
         val inSection: Boolean = false,
+        /** Set instead of [layout]/[bind] for a row written in Compose; the Int changes when the screen refreshes. */
+        val content: (@androidx.compose.runtime.Composable (SettingsHost, Int) -> Unit)? = null,
     ) : Kind
 }
 
@@ -359,6 +361,24 @@ fun customRow(
     id = id, title = title, summary = summary, icon = icon, advanced = advanced,
     visible = visible, keywords = keywords, keys = keys,
     kind = Kind.Custom(layout, bind, inSection),
+)
+
+/** Like [customRow] but drawn by a composable instead of an inflated layout. */
+fun composedRow(
+    id: String,
+    @StringRes title: Int,
+    @StringRes summary: Int? = null,
+    @DrawableRes icon: Int? = null,
+    advanced: Boolean = false,
+    visible: () -> Boolean = { true },
+    keywords: List<Int> = emptyList(),
+    keys: List<PrefName> = emptyList(),
+    inSection: Boolean = false,
+    content: @androidx.compose.runtime.Composable (SettingsHost, Int) -> Unit,
+) = Row(
+    id = id, title = title, summary = summary, icon = icon, advanced = advanced,
+    visible = visible, keywords = keywords, keys = keys,
+    kind = Kind.Custom(0, { _, _ -> }, inSection, content),
 )
 
 private fun readNumber(key: PrefName): Float = when (key.data.type) {

@@ -2,99 +2,140 @@ package ani.dantotsu.media
 
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
-import android.view.ViewGroup
+import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.math.MathUtils.clamp
-import androidx.core.view.updateLayoutParams
-import androidx.core.view.updatePadding
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.ConcatAdapter
-import androidx.recyclerview.widget.GridLayoutManager
-import androidx.recyclerview.widget.LinearLayoutManager
-import ani.dantotsu.EmptyAdapter
 import ani.dantotsu.R
 import ani.dantotsu.Refresh
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.AnilistMutations
-import ani.dantotsu.databinding.ActivityCharacterBinding
+import ani.dantotsu.others.getSerialized
 import ani.dantotsu.initActivity
-import ani.dantotsu.loadImage
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.others.ImageViewDialog
 import ani.dantotsu.others.SpoilerPlugin
-import ani.dantotsu.others.getSerialized
-import ani.dantotsu.px
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
-import com.google.android.material.appbar.AppBarLayout
+import ani.dantotsu.ui.theme.DantotsuTheme
 import io.noties.markwon.Markwon
 import io.noties.markwon.SoftBreakAddsNewLinePlugin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
 
-class AuthorActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListener {
-    private lateinit var binding: ActivityCharacterBinding
-    private val scope = lifecycleScope
+class AuthorActivity : AppCompatActivity() {
     private val model: OtherDetailsViewModel by viewModels()
-    private lateinit var author: Author
-    private var loaded = false
-
-    private var screenWidth: Float = 0f
-    private val percent = 30
-    private var mMaxScrollSize = 0
-    private var isCollapsed = false
+    private var author by mutableStateOf<Author?>(null)
+    private var isFav by mutableStateOf(false)
+    private var loaded by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ThemeManager(this).applyTheme()
+        initActivity(this)
+        if (PrefManager.getVal(PrefName.ImmersiveMode)) window.statusBarColor =
+            ContextCompat.getColor(this, R.color.transparent)
 
-        binding = ActivityCharacterBinding.inflate(layoutInflater)
-        screenWidth = resources.displayMetrics.run { widthPixels / density }
-        val banner = CharacterUiUtil.setupCharacterView(this, binding, this)
-
-        author = intent.getSerialized("author") ?: return
-        binding.characterTitle.text = author.name
-        binding.characterCoverImage.loadImage(author.image)
-        binding.characterFav.setImageResource(
-            if (author.isFav) R.drawable.ic_round_favorite_24 else R.drawable.ic_round_favorite_border_24
-        )
-        binding.characterCoverImage.setOnLongClickListener {
-            ImageViewDialog.newInstance(
-                this,
-                author.name,
-                author.image
-            )
-        }
+        val initial: Author = intent.getSerialized("author") ?: return
+        author = initial
+        isFav = initial.isFav
         val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-        setupAuthorHeader(rescueMode)
+        val link = if (rescueMode) "https://myanimelist.net/people/${initial.id}" else "https://anilist.co/staff/${initial.id}"
+
+        setContent {
+            DantotsuTheme {
+                val a = author ?: return@DantotsuTheme
+                val markwon = remember {
+                    Markwon.builder(this@AuthorActivity).usePlugin(SoftBreakAddsNewLinePlugin.create()).usePlugin(SpoilerPlugin()).build()
+                }
+                PersonScreen(
+                    title = a.name, banner = null, cover = a.image, isFav = isFav, showFav = !rescueMode, loading = !loaded,
+                    onClose = { onBackPressedDispatcher.onBackPressed() },
+                    onFav = { toggleFav(a) },
+                    onShare = {
+                        startActivity(
+                            Intent.createChooser(
+                                Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), a.name
+                            )
+                        )
+                    },
+                    onShareLong = { openLinkInBrowser(link) },
+                    onCoverLong = { ImageViewDialog.newInstance(this@AuthorActivity, a.name, a.image) },
+                ) {
+                    if (loaded) {
+                        val desc = createDesc(a)
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Column(Modifier.bleed(16.dp)) {
+                                if (desc.isNotBlank()) {
+                                    MarkdownText(
+                                        markwon, desc, Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 32.dp), alpha = 0.58f
+                                    )
+                                }
+                                val characters = a.character ?: arrayListOf()
+                                if (characters.isNotEmpty()) {
+                                    SectionTitle(getString(R.string.characters), Modifier.padding(start = 8.dp))
+                                    HorizontalRow(characters) { c ->
+                                        PersonCard(c.image, c.name, if (c.role.lowercase() == "null") "" else c.role, CharacterDetailsActivity::class.java, "character", c)
+                                    }
+                                }
+                            }
+                        }
+                        a.yearMedia?.forEach { (year, medias) ->
+                            item(span = { GridItemSpan(maxLineSpan) }) { YearTitle("$year (${medias.size})") }
+                            mediaCards(medias, this@AuthorActivity)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!rescueMode) {
+            lifecycleScope.launch {
+                val fav = withContext(Dispatchers.IO) { Anilist.query.isUserFav(AnilistMutations.FavType.STAFF, initial.id) }
+                initial.isFav = fav
+                isFav = fav
+            }
+        }
         model.getAuthor().observe(this) {
             if (it != null) {
+                it.isFav = isFav
                 author = it
                 loaded = true
-                binding.characterProgress.visibility = View.GONE
-                binding.characterRecyclerView.visibility = View.VISIBLE
-                if (author.yearMedia.isNullOrEmpty()) {
-                    binding.characterRecyclerView.visibility = View.GONE
-                }
-                setupAuthorMediaRecycler(author)
             }
         }
         val live = Refresh.activity.getOrPut(this.hashCode()) { MutableLiveData(true) }
         live.observe(this) {
             if (it) {
-                scope.launch {
-                    withContext(Dispatchers.IO) { model.loadAuthor(author) }
+                lifecycleScope.launch {
+                    withContext(Dispatchers.IO) { model.loadAuthor(initial) }
                     live.postValue(false)
                 }
+            }
+        }
+    }
+
+    private fun toggleFav(a: Author) {
+        lifecycleScope.launch {
+            if (Anilist.mutation.toggleFav(AnilistMutations.FavType.STAFF, a.id)) {
+                a.isFav = !a.isFav
+                isFav = a.isFav
+            } else {
+                snackString("Failed to toggle favorite")
             }
         }
     }
@@ -115,138 +156,8 @@ class AuthorActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListener
         return listOf(infoLine, about).filter { it.isNotBlank() }.joinToString("\n\n")
     }
 
-
     override fun onDestroy() {
-        if (Refresh.activity.containsKey(this.hashCode())) {
-            Refresh.activity.remove(this.hashCode())
-        }
+        Refresh.activity.remove(this.hashCode())
         super.onDestroy()
     }
-
-    override fun onResume() {
-        if (::binding.isInitialized) {
-            binding.characterProgress.visibility = if (!loaded) View.VISIBLE else View.GONE
-        }
-        super.onResume()
-    }
-
-    override fun onOffsetChanged(appBar: AppBarLayout, i: Int) {
-        if (mMaxScrollSize == 0) mMaxScrollSize = appBar.totalScrollRange
-        val percentage = abs(i) * 100 / mMaxScrollSize
-        val cap = clamp((percent - percentage) / percent.toFloat(), 0f, 1f)
-
-        binding.characterCover.scaleX = 1f * cap
-        binding.characterCover.scaleY = 1f * cap
-        binding.characterCover.cardElevation = 32f * cap
-
-        binding.characterCover.visibility =
-            if (binding.characterCover.scaleX == 0f) View.GONE else View.VISIBLE
-        val immersiveMode: Boolean = PrefManager.getVal(PrefName.ImmersiveMode)
-        if (percentage >= percent && !isCollapsed) {
-            isCollapsed = true
-            if (immersiveMode) this.window.statusBarColor =
-                ContextCompat.getColor(this, R.color.nav_bg)
-        }
-        if (percentage <= percent && isCollapsed) {
-            isCollapsed = false
-            if (immersiveMode) this.window.statusBarColor =
-                ContextCompat.getColor(this, R.color.transparent)
-        }
-    }
-    private fun setupAuthorHeader(rescueMode: Boolean) {
-        val link = if (rescueMode) {
-            "https://myanimelist.net/people/${author.id}"
-        } else {
-            "https://anilist.co/staff/${author.id}"
-        }
-        binding.characterShare.setOnClickListener {
-            val i = Intent(Intent.ACTION_SEND)
-            i.type = "text/plain"
-            i.putExtra(Intent.EXTRA_TEXT, link)
-            startActivity(Intent.createChooser(i, author.name))
-        }
-        binding.characterShare.setOnLongClickListener {
-            openLinkInBrowser(link)
-            true
-        }
-        if (!rescueMode) {
-            lifecycleScope.launch {
-                withContext(Dispatchers.IO) {
-                    author.isFav =
-                        Anilist.query.isUserFav(AnilistMutations.FavType.STAFF, author.id)
-                }
-                withContext(Dispatchers.Main) {
-                    binding.characterFav.setImageResource(
-                        if (author.isFav) R.drawable.ic_round_favorite_24 else R.drawable.ic_round_favorite_border_24
-                    )
-                }
-            }
-            binding.characterFav.setOnClickListener {
-                lifecycleScope.launch {
-                    if (Anilist.mutation.toggleFav(AnilistMutations.FavType.STAFF, author.id)) {
-                        author.isFav = !author.isFav
-                        binding.characterFav.setImageResource(
-                            if (author.isFav) R.drawable.ic_round_favorite_24 else R.drawable.ic_round_favorite_border_24
-                        )
-                    } else {
-                        snackString("Failed to toggle favorite")
-                    }
-                }
-            }
-        } else {
-            binding.characterFav.visibility = View.GONE
-        }
-    }
-
-    private fun setupAuthorMediaRecycler(author: Author) {
-                val titlePosition = arrayListOf<Int>()
-                val concatAdapter = ConcatAdapter()
-                val map = author.yearMedia ?: return
-                val keys = map.keys.toTypedArray()
-                var pos = 0
-
-                val gridSize = (screenWidth / 124f).toInt()
-                val gridLayoutManager = GridLayoutManager(this, gridSize)
-                gridLayoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                    override fun getSpanSize(position: Int): Int {
-                        return when (position in titlePosition) {
-                            true -> gridSize
-                            else -> 1
-                        }
-                    }
-                }
-                val desc = createDesc(author)
-                if (desc.isNotBlank()) {
-                    binding.authorCharacterDesc.visibility = View.VISIBLE
-                    val markWon = Markwon.builder(this).usePlugin(SoftBreakAddsNewLinePlugin.create())
-                        .usePlugin(SpoilerPlugin()).build()
-                    markWon.setMarkdown(binding.authorCharacterDesc, desc)
-                } else {
-                    binding.authorCharacterDesc.visibility = View.GONE
-                }
-                for (i in keys.indices) {
-                    val medias = map[keys[i]]!!
-                    val empty = if (medias.size >= 4) medias.size % 4 else 4 - medias.size
-                    titlePosition.add(pos)
-                    pos += empty + medias.size + 1
-
-                    concatAdapter.addAdapter(TitleAdapter("${keys[i]} (${medias.size})"))
-                    concatAdapter.addAdapter(MediaAdaptor(0, medias, this, true))
-                    concatAdapter.addAdapter(EmptyAdapter(empty))
-                }
-                binding.characterRecyclerView.adapter = concatAdapter
-                binding.characterRecyclerView.layoutManager = gridLayoutManager
-
-                binding.authorCharactersRecycler.visibility = View.VISIBLE
-                binding.AuthorCharactersText.visibility = View.VISIBLE
-                binding.authorCharactersRecycler.adapter =
-                    CharacterAdapter(author.character ?: arrayListOf())
-                binding.authorCharactersRecycler.layoutManager =
-                    LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
-                if (author.character.isNullOrEmpty()) {
-                    binding.authorCharactersRecycler.visibility = View.GONE
-                    binding.AuthorCharactersText.visibility = View.GONE
-                }
-    }
-
 }

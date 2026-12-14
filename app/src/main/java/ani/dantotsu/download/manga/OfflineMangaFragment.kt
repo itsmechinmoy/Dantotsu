@@ -23,6 +23,8 @@ import androidx.core.view.marginBottom
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
+import ani.dantotsu.offline.OfflineLabel
+import ani.dantotsu.offline.OfflinePageHost
 import ani.dantotsu.bottomBarOrNull
 import ani.dantotsu.connections.crashlytics.CrashlyticsInterface
 import ani.dantotsu.currActivity
@@ -69,7 +71,8 @@ class OfflineMangaFragment : Fragment(), OfflineMangaSearchListener {
     private var downloads: List<OfflineMangaModel> = listOf()
     private lateinit var gridView: GridView
     private lateinit var adapter: OfflineMangaAdapter
-    private lateinit var total: TextView
+    private lateinit var total: OfflineLabel
+    private lateinit var host: OfflinePageHost
     private var downloadsJob: Job = Job()
 
     override fun onCreateView(
@@ -77,93 +80,34 @@ class OfflineMangaFragment : Fragment(), OfflineMangaSearchListener {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View? {
-        val view = inflater.inflate(R.layout.fragment_offline_page, container, false)
-
-        val textInputLayout = view.findViewById<TextInputLayout>(R.id.offlineMangaSearchBar)
-        textInputLayout.hint = "Manga"
-        val currentColor = textInputLayout.boxBackgroundColor
-        val semiTransparentColor = (currentColor and 0x00FFFFFF) or 0xA8000000.toInt()
-        textInputLayout.boxBackgroundColor = semiTransparentColor
-        val materialCardView = view.findViewById<MaterialCardView>(R.id.offlineMangaAvatarContainer)
-        materialCardView.setCardBackgroundColor(semiTransparentColor)
-        val color = requireContext().getThemeColor(android.R.attr.windowBackground)
-
-        val animeUserAvatar = view.findViewById<ShapeableImageView>(R.id.offlineMangaUserAvatar)
-        animeUserAvatar.setSafeOnClickListener {
-            val dialogFragment =
-                SettingsDialogFragment.newInstance(SettingsDialogFragment.Companion.PageType.OfflineMANGA)
-            dialogFragment.show((it.context as AppCompatActivity).supportFragmentManager, "dialog")
-        }
+        host = OfflinePageHost(requireContext(), "Manga")
+        val page = host
+        total = page.total
+        
         if (!(PrefManager.getVal(PrefName.ImmersiveMode) as Boolean)) {
-            view.rootView.fitsSystemWindows = true
+            page.view.rootView.fitsSystemWindows = true
         }
-
-        textInputLayout.boxBackgroundColor = (color and 0x00FFFFFF) or 0x28000000
-        materialCardView.setCardBackgroundColor((color and 0x00FFFFFF) or 0x28000000)
-
-        val searchView = view.findViewById<AutoCompleteTextView>(R.id.animeSearchBarText)
-        searchView.addTextChangedListener(object : TextWatcher {
-            override fun afterTextChanged(s: Editable?) {
-            }
-
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
-            }
-
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                onSearchQuery(s.toString())
-            }
-        })
-        var style: Int = PrefManager.getVal(PrefName.OfflineView)
-        val layoutList = view.findViewById<ImageView>(R.id.downloadedList)
-        val layoutcompact = view.findViewById<ImageView>(R.id.downloadedGrid)
-        var selected = when (style) {
-            0 -> layoutList
-            1 -> layoutcompact
-            else -> layoutList
+        page.onAvatar = {
+            SettingsDialogFragment.newInstance(SettingsDialogFragment.Companion.PageType.OfflineMANGA)
+                .show(requireActivity().supportFragmentManager, "dialog")
         }
-        selected.alpha = 1f
-
-        fun selected(it: ImageView) {
-            selected.alpha = 0.33f
-            selected = it
-            selected.alpha = 1f
-        }
-
-        layoutList.setOnClickListener {
-            selected(it as ImageView)
-            style = 0
-            PrefManager.setVal(PrefName.OfflineView, style)
+        page.onSearch = { onSearchQuery(it) }
+        page.onStyle = {
+            PrefManager.setVal(PrefName.OfflineView, it)
             gridView.visibility = View.GONE
-            gridView = view.findViewById(R.id.gridView)
-            adapter.notifyNewGrid()
-            grid()
-
-        }
-
-        layoutcompact.setOnClickListener {
-            selected(it as ImageView)
-            style = 1
-            PrefManager.setVal(PrefName.OfflineView, style)
-            gridView.visibility = View.GONE
-            gridView = view.findViewById(R.id.gridView1)
+            gridView = page.gridFor(it)
             adapter.notifyNewGrid()
             grid()
         }
-        gridView =
-            if (style == 0) view.findViewById(R.id.gridView) else view.findViewById(R.id.gridView1)
-        total = view.findViewById(R.id.total)
-
-        val swipeRefresh = view.findViewById<androidx.swiperefreshlayout.widget.SwipeRefreshLayout>(R.id.localRefresh)
-        swipeRefresh.setOnChildScrollUpCallback { _, _ ->
-            gridView.canScrollVertically(-1)
-        }
-        swipeRefresh.setOnRefreshListener {
+        gridView = page.gridFor(page.style)
+        page.refresh.setOnChildScrollUpCallback { _, _ -> gridView.canScrollVertically(-1) }
+        page.refresh.setOnRefreshListener {
             getDownloads()
-            swipeRefresh.isRefreshing = false
+            page.refresh.isRefreshing = false
         }
 
         grid()
-        return view
+        return page.view
     }
 
     private fun grid() {
@@ -233,13 +177,11 @@ class OfflineMangaFragment : Fragment(), OfflineMangaSearchListener {
         super.onViewCreated(view, savedInstanceState)
         initActivity(requireActivity())
 
-        val scrollTop = view.findViewById<CardView>(R.id.mangaPageScrollTop)
-        scrollTop.setOnClickListener {
+        val scrollTop = host
+        scrollTop.onScrollTop = {
             gridView.smoothScrollToPositionFromTop(0, 0)
         }
 
-        // Assuming 'scrollTop' is a view that you want to hide/show
-        scrollTop.visibility = View.GONE
 
         gridView.setOnScrollListener(object : AbsListView.OnScrollListener {
             override fun onScrollStateChanged(view: AbsListView, scrollState: Int) {
@@ -253,8 +195,8 @@ class OfflineMangaFragment : Fragment(), OfflineMangaSearchListener {
             ) {
                 val first = view.getChildAt(0)
                 val visibility = first != null && first.top < 0
-                scrollTop.isVisible = visibility
-                scrollTop.translationY =
+                scrollTop.scrollTopShown = visibility
+                scrollTop.scrollTopOffset =
                     -(navBarHeight + (bottomBarOrNull?.height ?: 0) + (bottomBarOrNull?.marginBottom ?: 0)).toFloat()
             }
         })

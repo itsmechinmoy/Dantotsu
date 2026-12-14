@@ -1,5 +1,14 @@
 package ani.dantotsu
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Easing
+import androidx.compose.animation.core.Animatable
+import ani.dantotsu.ui.theme.padding
 import android.animation.ObjectAnimator
 import android.content.Context
 import android.os.CountDownTimer
@@ -14,7 +23,30 @@ import android.view.animation.AnimationSet
 import android.view.animation.OvershootInterpolator
 import android.view.animation.ScaleAnimation
 import android.view.animation.TranslateAnimation
-import ani.dantotsu.databinding.ItemCountDownBinding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.media.Media
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -57,68 +89,50 @@ fun View.circularReveal(ex: Int, ey: Int, subX: Boolean, time: Long) {
     ).setDuration(time).start()
 }
 
-private val activeTimers = java.util.Collections.synchronizedMap(java.util.WeakHashMap<ViewGroup, CountDownTimer>())
-
 fun countDown(media: Media, view: ViewGroup) {
     if (media.anime?.nextAiringEpisode != null && media.anime.nextAiringEpisodeTime != null
         && media.anime.nextAiringEpisodeTime!! - System.currentTimeMillis() / 1000 <= 86400 * 28.toLong()
     ) {
-        activeTimers.remove(view)?.cancel()
         for (i in view.childCount - 1 downTo 0) {
-            val child = view.getChildAt(i)
-            if (child.tag == "countdown_view") {
-                view.removeViewAt(i)
-            }
+            if (view.getChildAt(i).tag == "countdown_view") view.removeViewAt(i)
         }
-
-        val v = ItemCountDownBinding.inflate(LayoutInflater.from(view.context), view, false)
-        v.root.tag = "countdown_view"
-        view.addView(v.root, 0)
-        v.mediaCountdownText.text =
-            currActivity()?.getString(
-                R.string.episode_release_countdown,
-                media.anime.nextAiringEpisode!! + 1
-            )
-
-        val countdownTextRef = java.lang.ref.WeakReference(v.mediaCountdown)
-        val countdownContainerRef = java.lang.ref.WeakReference(v.mediaCountdownContainer)
-
-        val timer = object : CountDownTimer(
-            media.anime.nextAiringEpisodeTime!! * 1000 - System.currentTimeMillis(),
-            1000
-        ) {
-            override fun onTick(millisUntilFinished: Long) {
-                val countdownText = countdownTextRef.get() ?: run {
-                    cancel()
-                    return
-                }
-                val a = millisUntilFinished / 1000
-                countdownText.text = currActivity()?.getString(
-                    R.string.time_format,
-                    a / 86400,
-                    a % 86400 / 3600,
-                    a % 86400 % 3600 / 60,
-                    a % 86400 % 3600 % 60
-                )
-            }
-
-            override fun onFinish() {
-                countdownContainerRef.get()?.visibility = View.GONE
-                snackString(currContext()?.getString(R.string.congrats_vro))
-            }
+        val airingAt = media.anime.nextAiringEpisodeTime!! * 1000
+        val nextEpisode = media.anime.nextAiringEpisode!! + 1
+        val composeView = ComposeView(view.context).apply {
+            tag = "countdown_view"
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent { DantotsuTheme { CountdownBadge(nextEpisode, airingAt) } }
         }
+        view.addView(composeView, 0)
+    }
+}
 
-        v.root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) {}
-            override fun onViewDetachedFromWindow(v: View) {
-                timer.cancel()
-                activeTimers.remove(view)
-                v.removeOnAttachStateChangeListener(this)
-            }
-        })
-
-        activeTimers[view] = timer
-        timer.start()
+@Composable
+fun CountdownBadge(episode: Int, airingAt: Long) {
+    val context = LocalContext.current
+    var remaining by remember { mutableLongStateOf((airingAt - System.currentTimeMillis()) / 1000) }
+    LaunchedEffect(airingAt) {
+        while (remaining > 0) {
+            delay(1000)
+            remaining = (airingAt - System.currentTimeMillis()) / 1000
+        }
+        snackString(context.getString(R.string.congrats_vro))
+    }
+    if (remaining <= 0) return
+    val a = remaining
+    Column(Modifier.padding(MaterialTheme.padding.small), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            context.getString(R.string.episode_release_countdown, episode).uppercase(),
+            color = colorResource(R.color.fg), textAlign = TextAlign.Center,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+            modifier = Modifier.alpha(0.58f),
+        )
+        Text(
+            context.getString(R.string.time_format, a / 86400, a % 86400 / 3600, a % 86400 % 3600 / 60, a % 86400 % 3600 % 60)
+                .uppercase(),
+            color = MaterialTheme.colorScheme.onBackground,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+        )
     }
 }
 
@@ -126,6 +140,38 @@ fun displayTimer(media: Media, view: ViewGroup) {
     when {
         media.anime != null -> countDown(media, view)
         else -> {}
+    }
+}
+
+/**
+ * The Compose form of [setSlideUp] (and [setSlideIn] with [fromSide]): fade in while sliding in by
+ * the view's own size, once. [order] staggers siblings like a 0.25 LayoutAnimationController.
+ */
+@Composable
+fun Modifier.slideEntrance(fromSide: Boolean = false, order: Int = 0): Modifier {
+    if (!remember { PrefManager.getVal<Boolean>(PrefName.LayoutAnimations) }) return this
+    val speed = remember { PrefManager.getVal<Float>(PrefName.AnimationSpeed) }
+    var done by rememberSaveable { mutableStateOf(false) }
+    val alpha = remember { Animatable(if (done) 1f else 0f) }
+    val shift = remember { Animatable(if (done) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (!done) {
+            val wait = (order * 0.25f * 750 * speed).toLong()
+            // timed on the clock as well: a stalled animation must not leave a row faded or off to the side
+            withTimeoutOrNull(wait + (750 * speed).toLong() + 100) {
+                delay(wait)
+                launch { alpha.animateTo(1f, tween((500 * speed).toInt())) }
+                val overshoot = OvershootInterpolator(1.1f)
+                shift.animateTo(0f, tween((750 * speed).toInt(), easing = Easing { overshoot.getInterpolation(it) }))
+            }
+            done = true
+        }
+        alpha.snapTo(1f)
+        shift.snapTo(0f)
+    }
+    return graphicsLayer {
+        this.alpha = alpha.value
+        if (fromSide) translationX = shift.value * size.width else translationY = shift.value * size.height
     }
 }
 
@@ -182,4 +228,38 @@ suspend fun View.pop() {
         ObjectAnimator.ofFloat(this@pop, "scaleY", 1.25f, 1f).setDuration(100).start()
     }
     delay(100.milliseconds)
+}
+
+/** The Compose form of [setAnimation]: a list row grows into place as it appears. */
+@Composable
+fun Modifier.zoomEntrance(): Modifier {
+    if (!remember { PrefManager.getVal<Boolean>(PrefName.LayoutAnimations) }) return this
+    val speed = remember { PrefManager.getVal<Float>(PrefName.AnimationSpeed) }
+    val scale = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        val overshoot = OvershootInterpolator(1.4f)
+        scale.animateTo(1f, tween((150 * speed).toInt(), easing = Easing { overshoot.getInterpolation(it) }))
+    }
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
+}
+
+/** anim/bounce_zoom: replayed each time [trigger] changes. */
+@Composable
+fun Modifier.bounceZoom(trigger: Any?): Modifier {
+    val scale = remember { Animatable(1f) }
+    var previous by remember { mutableStateOf(trigger) }
+    LaunchedEffect(trigger) {
+        if (previous == trigger) return@LaunchedEffect
+        previous = trigger
+        val overshoot = OvershootInterpolator()
+        scale.snapTo(0.3f)
+        scale.animateTo(1f, tween(1000, easing = Easing { overshoot.getInterpolation(it) }))
+    }
+    return graphicsLayer {
+        scaleX = scale.value
+        scaleY = scale.value
+    }
 }

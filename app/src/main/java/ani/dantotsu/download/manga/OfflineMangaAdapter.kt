@@ -10,6 +10,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.cardview.widget.CardView
 import ani.dantotsu.R
+import ani.dantotsu.download.OfflineCardData
+import ani.dantotsu.download.offlineCell
 import ani.dantotsu.loadImage
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -38,51 +40,18 @@ class OfflineMangaAdapter(
     }
 
     override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
-
-        val view: View = convertView ?: when (style) {
-            0 -> inflater.inflate(R.layout.item_media_large, parent, false) // large view
-            1 -> inflater.inflate(R.layout.item_media_compact, parent, false) // compact view
-            else -> inflater.inflate(R.layout.item_media_compact, parent, false) // compact view
-        }
-
         val item = getItem(position) as OfflineMangaModel
-        val imageView = view.findViewById<ImageView>(R.id.itemCompactImage)
-        val titleTextView = view.findViewById<TextView>(R.id.itemCompactTitle)
-        val itemScore = view.findViewById<TextView>(R.id.itemCompactScore)
-        val ongoing = view.findViewById<CardView>(R.id.itemCompactOngoing)
-        val totalChapter = view.findViewById<TextView>(R.id.itemCompactTotal)
-        val typeImage = view.findViewById<ImageView>(R.id.itemCompactTypeImage)
-        val type = view.findViewById<TextView>(R.id.itemCompactRelation)
-        val typeView = view.findViewById<LinearLayout>(R.id.itemCompactType)
-
-        if (style == 0) {
-            val bannerView = view.findViewById<ImageView>(R.id.itemCompactBanner) // for large view
-            val chapters = view.findViewById<TextView>(R.id.itemTotal)
-            val text = " ${context.getString(R.string.chapters)}"
-            chapters.text = text
-            bannerView.loadImage(item.banner?.toString() ?: item.image?.toString())
-            totalChapter.text = item.totalChapter
-        } else if (style == 1) {
-            val readChapter =
-                view.findViewById<TextView>(R.id.itemCompactUserProgress) // for compact view
-            readChapter.text = item.readChapter
-            totalChapter.text = context.getString(R.string.total_divider, item.totalChapter)
-        }
-
-        // Bind item data to the views
-        typeImage.setImageResource(if (item.type == "Novel") R.drawable.ic_round_book_24 else R.drawable.ic_round_import_contacts_24)
-        type.text = item.type
-        typeView.visibility = View.VISIBLE
-        imageView.loadImage(item.image?.toString())
-        titleTextView.text = item.title
-        itemScore.text = item.score
-
-        if (item.isOngoing) {
-            ongoing.visibility = View.VISIBLE
-        } else {
-            ongoing.visibility = View.GONE
-        }
-        return view
+        val large = style == 0
+        val data = OfflineCardData(
+            title = item.title, score = item.score, image = item.image?.toString(),
+            banner = item.banner?.toString(), type = item.type,
+            typeIcon = if (item.type == "Novel") R.drawable.ic_round_book_24 else R.drawable.ic_round_import_contacts_24,
+            ongoing = item.isOngoing,
+            total = if (large) item.totalChapter else context.getString(R.string.total_divider, item.totalChapter),
+            progress = if (large) null else item.readChapter,
+            countLabel = if (large) " ${context.getString(R.string.chapters)}" else "",
+        )
+        return context.offlineCell(convertView, parent, large, data)
     }
 
     fun onSearchQuery(query: String) {

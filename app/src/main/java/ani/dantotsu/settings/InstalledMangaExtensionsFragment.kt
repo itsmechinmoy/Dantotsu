@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import ani.dantotsu.ui.components.ComposeItemHolder
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
@@ -24,7 +25,6 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
 import ani.dantotsu.connections.crashlytics.CrashlyticsInterface
-import ani.dantotsu.databinding.FragmentExtensionsBinding
 import ani.dantotsu.others.LanguageMapper
 import ani.dantotsu.others.LanguageMapper.Companion.getLanguageName
 import ani.dantotsu.parsers.MangaSources
@@ -47,7 +47,7 @@ import uy.kohesive.injekt.api.get
 import java.util.Locale
 
 class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), SearchQueryHandler {
-    private var _binding: FragmentExtensionsBinding? = null
+    private var _binding: ExtensionListView? = null
     private val binding get() = _binding!!
     private lateinit var extensionsRecyclerView: RecyclerView
     private val skipIcons: Boolean = PrefManager.getVal(PrefName.SkipExtensionIcons)
@@ -87,12 +87,12 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         }, { pkg ->
             if (isAdded) {
                 if (pkg.hasUpdate) {
-                    subscribeExtensionUpdate(requireContext(), mangaExtensionManager.updateExtension(pkg))
+                    update(pkg.pkgName) { mangaExtensionManager.updateExtension(pkg) }
                 } else {
                     snackString("No update available")
                 }
             }
-        }, skipIcons
+        }, skipIcons, updating
     )
 
     override fun onCreateView(
@@ -100,14 +100,14 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = FragmentExtensionsBinding.inflate(inflater, container, false)
+        _binding = ExtensionListView(requireContext())
 
-        extensionsRecyclerView = binding.allExtensionsRecyclerView
+        extensionsRecyclerView = binding.recycler
         setupExtensionsRecyclerView(extensionsRecyclerView, extensionsAdapter) {
             extensionsAdapter.updatePref()
         }
         observeFailedExtensions(
-            binding.failedExtensionsBanner,
+            binding,
             mangaExtensionManager.failedExtensionsFlow
         ) { pkgName ->
             mangaExtensionManager.uninstallExtension(pkgName)
@@ -117,6 +117,10 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         lifecycleScope.launch {
             mangaExtensionManager.installedExtensionsFlow.collect { extensions ->
                 extensionsAdapter.updateData(sortToMangaSourcesList(extensions))
+                binding.setUpdateAll(extensions.count { it.hasUpdate }) {
+                    mangaExtensionManager.installedExtensionsFlow.value.filter { it.hasUpdate }
+                        .forEach { update(it.pkgName) { mangaExtensionManager.updateExtension(it) } }
+                }
             }
         }
         return binding.root
@@ -148,8 +152,9 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         private val onSettingsClicked: (MangaExtension.Installed) -> Unit,
         private val onUninstallClicked: (MangaExtension.Installed) -> Unit,
         private val onUpdateClicked: (MangaExtension.Installed) -> Unit,
-        val skipIcons: Boolean
-    ) : ListAdapter<MangaExtension.Installed, MangaExtensionsAdapter.ViewHolder>(
+        val skipIcons: Boolean,
+        private val updating: List<String>,
+    ) : ListAdapter<MangaExtension.Installed, ComposeItemHolder>(
         DIFF_CALLBACK_INSTALLED
     ) {
 
@@ -164,38 +169,25 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
             MangaSources.performReorderMangaSources()
         }
 
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
-            val view = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_extension, parent, false)
-            return ViewHolder(view)
-        }
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ComposeItemHolder =
+            ComposeItemHolder.create(parent)
 
-        override fun onBindViewHolder(holder: ViewHolder, position: Int) {
+        override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
             val extension = getItem(position)
             val nsfw = extension.contentWarning.badgeLabel()
             val lang = getLanguageName(extension.lang)
-            holder.extensionNameTextView.text = extension.name
             val displayVersion = mangaExtensionDisplayVersion(extension.libVersion, extension.versionName)
             val repo = extension.repoName ?: extension.repository?.let { ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(it) } ?: ani.dantotsu.parsers.ExtensionRepoMetaHelper.getInstalledRepo(extension.pkgName)?.let { ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(it) }
             val repoBadge = if (!repo.isNullOrBlank()) "@$repo" else ""
             val versionText = listOf(lang, displayVersion, nsfw, repoBadge).filter { it.isNotBlank() }.joinToString(" ")
-            holder.extensionVersionTextView.text = versionText
-            if (!skipIcons) {
-                holder.extensionIconImageView.setImageDrawable(extension.icon)
-            }
-            if (extension.hasUpdate) {
-                holder.updateView.isVisible = true
-            } else {
-                holder.updateView.isVisible = false
-            }
-            holder.deleteView.setOnClickListener {
-                onUninstallClicked(extension)
-            }
-            holder.updateView.setOnClickListener {
-                onUpdateClicked(extension)
-            }
-            holder.settingsImageView.setOnClickListener {
-                onSettingsClicked(extension)
+            holder.show {
+                InstalledExtensionRow(
+                    name = extension.name, version = versionText, iconUrl = null, iconDrawable = extension.icon,
+                    showIcon = !skipIcons, hasUpdate = extension.hasUpdate,
+                    updating = extension.pkgName in updating,
+                    onUpdate = { onUpdateClicked(extension) }, onDelete = { onUninstallClicked(extension) },
+                    onSettings = { onSettingsClicked(extension) },
+                )
             }
         }
 
@@ -208,16 +200,6 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
             }
             if (filteredList != currentList)
                 submitList(filteredList)
-        }
-
-        inner class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
-            val extensionNameTextView: TextView = view.findViewById(R.id.extensionNameTextView)
-            val extensionVersionTextView: TextView =
-                view.findViewById(R.id.extensionVersionTextView)
-            val settingsImageView: ImageView = view.findViewById(R.id.settingsImageView)
-            val extensionIconImageView: ImageView = view.findViewById(R.id.extensionIconImageView)
-            val deleteView: ImageView = view.findViewById(R.id.deleteTextView)
-            val updateView: ImageView = view.findViewById(R.id.updateTextView)
         }
 
         companion object {

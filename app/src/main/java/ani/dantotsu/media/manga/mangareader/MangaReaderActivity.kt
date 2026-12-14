@@ -1,5 +1,21 @@
 package ani.dantotsu.media.manga.mangareader
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import ani.dantotsu.util.composeDialogView
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.content.Context
@@ -54,7 +70,6 @@ import ani.dantotsu.connections.discord.RPCManager
 import ani.dantotsu.connections.discord.RPC
 import ani.dantotsu.connections.updateProgress
 import ani.dantotsu.currContext
-import ani.dantotsu.databinding.ActivityMangaReaderBinding
 import ani.dantotsu.dp
 import ani.dantotsu.hideSystemBarsExtendView
 import ani.dantotsu.isOnline
@@ -126,7 +141,7 @@ class MangaReaderActivity : AppCompatActivity() {
     private val pageSliderHandler = Handler(Looper.getMainLooper())
     private var pageSliderRunnable: Runnable? = null
 
-    private lateinit var binding: ActivityMangaReaderBinding
+    private lateinit var binding: MangaReaderViews
     private val model: MediaDetailsViewModel by viewModels()
     private val scope = lifecycleScope
 
@@ -251,7 +266,7 @@ class MangaReaderActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
-        binding = ActivityMangaReaderBinding.inflate(layoutInflater)
+        binding = MangaReaderViews(this)
         setContentView(binding.root)
         binding.mangaReaderBack.setOnClickListener {
             onBackPressedDispatcher.onBackPressed()
@@ -451,7 +466,7 @@ class MangaReaderActivity : AppCompatActivity() {
 
     private fun setupChapterSelector() {
         binding.mangaReaderChapterSelect.adapter =
-            NoPaddingArrayAdapter(this, R.layout.item_dropdown, chaptersTitleArr)
+            NoPaddingArrayAdapter(this, chaptersTitleArr)
         binding.mangaReaderChapterSelect.setSelection(currentChapterIndex)
         binding.mangaReaderChapterSelect.onItemSelectedListener =
             object : AdapterView.OnItemSelectedListener {
@@ -1508,12 +1523,29 @@ class MangaReaderActivity : AppCompatActivity() {
     }
 
     private fun showProgressUpdateDialog(runnable: Runnable) {
-        val dialogView = layoutInflater.inflate(R.layout.item_custom_dialog, null)
-        val checkbox = dialogView.findViewById<CheckBox>(R.id.dialog_checkbox)
-        checkbox.text = getString(R.string.dont_ask_again, media.userPreferredName)
-        checkbox.setOnCheckedChangeListener { _, isChecked ->
-            PrefManager.setCustomVal("${media.id}_progressDialog", !isChecked)
-            showProgressDialog = !isChecked
+        val dialogView = composeDialogView {
+            var checked by rememberSaveable { mutableStateOf(false) }
+            val onChecked = { value: Boolean ->
+                checked = value
+                PrefManager.setCustomVal("${media.id}_progressDialog", !value)
+                showProgressDialog = !value
+            }
+            // the text is part of the box, as it was on the old CheckBox
+            Row(
+                Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChecked)
+                    .padding(androidx.compose.ui.unit.Dp(16f)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked, onChecked)
+                Text(
+                    getString(R.string.dont_ask_again, media.userPreferredName), color = MaterialTheme.colorScheme.onSurface,
+                    style = androidx.compose.ui.text.TextStyle(
+                        fontFamily = ani.dantotsu.ui.theme.PoppinsFamily,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                        fontSize = androidx.compose.ui.unit.TextUnit(12f, androidx.compose.ui.unit.TextUnitType.Sp),
+                    ),
+                )
+            }
         }
         customAlertDialog().apply {
             setTitle(R.string.title_update_progress)

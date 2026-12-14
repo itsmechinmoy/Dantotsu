@@ -827,7 +827,7 @@
     <string name="translate_subtitle_choose">Translate to…</string>
     <string name="translating_subtitle">Translating… %1$d%%</string>
     <string name="bounce_effect">Bounce effect</string>
-    <string name="bounce_effect_desc">Stretch/bounce lists when you scroll past the top or bottom. Turn off if it flickers.</string>
+    <string name="bounce_effect_desc">Stretch lists scrolled past their ends and bounce tab pages on switching. Turn off if it flickers.</string>
     <string name="use_material_you">Material You</string>
     <string name="use_app_theme">Use App Theme</string>
     <string name="extension_specific_dns">Extension-specific DNS</string>
@@ -912,6 +912,13 @@
     <string name="extension_version">version</string>
     <string name="enter_password_to_decrypt_file">Enter your password to decrypt the file</string>
     <string name="show_rotate_button">Show Rotate Button</string>
+    <string name="default_novel_settings">Default Novel Settings</string>
+    <string name="novel_line_height">Line Height</string>
+    <string name="novel_margin">Margin</string>
+    <string name="novel_max_inline_size">Maximum Inline Size</string>
+    <string name="novel_max_inline_size_info">Maximum column width (horizontal writing) or height (vertical writing)</string>
+    <string name="novel_max_block_size">Maximum Block Size</string>
+    <string name="novel_max_block_size_info">Maximum height (horizontal writing) or width (vertical writing)</string>
     <string name="default_manga_settings">Default Manga Settings</string>
     <string name="use_dark_theme">Use Dark Theme</string>
     <string name="use_oled_theme">Use OLED Theme</string>
@@ -1417,6 +1424,9 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="use_webgpu_renderer">High Quality Renderer (WebGPU)</string>
     <string name="use_webgpu_renderer_info">Hardware-accelerated Vulkan/WebGPU renderer. Requires Android 10+ and Vulkan 1.1. Turn off if your device overheats.</string>
     <string name="preload_amount">Page Preload Amount</string>
+    <string name="chapter_cover_thumbnails">Cover as chapter thumbnail</string>
+    <string name="chapter_cover_thumbnails_desc">Show the series cover for chapters that have no thumbnail of their own</string>
+    <string name="update_all">Update all</string>
     <string name="always_show_chapter_transition">Always Show Chapter Transition</string>
     <string name="manga_translator">Manga Translator</string>
     <string name="detected_text">Detected Text</string>

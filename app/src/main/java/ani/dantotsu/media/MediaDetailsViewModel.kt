@@ -65,6 +65,19 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.contentOrNull
 
 class MediaDetailsViewModel : ViewModel() {
+
+    /** Whether the signed-in user has [media] in their AniList favourites. */
+    suspend fun isUserFavourite(media: Media): Boolean {
+        val favType = if (media.anime != null) {
+            ani.dantotsu.connections.anilist.AnilistMutations.FavType.ANIME
+        } else {
+            ani.dantotsu.connections.anilist.AnilistMutations.FavType.MANGA
+        }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            ani.dantotsu.connections.anilist.Anilist.query.isUserFav(favType, media.id)
+        }
+    }
+
     val scrolledToTop = MutableLiveData(true)
 
     fun saveSelected(id: Int, data: Selected) {

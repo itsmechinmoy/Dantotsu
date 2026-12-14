@@ -82,6 +82,21 @@ interface SChapter : Serializable {
      */
     var memo: JsonObject
 
+    /**
+     * Preview image of the chapter, when the source has one.
+     *
+     * @since tachiyomix 1.7
+     */
+    var thumbnail: Thumbnail?
+        get() = null
+        set(_) {}
+
+    /**
+     * @property url absolute URL of the image.
+     * @property aspectRatio width divided by height.
+     */
+    class Thumbnail(val url: String, val aspectRatio: Double = 1.0) : Serializable
+
     fun copyFrom(other: SChapter) {
         name = other.name
         url = other.url
@@ -95,6 +110,7 @@ interface SChapter : Serializable {
         locked = other.locked
         note = other.note
         memo = other.memo
+        thumbnail = other.thumbnail
     }
 
     companion object {

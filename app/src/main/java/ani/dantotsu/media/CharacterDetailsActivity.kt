@@ -1,204 +1,154 @@
 package ani.dantotsu.media
 
+import androidx.compose.ui.unit.sp
 import android.content.Intent
 import android.os.Bundle
-import android.view.View
-import android.view.ViewGroup
+import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.core.math.MathUtils.clamp
-import androidx.core.view.isGone
-import androidx.core.view.isVisible
-import androidx.core.view.updateLayoutParams
-import androidx.core.view.updatePadding
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.ConcatAdapter
-import androidx.recyclerview.widget.GridLayoutManager
 import ani.dantotsu.R
 import ani.dantotsu.Refresh
+import ani.dantotsu.buildMarkwon
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.AnilistMutations
-import ani.dantotsu.databinding.ActivityCharacterBinding
+import ani.dantotsu.others.getSerialized
 import ani.dantotsu.initActivity
-import ani.dantotsu.loadImage
-import ani.dantotsu.navBarHeight
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.others.ImageViewDialog
-import ani.dantotsu.others.getSerialized
-import ani.dantotsu.px
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
-import ani.dantotsu.statusBarHeight
 import ani.dantotsu.themes.ThemeManager
-import com.google.android.material.appbar.AppBarLayout
+import ani.dantotsu.ui.theme.DantotsuTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
 
-class CharacterDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedListener {
-    private lateinit var binding: ActivityCharacterBinding
-    private val scope = lifecycleScope
+class CharacterDetailsActivity : AppCompatActivity() {
     private val model: OtherDetailsViewModel by viewModels()
-    private lateinit var character: Character
-    private var loaded = false
-
-    private var isCollapsed = false
-    private val percent = 30
-    private var mMaxScrollSize = 0
-    private var screenWidth: Float = 0f
+    private var character by mutableStateOf<Character?>(null)
+    private var isFav by mutableStateOf(false)
+    private var loaded by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        ThemeManager(this).applyTheme()
+        initActivity(this)
+        if (PrefManager.getVal(PrefName.ImmersiveMode)) window.statusBarColor =
+            ContextCompat.getColor(this, R.color.transparent)
 
-        binding = ActivityCharacterBinding.inflate(layoutInflater)
-        screenWidth = resources.displayMetrics.run { widthPixels / density }
-        val banner = CharacterUiUtil.setupCharacterView(this, binding, this)
-
-        binding.authorCharactersRecycler.isVisible = false
-        binding.AuthorCharactersText.isVisible = false
-        binding.authorCharacterDesc.isVisible = false
-
-        character = intent.getSerialized("character") ?: return
-        binding.characterTitle.text = character.name
-        banner.loadImage(character.banner)
-        binding.characterCoverImage.loadImage(character.image)
-        binding.characterFav.setImageResource(
-            if (character.isFav) R.drawable.ic_round_favorite_24 else R.drawable.ic_round_favorite_border_24
-        )
-        binding.characterCoverImage.setOnLongClickListener {
-            ImageViewDialog.newInstance(
-                this,
-                character.name,
-                character.image
-            )
-        }
+        val initial: Character = intent.getSerialized("character") ?: return
+        character = initial
+        isFav = initial.isFav
         val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-        setupCharacterHeader(rescueMode)
+        val link = if (rescueMode) "https://myanimelist.net/character/${initial.id}" else "https://anilist.co/character/${initial.id}"
+
+        setContent {
+            DantotsuTheme {
+                val c = character ?: return@DantotsuTheme
+                val markwon = remember { buildMarkwon(this@CharacterDetailsActivity) }
+                PersonScreen(
+                    title = c.name, banner = c.banner, cover = c.image, isFav = isFav, showFav = !rescueMode, loading = !loaded,
+                    onClose = { onBackPressedDispatcher.onBackPressed() },
+                    onFav = { toggleFav(c) },
+                    onShare = {
+                        startActivity(
+                            Intent.createChooser(
+                                Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, link), c.name
+                            )
+                        )
+                    },
+                    onShareLong = { openLinkInBrowser(link) },
+                    onCoverLong = { ImageViewDialog.newInstance(this@CharacterDetailsActivity, c.name, c.image) },
+                ) {
+                    if (loaded) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            androidx.compose.foundation.layout.Column(Modifier.fillMaxWidth()) {
+                                androidx.compose.material3.Text(
+                                    getString(R.string.details),
+                                    color = androidx.compose.material3.MaterialTheme.colorScheme.onBackground,
+                                    style = androidx.compose.ui.text.TextStyle(
+                                        fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                    ),
+                                    fontSize = 16.sp,
+                                    modifier = Modifier.padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp),
+                                )
+                                MarkdownText(
+                                    markwon, describe(c).replace("~!", "||").replace("!~", "||"),
+                                    Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, bottom = 32.dp), alpha = 0.58f,
+                                )
+                                val actors = c.voiceActor ?: arrayListOf()
+                                if (actors.isNotEmpty()) {
+                                    SectionTitle(getString(R.string.voice_actors), Modifier.padding(start = 8.dp, top = 8.dp))
+                                    HorizontalRow(actors, 20.dp) { a ->
+                                        PersonCard(a.image, a.name, a.role, AuthorActivity::class.java, "author", a, copyName = false)
+                                    }
+                                }
+                                SectionTitle(getString(R.string.roles), Modifier.padding(start = 8.dp, top = 8.dp))
+                            }
+                        }
+                        mediaCards(c.roles ?: arrayListOf(), this@CharacterDetailsActivity)
+                    }
+                }
+            }
+        }
+
+        if (!rescueMode) {
+            lifecycleScope.launch {
+                val fav = withContext(Dispatchers.IO) { Anilist.query.isUserFav(AnilistMutations.FavType.CHARACTER, initial.id) }
+                initial.isFav = fav
+                isFav = fav
+            }
+        }
         model.getCharacter().observe(this) {
             if (it != null && !loaded) {
-                val preservedFavState = character.isFav
+                it.isFav = isFav
                 character = it
-                character.isFav = preservedFavState
                 loaded = true
-                binding.characterProgress.visibility = View.GONE
-                binding.characterRecyclerView.visibility = View.VISIBLE
-
-                setupCharacterRecycler(character)
             }
         }
-
         val live = Refresh.activity.getOrPut(this.hashCode()) { MutableLiveData(true) }
         live.observe(this) {
-            scope.launch(Dispatchers.IO) {
-                model.loadCharacter(character)
+            lifecycleScope.launch(Dispatchers.IO) { model.loadCharacter(initial) }
+        }
+    }
+
+    private fun toggleFav(c: Character) {
+        lifecycleScope.launch {
+            if (Anilist.mutation.toggleFav(AnilistMutations.FavType.CHARACTER, c.id)) {
+                c.isFav = !c.isFav
+                isFav = c.isFav
+            } else {
+                snackString("Failed to toggle favorite")
             }
         }
     }
 
-    override fun onResume() {
-        binding.characterProgress.isGone = loaded
-        super.onResume()
-    }
-
-    override fun onOffsetChanged(appBar: AppBarLayout, i: Int) {
-        if (mMaxScrollSize == 0) mMaxScrollSize = appBar.totalScrollRange
-        val percentage = abs(i) * 100 / mMaxScrollSize
-        val cap = clamp((percent - percentage) / percent.toFloat(), 0f, 1f)
-
-        binding.characterCover.scaleX = 1f * cap
-        binding.characterCover.scaleY = 1f * cap
-        binding.characterCover.cardElevation = 32f * cap
-
-        binding.characterCover.visibility =
-            if (binding.characterCover.scaleX == 0f) View.GONE else View.VISIBLE
-        val immersiveMode: Boolean = PrefManager.getVal(PrefName.ImmersiveMode)
-        if (percentage >= percent && !isCollapsed) {
-            isCollapsed = true
-            if (immersiveMode) this.window.statusBarColor =
-                ContextCompat.getColor(this, R.color.nav_bg)
-        }
-        if (percentage <= percent && isCollapsed) {
-            isCollapsed = false
-            if (immersiveMode) this.window.statusBarColor =
-                ContextCompat.getColor(this, R.color.transparent)
-        }
+    private fun describe(c: Character): String {
+        val ctx = this
+        return (if (c.id == 4004) "![za wardo](https://media1.tenor.com/m/_z1tmCJnL2wAAAAd/za-warudo.gif) \n" else "") +
+                (if (c.age != null && c.age != "null") "**${getString(R.string.age)}** ${c.age}  \n" else "") +
+                (if (c.dateOfBirth != null && c.dateOfBirth.toString() != "??" && c.dateOfBirth.toString().isNotEmpty())
+                    "**${getString(R.string.birthday)}** ${c.dateOfBirth}  \n" else "") +
+                (if (!c.height.isNullOrBlank()) "**${getString(R.string.character_height)}** ${c.height}  \n" else "") +
+                (if (c.gender != null && c.gender != "null") "**${ctx.getString(R.string.gender)}** ${c.gender}  \n" else "") +
+                "\n" + (c.description ?: "")
     }
 
     override fun onDestroy() {
         super.onDestroy()
         Refresh.activity.remove(this.hashCode())
-        if (::binding.isInitialized) {
-            binding.characterRecyclerView.adapter = null
-            binding.authorCharactersRecycler.adapter = null
-        }
     }
-    private fun setupCharacterHeader(rescueMode: Boolean) {
-        val link = if (rescueMode) {
-            "https://myanimelist.net/character/${character.id}"
-        } else {
-            "https://anilist.co/character/${character.id}"
-        }
-        binding.characterShare.setOnClickListener {
-            val i = Intent(Intent.ACTION_SEND)
-            i.type = "text/plain"
-            i.putExtra(Intent.EXTRA_TEXT, link)
-            startActivity(Intent.createChooser(i, character.name))
-        }
-        binding.characterShare.setOnLongClickListener {
-            openLinkInBrowser(link)
-            true
-        }
-        if (!rescueMode) {
-            lifecycleScope.launch {
-                withContext(Dispatchers.IO) {
-                    character.isFav =
-                        Anilist.query.isUserFav(AnilistMutations.FavType.CHARACTER, character.id)
-                }
-                withContext(Dispatchers.Main) {
-                    binding.characterFav.setImageResource(
-                        if (character.isFav) R.drawable.ic_round_favorite_24 else R.drawable.ic_round_favorite_border_24
-                    )
-                }
-            }
-            binding.characterFav.setOnClickListener {
-                lifecycleScope.launch {
-                    if (Anilist.mutation.toggleFav(AnilistMutations.FavType.CHARACTER, character.id)) {
-                        character.isFav = !character.isFav
-                        binding.characterFav.setImageResource(
-                            if (character.isFav) R.drawable.ic_round_favorite_24 else R.drawable.ic_round_favorite_border_24
-                        )
-                    } else {
-                        snackString("Failed to toggle favorite")
-                    }
-                }
-            }
-        } else {
-            binding.characterFav.visibility = View.GONE
-        }
-    }
-
-    private fun setupCharacterRecycler(character: Character) {
-                val roles = character.roles ?: arrayListOf()
-                val mediaAdaptor = MediaAdaptor(0, roles, this, matchParent = true)
-                val concatAdaptor =
-                    ConcatAdapter(CharacterDetailsAdapter(character, this), mediaAdaptor)
-
-                val gridSize = (screenWidth / 124f).toInt()
-                val gridLayoutManager = GridLayoutManager(this, gridSize)
-                gridLayoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                    override fun getSpanSize(position: Int): Int {
-                        return when (position) {
-                            0 -> gridSize
-                            else -> 1
-                        }
-                    }
-                }
-                binding.characterRecyclerView.adapter = concatAdaptor
-                binding.characterRecyclerView.layoutManager = gridLayoutManager
-    }
-
 }

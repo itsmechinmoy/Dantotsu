@@ -12,6 +12,8 @@ object SettingsScreens {
         ani.dantotsu.settings.ExtensionsScreen,
         ani.dantotsu.settings.TorrentScreen,
         ani.dantotsu.settings.ThemeScreen,
+        ani.dantotsu.settings.UserInterfaceScreen,
+        ani.dantotsu.settings.ReaderScreen,
         ani.dantotsu.settings.CommonScreen,
         ani.dantotsu.settings.data.DataScreen,
         ani.dantotsu.settings.AboutScreen,

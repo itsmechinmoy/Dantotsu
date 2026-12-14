@@ -1414,7 +1414,8 @@ fun userMediaDetails(media: Media): Media {
         if (missing.isEmpty()) return
 
         var dirty = false
-        for (chunk in missing.chunked(10)) {
+        // AniList allows at most 8 aliases of one field per request
+        for (chunk in missing.chunked(8)) {
             val query = buildString {
                 append("{")
                 chunk.forEachIndexed { idx, genre ->

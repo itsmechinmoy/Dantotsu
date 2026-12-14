@@ -10,7 +10,6 @@ import androidx.fragment.app.Fragment
 import androidx.fragment.app.viewModels
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
-import ani.dantotsu.databinding.FragmentExtensionsBinding
 import ani.dantotsu.settings.paging.AnimeExtensionAdapter
 import ani.dantotsu.settings.paging.AnimeExtensionsViewModel
 import ani.dantotsu.settings.paging.AnimeExtensionsViewModelFactory
@@ -26,7 +25,7 @@ import uy.kohesive.injekt.api.get
 
 class AnimeExtensionsFragment : Fragment(),
     SearchQueryHandler, OnAnimeInstallClickListener {
-    private var _binding: FragmentExtensionsBinding? = null
+    private var _binding: ExtensionListView? = null
     private val binding get() = _binding!!
 
     private val viewModel: AnimeExtensionsViewModel by viewModels {
@@ -44,12 +43,12 @@ class AnimeExtensionsFragment : Fragment(),
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        _binding = FragmentExtensionsBinding.inflate(inflater, container, false)
+        _binding = ExtensionListView(requireContext())
 
-        binding.allExtensionsRecyclerView.isNestedScrollingEnabled = false
-        binding.allExtensionsRecyclerView.adapter = adapter
-        binding.allExtensionsRecyclerView.layoutManager = SafeLinearLayoutManager(context)
-        (binding.allExtensionsRecyclerView.layoutManager as LinearLayoutManager).isItemPrefetchEnabled =
+        binding.recycler.isNestedScrollingEnabled = false
+        binding.recycler.adapter = adapter
+        binding.recycler.layoutManager = SafeLinearLayoutManager(context)
+        (binding.recycler.layoutManager as LinearLayoutManager).isItemPrefetchEnabled =
             true
 
         viewLifecycleOwner.lifecycleScope.launch {

@@ -17,7 +17,7 @@ import androidx.paging.cachedIn
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
-import ani.dantotsu.databinding.ItemExtensionAllBinding
+import ani.dantotsu.ui.components.ComposeItemHolder
 import ani.dantotsu.others.LanguageMapper
 import ani.dantotsu.parsers.novel.LnReaderPluginItem
 import ani.dantotsu.parsers.novel.NovelExtension
@@ -174,7 +174,7 @@ class NovelExtensionPagingSource(
 }
 
 class NovelExtensionAdapter(private val clickListener: OnNovelInstallClickListener) :
-    PagingDataAdapter<NovelExtension.Available, NovelExtensionAdapter.NovelExtensionViewHolder>(
+    PagingDataAdapter<NovelExtension.Available, ComposeItemHolder>(
         DIFF_CALLBACK
     ) {
 
@@ -198,71 +198,22 @@ class NovelExtensionAdapter(private val clickListener: OnNovelInstallClickListen
         }
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): NovelExtensionViewHolder {
-        val binding =
-            ItemExtensionAllBinding.inflate(LayoutInflater.from(parent.context), parent, false)
-        return NovelExtensionViewHolder(binding)
-    }
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ComposeItemHolder =
+        ComposeItemHolder.create(parent)
 
-    override fun onBindViewHolder(holder: NovelExtensionViewHolder, position: Int) {
-        val extension = getItem(position)
-        if (extension != null) {
-            if (!skipIcons) {
-                Glide.with(holder.itemView.context)
-                    .load(extension.iconUrl)
-                    .into(holder.extensionIconImageView)
-            }
-            holder.bind(extension)
+    override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
+        val extension = getItem(position) ?: return
+        val lang = LanguageMapper.getLanguageName(extension.lang)
+        val repo = extension.repoName ?: ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(extension.repository)
+        val repoBadge = if (repo.isNotBlank()) "@$repo" else ""
+        val versionText = listOf(lang, extension.versionName, repoBadge).filter { it.isNotBlank() }.joinToString(" ")
+        holder.show {
+            AvailableExtensionRow(
+                key = extension.pkgName + extension.repository, iconUrl = extension.iconUrl, showIcon = !skipIcons,
+                name = extension.name, version = versionText,
+                onInstall = { clickListener.onInstallClick(extension) },
+            )
         }
-    }
-
-    inner class NovelExtensionViewHolder(private val binding: ItemExtensionAllBinding) :
-        RecyclerView.ViewHolder(binding.root) {
-
-        private val job = Job()
-        private val scope = CoroutineScope(Dispatchers.Main + job)
-
-        init {
-            binding.closeTextView.setOnClickListener {
-                if (bindingAdapterPosition == RecyclerView.NO_POSITION) return@setOnClickListener
-                val extension = getItem(bindingAdapterPosition)
-                if (extension != null) {
-                    clickListener.onInstallClick(extension)
-                    binding.closeTextView.setImageResource(R.drawable.ic_sync)
-                    scope.launch {
-                        while (isActive) {
-                            withContext(Dispatchers.Main) {
-                                binding.closeTextView.animate()
-                                    .rotationBy(360f)
-                                    .setDuration(1000)
-                                    .setInterpolator(LinearInterpolator())
-                                    .start()
-                            }
-                            delay(1000)
-                        }
-                    }
-                }
-            }
-        }
-
-        val extensionIconImageView: ImageView = binding.extensionIconImageView
-        fun bind(extension: NovelExtension.Available) {
-            val lang = LanguageMapper.getLanguageName(extension.lang)
-            binding.extensionNameTextView.text = extension.name
-            val repo = extension.repoName ?: ani.dantotsu.parsers.ExtensionRepoMetaHelper.getRepoBadgeName(extension.repository)
-            val repoBadge = if (repo.isNotBlank()) "@$repo" else ""
-            val versionText = listOf(lang, extension.versionName, repoBadge).filter { it.isNotBlank() }.joinToString(" ")
-            binding.extensionVersionTextView.text = versionText
-        }
-
-        fun clear() {
-            job.cancel() // Cancel the coroutine when the view is recycled
-        }
-    }
-
-    override fun onViewRecycled(holder: NovelExtensionViewHolder) {
-        super.onViewRecycled(holder)
-        holder.clear()
     }
 }
 

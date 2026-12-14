@@ -1,5 +1,10 @@
 package ani.dantotsu.parsers.novel
 
+import uy.kohesive.injekt.injectLazy
+import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.extension.util.ExtensionRepoFetchHelper
+import eu.kanade.tachiyomi.extension.api.NetworkExtensionStore
+import ani.dantotsu.settings.saving.PrefName
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -57,7 +62,8 @@ data class TsundokuAvailableExt(
  */
 class TsundokuExtensionManager(private val context: Context) {
 
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
+    private val network: NetworkHelper by injectLazy()
     private val http = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(120, TimeUnit.SECONDS)
@@ -146,37 +152,18 @@ class TsundokuExtensionManager(private val context: Context) {
     suspend fun findAvailable(repoUrls: List<String>) = withContext(Dispatchers.IO) {
         val found = linkedMapOf<String, TsundokuAvailableExt>()
         for (repoUrl in repoUrls.distinct()) {
+            // Ask for the folder, not the file the user pasted: index.pb is tried first, and the
+            // index.min.json of a repo on the new format only holds "update your app" entries.
             val base = repoBase(repoUrl)
-            val body = listOf("$base/index.min.json", "$base/index.json").firstNotNullOfOrNull { url ->
-                runCatching {
-                    http.newCall(Request.Builder().url(url).build()).execute().use { r ->
-                        if (r.isSuccessful) r.body.string() else null
-                    }
-                }.getOrNull()
-            } ?: continue
-            val arr = runCatching { json.parseToJsonElement(body) as? JsonArray }.getOrNull() ?: continue
-            for (el in arr) {
-                val o = el as? JsonObject ?: continue
-                val pkg = o["pkg"]?.jsonPrimitive?.contentOrNull ?: continue
-                val apk = o["apk"]?.jsonPrimitive?.contentOrNull ?: continue
-                val sources = o["sources"] as? JsonArray
-                // "Outdated App" / "Update to ..." placeholder entries carry no usable source
-                if (pkg.endsWith(".keiyoushi") || pkg.endsWith(".mihon")) continue
-                found.putIfAbsent(
-                    pkg,
-                    TsundokuAvailableExt(
-                        pkgName = pkg,
-                        name = (o["name"]?.jsonPrimitive?.contentOrNull ?: pkg).removePrefix("Tachiyomi: ").removePrefix("Tsundoku: "),
-                        apk = apk,
-                        versionName = o["version"]?.jsonPrimitive?.contentOrNull ?: "",
-                        versionCode = o["code"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L,
-                        lang = o["lang"]?.jsonPrimitive?.contentOrNull
-                            ?: sources?.firstOrNull()?.jsonObject?.get("lang")?.jsonPrimitive?.contentOrNull ?: "all",
-                        iconUrl = "$base/icon/$pkg.png",
-                        repoBase = base,
-                    )
-                )
-            }
+            ExtensionRepoFetchHelper.fetchExtensionsForRepo(
+                networkService = network,
+                json = json,
+                repoUrl = base,
+                repoPref = PrefName.NovelExtensionRepos,
+                originalUrl = repoUrl,
+                parseLegacyJsonArray = { bytes, _, _ -> parseLegacyIndex(bytes, base) },
+                parseStorePayload = { bytes, cleanBase, _, _ -> parseStoreIndex(bytes, cleanBase) },
+            ).forEach { found.putIfAbsent(it.pkgName, it) }
         }
         val avail = found.values.toList()
         _availableFlow.value = avail
@@ -187,9 +174,60 @@ class TsundokuExtensionManager(private val context: Context) {
         }
     }
 
+    /** The older flat `index.min.json` array. */
+    private fun parseLegacyIndex(bytes: ByteArray, base: String): List<TsundokuAvailableExt>? {
+        val arr = runCatching { json.parseToJsonElement(bytes.toString(Charsets.UTF_8)) as? JsonArray }
+            .getOrNull() ?: return null
+        return arr.mapNotNull { el ->
+            val o = el as? JsonObject ?: return@mapNotNull null
+            val pkg = o["pkg"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            val apk = o["apk"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+            if (isPlaceholder(pkg)) return@mapNotNull null
+            val sources = o["sources"] as? JsonArray
+            TsundokuAvailableExt(
+                pkgName = pkg,
+                name = cleanName(o["name"]?.jsonPrimitive?.contentOrNull ?: pkg),
+                apk = apk,
+                versionName = o["version"]?.jsonPrimitive?.contentOrNull ?: "",
+                versionCode = o["code"]?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L,
+                lang = o["lang"]?.jsonPrimitive?.contentOrNull
+                    ?: sources?.firstOrNull()?.jsonObject?.get("lang")?.jsonPrimitive?.contentOrNull ?: "all",
+                iconUrl = "$base/icon/$pkg.png",
+                repoBase = base,
+            )
+        }
+    }
+
+    /** The extension store format (`index.pb` / `index.json`) that manga repos also use. */
+    private suspend fun parseStoreIndex(bytes: ByteArray, base: String): List<TsundokuAvailableExt>? {
+        val store = ExtensionRepoFetchHelper.decodeJsonOrProto(bytes, json, NetworkExtensionStore.serializer())
+            ?: return null
+        val listUrl = store.extensionListUrl
+        val list = if (listUrl == null) store.extensionList else ExtensionRepoFetchHelper.fetchExtensionListByUrl(
+            network, json, listUrl, base, NetworkExtensionStore.ExtensionList.serializer()
+        )
+        return list?.extensions?.filterNot { isPlaceholder(it.packageName) }?.map { ext ->
+            TsundokuAvailableExt(
+                pkgName = ext.packageName,
+                name = cleanName(ext.name),
+                apk = ext.resources.apkUrl,
+                versionName = ext.versionName,
+                versionCode = ext.versionCode,
+                lang = ext.sources.map { it.language }.distinct().singleOrNull() ?: "all",
+                iconUrl = ext.resources.iconUrl.ifBlank { "$base/icon/${ext.packageName}.png" },
+                repoBase = base,
+            )
+        }
+    }
+
+    // "Outdated App" / "Update to ..." placeholder entries carry no usable source
+    private fun isPlaceholder(pkg: String) = pkg.endsWith(".keiyoushi") || pkg.endsWith(".mihon")
+
+    private fun cleanName(name: String) = name.removePrefix("Tachiyomi: ").removePrefix("Tsundoku: ")
+
     suspend fun install(ext: TsundokuAvailableExt): Boolean = withContext(Dispatchers.IO) {
         try {
-            val url = "${ext.repoBase}/apk/${ext.apk}"
+            val url = ExtensionRepoFetchHelper.resolveApkUrl(ext.apk, ext.repoBase)
             val tmp = File(dir, "${ext.pkgName}.tmp")
             http.newCall(Request.Builder().url(url).build()).execute().use { r ->
                 if (!r.isSuccessful) {

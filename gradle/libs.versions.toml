@@ -17,6 +17,8 @@ metro = "1.6.1"
 metrox-viewmodel = "1.6.1"
 materialKolor = "5.0.1"
 compose-runtime = "1.13.1"
+compose-material3 = "1.5.0"
+activity-compose = "1.13.0"
 coil = "3.5.0"
 kotlinx-datetime = "0.8.0-0.6.x-compat"
 sqldelight = "2.4.1"
@@ -84,6 +86,11 @@ xmlutil-serialization = "io.github.pdvrieze.xmlutil:serialization:1.0.2.1"
 nanohttpd = { module = "org.nanohttpd:nanohttpd", version.ref = "nanohttpd" }
 androidx-compose-runtime = { module = "androidx.compose.runtime:runtime", version.ref = "compose-runtime" }
 androidx-compose-ui = { module = "androidx.compose.ui:ui", version.ref = "compose-runtime" }
+androidx-compose-foundation = { module = "androidx.compose.foundation:foundation", version.ref = "compose-runtime" }
+androidx-compose-material3 = { module = "androidx.compose.material3:material3", version.ref = "compose-material3" }
+androidx-compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview", version.ref = "compose-runtime" }
+androidx-compose-ui-tooling = { module = "androidx.compose.ui:ui-tooling", version.ref = "compose-runtime" }
+androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity-compose" }
 
 # Glide
 glide = { module = "com.github.bumptech.glide:glide", version.ref = "glide" }
@@ -172,6 +179,7 @@ play-services-base = "com.google.android.gms:play-services-base:18.11.1"
 [plugins]
 android = { id = "com.android.application", version.ref = "agp" }
 serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 google = { id = "com.google.gms.google-services", version = "4.6.0" }
 crashlytics = { id = "com.google.firebase.crashlytics", version = "3.0.8" }

@@ -30,13 +30,14 @@ object MangaScreen : SettingsScreen("manga", R.string.manga, R.drawable.ic_round
         Section(R.string.settings_section_reading, listOf(
             actionRow("reader_settings", R.string.reader_settings, R.string.reader_settings_desc,
                 R.drawable.ic_round_reader_settings, opensScreen = true,
-                keywords = listOf(R.string.true_colors, R.string.crop_borders),
                 onClick = { host, _ -> host.activity.startActivity(Intent(host.activity, ReaderSettingsActivity::class.java)) }),
             segmentedRow(PrefName.MangaDefaultView, R.string.default_chp_view, R.drawable.ic_round_view_list_24,
                 options = listOf(
                     Segment(R.drawable.ic_round_view_list_24, R.string.list),
                     Segment(R.drawable.ic_round_view_comfy_24, R.string.compact),
                 )),
+            switchRow(PrefName.ChapterCoverThumbnails, R.string.chapter_cover_thumbnails,
+                R.string.chapter_cover_thumbnails_desc, R.drawable.ic_round_photo_size_select_actual_24),
             switchRow(PrefName.SkipDuplicateChapters, R.string.skip_duplicate_chapters,
                 R.string.skip_duplicate_chapters_desc, R.drawable.view_list_24),
             switchRow(PrefName.ShowMappedChapterCount, R.string.show_mapped_chapter_count,

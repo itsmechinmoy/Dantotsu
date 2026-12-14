@@ -17,6 +17,7 @@ enum class PrefName(val data: Pref) {
     //General
     SharedUserID(Pref(Location.General, Boolean::class, true)),
     SkipDuplicateChapters(Pref(Location.General, Boolean::class, true)),
+    ChapterCoverThumbnails(Pref(Location.General, Boolean::class, false)),
     ShowEpisodeRating(Pref(Location.General, Boolean::class, true)),
     ShowMappedChapterCount(Pref(Location.General, Boolean::class, true)),
     AutoBackupDir(Pref(Location.Irrelevant, String::class, "")),

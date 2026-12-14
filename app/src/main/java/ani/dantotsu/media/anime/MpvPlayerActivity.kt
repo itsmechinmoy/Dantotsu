@@ -1,5 +1,22 @@
 package ani.dantotsu.media.anime
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import ani.dantotsu.util.composeDialogView
 import android.annotation.SuppressLint
 import android.app.Dialog
 import android.app.PendingIntent
@@ -52,7 +69,6 @@ import ani.dantotsu.connections.subtitles.OpenSubRestItem
 import ani.dantotsu.connections.subtitles.StremioSub
 import ani.dantotsu.connections.subtitles.SubSourceSub
 import ani.dantotsu.connections.subtitles.WyzieSub
-import ani.dantotsu.databinding.ActivityMpvPlayerBinding
 import ani.dantotsu.download.DownloadsManager
 import ani.dantotsu.download.anime.AnimeDownloader
 import ani.dantotsu.download.video.Helper
@@ -151,7 +167,7 @@ class MpvPlayerActivity : AppCompatActivity() {
     lateinit var progressManager: PlayerProgressManager
         private set
 
-    private lateinit var binding: ActivityMpvPlayerBinding
+    private lateinit var castHostView: androidx.compose.ui.platform.ComposeView
     lateinit var playerView: DantotsuPlayerView
         private set
     private lateinit var exoPlay: ImageButton
@@ -486,10 +502,17 @@ class MpvPlayerActivity : AppCompatActivity() {
         }
 
         ThemeManager(this).applyTheme()
-        binding = ActivityMpvPlayerBinding.inflate(layoutInflater)
-        setContentView(binding.root)
+        val matchParent = android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        val hostPlayerView = DantotsuPlayerView(this)
+        castHostView = androidx.compose.ui.platform.ComposeView(this).apply { visibility = android.view.View.GONE }
+        setContentView(
+            android.widget.FrameLayout(this).apply {
+                addView(hostPlayerView, android.widget.FrameLayout.LayoutParams(matchParent, matchParent))
+                addView(castHostView, android.widget.FrameLayout.LayoutParams(matchParent, matchParent))
+            }
+        )
 
-        playerView = binding.playerView
+        playerView = hostPlayerView
         hideSystemBarsExtendView()
 
         bindControlViews()
@@ -957,7 +980,7 @@ class MpvPlayerActivity : AppCompatActivity() {
     private fun setupCastIntegration() {
         castScreenView = CastScreenView(
             activity = this,
-            binding = binding.castScreenView,
+            view = castHostView,
             castManager = castManager,
             onPlayPauseClick = {
                 castManager.togglePlayPause()
@@ -1157,33 +1180,30 @@ class MpvPlayerActivity : AppCompatActivity() {
     }
 
     private fun showSkipTimeDialog(initialTime: Int, onTimeChanged: (Int) -> Unit) {
-        var currentTime = initialTime
         val dialog = Dialog(this, R.style.MyPopup)
-        dialog.setContentView(R.layout.item_seekbar_dialog)
         dialog.setCancelable(true)
         dialog.setCanceledOnTouchOutside(true)
-        dialog.window?.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        val slider = dialog.findViewById<Slider>(R.id.seekbar)
-        slider.stepSize = 1f
-        val from = slider.valueFrom
-        val to = slider.valueTo
-        val step = if (slider.stepSize > 0f) slider.stepSize else 1f
-        val clamped = currentTime.toFloat().coerceIn(from, to)
-        val snapped = from + Math.round((clamped - from) / step) * step
-        slider.value = snapped.coerceIn(from, to)
-        slider.addOnChangeListener { _, value, _ ->
-            currentTime = value.toInt()
-            PrefManager.setVal(PrefName.SkipTime, currentTime)
-            playerView.findViewById<TextView>(R.id.exo_skip_time).text = currentTime.toString()
-            dialog.findViewById<TextView>(R.id.seekbar_value).text = currentTime.toString()
-            onTimeChanged(currentTime)
-        }
-        slider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(s: Slider) {}
-            override fun onStopTrackingTouch(s: Slider) { dialog.dismiss() }
+        dialog.setContentView(composeDialogView {
+            var currentTime by remember { mutableIntStateOf(initialTime.coerceIn(0, 120)) }
+            val medium = TextStyle(fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Column(Modifier.width(500.dp)) {
+                Row(Modifier.padding(start = 24.dp, top = 16.dp, end = 24.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(getString(R.string.skip_time), style = medium, modifier = Modifier.weight(1f))
+                    Text(currentTime.toString(), style = medium)
+                }
+                ani.dantotsu.settings.SettingsSlider(
+                    value = currentTime.toFloat(), from = 0f, to = 120f, step = 1f,
+                    modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
+                    onStop = { dialog.dismiss() },
+                ) {
+                    currentTime = it.toInt()
+                    PrefManager.setVal(PrefName.SkipTime, currentTime)
+                    playerView.findViewById<TextView>(R.id.exo_skip_time).text = currentTime.toString()
+                    onTimeChanged(currentTime)
+                }
+            }
         })
-        dialog.findViewById<TextView>(R.id.seekbar_title).text = getString(R.string.skip_time)
-        dialog.findViewById<TextView>(R.id.seekbar_value).text = currentTime.toString()
+        dialog.window?.setLayout(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         dialog.window?.decorView?.systemUiVisibility = View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
         dialog.show()
     }
@@ -1233,7 +1253,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         progressManager.episodeTitleArr = episodeTitleArr
         progressManager.currentEpisodeIndex = currentEpisodeIndex
 
-        episodeTitle.adapter = NoPaddingArrayAdapter(this, R.layout.item_dropdown, episodeTitleArr)
+        episodeTitle.adapter = NoPaddingArrayAdapter(this, episodeTitleArr)
         episodeTitle.setSelection(currentEpisodeIndex)
         episodeTitle.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p0: AdapterView<*>?, p1: View?, position: Int, p3: Long) {
@@ -1704,6 +1724,7 @@ class MpvPlayerActivity : AppCompatActivity() {
 
     private fun startPlaybackWithVideo(ext: VideoExtractor, playbackVideo: Video, lang: String) {
         val resolvedPlaybackVideo = resolveOfflineVideo(ext, playbackVideo)
+        playerView.setSeekPreviewSource(ext.server)
         val (subsEnabled, targetSubLang) = resolvePlaybackSubtitleState(lang)
         val extSubtitles: List<ExternalSubtitle> = subtitleManager.buildExternalSubtitles(
             ext.subtitles,
@@ -1724,6 +1745,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         playerErrorRetryCount = 0
         hideSystemBarsExtendView()
 
+        playerManager.mpvView.audioPreferenceKey = "${media.id}_audio"
         playerManager.loadVideo(
             video = resolvedPlaybackVideo,
             startPositionMs = savedPosition,
@@ -2075,6 +2097,7 @@ class MpvPlayerActivity : AppCompatActivity() {
             val extSubtitles = subtitleManager.buildExternalSubtitles(
                 ext.subtitles, ext.server.embed.url, v.file.url, hasExtSubtitles, targetSubLang
             )
+            playerManager.mpvView.audioPreferenceKey = "${media.id}_audio"
             playerManager.loadVideo(
                 video = v,
                 startPositionMs = savedPos,

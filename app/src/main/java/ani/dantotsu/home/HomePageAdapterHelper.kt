@@ -16,7 +16,6 @@ import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.connections.mangabaka.MangaBaka
-import ani.dantotsu.databinding.LayoutTrendingBinding
 import ani.dantotsu.loadImage
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.MediaAdaptor
@@ -32,43 +31,6 @@ import ani.dantotsu.toast
 import com.bumptech.glide.Glide
 
 object HomePageAdapterHelper {
-
-    fun initMediaRow(
-        adaptor: MediaAdaptor,
-        recyclerView: RecyclerView,
-        progress: View,
-        title: View,
-        more: View,
-        string: String,
-        media: MutableList<Media>
-    ) {
-        progress.visibility = View.GONE
-        recyclerView.setHasFixedSize(true)
-        val llm = LinearLayoutManager(
-            recyclerView.context,
-            LinearLayoutManager.HORIZONTAL,
-            false
-        ).apply {
-            initialPrefetchItemCount = 4
-        }
-        recyclerView.layoutManager = llm
-        recyclerView.adapter = adaptor
-        more.setOnClickListener {
-            MediaListViewActivity.passedMedia = media.toCollection(ArrayList())
-            ContextCompat.startActivity(
-                it.context, Intent(it.context, MediaListViewActivity::class.java)
-                    .putExtra("title", string),
-                null
-            )
-        }
-        recyclerView.visibility = View.VISIBLE
-        title.visibility = View.VISIBLE
-        more.visibility = View.VISIBLE
-        title.startAnimation(setSlideUp())
-        more.startAnimation(setSlideUp())
-        recyclerView.layoutAnimation =
-            LayoutAnimationController(setSlideIn(), 0.25f)
-    }
 
     fun handlePopularResults(
         it: AniMangaSearchResults,
@@ -94,12 +56,12 @@ object HomePageAdapterHelper {
         aniMangaSearchResults.hasNextPage = it.hasNextPage
         aniMangaSearchResults.page = it.page
         if (it.hasNextPage) {
-            progressAdaptor.bar?.visibility = View.VISIBLE
+            progressAdaptor.loading = true
         } else {
             if (!PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
                 snackStringFn(joblessMessage)
             }
-            progressAdaptor.bar?.visibility = View.GONE
+            progressAdaptor.loading = false
         }
     }
 
@@ -170,17 +132,5 @@ object HomePageAdapterHelper {
                 }
             }
         }
-    }
-
-    fun updateTrendingAvatar(trendingBinding: LayoutTrendingBinding, isReady: Boolean) {
-        bindServiceAvatar(trendingBinding.userAvatar, isReady)
-    }
-
-    fun updateTrendingNotificationCount(trendingBinding: LayoutTrendingBinding) {
-        trendingBinding.notificationCount.isVisible =
-            MediaServiceType.current() == MediaServiceType.ANILIST &&
-                Anilist.unreadNotificationCount > 0 &&
-                PrefManager.getVal<Boolean>(PrefName.ShowNotificationRedDot) == true
-        trendingBinding.notificationCount.text = Anilist.unreadNotificationCount.toString()
     }
 }

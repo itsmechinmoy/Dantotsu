@@ -1721,7 +1721,14 @@ class ProfileViewModel : ViewModel() {
     fun getAnimeFav(): LiveData<ArrayList<Media>> = animeFav
 
     suspend fun setData(id: Int) {
-        val res = Anilist.query.initProfilePage(id)
+        val res = try {
+            Anilist.query.initProfilePage(id)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ani.dantotsu.util.Logger.log(e)
+            null
+        }
         val mangaList = res?.data?.favoriteManga?.favourites?.manga?.edges?.mapNotNull {
             it.node?.let { i -> Media(i) }
         }

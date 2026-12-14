@@ -1,5 +1,10 @@
 package ani.dantotsu.media.anime.mpv
 
+import androidx.core.view.updateLayoutParams
+import android.widget.ImageView
+import android.graphics.drawable.GradientDrawable
+import ani.dantotsu.parsers.VideoServer
+import ani.dantotsu.media.anime.SeekThumbnailPreview
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -78,11 +83,24 @@ class DantotsuPlayerView @JvmOverloads constructor(
     private var isScrubbing = false
     private var isCompact = false
     private var isResolvingStream = false
+    private var seekPreview: SeekThumbnailPreview? = null
+    private var seekPreviewServer: VideoServer? = null
+    private var seekPreviewJob: Job? = null
+    private var seekFrameJob: Job? = null
+    private val seekFrame = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.FIT_XY
+        background = GradientDrawable().apply {
+            setColor(0xFF000000.toInt())
+            cornerRadius = 8 * resources.displayMetrics.density
+        }
+        clipToOutline = true
+        visibility = View.GONE
+    }
 
     init {
         setBackgroundColor(0xFF000000.toInt())
-        val inflater = LayoutInflater.from(context)
-        inflater.inflate(R.layout.mpv_player_view, this, true)
+        controllerView = buildPlayerControls(context)
+        buildPlayerSurface(this, controllerView)
 
         contentFrame = findViewById(R.id.exo_content_frame)
         shutterView = findViewById(R.id.exo_shutter)
@@ -96,17 +114,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
         )
 
-        val placeholder = findViewById<View>(R.id.exo_controller_placeholder)
-        controllerView = inflater.inflate(R.layout.mpv_player_control_view, this, false)
-        val parentGroup = placeholder?.parent as? ViewGroup
-        if (parentGroup != null) {
-            val idx = parentGroup.indexOfChild(placeholder)
-            controllerView.layoutParams = placeholder.layoutParams
-            parentGroup.removeViewAt(idx)
-            parentGroup.addView(controllerView, idx)
-        } else {
-            addView(controllerView)
-        }
+        addView(seekFrame, LayoutParams(0, 0))
 
         timeBar = controllerView.findViewById(R.id.exo_progress)
         positionView = controllerView.findViewById(R.id.exo_position)
@@ -118,14 +126,17 @@ class DantotsuPlayerView @JvmOverloads constructor(
                 isScrubbing = true
                 cancelAutoHide()
                 positionView?.text = formatTime(position)
+                showSeekFrame(position)
             }
 
             override fun onScrubMove(timeBar: DantotsuTimeBar, position: Long) {
                 positionView?.text = formatTime(position)
+                showSeekFrame(position)
             }
 
             override fun onScrubStop(timeBar: DantotsuTimeBar, position: Long, canceled: Boolean) {
                 isScrubbing = false
+                hideSeekFrame()
                 if (!canceled) mpvView.seekTo(position)
                 scheduleAutoHide()
             }
@@ -137,6 +148,59 @@ class DantotsuPlayerView @JvmOverloads constructor(
         }
 
         bindStateFlows()
+    }
+
+    /** Loads the seek thumbnails for the stream now playing; extensions without any show none. */
+    fun setSeekPreviewSource(server: VideoServer?) {
+        if (server != null && server === seekPreviewServer) return
+        seekPreviewServer = server
+        seekPreviewJob?.cancel()
+        hideSeekFrame()
+        seekPreview?.release()
+        seekPreview = null
+        if (server == null) return
+        seekPreviewJob = uiScope?.launch { seekPreview = SeekThumbnailPreview.fetch(server) }
+    }
+
+    private fun showSeekFrame(position: Long) {
+        val preview = seekPreview ?: return
+        val bar = timeBar ?: return
+        val tile = preview.tileAt(position) ?: return hideSeekFrame()
+        val duration = mpvView.duration.value
+        if (duration <= 0L || tile.width <= 0) return hideSeekFrame()
+
+        val density = resources.displayMetrics.density
+        val frameWidth = ((if (isCompact) 112 else 176) * density).toInt()
+        val frameHeight = frameWidth * tile.height / tile.width
+        val barAt = IntArray(2).also { bar.getLocationInWindow(it) }
+        val viewAt = IntArray(2).also { getLocationInWindow(it) }
+        val thumb = barAt[0] - viewAt[0] + bar.width * (position.toFloat() / duration).coerceIn(0f, 1f)
+
+        seekFrame.updateLayoutParams<LayoutParams> {
+            width = frameWidth
+            height = frameHeight
+        }
+        seekFrame.translationX = (thumb - frameWidth / 2f).coerceIn(0f, (width - frameWidth).coerceAtLeast(0).toFloat())
+        seekFrame.translationY = (barAt[1] - viewAt[1] - frameHeight - 8 * density).coerceAtLeast(0f)
+
+        seekFrameJob?.cancel()
+        val ready = preview.cached(tile)
+        if (ready != null) {
+            seekFrame.setImageBitmap(ready)
+            seekFrame.isVisible = true
+        } else {
+            seekFrameJob = uiScope?.launch {
+                val bitmap = preview.load(tile) ?: return@launch
+                seekFrame.setImageBitmap(bitmap)
+                seekFrame.isVisible = true
+            }
+        }
+    }
+
+    private fun hideSeekFrame() {
+        seekFrameJob?.cancel()
+        seekFrame.isVisible = false
+        seekFrame.setImageDrawable(null)
     }
 
     private fun bindStateFlows() {
