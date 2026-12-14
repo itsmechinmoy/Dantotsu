@@ -224,6 +224,10 @@
             android:name=".settings.SettingsCommonActivity"
             android:parentActivityName=".MainActivity" />
         <activity
+            android:name=".connections.remote.PhoneRemoteActivity"
+            android:parentActivityName=".settings.SettingsCommonActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
             android:name=".settings.SettingsExtensionsActivity"
             android:parentActivityName=".MainActivity"
             android:windowSoftInputMode="adjustPan"/>

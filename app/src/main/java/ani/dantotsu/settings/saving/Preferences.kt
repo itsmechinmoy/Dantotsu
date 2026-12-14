@@ -329,6 +329,11 @@ enum class PrefName(val data: Pref) {
     ),
     UnreadCommentNotifications(Pref(Location.Irrelevant, Int::class, 0)),
     DownloadsDir(Pref(Location.Irrelevant, String::class, "")),
+    // phone remote: not backed up, so a restored backup neither switches it on nor carries keys
+    PhoneRemoteReceiver(Pref(Location.Irrelevant, Boolean::class, false)),
+    RemoteDeviceId(Pref(Location.Irrelevant, String::class, "")),
+    RemotePairedPhones(Pref(Location.Irrelevant, Set::class, setOf<String>())),
+    RemotePairedTvs(Pref(Location.Irrelevant, Set::class, setOf<String>())),
     LocalDir(Pref(Location.Irrelevant, String::class, "")),
     OC(Pref(Location.Irrelevant, Boolean::class, false)),
     RefreshStatus(Pref(Location.Irrelevant, Boolean::class, false)),

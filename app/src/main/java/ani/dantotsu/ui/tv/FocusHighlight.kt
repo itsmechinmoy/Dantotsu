@@ -70,7 +70,10 @@ object FocusHighlight : Application.ActivityLifecycleCallbacks {
             setStroke((STROKE_DP * density).toInt(), color)
         }
         private val target = Rect()
-        private var corner = 0f
+        private var corners = FloatArray(CORNER_VALUES)
+        private var drawnCorners = FloatArray(CORNER_VALUES)
+        private val lastFocus = Rect()
+        private var composed: FocusShape? = null
         private val shape = android.graphics.Outline()
         private val rootAt = IntArray(2)
         private val viewAt = IntArray(2)
@@ -93,9 +96,10 @@ object FocusHighlight : Application.ActivityLifecycleCallbacks {
         override fun onPreDraw(): Boolean {
             locate(target)
             // the next pass finds the same bounds, so this settles instead of looping
-            if (target != drawable.bounds || corner != drawable.cornerRadius) {
+            if (target != drawable.bounds || !corners.contentEquals(drawnCorners)) {
                 drawable.bounds = target
-                drawable.cornerRadius = corner
+                drawnCorners = corners
+                drawable.cornerRadii = corners
                 root.invalidate()
             }
             return true
@@ -115,15 +119,32 @@ object FocusHighlight : Application.ActivityLifecycleCallbacks {
                 out.setEmpty()
                 return
             }
+            // a bordered text field thickens its own border, and a second one over it never lines up
+            if (focused.onCheckIsTextEditor() && out.height() >= BORDERED_FIELD_DP * density) {
+                out.setEmpty()
+                return
+            }
             val outset = (OUTSET_DP * density).toInt()
-            corner = cornerOf(focused, out) + outset
+            corners = shapeCorners(focused, out, outset)
             out.inset(-outset, -outset)
             if (!out.intersect(0, 0, root.width, root.height)) out.setEmpty()
         }
 
+        /** The corners to draw, after moving [at] onto the shape a composable draws, if it says. */
+        private fun shapeCorners(view: View, at: Rect, outset: Int): FloatArray {
+            // walking the composables is too much for every frame, so only when focus has moved
+            if (at != lastFocus) {
+                lastFocus.set(at)
+                composed = composeFocusShape(view, at)
+            }
+            val shape = composed ?: return FloatArray(CORNER_VALUES) { cornerOf(view, at) + outset }
+            at.set(shape.bounds)
+            return FloatArray(CORNER_VALUES) { if (shape.radii[it] > 0f) shape.radii[it] + outset else 0f }
+        }
+
         /**
-         * A view that clips itself to rounded corners says so. A composable only says where it is,
-         * so its corners are picked by size, after the shapes the app draws.
+         * A view that clips itself to rounded corners says so. For anything that names no shape,
+         * the corners are picked by size, after the shapes the app draws.
          */
         private fun cornerOf(view: View, at: Rect): Float {
             view.outlineProvider?.getOutline(view, shape.apply { setEmpty() })
@@ -142,10 +163,12 @@ object FocusHighlight : Application.ActivityLifecycleCallbacks {
     }
 
     private const val STROKE_DP = 3
+    private const val CORNER_VALUES = 8
     private const val CORNER_DP = 16
     private const val SMALL_DP = 72
     private const val SQUARISH = 1.25f
     private const val FIELD_DP = 56
+    private const val BORDERED_FIELD_DP = 56
     private const val FIELD_RATIO = 6
     private const val BANNER_DP = 96
     private const val BANNER_WIDTH = 0.75f
