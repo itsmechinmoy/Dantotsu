@@ -22,6 +22,8 @@ import android.webkit.WebView
 import android.widget.AdapterView
 import android.widget.FrameLayout
 import android.widget.TextView
+import ani.dantotsu.ui.tv.isConfirmKey
+import ani.dantotsu.ui.tv.isFromRemote
 import ani.dantotsu.getThemeColor
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
@@ -111,6 +113,9 @@ data class NovelReaderTheme(
     val darkFg: Int,
     val darkBg: Int
 )
+
+/** How much of the screen one press of up or down scrolls. */
+private const val REMOTE_SCROLL_FRACTION = 0.8f
 
 @OptIn(ExperimentalReadiumApi::class)
 class NovelReaderActivity : AppCompatActivity() {
@@ -1588,6 +1593,11 @@ class NovelReaderActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                // with a remote, Back first puts the controls away
+                if (isContVisible && !window.decorView.isInTouchMode) {
+                    handleController(false)
+                    return
+                }
                 if (binding.novelReaderTtsCard.visibility == View.VISIBLE) {
                     stopTts()
                     return
@@ -1604,7 +1614,64 @@ class NovelReaderActivity : AppCompatActivity() {
 
     private var onVolumeUp: (() -> Unit)? = null
     private var onVolumeDown: (() -> Unit)? = null
+    /**
+     * What a TV remote does differently: OK and Menu show the controls, the arrows move between
+     * them while they are up, and otherwise up and down scroll and left and right change chapter.
+     * Null leaves the key to the handling below.
+     */
+    private fun handleRemoteKey(event: KeyEvent): Boolean? {
+        val keyCode = event.keyCode
+        val released = event.action == KeyEvent.ACTION_UP
+        val vertical = keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+        val sideways = keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+        return when {
+            keyCode == KeyEvent.KEYCODE_MENU -> {
+                if (released) toggleControlsFromRemote()
+                true
+            }
+            !vertical && !sideways && !event.isConfirmKey() -> null
+            isContVisible -> {
+                if (binding.novelReaderCont.hasFocus()) return super.dispatchKeyEvent(event)
+                binding.novelReaderCont.requestFocus()
+                true
+            }
+            event.isConfirmKey() -> {
+                if (released) toggleControlsFromRemote()
+                true
+            }
+            else -> {
+                if (!released) if (vertical) scrollFromRemote(event) else changeChapterFromRemote(event)
+                true
+            }
+        }
+    }
+
+    private fun toggleControlsFromRemote() {
+        handleController()
+        if (isContVisible) binding.novelReaderCont.requestFocus()
+    }
+
+    private fun scrollFromRemote(event: KeyEvent) {
+        val down = event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+        val navigator = visualNavigator as? OverflowableNavigator
+        if (defaultSettings.layout == CurrentNovelReaderSettings.Layouts.PAGED && navigator != null) {
+            if (down) navigator.goForward(animated = true) else navigator.goBackward(animated = true)
+            return
+        }
+        val webView = findActiveWebView(binding.novelReaderFragmentContainer) ?: return
+        val step = (webView.height * REMOTE_SCROLL_FRACTION).toInt()
+        webView.scrollBy(0, if (down) step else -step)
+        updateProgressFromScroll(webView)
+    }
+
+    private fun changeChapterFromRemote(event: KeyEvent) {
+        if (event.repeatCount > 0) return
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) binding.novelReaderNextChapter.performClick()
+        else binding.novelReaderPreviousChapter.performClick()
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.isFromRemote(this)) handleRemoteKey(event)?.let { return it }
         return when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP -> {
                 if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP)
