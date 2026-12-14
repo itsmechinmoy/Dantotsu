@@ -40,6 +40,8 @@ class TrackGroupDialogFragment(
     private var videoTracks: List<VideoTrack> = emptyList()
 ) : ComposeBottomSheetFragment() {
 
+    override val opensOverImmersiveScreen = true
+
     private sealed interface TrackRow {
         data class Audio(val index: Int, val track: AudioTrack) : TrackRow
         data class Video(val track: VideoTrack) : TrackRow

@@ -21,6 +21,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 //import androidx.compose.ui.geometry.isEmpty
 //import androidx.compose.ui.semantics.text
 import androidx.core.content.ContextCompat
+import androidx.core.view.doOnLayout
+import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.fragment.app.activityViewModels
@@ -149,6 +151,14 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                                               selectedAudioTracks: MutableList<String>) {
             _onFinishingUserSelection(selectedServerName, selectedSubtitles, selectedAudioTracks)
         }
+    }
+
+    // Opens over the player, where the hidden system bars would make it slide in from the top.
+    override fun onStart() {
+        super.onStart()
+        dialog?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            // the behaviour installs the callback during the first layout, so remove it after that
+            ?.doOnLayout { ViewCompat.setWindowInsetsAnimationCallback(it, null) }
     }
 
     @SuppressLint("SetTextI18n")

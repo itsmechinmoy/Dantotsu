@@ -33,6 +33,8 @@ import java.util.Locale
  */
 class ChaptersBottomSheet : ComposeBottomSheetFragment() {
 
+    override val opensOverImmersiveScreen = true
+
     private var chapters: List<PlayerChapter> = emptyList()
     private var activeIndex: Int = -1
     private var onChapterSelected: ((PlayerChapter) -> Unit)? = null

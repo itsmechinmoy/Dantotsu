@@ -59,6 +59,8 @@ import ani.dantotsu.ui.theme.PoppinsFamily
 /** Translate the selected novel text, with a target-language picker and copy. */
 class NovelTranslateDialog : ComposeBottomSheetFragment() {
 
+    override val opensOverImmersiveScreen = true
+
     private var originalText: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {

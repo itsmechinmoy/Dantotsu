@@ -43,6 +43,8 @@ import java.net.URLEncoder
 /** Looks a word up on dictionaryapi.dev and lists up to three definitions per part of speech. */
 class NovelDictionaryDialog : ComposeBottomSheetFragment() {
 
+    override val opensOverImmersiveScreen = true
+
     private sealed interface Lookup {
         data object Loading : Lookup
         data class Error(val message: String) : Lookup

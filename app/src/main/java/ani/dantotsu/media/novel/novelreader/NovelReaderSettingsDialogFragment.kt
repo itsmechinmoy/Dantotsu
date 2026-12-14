@@ -44,6 +44,8 @@ import kotlinx.coroutines.delay
 /** Live novel reader settings; each change is applied to the open reader straight away. */
 class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
 
+    override val opensOverImmersiveScreen = true
+
     private val fonts = listOf(
         "Default", "Sans-Serif", "Serif", "Monospace", "Poppins", "OpenDyslexic", "Cursive",
         "AccessibleDfA", "IA Writer Duospace",

@@ -42,6 +42,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class ChapterLoaderDialog : ComposeBottomSheetFragment() {
+
+    override val opensOverImmersiveScreen = true
     private var chapterTitle by mutableStateOf<String?>(null)
 
     val model: MediaDetailsViewModel by activityViewModels()

@@ -68,6 +68,8 @@ import ani.dantotsu.ui.theme.PoppinsFamily
 
 class OcrTranslationBottomSheet : ComposeBottomSheetFragment() {
 
+    override val opensOverImmersiveScreen = true
+
     private var statusText by mutableStateOf("Processing...")
     private var loading by mutableStateOf(true)
     private var detected by mutableStateOf("")

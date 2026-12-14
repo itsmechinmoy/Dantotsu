@@ -46,6 +46,8 @@ import java.util.Locale
 
 class SubtitleDialogFragment : ComposeBottomSheetFragment() {
 
+    override val opensOverImmersiveScreen = true
+
     // Models for subtitle list items
     object NoneSubtitleOption
     data class ActiveOnlineSubtitle(val title: String, val provider: String, val idOrUrl: String, val format: String? = null)
