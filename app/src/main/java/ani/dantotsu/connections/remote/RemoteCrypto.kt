@@ -43,7 +43,7 @@ internal object RemoteCrypto {
     /** Six digits from the secret. They only match if nobody swapped a key on the way. */
     fun code(secret: ByteArray, transcript: ByteArray): String {
         val number = ByteBuffer.wrap(hmac(secret, "code".toByteArray(), transcript)).int
-        return (Math.floorMod(number, CODES)).toString().padStart(CODE_DIGITS, '0')
+        return Math.floorMod(number, CODES).toString().padStart(CODE_DIGITS, '0')
     }
 
     fun encode(bytes: ByteArray): String = Base64.getEncoder().encodeToString(bytes)
