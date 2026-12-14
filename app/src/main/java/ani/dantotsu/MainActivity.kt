@@ -67,6 +67,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.ui.components.createFloatingBottomBar
 import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.tv.keepFocusOnCurrentPage
 import ani.dantotsu.util.TextBoxState
 import ani.dantotsu.util.textBoxView
 import ani.dantotsu.databinding.SplashScreenBinding
@@ -873,7 +874,7 @@ class MainActivity : AppCompatActivity() {
 internal class MainViews(context: android.content.Context) {
     val root = android.widget.FrameLayout(context)
     val composeHost = ComposeView(context)
-    val viewpager = ViewPager2(context)
+    val viewpager = ViewPager2(context).also { it.keepFocusOnCurrentPage() }
     val navbar = context.createFloatingBottomBar(R.menu.bottom_navbar_menu, 240).apply {
         id = R.id.navbar
         visibility = View.GONE

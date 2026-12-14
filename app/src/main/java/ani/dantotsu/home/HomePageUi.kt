@@ -78,6 +78,7 @@ import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.statusBarHeight
 import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.ui.tv.keepFocusOnCurrentPage
 
 /** One horizontal media row (title, "more" arrow, recycler); [adapter] stays null while it is loading. */
 class HomeRow(var title: String) {
@@ -229,7 +230,7 @@ fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean) {
         },
     ) {
         AndroidView(
-            factory = { ctx -> ViewPager2(ctx).also { state.viewPager = it } },
+            factory = { ctx -> ViewPager2(ctx).also { it.keepFocusOnCurrentPage(); state.viewPager = it } },
             update = { pager ->
                 val a = state.trendingAdapter
                 if (a != null && pager.adapter !== a) pager.setupTrending(a)

@@ -32,6 +32,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.ui.tv.keepFocusOnCurrentPage
 
 /** One toolbar button of [ListShell]. */
 class ListAction(val icon: Int, val description: String, val alpha: Float = 1f, val onClick: () -> Unit)
@@ -96,6 +97,7 @@ fun ListShell(
             AndroidView(
                 factory = { ctx ->
                     ViewPager2(ctx).apply {
+                        keepFocusOnCurrentPage()
                         registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                             override fun onPageSelected(position: Int) = onTabSelected(position)
                         })
