@@ -270,43 +270,35 @@ class AddRepositoryBottomSheet : ComposeBottomSheetFragment() {
         }
     }
 
-    private fun isValidUrl(input: String): String? {
-        if (input.startsWith("http://") || input.startsWith("https://")) {
-            if (input.indexOf("://") != input.lastIndexOf("://")) {
-                return "This looks like two links joined together. Enter one link"
-            }
-            if (mediaType == MediaType.NOVEL) {
-                // LNReader plugin lists use any .json name; APK stores may also be index.pb
-                val clean = input.removeSuffix("/")
-                if (!clean.endsWith(".json") && !clean.endsWith(".pb")) {
-                    return "URL must end with .json (plugin list or APK store) or index.pb (APK store)"
-                }
-            } else {
-                val clean = input.removeSuffix("/")
-                if (!clean.endsWith("index.min.json") && !clean.endsWith("repo.json") && !clean.endsWith("index.json") && !clean.endsWith("index.pb")) {
-                    return "URL must end with repo.json or index.json or index.min.json or index.pb"
-                }
-            }
-            return null
-        }
+    /** Null when [input] can be added, otherwise what is wrong with it. */
+    private fun isValidUrl(input: String): String? =
+        if (input.startsWith("http://") || input.startsWith("https://")) fullUrlError(input)
+        else shorthandError(input)
 
+    private fun fullUrlError(url: String): String? {
+        if (url.indexOf("://") != url.lastIndexOf("://")) {
+            return "This looks like two links joined together. Enter one link"
+        }
+        val clean = url.removeSuffix("/")
+        // LNReader plugin lists use any .json name; APK stores may also be index.pb
+        val (endings, message) = if (mediaType == MediaType.NOVEL) {
+            listOf(".json", ".pb") to "URL must end with .json (plugin list or APK store) or index.pb (APK store)"
+        } else {
+            listOf("index.min.json", "repo.json", "index.json", "index.pb") to
+                "URL must end with repo.json or index.json or index.min.json or index.pb"
+        }
+        return message.takeIf { endings.none { clean.endsWith(it) } }
+    }
+
+    /** The "username/repo[/branch]" form. */
+    private fun shorthandError(input: String): String? {
         val parts = input.split("/")
-        if (parts.size !in 2..3) {
-            return "Must be a full URL or in format: username/repo[/branch]"
+        return when {
+            parts.size !in 2..3 -> "Must be a full URL or in format: username/repo[/branch]"
+            parts[0].isBlank() || parts[1].isBlank() -> "Username and repository name cannot be empty"
+            parts.size == 3 && parts[2].isBlank() -> "Branch name cannot be empty"
+            else -> null
         }
-
-        val username = parts[0]
-        val repo = parts[1]
-        val branch = if (parts.size == 3) parts[2] else "repo"
-
-        if (username.isBlank() || repo.isBlank()) {
-            return "Username and repository name cannot be empty"
-        }
-        if (parts.size == 3 && branch.isBlank()) {
-            return "Branch name cannot be empty"
-        }
-
-        return null
     }
 
     private fun getRepoUrl(input: String): String {
