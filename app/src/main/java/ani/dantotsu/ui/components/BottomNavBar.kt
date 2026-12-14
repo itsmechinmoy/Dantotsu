@@ -45,6 +45,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.os.BundleCompat
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator
 import ani.dantotsu.getThemeColor
+import kotlin.math.roundToInt
 import kotlin.properties.Delegates
 
 /**
@@ -181,14 +182,42 @@ class BottomNavBar(context: Context) : LinearLayout(context) {
             it.badgeBound = true
             it.view.badge(it.badge?.text, badgeBackgroundColor)
         }
-        super.onMeasure(
-            widthMeasureSpec,
-            if (layoutParams.height == LayoutParams.WRAP_CONTENT) {
-                MeasureSpec.makeMeasureSpec(64.navDp, MeasureSpec.EXACTLY)
-            } else {
-                heightMeasureSpec
-            },
-        )
+        val heightSpec = if (layoutParams.height == LayoutParams.WRAP_CONTENT) {
+            MeasureSpec.makeMeasureSpec(64.navDp, MeasureSpec.EXACTLY)
+        } else {
+            heightMeasureSpec
+        }
+        if (isVerticalBar) {
+            shareLength(MeasureSpec.getSize(heightSpec) - paddingTop - paddingBottom)
+        } else {
+            shareLength(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
+        }
+        super.onMeasure(widthMeasureSpec, heightSpec)
+    }
+
+    // The tabs are equal, and the pixels that do not divide go where the library's Flexbox put them.
+    private fun shareLength(total: Int) {
+        val count = tabs.size
+        val cut = (total * count - total) / count.toFloat()
+        var error = 0f
+        tabs.forEachIndexed { index, tab ->
+            var exact = total - cut
+            if (index == count - 1) {
+                exact += error
+                error = 0f
+            }
+            var size = exact.roundToInt()
+            error += exact - size
+            if (error > 1f) {
+                size++
+                error--
+            } else if (error < -1f) {
+                size--
+                error++
+            }
+            val params = tab.view.layoutParams as LayoutParams
+            if (isVerticalBar) params.height = size else params.width = size
+        }
     }
 
     override fun dispatchDraw(canvas: Canvas) {
@@ -254,9 +283,9 @@ class BottomNavBar(context: Context) : LinearLayout(context) {
 
     private fun tabParams() =
         if (isVerticalBar) {
-            LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
+            LayoutParams(LayoutParams.MATCH_PARENT, 0)
         } else {
-            LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
+            LayoutParams(0, LayoutParams.MATCH_PARENT)
         }
 
     override fun onSaveInstanceState(): Parcelable = Bundle().apply {
