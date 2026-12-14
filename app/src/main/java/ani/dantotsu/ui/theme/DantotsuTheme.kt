@@ -1,17 +1,20 @@
 package ani.dantotsu.ui.theme
 
-import androidx.compose.material3.ProvideTextStyle
-import ani.dantotsu.settings.saving.PrefName
-import ani.dantotsu.settings.saving.PrefManager
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.LocalOverscrollFactory
 import android.content.Context
 import androidx.annotation.AttrRes
+import androidx.compose.foundation.LocalOverscrollFactory
+import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.RippleDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -22,13 +25,16 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
-import com.google.android.material.color.MaterialColors
+import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.settings.saving.PrefName
 import com.google.android.material.R as MaterialR
+import com.google.android.material.color.MaterialColors
 
 /**
  * Compose theme that reads its colours from the activity's XML theme (ThemeManager, Material You
  * and the custom colour all end up there), so Compose screens look exactly like the View ones.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DantotsuTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -40,7 +46,9 @@ fun DantotsuTheme(content: @Composable () -> Unit) {
         // MaterialTheme hands every Text a 24sp line height and 0.5sp tracking; the XML TextViews had
         // neither, so text sat lower than its neighbours and overflowed small badges.
         ProvideTextStyle(TextStyle(fontFamily = PoppinsFamily)) {
-            if (bounce) content() else CompositionLocalProvider(LocalOverscrollFactory provides null, content = content)
+            CompositionLocalProvider(LocalRippleConfiguration provides noFocusFill()) {
+                if (bounce) content() else CompositionLocalProvider(LocalOverscrollFactory provides null, content = content)
+            }
         }
     }
 }
@@ -133,3 +141,15 @@ private fun Context.themedColorScheme(): ColorScheme {
 }
 
 private fun Color.toArgbInt(): Int = this.toArgb()
+
+// The focus fill covers an item's whole rectangle, square corners and all. FocusHighlight outlines
+// the focused item instead, so only the fill goes; the touch ripple stays.
+@OptIn(ExperimentalMaterial3Api::class)
+private fun noFocusFill() = RippleConfiguration(
+    rippleAlpha = RippleAlpha(
+        pressedAlpha = RippleDefaults.RippleAlpha.pressedAlpha,
+        focusedAlpha = 0f,
+        draggedAlpha = RippleDefaults.RippleAlpha.draggedAlpha,
+        hoveredAlpha = RippleDefaults.RippleAlpha.hoveredAlpha,
+    )
+)
