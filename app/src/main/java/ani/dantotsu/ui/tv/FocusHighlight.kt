@@ -117,6 +117,6 @@ object FocusHighlight : Application.ActivityLifecycleCallbacks {
     private const val STROKE_DP = 3
     private const val CORNER_DP = 8
     private const val OUTSET_DP = 2
-    private const val FULL_WIDTH = 0.95f
-    private const val FULL_HEIGHT = 0.85f
+    private const val FULL_WIDTH = 0.98f
+    private const val FULL_HEIGHT = 0.98f
 }
