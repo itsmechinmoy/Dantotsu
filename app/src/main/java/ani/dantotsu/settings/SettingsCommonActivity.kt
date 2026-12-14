@@ -13,6 +13,9 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
+import ani.dantotsu.connections.remote.PhoneRemoteActivity
+import ani.dantotsu.connections.remote.RemoteReceiver
+import ani.dantotsu.connections.remote.RemoteStore
 import ani.dantotsu.util.composeDialogView
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -391,6 +394,25 @@ object CommonScreen : SettingsScreen("common", R.string.common, R.drawable.ic_li
                 onClick = { host, _ -> common(host).showChangeDownloadLocationDialog() }),
             actionRow("rebuild_download_index", R.string.rebuild_download_index, R.string.rebuild_download_index_desc,
                 R.drawable.ic_download_24, onClick = { host, _ -> common(host).showRebuildDownloadIndexDialog() }),
+        )),
+        Section(R.string.remote_section, listOf(
+            switchRow(PrefName.PhoneRemoteReceiver, R.string.remote_receiver, R.string.remote_receiver_desc,
+                R.drawable.ic_round_cast_24, refresh = true, onChange = { _, _ -> RemoteReceiver.refresh() }),
+            actionRow("remote_forget", R.string.remote_forget, R.string.remote_forget_desc,
+                R.drawable.ic_round_cast_24, visible = { RemoteStore.phones.count > 0 },
+                onClick = { host, _ ->
+                    RemoteStore.phones.forgetAll()
+                    // drops whoever is connected right now too
+                    PrefManager.setVal(PrefName.PhoneRemoteReceiver, false)
+                    RemoteReceiver.refresh()
+                    host.activity.recreate()
+                }),
+            actionRow("phone_remote", R.string.remote_title, R.string.remote_title_desc,
+                R.drawable.ic_round_cast_24, opensScreen = true,
+                onClick = { host, _ ->
+                    host.activity.startActivity(
+                        android.content.Intent(host.activity, PhoneRemoteActivity::class.java))
+                }),
         )),
         Section(R.string.settings_section_privacy_security, listOf(
             actionRow("app_lock", R.string.app_lock, R.string.app_lock_desc, R.drawable.ic_round_lock_open_24,

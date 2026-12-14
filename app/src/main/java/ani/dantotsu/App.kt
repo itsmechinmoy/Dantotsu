@@ -22,6 +22,7 @@ import ani.dantotsu.parsers.novel.NovelExtensionManager
 import ani.dantotsu.settings.SettingsActivity
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.connections.remote.RemoteReceiver
 import ani.dantotsu.ui.tv.FocusHighlight
 import ani.dantotsu.util.FinalExceptionHandler
 import ani.dantotsu.util.Logger
@@ -101,6 +102,7 @@ class App : Application(), GraphProvider<AppGraph> {
         }
         registerActivityLifecycleCallbacks(mFTActivityLifecycleCallbacks)
         FocusHighlight.install(this)
+        RemoteReceiver.install(this)
 
         setupMemoryLeakTracking()
         crashlytics.setCrashlyticsCollectionEnabled(!DisabledReports)
