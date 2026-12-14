@@ -149,7 +149,8 @@ class BottomNavBar(context: Context) : LinearLayout(context) {
         }
         val lastIndex = selectedIndex
         val lastTab = tabs.getOrNull(lastIndex)
-        val animateViews = animate && isLaidOut
+        // a tab added a moment ago has no size to slide over yet, so it is shown as it is
+        val animateViews = animate && tab.view.isLaidOut
         lastTab?.view?.show(selected = false, animateViews, animationDuration, animationInterpolator)
         tab.view.show(selected = true, animateViews, animationDuration, animationInterpolator)
         selectedIndex = index
