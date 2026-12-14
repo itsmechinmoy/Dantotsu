@@ -6,7 +6,6 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Stable
 import ani.dantotsu.ui.theme.padding
@@ -33,9 +32,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -50,7 +49,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -333,7 +331,6 @@ private fun HeaderDropdown(
     onOpen: () -> Unit = {},
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    var anchorWidth by androidx.compose.runtime.remember { mutableStateOf(0) }
     androidx.compose.runtime.LaunchedEffect(expanded) { if (expanded) onOpen() }
     ExposedDropdownMenuBox(expanded, { expanded = it }, modifier) {
         OutlinedTextField(
@@ -347,10 +344,10 @@ private fun HeaderDropdown(
                 unfocusedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 focusedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
             ),
-            modifier = Modifier.fillMaxWidth().onSizeChanged { anchorWidth = it.width }.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
-        // matches the anchor field's width like the old AutoCompleteTextView popup
-        DropdownMenu(expanded, { expanded = false }, modifier = Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { anchorWidth.toDp() })) {
+        // like the old AutoCompleteTextView popup: under the field, only as tall as the room there
+        ExposedDropdownMenu(expanded, { expanded = false }, containerColor = MaterialTheme.colorScheme.surface) {
             items.forEachIndexed { i, name ->
                 DropdownMenuItem(text = { DropdownLabel(name) }, onClick = { expanded = false; onSelect(i) })
             }

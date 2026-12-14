@@ -2,7 +2,6 @@ package ani.dantotsu.media.novel
 
 import ani.dantotsu.ui.components.DropdownLabel
 import androidx.compose.foundation.layout.width
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Stable
 import ani.dantotsu.ui.theme.padding
@@ -28,6 +27,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
@@ -43,7 +43,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -112,7 +111,6 @@ fun NovelHeader(ui: NovelHeaderUi) {
                     )
                 }
                 var expanded by rememberSaveable { mutableStateOf(false) }
-                var anchorWidth by remember { mutableStateOf(0) }
                 ExposedDropdownMenuBox(expanded, { expanded = it }) {
                     OutlinedTextField(
                         value = ui.sourceText.uppercase(), onValueChange = {}, readOnly = true, singleLine = true,
@@ -125,9 +123,9 @@ fun NovelHeader(ui: NovelHeaderUi) {
                             unfocusedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             focusedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         ),
-                        modifier = Modifier.fillMaxWidth().onSizeChanged { anchorWidth = it.width }.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
+                        modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                     )
-                    androidx.compose.material3.DropdownMenu(expanded, { expanded = false }, modifier = Modifier.width(with(androidx.compose.ui.platform.LocalDensity.current) { anchorWidth.toDp() })) {
+                    ExposedDropdownMenu(expanded, { expanded = false }, containerColor = MaterialTheme.colorScheme.surface) {
                         ui.sourceNames.forEachIndexed { i, name ->
                             DropdownMenuItem(text = { DropdownLabel(name) }, onClick = { expanded = false; ui.onSource(i) })
                         }
