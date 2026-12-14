@@ -96,7 +96,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.components.BottomNavBar
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -112,7 +112,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     private val scope = lifecycleScope
     private val model: MediaDetailsViewModel by viewModels()
     var selected = 0
-    lateinit var navBar: AnimatedBottomBar
+    lateinit var navBar: BottomNavBar
     var anime = true
     private var adult = false
     lateinit var media: Media
@@ -643,12 +643,12 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             selected = 1
         }
         navBar.selectTabAt(selected)
-        navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
+        navBar.setOnTabSelectListener(object : BottomNavBar.OnTabSelectListener {
             override fun onTabSelected(
                 lastIndex: Int,
-                lastTab: AnimatedBottomBar.Tab?,
+                lastTab: BottomNavBar.Tab?,
                 newIndex: Int,
-                newTab: AnimatedBottomBar.Tab
+                newTab: BottomNavBar.Tab
             ) {
                 selected = newIndex
                 binding.commentInputLayout.isVisible = selected == 2

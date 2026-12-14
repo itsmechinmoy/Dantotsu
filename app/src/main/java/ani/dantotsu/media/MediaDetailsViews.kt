@@ -36,7 +36,7 @@ import com.google.android.material.imageview.ShapeableImageView
 import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.RelativeCornerSize
 import com.google.android.material.shape.ShapeAppearanceModel
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.components.BottomNavBar
 
 /**
  * The media details screen's view tree, built in code. Property names match the former view
@@ -512,7 +512,7 @@ class MediaDetailsViews(private val context: Context) {
         addView(commentInputLayout, LinearLayout.LayoutParams(match, wrap))
     }
 
-    val mediaBottomBar = AnimatedBottomBar(context).apply {
+    val mediaBottomBar = BottomNavBar(context).apply {
         id = R.id.mediaBottomBar
         setPadding(0, 0, 0, 0)
         textAppearance = R.style.NavBarText
@@ -521,10 +521,9 @@ class MediaDetailsViews(private val context: Context) {
             isVerticalBar = true
         } else {
             setBackgroundColor(Color.TRANSPARENT)
-            indicatorAppearance = AnimatedBottomBar.IndicatorAppearance.ROUND
-            indicatorLocation = AnimatedBottomBar.IndicatorLocation.TOP
+            indicatorAppearance = BottomNavBar.IndicatorAppearance.ROUND
+            indicatorLocation = BottomNavBar.IndicatorLocation.TOP
         }
-        selectedTabType = AnimatedBottomBar.TabType.TEXT
         animationInterpolator = AnimationUtils.loadInterpolator(context, R.anim.over_shoot)
         tabColorSelected = themeColor(androidx.appcompat.R.attr.colorPrimary)
     }

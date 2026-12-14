@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import ani.dantotsu.ui.components.startWithSharedImage
 import ani.dantotsu.ui.components.TransitionImage
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -11,6 +12,7 @@ import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.navBarHeight
 import ani.dantotsu.statusBarHeight
 import ani.dantotsu.loadImage
+import ani.dantotsu.ui.components.uniqueKeys
 import com.flaviofaria.kenburnsview.KenBurnsView
 import android.widget.ImageView
 import androidx.compose.ui.unit.Dp
@@ -272,7 +274,8 @@ fun PersonCard(image: String?, name: String?, role: String?, target: Class<*>, e
 
 /** Renders each media as a [MediaCompactCard] centred in its grid cell. */
 fun LazyGridScope.mediaCards(list: List<Media>, activity: FragmentActivity) {
-    items(list, key = { it.id }) { media ->
+    val keys = list.uniqueKeys { it.id }
+    itemsIndexed(list, key = { i, _ -> keys[i] }) { _, media ->
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) { MediaCompactCard(media, activity) }
     }
 }

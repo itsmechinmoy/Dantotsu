@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -52,6 +52,7 @@ import ani.dantotsu.initActivity
 import ani.dantotsu.others.getSerialized
 import ani.dantotsu.snackString
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
 import kotlinx.coroutines.Dispatchers
@@ -122,7 +123,8 @@ class StudioActivity : AppCompatActivity() {
                                     item(key = "title-$year", span = { GridItemSpan(maxLineSpan) }) {
                                         YearTitle("$year (${medias.size})")
                                     }
-                                    items(medias, key = { "$year-${it.id}" }) { media ->
+                                    val keys = medias.uniqueKeys { "$year-${it.id}" }
+                                    itemsIndexed(medias, key = { i, _ -> keys[i] }) { _, media ->
                                         MediaCompactCard(media, this@StudioActivity)
                                     }
                                 }

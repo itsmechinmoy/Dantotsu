@@ -104,14 +104,14 @@ import ani.dantotsu.util.customAlertDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.components.BottomNavBar
 
 class ProfileActivity : AppCompatActivity() {
     private var selected by mutableIntStateOf(0)
     private val viewModel: UserProfileViewModel by viewModels()
 
     /** The bottom tab bar; profile fragments read it to keep their content above it. */
-    lateinit var navBar: AnimatedBottomBar
+    lateinit var navBar: BottomNavBar
     lateinit var navBarContainer: FrameLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -172,8 +172,8 @@ class ProfileActivity : AppCompatActivity() {
             addTab(createTab(R.drawable.ic_round_filter_24, "Feed"))
             addTab(createTab(R.drawable.ic_stats_24, "Stats"))
             selectTabAt(selected, false)
-            setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
-                override fun onTabSelected(lastIndex: Int, lastTab: AnimatedBottomBar.Tab?, newIndex: Int, newTab: AnimatedBottomBar.Tab) {
+            setOnTabSelectListener(object : BottomNavBar.OnTabSelectListener {
+                override fun onTabSelected(lastIndex: Int, lastTab: BottomNavBar.Tab?, newIndex: Int, newTab: BottomNavBar.Tab) {
                     selected = newIndex
                 }
             })
