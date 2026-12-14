@@ -1426,6 +1426,7 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="preload_amount">Page Preload Amount</string>
     <string name="chapter_cover_thumbnails">Cover as chapter thumbnail</string>
     <string name="chapter_cover_thumbnails_desc">Show the series cover for chapters that have no thumbnail of their own</string>
+    <string name="update_all">Update all</string>
     <string name="always_show_chapter_transition">Always Show Chapter Transition</string>
     <string name="manga_translator">Manga Translator</string>
     <string name="detected_text">Detected Text</string>

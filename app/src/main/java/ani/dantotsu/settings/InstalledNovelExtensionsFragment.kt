@@ -72,39 +72,34 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         },
         { ext ->
             if (isAdded) {
-                val context = requireContext()
-                val notificationManager =
-                    context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                when (ext) {
-                    is NovelExtension.JsPlugin -> {
-                        if (ext.hasUpdate) {
-                            lifecycleScope.launch {
-                                val success = novelExtensionManager.updateLnReaderPlugin(ext.pkgName)
-                                if (success) {
-                                    snackString("Extension updated")
-                                } else {
-                                    snackString("Update failed")
-                                }
-                            }
-                        } else {
-                            snackString("No update available")
-                        }
-                    }
-                    is NovelExtension.Tsundoku -> {
-                        if (ext.hasUpdate) {
-                            lifecycleScope.launch {
-                                val success = novelExtensionManager.tsundokuManager.update(ext.pkgName)
-                                snackString(if (success) "Extension updated" else "Update failed")
-                            }
-                        } else {
-                            snackString("No update available")
-                        }
-                    }
-                    else -> snackString("No update available")
-                }
+                if (ext.canUpdate) updateNovels(listOf(ext)) else snackString("No update available")
             }
-        }, skipIcons
+        }, skipIcons, updating
     )
+
+    private val NovelExtension.canUpdate
+        get() = when (this) {
+            is NovelExtension.JsPlugin -> hasUpdate
+            is NovelExtension.Tsundoku -> hasUpdate
+            else -> false
+        }
+
+    /** One after another, each row spinning until its own update ends. */
+    private fun updateNovels(extensions: List<NovelExtension>) {
+        val pending = extensions.filter { it.canUpdate && it.pkgName !in updating }
+        updating.addAll(pending.map { it.pkgName })
+        lifecycleScope.launch {
+            pending.forEach { ext ->
+                val success = when (ext) {
+                    is NovelExtension.JsPlugin -> novelExtensionManager.updateLnReaderPlugin(ext.pkgName)
+                    is NovelExtension.Tsundoku -> novelExtensionManager.tsundokuManager.update(ext.pkgName)
+                    else -> false
+                }
+                updating.remove(ext.pkgName)
+                snackString(if (success) "Extension updated" else "Update failed")
+            }
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -120,6 +115,7 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         lifecycleScope.launch {
             novelExtensionManager.allInstalledExtensionsFlow.collect { extensions ->
                 extensionsAdapter.updateData(sortToNovelSourcesList(extensions))
+                binding.setUpdateAll(extensions.count { it.canUpdate }) { updateNovels(extensions) }
             }
         }
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
@@ -171,7 +167,8 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         private val onSettingsClicked: (NovelExtension) -> Unit,
         private val onUninstallClicked: (NovelExtension) -> Unit,
         private val onUpdateClicked: (NovelExtension) -> Unit,
-        val skipIcons: Boolean
+        val skipIcons: Boolean,
+        private val updating: List<String>,
     ) : ListAdapter<NovelExtension, ComposeItemHolder>(
         DIFF_CALLBACK_INSTALLED
     ) {
@@ -216,6 +213,7 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
                 InstalledExtensionRow(
                     name = extension.name, version = versionText, iconUrl = iconUrl, iconDrawable = null,
                     showIcon = !skipIcons, hasUpdate = hasUpdate,
+                    updating = extension.pkgName in updating,
                     onUpdate = { onUpdateClicked(extension) }, onDelete = { onUninstallClicked(extension) },
                     onSettings = { onSettingsClicked(extension) },
                 )

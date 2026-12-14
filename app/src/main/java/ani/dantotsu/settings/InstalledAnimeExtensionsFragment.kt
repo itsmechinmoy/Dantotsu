@@ -87,12 +87,12 @@ class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         }, { pkg ->
             if (isAdded) {
                 if (pkg.hasUpdate) {
-                    subscribeExtensionUpdate(requireContext(), animeExtensionManager.updateExtension(pkg))
+                    update(pkg.pkgName) { animeExtensionManager.updateExtension(pkg) }
                 } else {
                     snackString("No update available")
                 }
             }
-        }, skipIcons
+        }, skipIcons, updating
     )
 
     override fun onCreateView(
@@ -117,6 +117,10 @@ class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         lifecycleScope.launch {
             animeExtensionManager.installedExtensionsFlow.collect { extensions ->
                 extensionsAdapter.updateData(sortToAnimeSourcesList(extensions))
+                binding.setUpdateAll(extensions.count { it.hasUpdate }) {
+                    animeExtensionManager.installedExtensionsFlow.value.filter { it.hasUpdate }
+                        .forEach { update(it.pkgName) { animeExtensionManager.updateExtension(it) } }
+                }
             }
         }
         return binding.root
@@ -149,7 +153,8 @@ class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         private val onSettingsClicked: (AnimeExtension.Installed) -> Unit,
         private val onUninstallClicked: (AnimeExtension.Installed) -> Unit,
         private val onUpdateClicked: (AnimeExtension.Installed) -> Unit,
-        val skipIcons: Boolean
+        val skipIcons: Boolean,
+        private val updating: List<String>,
     ) : ListAdapter<AnimeExtension.Installed, ComposeItemHolder>(
         DIFF_CALLBACK_INSTALLED
     ) {
@@ -180,6 +185,7 @@ class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
                 InstalledExtensionRow(
                     name = extension.name, version = versionText, iconUrl = null, iconDrawable = extension.icon,
                     showIcon = !skipIcons, hasUpdate = extension.hasUpdate,
+                    updating = extension.pkgName in updating,
                     onUpdate = { onUpdateClicked(extension) }, onDelete = { onUninstallClicked(extension) },
                     onSettings = { onSettingsClicked(extension) },
                 )

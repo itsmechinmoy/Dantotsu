@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import androidx.compose.runtime.mutableStateListOf
 import android.app.NotificationManager
 import android.content.Context
 import android.widget.FrameLayout
@@ -33,6 +34,15 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 open class BaseInstalledExtensionsFragment : Fragment() {
+
+    /** Packages whose update is running: their rows spin and ignore further taps. */
+    protected val updating = mutableStateListOf<String>()
+
+    protected fun update(pkgName: String, start: () -> Observable<InstallStep>) {
+        if (pkgName in updating) return
+        updating.add(pkgName)
+        subscribeExtensionUpdate(requireContext(), start()) { updating.remove(pkgName) }
+    }
 
     fun changeExtensionsUIVisibility(show: Boolean, titleName: String? = null) {
         val extActivity = activity as? ExtensionsActivity
@@ -102,7 +112,7 @@ open class BaseInstalledExtensionsFragment : Fragment() {
     fun subscribeExtensionUpdate(
         context: Context,
         observable: Observable<InstallStep>,
-        completeIcon: Int = R.drawable.ic_circle_check
+        onFinished: () -> Unit = {},
     ) {
         val notificationManager =
             context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -121,6 +131,7 @@ open class BaseInstalledExtensionsFragment : Fragment() {
                     notificationManager.notify(1, builder.build())
                 },
                 { error ->
+                    onFinished()
                     Injekt.get<CrashlyticsInterface>().logException(error)
                     Logger.log(error)
                     val builder = NotificationCompat.Builder(
@@ -135,11 +146,12 @@ open class BaseInstalledExtensionsFragment : Fragment() {
                     snackString("Update failed: ${error.message}")
                 },
                 {
+                    onFinished()
                     val builder = NotificationCompat.Builder(
                         context,
                         Notifications.CHANNEL_DOWNLOADER_PROGRESS
                     )
-                        .setSmallIcon(completeIcon)
+                        .setSmallIcon(R.drawable.ic_circle_check)
                         .setContentTitle("Update complete")
                         .setContentText("The extension has been successfully updated.")
                         .setPriority(NotificationCompat.PRIORITY_LOW)

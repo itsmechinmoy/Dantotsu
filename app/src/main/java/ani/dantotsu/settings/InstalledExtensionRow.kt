@@ -1,5 +1,13 @@
 package ani.dantotsu.settings
 
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.layout.offset
 import ani.dantotsu.ui.theme.padding
 import android.graphics.drawable.Drawable
@@ -37,6 +45,7 @@ fun InstalledExtensionRow(
     iconDrawable: Drawable?,
     showIcon: Boolean,
     hasUpdate: Boolean,
+    updating: Boolean,
     onUpdate: () -> Unit,
     onDelete: () -> Unit,
     onSettings: () -> Unit,
@@ -60,7 +69,12 @@ fun InstalledExtensionRow(
             )
             Text(version, color = tint, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp))
         }
-        if (hasUpdate) {
+        if (updating) {
+            // spins like the install icon, and takes no more taps until the update ends
+            val spin = rememberInfiniteTransition(label = "update")
+            val angle by spin.animateFloat(0f, 360f, infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Restart), label = "spin")
+            Icon(painterResource(R.drawable.ic_sync), null, tint = tint, modifier = Modifier.padding(end = 10.dp).rotate(angle))
+        } else if (hasUpdate) {
             Icon(painterResource(R.drawable.ic_round_sync_24), null, tint = tint, modifier = Modifier.padding(end = 10.dp).clickable { onUpdate() })
         }
         Icon(painterResource(R.drawable.ic_round_delete_24), null, tint = tint, modifier = Modifier.padding(end = 10.dp).clickable { onDelete() })

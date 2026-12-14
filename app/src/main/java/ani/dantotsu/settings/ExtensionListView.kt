@@ -1,5 +1,9 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.TextButton
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,6 +34,13 @@ class ExtensionListView(context: Context) {
     private var bannerText by mutableStateOf<String?>(null)
     private var bannerClick: (() -> Unit)? = null
 
+    private var updateAll by mutableStateOf<(() -> Unit)?>(null)
+
+    /** Offers "Update all" when more than one of the listed extensions has an update. */
+    fun setUpdateAll(pending: Int, onClick: () -> Unit) {
+        updateAll = onClick.takeIf { pending > 1 }
+    }
+
     fun setBanner(text: String?, onClick: (() -> Unit)?) {
         bannerClick = onClick
         bannerText = text
@@ -49,6 +60,11 @@ class ExtensionListView(context: Context) {
                                 .clickable { bannerClick?.invoke() }
                                 .padding(12.dp),
                         )
+                    }
+                    updateAll?.let { onClick ->
+                        TextButton(onClick, Modifier.align(Alignment.End)) {
+                            Text(stringResource(R.string.update_all), fontFamily = PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        }
                     }
                     AndroidView({ recycler }, Modifier.weight(1f).fillMaxWidth())
                 }
