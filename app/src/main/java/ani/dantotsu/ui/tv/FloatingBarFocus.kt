@@ -6,8 +6,6 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
-import androidx.core.view.descendants
-import androidx.recyclerview.widget.RecyclerView
 
 /**
  * D-pad movement between a page and the bar floating over it. They overlap, and a Compose page is
@@ -56,8 +54,7 @@ class FloatingBarFocus(
 
     /** Lands on the tab of the page being shown, so pressing OK by mistake changes nothing. */
     private fun focusBar(): Boolean {
-        val tabs = (bar as? ViewGroup)?.descendants?.filterIsInstance<RecyclerView>()?.firstOrNull()
-        val selected = tabs?.findViewHolderForAdapterPosition(selectedTab())?.itemView
+        val selected = (bar as? ViewGroup)?.getChildAt(selectedTab())
         return selected?.requestFocus() == true || bar.requestFocus()
     }
 }
