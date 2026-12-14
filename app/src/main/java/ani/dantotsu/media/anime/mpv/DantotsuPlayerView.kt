@@ -5,6 +5,7 @@ import android.widget.ImageView
 import android.graphics.drawable.GradientDrawable
 import ani.dantotsu.parsers.VideoServer
 import ani.dantotsu.media.anime.SeekThumbnailPreview
+import ani.dantotsu.ui.tv.isFromRemote
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -81,7 +82,12 @@ class DantotsuPlayerView @JvmOverloads constructor(
     private val hideRunnable = Runnable { hideController() }
     private var uiScope: CoroutineScope? = null
     private var isScrubbing = false
-    private var isCompact = false
+    var isCompact = false
+        private set
+    private val remoteKeys = PlayerRemoteKeys(this)
+
+    /** Told whenever the controls appear or go away, for the activity's back handling. */
+    var onControllerShownChanged: ((Boolean) -> Unit)? = null
     private var isResolvingStream = false
     private var seekPreview: SeekThumbnailPreview? = null
     private var seekPreviewServer: VideoServer? = null
@@ -260,6 +266,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
         if (!controllerView.isVisible) {
             controllerView.isVisible = true
             visibilityListener?.onVisibilityChanged(View.VISIBLE)
+            onControllerShownChanged?.invoke(true)
         }
         scheduleAutoHide()
     }
@@ -280,6 +287,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
         if (controllerView.isVisible) {
             controllerView.isVisible = false
             visibilityListener?.onVisibilityChanged(View.GONE)
+            onControllerShownChanged?.invoke(false)
         }
     }
 
@@ -293,6 +301,8 @@ class DantotsuPlayerView @JvmOverloads constructor(
 
     fun setCompactMode(compact: Boolean) {
         isCompact = compact
+        // in a page the player itself has to take D-pad focus, or hidden controls can't be reopened
+        isFocusable = compact
         controllerView.findViewById<View>(R.id.exo_prev_ep)?.isVisible = !compact
         controllerView.findViewById<View>(R.id.exo_next_ep)?.isVisible = !compact
         controllerView.findViewById<View>(R.id.exo_lock)?.isVisible = !compact
@@ -385,6 +395,9 @@ class DantotsuPlayerView @JvmOverloads constructor(
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (PlayerRemoteKeys.handles(event) && event.isFromRemote(context)) {
+            return remoteKeys.handle(event) || super.dispatchKeyEvent(event)
+        }
         return mpvView.handleKeyEvent(event) || super.dispatchKeyEvent(event)
     }
 

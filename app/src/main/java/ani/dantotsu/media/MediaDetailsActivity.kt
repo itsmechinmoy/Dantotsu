@@ -10,6 +10,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.text.SpannableStringBuilder
 import android.view.GestureDetector
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -52,6 +53,7 @@ import ani.dantotsu.media.anime.MpvPlayerActivity
 import ani.dantotsu.media.anime.getEpisode
 import ani.dantotsu.media.anime.mpv.DantotsuPlayerView
 import ani.dantotsu.media.anime.mpv.PlaybackState
+import ani.dantotsu.media.anime.mpv.PlayerRemoteKeys
 import ani.dantotsu.media.anime.player.DantotsuPlayerManager
 import ani.dantotsu.media.anime.player.PlayerDiscordManager
 import ani.dantotsu.media.anime.player.PlayerSubtitleManager
@@ -63,6 +65,7 @@ import ani.dantotsu.parsers.StreamTypeDetector
 import ani.dantotsu.parsers.Video
 import ani.dantotsu.parsers.VideoExtractor
 import ani.dantotsu.torrent.TorrentRelayLink
+import ani.dantotsu.ui.tv.isFromRemote
 import okhttp3.OkHttpClient
 import ani.dantotsu.notifications.comment.MediaNameFetch
 import ani.dantotsu.media.manga.MangaReadFragment
@@ -717,6 +720,14 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         } else {
             showTrailerOverlayInterface()
         }
+    }
+
+    /** A remote's playback buttons drive the compact player wherever focus is on the page. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (compactPlayerActive && PlayerRemoteKeys.isTransportKey(event.keyCode) && event.isFromRemote(this) &&
+            binding.compactPlayerView?.dispatchKeyEvent(event) == true
+        ) return true
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onUserLeaveHint() {
