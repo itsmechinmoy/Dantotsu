@@ -19,18 +19,18 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.MutableLiveData
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.components.BottomNavBar
 import uy.kohesive.injekt.api.get
 import kotlin.collections.set
 import kotlin.math.min
 import androidx.core.view.isVisible
 
-private var _bottomBarRef: java.lang.ref.WeakReference<AnimatedBottomBar>? = null
+private var _bottomBarRef: java.lang.ref.WeakReference<BottomNavBar>? = null
 
-val bottomBarOrNull: AnimatedBottomBar?
+val bottomBarOrNull: BottomNavBar?
     get() = _bottomBarRef?.get()
 
-var bottomBar: AnimatedBottomBar
+var bottomBar: BottomNavBar
     get() = _bottomBarRef?.get() ?: throw IllegalStateException("bottomBar is not attached or has been destroyed")
     set(value) {
         _bottomBarRef = java.lang.ref.WeakReference(value)
@@ -182,11 +182,11 @@ fun ViewGroup.setBaseline(view: View, includeSystemNavBar: Boolean = true) {
     rootView.viewTreeObserver.addOnGlobalLayoutListener { post { updateLayout() } }
 }
 
-fun ViewGroup.setBaseline(navBar: AnimatedBottomBar) {
+fun ViewGroup.setBaseline(navBar: BottomNavBar) {
     setBaseline(navBar as View)
 }
 
-fun ViewGroup.setBaseline(navBar: AnimatedBottomBar, extraPaddingBottom: Int) {
+fun ViewGroup.setBaseline(navBar: BottomNavBar, extraPaddingBottom: Int) {
     fun updateLayout() {
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val isVerticalSidebar = navBar.height > navBar.width && isLandscape
@@ -211,7 +211,7 @@ fun ViewGroup.setBaseline(navBar: AnimatedBottomBar, extraPaddingBottom: Int) {
     rootView.viewTreeObserver.addOnGlobalLayoutListener { post { updateLayout() } }
 }
 
-fun ViewGroup.setBaseline(navBar: AnimatedBottomBar, overlayView: View) {
+fun ViewGroup.setBaseline(navBar: BottomNavBar, overlayView: View) {
     fun updateLayout() {
         val isLandscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
         val isVerticalSidebar = navBar.height > navBar.width && isLandscape

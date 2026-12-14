@@ -42,20 +42,20 @@ import ani.dantotsu.profile.notification.NotificationFragment.Companion.newInsta
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.components.BottomNavBar
 
 class NotificationActivity : AppCompatActivity() {
     private var selected: Int = 0
-    lateinit var navBar: AnimatedBottomBar
+    lateinit var navBar: BottomNavBar
     private val CommentsEnabled = PrefManager.getVal<Int>(PrefName.CommentsEnabled) == 1
     private var userCount: Int = 0
     private var mediaCount: Int = 0
     private var subsCount: Int = 0
     private var commentCount: Int = 0
-    private var userTab: AnimatedBottomBar.Tab? = null
-    private var mediaTab: AnimatedBottomBar.Tab? = null
-    private var subsTab: AnimatedBottomBar.Tab? = null
-    private var commentTab: AnimatedBottomBar.Tab? = null
+    private var userTab: BottomNavBar.Tab? = null
+    private var mediaTab: BottomNavBar.Tab? = null
+    private var subsTab: BottomNavBar.Tab? = null
+    private var commentTab: BottomNavBar.Tab? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -71,12 +71,12 @@ class NotificationActivity : AppCompatActivity() {
         if (getOne != -1) navBar.isVisible = false
         val countResetCallback = ::resetCount
         navBar.selectTabAt(selected)
-        navBar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
+        navBar.setOnTabSelectListener(object : BottomNavBar.OnTabSelectListener {
             override fun onTabSelected(
                 lastIndex: Int,
-                lastTab: AnimatedBottomBar.Tab?,
+                lastTab: BottomNavBar.Tab?,
                 newIndex: Int,
-                newTab: AnimatedBottomBar.Tab
+                newTab: BottomNavBar.Tab
             ) {
                 selected = newIndex
                 tabState.intValue = newIndex
@@ -128,7 +128,7 @@ class NotificationActivity : AppCompatActivity() {
                 2 -> subsTab = tab
                 3 -> commentTab = tab
             }
-            if (counts[index] > 0) tab.badge = AnimatedBottomBar.Badge("${counts[index]}")
+            if (counts[index] > 0) tab.badge = BottomNavBar.Badge("${counts[index]}")
             navBar.addTab(tab)
         }
     }
@@ -197,11 +197,11 @@ class NotificationActivity : AppCompatActivity() {
         super.onResume()
         if (this::navBar.isInitialized) {
             updateCounts()
-            if (userCount > 0) userTab?.badge = AnimatedBottomBar.Badge("$userCount") else userTab?.badge = null
-            if (mediaCount > 0) mediaTab?.badge = AnimatedBottomBar.Badge("$mediaCount") else mediaTab?.badge = null
-            if (subsCount > 0) subsTab?.badge = AnimatedBottomBar.Badge("$subsCount") else subsTab?.badge = null
+            if (userCount > 0) userTab?.badge = BottomNavBar.Badge("$userCount") else userTab?.badge = null
+            if (mediaCount > 0) mediaTab?.badge = BottomNavBar.Badge("$mediaCount") else mediaTab?.badge = null
+            if (subsCount > 0) subsTab?.badge = BottomNavBar.Badge("$subsCount") else subsTab?.badge = null
             if (CommentsEnabled) {
-                if (commentCount > 0) commentTab?.badge = AnimatedBottomBar.Badge("$commentCount") else commentTab?.badge = null
+                if (commentCount > 0) commentTab?.badge = BottomNavBar.Badge("$commentCount") else commentTab?.badge = null
             }
             navBar.selectTabAt(selected)
         }

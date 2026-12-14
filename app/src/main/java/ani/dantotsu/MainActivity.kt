@@ -106,7 +106,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.components.BottomNavBar
 import tachiyomi.core.util.lang.launchIO
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
@@ -271,13 +271,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun attachNavbarTabListener(navbar: AnimatedBottomBar, mainViewPager: androidx.viewpager2.widget.ViewPager2) {
-        navbar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
+    private fun attachNavbarTabListener(navbar: BottomNavBar, mainViewPager: androidx.viewpager2.widget.ViewPager2) {
+        navbar.setOnTabSelectListener(object : BottomNavBar.OnTabSelectListener {
             override fun onTabSelected(
                 lastIndex: Int,
-                lastTab: AnimatedBottomBar.Tab?,
+                lastTab: BottomNavBar.Tab?,
                 newIndex: Int,
-                newTab: AnimatedBottomBar.Tab
+                newTab: BottomNavBar.Tab
             ) {
                 if (suppressTabSelection) return
                 navbar.animate().translationZ(12f).setDuration(200).start()
@@ -288,7 +288,7 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    private fun syncNavbarTabs(navbar: AnimatedBottomBar, selectIndex: Int) {
+    private fun syncNavbarTabs(navbar: BottomNavBar, selectIndex: Int) {
         val isMangaBaka = MediaServiceType.current() == MediaServiceType.MANGABAKA
         if (navbar.tag == isMangaBaka && navbar.tabCount == 3) {
             navbar.selectTabAt(selectIndex.coerceIn(0, 2), false)

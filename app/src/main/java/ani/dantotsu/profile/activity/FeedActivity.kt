@@ -40,11 +40,11 @@ import ani.dantotsu.ui.components.FragmentTabsHost
 import ani.dantotsu.ui.components.createAppBottomBar
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.components.BottomNavBar
 
 class FeedActivity : AppCompatActivity() {
     private var selected: Int = 0
-    lateinit var navBar: AnimatedBottomBar
+    lateinit var navBar: BottomNavBar
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,12 +59,12 @@ class FeedActivity : AppCompatActivity() {
             ).forEach { (icon, title) -> addTab(createTab(icon, title)) }
             if (getOne != -1) visibility = android.view.View.GONE
             selectTabAt(selected)
-            setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
+            setOnTabSelectListener(object : BottomNavBar.OnTabSelectListener {
                 override fun onTabSelected(
                     lastIndex: Int,
-                    lastTab: AnimatedBottomBar.Tab?,
+                    lastTab: BottomNavBar.Tab?,
                     newIndex: Int,
-                    newTab: AnimatedBottomBar.Tab
+                    newTab: BottomNavBar.Tab
                 ) {
                     if (newIndex == 2) {
                         startActivity(Intent(this@FeedActivity, ani.dantotsu.forum.ForumActivity::class.java))
@@ -75,7 +75,7 @@ class FeedActivity : AppCompatActivity() {
                     }
                 }
 
-                override fun onTabReselected(index: Int, tab: AnimatedBottomBar.Tab) {
+                override fun onTabReselected(index: Int, tab: BottomNavBar.Tab) {
                     if (index == 2) {
                         startActivity(Intent(this@FeedActivity, ani.dantotsu.forum.ForumActivity::class.java))
                     }
