@@ -16,6 +16,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.fragment.app.FragmentManager
 import ani.dantotsu.R
 import ani.dantotsu.getThemeColor
+import ani.dantotsu.ui.components.BottomNavTab
 
 /**
  * Outlines whatever has D-pad focus, in every window: screens, sheets, dialogs and menus. It works
@@ -67,16 +68,21 @@ object FocusHighlight : Application.ActivityLifecycleCallbacks {
                 .getOrDefault(Color.WHITE)
             setColor(Color.TRANSPARENT)
             setStroke((STROKE_DP * density).toInt(), color)
-            cornerRadius = CORNER_DP * density
         }
         private val target = Rect()
+        private var corner = 0f
+        private val shape = android.graphics.Outline()
         private val rootAt = IntArray(2)
         private val viewAt = IntArray(2)
 
         fun listen() {
             val observer = root.viewTreeObserver
             observer.addOnPreDrawListener(this)
-            observer.addOnGlobalFocusChangeListener { _, _ -> root.invalidate() }
+            observer.addOnGlobalFocusChangeListener { _, focused ->
+                // the system shades a plain view's whole rectangle, whatever its shape
+                focused?.defaultFocusHighlightEnabled = false
+                root.invalidate()
+            }
             observer.addOnTouchModeChangeListener { root.invalidate() }
             observer.addOnWindowFocusChangeListener { focused ->
                 if (!focused) root.post(::attachNewWindows)
@@ -87,8 +93,9 @@ object FocusHighlight : Application.ActivityLifecycleCallbacks {
         override fun onPreDraw(): Boolean {
             locate(target)
             // the next pass finds the same bounds, so this settles instead of looping
-            if (target != drawable.bounds) {
+            if (target != drawable.bounds || corner != drawable.cornerRadius) {
                 drawable.bounds = target
+                drawable.cornerRadius = corner
                 root.invalidate()
             }
             return true
@@ -109,13 +116,40 @@ object FocusHighlight : Application.ActivityLifecycleCallbacks {
                 return
             }
             val outset = (OUTSET_DP * density).toInt()
+            corner = cornerOf(focused, out) + outset
             out.inset(-outset, -outset)
             if (!out.intersect(0, 0, root.width, root.height)) out.setEmpty()
+        }
+
+        /**
+         * A view that clips itself to rounded corners says so. A composable only says where it is,
+         * so its corners are picked by size, after the shapes the app draws.
+         */
+        private fun cornerOf(view: View, at: Rect): Float {
+            view.outlineProvider?.getOutline(view, shape.apply { setEmpty() })
+            if (shape.radius > 0f) return shape.radius
+            val width = at.width()
+            val height = at.height()
+            val pill = height / 2f
+            val small = height <= SMALL_DP * density && width <= height * SQUARISH && height <= width * SQUARISH
+            val field = height <= FIELD_DP * density && width >= height * FIELD_RATIO
+            return when {
+                view is BottomNavTab || small || field -> pill
+                height >= BANNER_DP * density && width >= root.width * BANNER_WIDTH -> BANNER_CORNER_DP * density
+                else -> CORNER_DP * density
+            }
         }
     }
 
     private const val STROKE_DP = 3
-    private const val CORNER_DP = 8
+    private const val CORNER_DP = 16
+    private const val SMALL_DP = 72
+    private const val SQUARISH = 1.25f
+    private const val FIELD_DP = 56
+    private const val FIELD_RATIO = 6
+    private const val BANNER_DP = 96
+    private const val BANNER_WIDTH = 0.75f
+    private const val BANNER_CORNER_DP = 28
     private const val OUTSET_DP = 2
     private const val FULL_WIDTH = 0.98f
     private const val FULL_HEIGHT = 0.98f
