@@ -9,8 +9,6 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AlphaAnimation
-import android.view.animation.LayoutAnimationController
 import android.widget.AbsListView
 import android.widget.AutoCompleteTextView
 import android.widget.GridView
@@ -27,6 +25,7 @@ import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.offline.OfflineLabel
 import ani.dantotsu.offline.OfflinePageHost
+import ani.dantotsu.offline.showWithFade
 import ani.dantotsu.bottomBarOrNull
 import ani.dantotsu.connections.crashlytics.CrashlyticsInterface
 import ani.dantotsu.currActivity
@@ -97,30 +96,24 @@ class OfflineAnimeFragment : Fragment(), OfflineAnimeSearchListener {
             SettingsDialogFragment.newInstance(SettingsDialogFragment.Companion.PageType.OfflineANIME)
                 .show(requireActivity().supportFragmentManager, "dialog")
         }
-        page.onSearch = { onSearchQuery(it) }
-        page.onStyle = {
-            PrefManager.setVal(PrefName.OfflineView, it)
-            gridView.visibility = View.GONE
-            gridView = page.gridFor(it)
-            adapter.notifyNewGrid()
-            grid()
-        }
-        gridView = page.gridFor(page.style)
-        page.refresh.setOnChildScrollUpCallback { _, _ -> gridView.canScrollVertically(-1) }
-        page.refresh.setOnRefreshListener {
-            getDownloads()
-            page.refresh.isRefreshing = false
-        }
+        gridView = page.bindGrid(
+            onSearch = { onSearchQuery(it) },
+            onGridChanged = {
+                gridView = it
+                adapter.notifyNewGrid()
+                grid()
+            },
+            onRefresh = {
+                getDownloads()
+            },
+        )
 
         grid()
         return page.view
     }
 
     private fun grid() {
-        gridView.visibility = View.VISIBLE
-        val fadeIn = AlphaAnimation(0f, 1f)
-        fadeIn.duration = 300 // animations  pog
-        gridView.layoutAnimation = LayoutAnimationController(fadeIn)
+        gridView.showWithFade()
         adapter = OfflineAnimeAdapter(requireContext(), downloads, this)
         getDownloads()
         gridView.adapter = adapter

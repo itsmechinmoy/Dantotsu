@@ -9,8 +9,6 @@ import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.view.animation.AlphaAnimation
-import android.view.animation.LayoutAnimationController
 import android.widget.AbsListView
 import android.widget.AutoCompleteTextView
 import android.widget.GridView
@@ -121,7 +119,6 @@ class LocalFragment : Fragment(), OfflineAnimeSearchListener {
             page.view.rootView.fitsSystemWindows = true
         }
         page.onAvatar = { folderPickerLauncher.launch(null) }
-        page.onSearch = { onSearchQuery(it) }
         page.onTab = { i ->
             val mode = LocalMediaType.values()[i]
             if (mode != currentMode) {
@@ -134,32 +131,27 @@ class LocalFragment : Fragment(), OfflineAnimeSearchListener {
                 scanLocal()
             }
         }
-        page.onStyle = {
-            PrefManager.setVal(PrefName.OfflineView, it)
-            gridView.visibility = View.GONE
-            gridView = page.gridFor(it)
-            adapter.notifyNewGrid()
-            grid()
-        }
-        gridView = page.gridFor(page.style)
-        page.refresh.setOnChildScrollUpCallback { _, _ -> gridView.canScrollVertically(-1) }
-        page.refresh.setOnRefreshListener {
-            animeDownloadsCache = null
-            mangaDownloadsCache = null
-            novelDownloadsCache = null
-            scanLocal()
-            page.refresh.isRefreshing = false
-        }
+        gridView = page.bindGrid(
+            onSearch = { onSearchQuery(it) },
+            onGridChanged = {
+                gridView = it
+                adapter.notifyNewGrid()
+                grid()
+            },
+            onRefresh = {
+                animeDownloadsCache = null
+                mangaDownloadsCache = null
+                novelDownloadsCache = null
+                scanLocal()
+            },
+        )
 
         grid()
         return page.view
     }
 
     private fun grid() {
-        gridView.visibility = View.VISIBLE
-        val fadeIn = AlphaAnimation(0f, 1f)
-        fadeIn.duration = 300
-        gridView.layoutAnimation = LayoutAnimationController(fadeIn)
+        gridView.showWithFade()
         adapter = OfflineAnimeAdapter(requireContext(), downloads, this)
         scanLocal()
         gridView.adapter = adapter

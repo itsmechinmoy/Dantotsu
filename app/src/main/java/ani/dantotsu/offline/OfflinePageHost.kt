@@ -6,6 +6,8 @@ import ani.dantotsu.ui.theme.padding
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.AlphaAnimation
+import android.view.animation.LayoutAnimationController
 import android.widget.FrameLayout
 import android.widget.GridView
 import androidx.annotation.DrawableRes
@@ -213,4 +215,31 @@ class OfflinePageHost(
     }
 
     fun gridFor(style: Int): GridView = if (style == 0) gridList else gridCompact
+
+    /**
+     * Wires search, the list/compact toggle and pull to refresh, and returns the grid to fill.
+     * [onGridChanged] gets the other grid when the toggle switches to it.
+     */
+    fun bindGrid(onSearch: (String) -> Unit, onGridChanged: (GridView) -> Unit, onRefresh: () -> Unit): GridView {
+        var current = gridFor(style)
+        this.onSearch = onSearch
+        onStyle = {
+            PrefManager.setVal(PrefName.OfflineView, it)
+            current.visibility = View.GONE
+            current = gridFor(it)
+            onGridChanged(current)
+        }
+        refresh.setOnChildScrollUpCallback { _, _ -> current.canScrollVertically(-1) }
+        refresh.setOnRefreshListener {
+            onRefresh()
+            refresh.isRefreshing = false
+        }
+        return current
+    }
+}
+
+/** Shows the grid, fading its items in. */
+fun GridView.showWithFade() {
+    visibility = View.VISIBLE
+    layoutAnimation = LayoutAnimationController(AlphaAnimation(0f, 1f).apply { duration = 300 })
 }
