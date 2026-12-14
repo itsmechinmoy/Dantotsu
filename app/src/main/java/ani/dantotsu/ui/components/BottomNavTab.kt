@@ -105,8 +105,9 @@ internal class BottomNavTab(context: Context, icon: Drawable, title: String) : F
 
     fun style(iconColor: Int, labelColor: Int, textAppearance: Int) {
         ImageViewCompat.setImageTintList(image, ColorStateList.valueOf(iconColor))
-        label.setTextColor(labelColor)
+        // the colour goes on after the text style, which would otherwise bring in the theme's text colour
         if (textAppearance != -1) TextViewCompat.setTextAppearance(label, textAppearance)
+        label.setTextColor(labelColor)
     }
 
     fun badge(text: String?, color: Int) {
