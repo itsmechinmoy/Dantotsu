@@ -15,6 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import ani.dantotsu.ui.tv.isConfirmKey
+import ani.dantotsu.ui.tv.isFromRemote
 import ani.dantotsu.util.composeDialogView
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
@@ -269,7 +271,7 @@ class MangaReaderActivity : AppCompatActivity() {
         binding = MangaReaderViews(this)
         setContentView(binding.root)
         binding.mangaReaderBack.setOnClickListener {
-            onBackPressedDispatcher.onBackPressed()
+            leaveReader()
         }
 
         defaultSettings = loadReaderSettings("reader_settings") ?: defaultSettings
@@ -306,20 +308,25 @@ class MangaReaderActivity : AppCompatActivity() {
 
     private fun setupOnBackPressed() {
         onBackPressedDispatcher.addCallback(this) {
-            if (!::media.isInitialized || media.manga == null) {
-                finish()
-                return@addCallback
-            }
-            val selectedChapter = media.manga?.selectedChapter
-            val chapterNum = selectedChapter?.number?.let { MediaNameAdapter.findChapterNumber(it) }
-            val chapterStr = (chapterNum?.minus(1L) ?: 0).toString()
+            // with a remote, Back first puts the controls away
+            if (isContVisible && !window.decorView.isInTouchMode) handleController(false) else leaveReader()
+        }
+    }
 
-            if (shouldAutoSaveChapterZero(chapterStr)) {
-                updateProgress(media, chapterStr)
-                finish()
-            } else {
-                progress { finish() }
-            }
+    private fun leaveReader() {
+        if (!::media.isInitialized || media.manga == null) {
+            finish()
+            return
+        }
+        val selectedChapter = media.manga?.selectedChapter
+        val chapterNum = selectedChapter?.number?.let { MediaNameAdapter.findChapterNumber(it) }
+        val chapterStr = (chapterNum?.minus(1L) ?: 0).toString()
+
+        if (shouldAutoSaveChapterZero(chapterStr)) {
+            updateProgress(media, chapterStr)
+            finish()
+        } else {
+            progress { finish() }
         }
     }
 
@@ -1282,7 +1289,52 @@ class MangaReaderActivity : AppCompatActivity() {
         return false
     }
 
+    /**
+     * What a TV remote adds to the paging below: OK and Menu show the controls, the arrows move
+     * between them while they are up, and left and right turn the page while they are not.
+     * Null leaves the key to the paging.
+     */
+    private fun handleRemoteKey(event: KeyEvent): Boolean? {
+        val keyCode = event.keyCode
+        val released = event.action == KeyEvent.ACTION_UP
+        val sideways = keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
+        val arrow = sideways || keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+        return when {
+            keyCode == KeyEvent.KEYCODE_MENU -> {
+                if (released) toggleControlsFromRemote()
+                true
+            }
+            !arrow && !event.isConfirmKey() -> null
+            isContVisible -> {
+                if (binding.mangaReaderCont.hasFocus()) return super.dispatchKeyEvent(event)
+                binding.mangaReaderCont.requestFocus()
+                true
+            }
+            event.isConfirmKey() -> {
+                if (released) toggleControlsFromRemote()
+                true
+            }
+            sideways -> turnPage(event)
+            else -> null
+        }
+    }
+
+    private fun toggleControlsFromRemote() {
+        handleController()
+        if (isContVisible) binding.mangaReaderCont.requestFocus()
+    }
+
+    private fun turnPage(event: KeyEvent): Boolean {
+        val left = event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+        // the paged readers count pages right to left; the scrolling one just moves where pointed
+        val leftIsNext = defaultSettings.direction == RIGHT_TO_LEFT &&
+            !binding.mangaReaderRecyclerContainer.isVisible
+        return if (left == leftIsNext) handleVolumeKeyEvent(event, onVolumeDown, onVolumeDownLong)
+        else handleVolumeKeyEvent(event, onVolumeUp, onVolumeUpLong)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.isFromRemote(this)) handleRemoteKey(event)?.let { return it }
         return when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP -> {
                 if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP && !defaultSettings.volumeButtons)

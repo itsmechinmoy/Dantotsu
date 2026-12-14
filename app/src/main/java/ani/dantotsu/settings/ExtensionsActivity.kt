@@ -53,6 +53,7 @@ import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.ui.tv.keepFocusOnCurrentPage
 import ani.dantotsu.util.customAlertDialog
 import java.util.Locale
 
@@ -180,6 +181,7 @@ class ExtensionsActivity : AppCompatActivity() {
     private fun createPager(context: android.content.Context, onPageChanged: () -> Unit): ViewPager2 =
         ViewPager2(context).apply {
             id = R.id.extensionsViewPager
+            keepFocusOnCurrentPage()
             offscreenPageLimit = 1
             adapter = object : FragmentStateAdapter(this@ExtensionsActivity) {
                 override fun getItemCount(): Int = tabs.size

@@ -22,6 +22,7 @@ import ani.dantotsu.parsers.novel.NovelExtensionManager
 import ani.dantotsu.settings.SettingsActivity
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.ui.tv.FocusHighlight
 import ani.dantotsu.util.FinalExceptionHandler
 import ani.dantotsu.util.Logger
 import com.google.android.material.color.DynamicColors
@@ -99,6 +100,7 @@ class App : Application(), GraphProvider<AppGraph> {
             DynamicColors.applyToActivitiesIfAvailable(this)
         }
         registerActivityLifecycleCallbacks(mFTActivityLifecycleCallbacks)
+        FocusHighlight.install(this)
 
         setupMemoryLeakTracking()
         crashlytics.setCrashlyticsCollectionEnabled(!DisabledReports)

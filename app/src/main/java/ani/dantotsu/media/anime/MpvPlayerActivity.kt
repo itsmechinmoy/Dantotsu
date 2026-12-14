@@ -1,5 +1,6 @@
 package ani.dantotsu.media.anime
 
+import androidx.activity.addCallback
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.layout.Column
@@ -1085,10 +1086,24 @@ class MpvPlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupPlayerControlListeners() {
+    /** With a remote, Back first puts the controls away; the on-screen button always leaves. */
+    private fun setupBackButtons() {
+        val hideControls = onBackPressedDispatcher.addCallback(this, enabled = false) {
+            playerView.hideController()
+        }
+        fun update(inTouchMode: Boolean) {
+            hideControls.isEnabled = !inTouchMode && playerView.isControllerFullyVisible
+        }
+        playerView.onControllerShownChanged = { update(playerView.isInTouchMode) }
+        playerView.viewTreeObserver.addOnTouchModeChangeListener(::update)
         playerView.findViewById<ImageButton>(R.id.exo_back).setOnClickListener {
+            hideControls.isEnabled = false
             onBackPressedDispatcher.onBackPressed()
         }
+    }
+
+    private fun setupPlayerControlListeners() {
+        setupBackButtons()
 
         aniSkipManager.init()
 

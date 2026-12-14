@@ -1,6 +1,8 @@
 package ani.dantotsu.home
 
 import android.os.Bundle
+import android.view.KeyEvent
+import android.view.View
 import android.widget.FrameLayout
 import androidx.activity.addCallback
 import androidx.activity.compose.setContent
@@ -30,6 +32,7 @@ import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.ui.components.FragmentTabsHost
 import ani.dantotsu.ui.components.createFloatingBottomBar
 import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.tv.FloatingBarFocus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import ani.dantotsu.ui.components.BottomNavBar
@@ -92,7 +95,16 @@ class NoInternet : AppCompatActivity() {
             selectedOption = PrefManager.getVal(PrefName.DefaultStartUpTab)
             tabState.intValue = selectedOption
             navbar.selectTabAt(selectedOption)
+            barFocus = FloatingBarFocus(this, navbar, { selectedOption }) { findViewById(R.id.tabsFragmentContainer) }
+            barFocus?.takeBack()
         }
+    }
+
+    private var barFocus: FloatingBarFocus? = null
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val used = super.dispatchKeyEvent(event)
+        return barFocus?.dispatch(event, used) ?: used
     }
 
     override fun onDestroy() {

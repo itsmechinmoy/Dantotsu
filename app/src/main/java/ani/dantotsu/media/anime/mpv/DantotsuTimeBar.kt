@@ -4,10 +4,13 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.util.AttributeSet
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import ani.dantotsu.R
 import ani.dantotsu.getThemeColor
+import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.settings.saving.PrefName
 import kotlin.math.roundToLong
 
 /**
@@ -64,6 +67,27 @@ class DantotsuTimeBar @JvmOverloads constructor(
     private val thumbRadiusNormal = 6f * density
     private val thumbRadiusScrub = 9f * density
     private val markerWidthPx = 2f * density
+
+    init {
+        isFocusable = true
+    }
+
+    /** Left and right seek by the user's seek time while the bar has D-pad focus. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val direction = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> -1
+            KeyEvent.KEYCODE_DPAD_RIGHT -> 1
+            else -> return super.onKeyDown(keyCode, event)
+        }
+        if (!isEnabled || duration <= 0L) return super.onKeyDown(keyCode, event)
+        val step = PrefManager.getVal<Int>(PrefName.SeekTime) * 1000L
+        val target = (position + direction * step).coerceIn(0L, duration)
+        position = target
+        listeners.forEach { it.onScrubStart(this, target) }
+        listeners.forEach { it.onScrubStop(this, target, false) }
+        invalidate()
+        return true
+    }
 
     fun addListener(listener: OnScrubListener) {
         if (!listeners.contains(listener)) listeners += listener

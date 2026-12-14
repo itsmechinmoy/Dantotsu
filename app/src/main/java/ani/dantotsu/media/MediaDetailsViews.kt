@@ -27,6 +27,7 @@ import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.media.anime.mpv.DantotsuPlayerView
+import ani.dantotsu.ui.tv.keepFocusOnCurrentPage
 import com.flaviofaria.kenburnsview.KenBurnsView
 import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.appbar.CollapsingToolbarLayout
@@ -372,6 +373,7 @@ class MediaDetailsViews(private val context: Context) {
 
     // ----- pager -----
     val mediaViewPager = ViewPager2(context).apply {
+        keepFocusOnCurrentPage()
         id = R.id.mediaViewPager
         isNestedScrollingEnabled = !landscape
     }
