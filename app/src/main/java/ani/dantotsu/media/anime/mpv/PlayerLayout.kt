@@ -307,7 +307,8 @@ internal fun buildPlayerSurface(parent: FrameLayout, controller: View) {
                                 size = 14f, color = secondary, fontRes = R.font.poppins_bold
                             ).apply {
                                 isSingleLine = true
-                                layoutParams = LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(1) }
+                                // wrap, so the card grows when "Intro" becomes a longer label
+                                layoutParams = LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(1) }
                             }
                         )
                         addView(ImageView(context).apply {
