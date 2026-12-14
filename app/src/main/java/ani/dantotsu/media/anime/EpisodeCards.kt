@@ -1,5 +1,6 @@
 package ani.dantotsu.media.anime
 
+import ani.dantotsu.settings.pullUp
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
@@ -346,16 +347,18 @@ fun ChapterListCard(
             val hasDate = !date.isNullOrEmpty()
             val hasScan = !scanlator.isNullOrEmpty()
             if (hasDate || hasScan) {
-                Row(Modifier.fillMaxWidth().padding(start = 10.dp, end = 100.dp, bottom = 10.dp).offset(y = (-20).dp)) {
-                    if (hasDate) Text(date!!, maxLines = 1, overflow = TextOverflow.Ellipsis, color = onBackground, style = bold(12), modifier = Modifier.padding(end = 3.dp).alpha(0.6f))
-                    if (hasDate && hasScan) Text("\u2022", color = onBackground, style = bold(16), modifier = Modifier.padding(end = 3.dp).alpha(0.6f))
-                    if (hasScan) Text(scanlator!!, maxLines = 1, overflow = TextOverflow.Ellipsis, color = onBackground, style = bold(12), modifier = Modifier.alpha(0.6f))
+                // the XML's negative margin also made the card shorter, which an offset does not
+                Row(Modifier.fillMaxWidth().pullUp(20).padding(start = 10.dp, end = 100.dp, bottom = 10.dp)) {
+                    // on one baseline, so the dot sits in the middle of the line
+                    if (hasDate) Text(date!!, maxLines = 1, overflow = TextOverflow.Ellipsis, color = onBackground, style = bold(12), modifier = Modifier.alignByBaseline().padding(end = 3.dp).alpha(0.6f))
+                    if (hasDate && hasScan) Text("\u2022", color = onBackground, style = bold(16), modifier = Modifier.alignByBaseline().padding(end = 3.dp).alpha(0.6f))
+                    if (hasScan) Text(scanlator!!, maxLines = 1, overflow = TextOverflow.Ellipsis, color = onBackground, style = bold(12), modifier = Modifier.alignByBaseline().alpha(0.6f))
                 }
             }
             if (!status.isNullOrEmpty()) {
                 Text(
                     status, color = onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, style = bold(14),
-                    modifier = Modifier.padding(start = 10.dp, bottom = 10.dp).offset(y = (-10).dp).alpha(0.66f),
+                    modifier = Modifier.pullUp(10).padding(start = 10.dp, bottom = 10.dp).alpha(0.66f),
                 )
             }
         }
