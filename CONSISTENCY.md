@@ -4,7 +4,7 @@ Guidelines to avoid duplicate helpers, SAF storage crashes, subtitle selection r
 
 ## Before writing new code
 
-Check `Functions.kt`, `others/`, `util/`, `di/`, and `settings/` first. Dantotsu already has centralized wrappers for preferences, dialogs, bottom sheets, snackbars, network clients, SAF folders, and subtitle URL resolution.
+Check `Functions.kt`, `Messages.kt`, `Sharing.kt`, `ui/`, `others/`, `util/`, `di/`, and `settings/` first. Dantotsu already has centralized wrappers for preferences, dialogs, bottom sheets, snackbars, network clients, SAF folders, and subtitle URL resolution.
 
 ## Preferences & per-media state
 
@@ -19,10 +19,12 @@ Check `Functions.kt`, `others/`, `util/`, `di/`, and `settings/` first. Dantotsu
 
 ## Feedback, dialogs & sheets
 
-- **Snackbars / user notices**: Use `snackString(...)` (`Functions.kt`), never `Toast.makeText` inside Activities/Fragments. (Background `Service` error handlers without UI may fall back to `Toast` on `Dispatchers.Main` if needed.)
-- **Bottom sheets**: Extend `ani.dantotsu.BottomSheetDialogFragment` (`Functions.kt`) or use `CustomBottomDialog` (`others/CustomBottomDialog.kt`), not raw Material `BottomSheetDialogFragment`, so navigation/system bar padding stays consistent.
-- **Dialogs**: Use `customAlertDialog()` (`Functions.kt`) rather than raw `AlertDialog.Builder`.
-- **External links**: Always use `openLinkInBrowser(url)` (`Functions.kt`).
+- **Snackbars / user notices**: Use `snackString(...)` (`Messages.kt`), never `Toast.makeText` inside Activities/Fragments. (Background `Service` error handlers without UI may fall back to `Toast` on `Dispatchers.Main` if needed.)
+- **Bottom sheets**: Extend `ComposeBottomSheetFragment` (`ui/components/Components.kt`) or use `CustomBottomDialog` (`others/CustomBottomDialog.kt`), not raw Material `BottomSheetDialogFragment`, so navigation/system bar padding stays consistent.
+  - A sheet that opens over the player or a reader overrides `opensOverImmersiveScreen`; otherwise it slides in from the top while the system bars are hidden.
+  - A scrolling sheet body uses `sheetScroller`. With a Compose `verticalScroll`, dragging back up drags the whole sheet.
+- **Dialogs**: Use `customAlertDialog()` (`util/AlertDialogBuilder.kt`) rather than raw `AlertDialog.Builder`.
+- **External links**: Always use `openLinkInBrowser(url)` (`Sharing.kt`).
 
 ## SAF / Downloads storage
 
@@ -38,6 +40,7 @@ Check `Functions.kt`, `others/`, `util/`, `di/`, and `settings/` first. Dantotsu
   - Normalize extension URLs via `PlayerSubtitleManager.resolveSubtitleUrl(...)`.
   - Match tracks by exact resolved URL (`externalFilename`) or exact raw title (`rawTitle` / base title) before fuzzy language matching, and deprioritize `forced` / `signs` / `songs` tracks unless the user explicitly chooses them.
   - When updating `MpvVideoView` / `TrackParser` (`MpvModels.kt`), preserve `rawTitle` and `external-filename` cleanly.
+- **End of playback (`MpvVideoView.kt`)**: mpv also sends `end-file` when one load replaces another. Only reason `eof` means the episode was watched; anything else must not save progress or start the next one.
 - **Discord RPC (`PlayerDiscordManager.kt`, `App.kt`)**:
   - Sync RPC on state changes (`PLAYING`, `PAUSED`), completed seeks (`onSeekCompleted`), and timeline drift — never with blind periodic polling that flickers presence or wipes cover assets.
   - When adding an embedded/compact player view (`MediaDetailsActivity.isCompactPlayerActive`), guard `App.updateDiscordPresence()` so browsing status does not overwrite active playback, and call `clear()` on teardown.
@@ -46,8 +49,20 @@ Check `Functions.kt`, `others/`, `util/`, `di/`, and `settings/` first. Dantotsu
 
 - Release APKs minify with R8. Any reflection, JNI callbacks (`is.xyz.mpv.**`), SWIG bindings (`libtorrent4j`), serialization models, or dynamically loaded extension classes (`fi.iki.elonen.**` / `HttpServer`) must remain covered in `app/proguard-rules.pro`.
 
-## Layouts & code complexity
+## Compose UI
 
-- Use RTL-safe XML attributes (`marginStart`/`marginEnd`, `paddingStart`/`paddingEnd`, `start`/`end` gravities) instead of `left`/`right`.
+- Wrap every `ComposeView` in `DantotsuTheme` and set a `ViewCompositionStrategy`.
+- Take colours from `MaterialTheme.colorScheme` and text from `PoppinsFamily`; no hard-coded theme colours, so every app theme works.
+- Give popups and dropdowns a theme `containerColor`; the Material 3 default does not match the app's surfaces.
+- Make the whole row clickable or toggleable, not only its checkbox or switch.
+- Rows in a `RecyclerView` must not keep the previous item's state: key `remember` on the item.
+- Respect the user's settings for animations and the bounce effect.
+- Use `start`/`end`, never `left`/`right`, in Compose and in the remaining XML.
+
+## Strings
+
+- Add user-facing text to `res/values/strings.xml`. Translations are managed through Crowdin (`crowdin.yml`), not edited by hand.
+
+## Code complexity
 - Keep methods small and focused (split multi-stage orchestration into private helpers) so CodeFactor cyclomatic complexity stays low and logic remains readable.
 - Keep comments concise and focused on *why* rather than restating *what*; preserve existing unrelated comments and docstrings.
