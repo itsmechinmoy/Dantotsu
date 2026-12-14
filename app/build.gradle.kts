@@ -204,8 +204,6 @@ dependencies {
     // UI
     implementation(libs.material)
     implementation(libs.materialKolor)
-    implementation(files("libs/AnimatedBottomBar-7fcb9af.aar"))
-    implementation(libs.flexbox)
     implementation(libs.kenburns)
     implementation(libs.subsampling)
     implementation(libs.gesture)

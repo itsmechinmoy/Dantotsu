@@ -11,19 +11,17 @@ import androidx.fragment.app.FragmentManager
 import ani.dantotsu.R
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.px
-import nl.joery.animatedbottombar.AnimatedBottomBar
 
 /**
  * A bottom tab bar styled like the app's navigation bar (round indicator on top, selected tab shows
  * its label), created in code so no layout is needed.
  */
-fun Context.createAppBottomBar(): AnimatedBottomBar = AnimatedBottomBar(this).apply {
+fun Context.createAppBottomBar(): BottomNavBar = BottomNavBar(this).apply {
     setBackgroundColor(getThemeColor(com.google.android.material.R.attr.colorSurface))
     setPadding(0, 0, 0, 0)
-    indicatorAppearance = AnimatedBottomBar.IndicatorAppearance.ROUND
-    indicatorLocation = AnimatedBottomBar.IndicatorLocation.TOP
+    indicatorAppearance = BottomNavBar.IndicatorAppearance.ROUND
+    indicatorLocation = BottomNavBar.IndicatorLocation.TOP
     indicatorMargin = 28f.px
-    selectedTabType = AnimatedBottomBar.TabType.TEXT
     animationInterpolatorRes = R.anim.over_shoot
     textAppearance = R.style.NavBarText
     tabColorSelected = getThemeColor(androidx.appcompat.R.attr.colorPrimary)
@@ -71,8 +69,8 @@ fun FragmentTabsHost(
  * The floating pill navigation bar used by the main and offline shells, with tabs taken from a
  * menu resource (icons and titles only).
  */
-fun Context.createFloatingBottomBar(menuRes: Int, widthDp: Int): AnimatedBottomBar {
-    val bar = AnimatedBottomBar(this).apply {
+fun Context.createFloatingBottomBar(menuRes: Int, widthDp: Int): BottomNavBar {
+    val bar = BottomNavBar(this).apply {
         layoutParams = android.widget.FrameLayout.LayoutParams(widthDp.toFloat().px, 56f.px).apply {
             gravity = android.view.Gravity.CENTER_HORIZONTAL
             topMargin = 16f.px
@@ -85,11 +83,9 @@ fun Context.createFloatingBottomBar(menuRes: Int, widthDp: Int): AnimatedBottomB
         animationInterpolatorRes = R.anim.over_shoot
         badgeBackgroundColor = android.graphics.Color.parseColor("#F44336")
         indicatorColor = getThemeColor(com.google.android.material.R.attr.colorTertiary)
-        indicatorLocation = AnimatedBottomBar.IndicatorLocation.BOTTOM
+        indicatorLocation = BottomNavBar.IndicatorLocation.BOTTOM
         indicatorMargin = 28f.px
-        selectedTabType = AnimatedBottomBar.TabType.TEXT
         tabColor = getThemeColor(com.google.android.material.R.attr.colorOutline)
-        tabColorDisabled = getThemeColor(com.google.android.material.R.attr.colorPrimaryContainer)
         tabColorSelected = getThemeColor(androidx.appcompat.R.attr.colorPrimary)
         textAppearance = R.style.NavBarText
     }

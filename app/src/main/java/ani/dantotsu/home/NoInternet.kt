@@ -32,7 +32,7 @@ import ani.dantotsu.ui.components.createFloatingBottomBar
 import ani.dantotsu.ui.theme.DantotsuTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.components.BottomNavBar
 
 class NoInternet : AppCompatActivity() {
     private val tabState = mutableIntStateOf(0)
@@ -57,12 +57,12 @@ class NoInternet : AppCompatActivity() {
 
         val navbar = createFloatingBottomBar(R.menu.bottom_navbar_offline_menu, 300)
         ani.dantotsu.bottomBar = navbar
-        navbar.setOnTabSelectListener(object : AnimatedBottomBar.OnTabSelectListener {
+        navbar.setOnTabSelectListener(object : BottomNavBar.OnTabSelectListener {
             override fun onTabSelected(
                 lastIndex: Int,
-                lastTab: AnimatedBottomBar.Tab?,
+                lastTab: BottomNavBar.Tab?,
                 newIndex: Int,
-                newTab: AnimatedBottomBar.Tab
+                newTab: BottomNavBar.Tab
             ) {
                 navbar.animate().translationZ(12f).setDuration(200).start()
                 selectedOption = newIndex

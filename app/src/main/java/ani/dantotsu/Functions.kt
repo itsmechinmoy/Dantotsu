@@ -35,7 +35,7 @@ import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import eu.kanade.tachiyomi.data.notification.Notifications
 import kotlinx.coroutines.delay
-import nl.joery.animatedbottombar.AnimatedBottomBar
+import ani.dantotsu.ui.components.BottomNavBar
 
 
 
