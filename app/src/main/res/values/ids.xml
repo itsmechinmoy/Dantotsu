@@ -128,4 +128,5 @@
     <item name="bg" type="id" />
     <item name="extensionsViewPager" type="id" />
     <item name="bottomImageView" type="id" />
+    <item name="focus_highlight" type="id" />
 </resources>
