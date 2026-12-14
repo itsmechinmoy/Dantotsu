@@ -21,6 +21,7 @@ Check `Functions.kt`, `Messages.kt`, `Sharing.kt`, `ui/`, `others/`, `util/`, `d
 
 - **Snackbars / user notices**: Use `snackString(...)` (`Messages.kt`), never `Toast.makeText` inside Activities/Fragments. (Background `Service` error handlers without UI may fall back to `Toast` on `Dispatchers.Main` if needed.)
 - **Bottom sheets**: Extend `ComposeBottomSheetFragment` (`ui/components/Components.kt`) or use `CustomBottomDialog` (`others/CustomBottomDialog.kt`), not raw Material `BottomSheetDialogFragment`, so navigation/system bar padding stays consistent.
+- **Lazy list keys**: Server data can repeat an id, and a repeated key crashes the list. Key it with `uniqueKeys` (`ui/components/LazyKeys.kt`), not the id alone.
   - A sheet that opens over the player or a reader overrides `opensOverImmersiveScreen`; otherwise it slides in from the top while the system bars are hidden.
   - A scrolling sheet body uses `sheetScroller`. With a Compose `verticalScroll`, dragging back up drags the whole sheet.
 - **Dialogs**: Use `customAlertDialog()` (`util/AlertDialogBuilder.kt`) rather than raw `AlertDialog.Builder`.

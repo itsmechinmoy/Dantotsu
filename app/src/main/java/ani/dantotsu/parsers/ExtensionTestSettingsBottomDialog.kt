@@ -1,5 +1,6 @@
 package ani.dantotsu.parsers
 
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.res.colorResource
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,6 +9,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.material3.Icon
 import android.graphics.drawable.Drawable
 import ani.dantotsu.parsers.novel.NovelExtensionManager
+import ani.dantotsu.ui.components.uniqueKeys
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import uy.kohesive.injekt.Injekt
@@ -24,7 +26,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
@@ -118,7 +119,8 @@ class ExtensionTestSettingsBottomDialog : ComposeBottomSheetFragment() {
                 Modifier.heightIn(max = 420.dp),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
             ) {
-                items(data, key = { it.name }) { ext ->
+                val keys = data.uniqueKeys { it.name }
+                itemsIndexed(data, key = { i, _ -> keys[i] }) { _, ext ->
                     val on = ext.name in selected
                     Row(
                         Modifier
