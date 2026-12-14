@@ -60,6 +60,17 @@ Check `Functions.kt`, `Messages.kt`, `Sharing.kt`, `ui/`, `others/`, `util/`, `d
 - Respect the user's settings for animations and the bounce effect.
 - Use `start`/`end`, never `left`/`right`, in Compose and in the remaining XML.
 
+## TV remote & D-pad
+
+The app is used with a TV remote as well as by touch, so every new screen and control has to work with arrows, OK, Back and Menu.
+
+- **Reachable**: anything tappable must be focusable and work with OK. A long press or a swipe cannot be the only way to do something.
+- **Focus outline**: `FocusHighlight` (`ui/tv/`) draws it in every window. Don't add another, and don't rely on the system's focus shading, which it turns off.
+- **Pagers**: call `keepFocusOnCurrentPage()` on every `ViewPager2`, or focus goes to the pages off screen.
+- **Bars over a page**: a floating bar over a Compose page is not found by focus search. Use `FloatingBarFocus`.
+- **Remote keys**: take over arrows or OK only when `KeyEvent.isFromRemote(context)` is true, so full keyboards keep their shortcuts. In the player this lives in `PlayerRemoteKeys`, and in the readers in `handleRemoteKey`.
+- **Back**: with a remote, Back closes visible player or reader controls before it leaves.
+
 ## Strings
 
 - Add user-facing text to `res/values/strings.xml`. Translations are managed through Crowdin (`crowdin.yml`), not edited by hand.

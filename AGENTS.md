@@ -55,6 +55,7 @@ Run from repo root (`gradle/libs.versions.toml`: Kotlin `2.5.0`, AGP `9.5.3`, KS
 - **State**: screens that load data keep it in a `ViewModel`, not in the composable or the Fragment.
 - **Still XML**: the splash screen, the home screen widgets (`RemoteViews` cannot use Compose) and the empty Compose host item. `viewBinding` stays on for these.
 - **Player and readers**: their view trees are built in Kotlin because mpv and the page views are Android views.
+- **TV remote and D-pad (`ui/tv/`)**: `FocusHighlight` outlines the focused item in every window, `FloatingBarFocus` and `keepFocusOnCurrentPage()` steer focus, and `KeyEvent.isFromRemote` tells a remote from a full keyboard. See the rules in `CONSISTENCY.md`.
 
 ## Core Modules
 
