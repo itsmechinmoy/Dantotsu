@@ -45,10 +45,14 @@ class NovelReadAdapter(
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): NovelReadAdapter.ViewHolder {
+        val density = parent.resources.displayMetrics.density
         val view = androidx.compose.ui.platform.ComposeView(parent.context).apply {
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+            ).apply {
+                marginStart = (-24 * density).toInt()
+                marginEnd = (-24 * density).toInt()
+            }
             setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent { ani.dantotsu.ui.theme.DantotsuTheme { NovelHeader(ui) } }
         }

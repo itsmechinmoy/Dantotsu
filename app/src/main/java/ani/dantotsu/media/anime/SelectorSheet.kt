@@ -1,11 +1,7 @@
 package ani.dantotsu.media.anime
 
-import androidx.compose.ui.draw.clipToBounds
-import ani.dantotsu.ui.components.cardViewColor
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.draw.alpha
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Stable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -14,10 +10,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
@@ -29,12 +23,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -42,11 +38,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.view.isVisible
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.ui.components.cardViewColor
 import ani.dantotsu.ui.theme.PoppinsFamily
 
 /** Mutable state the stream selector sheet draws; the fragment flips these from its loading code. */
@@ -75,12 +72,11 @@ private fun SheetLine(text: String, size: Int) {
     )
 }
 
+/** Header portion of the stream selector sheet (auto-select status or title + Make Default). */
 @Composable
-fun SelectorSheet(ui: SelectorUi, newRecycler: () -> RecyclerView) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
-            .background(MaterialTheme.colorScheme.surface).navigationBarsPadding(),
-    ) {
+fun SelectorHeader(ui: SelectorUi) {
+    SideEffect { ui.recycler?.isVisible = ui.listVisible }
+    Column(Modifier.fillMaxWidth()) {
         if (ui.autoVisible) {
             SheetLine(ui.title ?: stringResource(R.string.auto_select_server), 20)
             Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -110,15 +106,15 @@ fun SelectorSheet(ui: SelectorUi, newRecycler: () -> RecyclerView) {
                     })
                 }
             }
-            AndroidView(
-                factory = { newRecycler().also { ui.recycler = it } },
-                // Compose does not clip embedded views: scrolled rows painted over the title above
-                modifier = Modifier.fillMaxWidth().weight(1f, fill = false).clipToBounds(),
-            )
-            if (ui.progress) {
-                Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            }
         }
+    }
+}
+
+/** Bottom loading indicator shown while dynamic extractors are still arriving. */
+@Composable
+fun SelectorProgress(ui: SelectorUi) {
+    if (ui.listVisible && ui.progress) {
+        Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     }
 }
 
