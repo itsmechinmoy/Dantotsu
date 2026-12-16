@@ -6,13 +6,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
 import ani.dantotsu.media.MediaType
-import ani.dantotsu.util.Logger
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.extension.anime.model.AnimeLoadResult
 import eu.kanade.tachiyomi.extension.manga.model.MangaExtension
 import eu.kanade.tachiyomi.extension.manga.model.MangaLoadResult
 import eu.kanade.tachiyomi.extension.model.ExtensionLoadError
-import eu.kanade.tachiyomi.extension.model.ExtensionLoadFailureReason
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -78,6 +76,7 @@ internal class ExtensionInstallReceiver : BroadcastReceiver() {
                         is AnimeLoadResult.Success -> animeListener?.onExtensionInstalled(result.extension)
                         is AnimeLoadResult.Untrusted -> animeListener?.onExtensionUntrusted(result.extension)
                         is AnimeLoadResult.Error -> animeListener?.onExtensionLoadFailed(result.error)
+                        null -> {}
                     }
                 }
                 MediaType.MANGA -> {
@@ -85,6 +84,7 @@ internal class ExtensionInstallReceiver : BroadcastReceiver() {
                         is MangaLoadResult.Success -> mangaListener?.onExtensionInstalled(result.extension)
                         is MangaLoadResult.Untrusted -> mangaListener?.onExtensionUntrusted(result.extension)
                         is MangaLoadResult.Error -> mangaListener?.onExtensionLoadFailed(result.error)
+                        null -> {}
                     }
                 }
                 else -> {}
@@ -135,22 +135,12 @@ internal class ExtensionInstallReceiver : BroadcastReceiver() {
     private suspend fun getAnimeExtensionFromIntent(
         context: Context,
         intent: Intent?
-    ): AnimeLoadResult {
-        val pkgName = getPackageNameFromIntent(intent)
-        if (pkgName == null) {
-            Logger.log("Package name not found")
-            return AnimeLoadResult.Error(
-                ExtensionLoadError(
-                    name = "Unknown",
-                    pkgName = "",
-                    versionName = "",
-                    reason = ExtensionLoadFailureReason.MALFORMED,
-                    message = "Package name missing from broadcast intent",
-                    mediaTypeLabel = "Anime",
-                )
-            )
-        }
+    ): AnimeLoadResult? {
+        val pkgName = getPackageNameFromIntent(intent) ?: return null
         return GlobalScope.async(Dispatchers.Default, CoroutineStart.DEFAULT) {
+            if (ExtensionLoader.getExtensionPackageInfoFromPkgName(context, pkgName, MediaType.ANIME) == null) {
+                return@async null
+            }
             ExtensionLoader.loadAnimeExtensionFromPkgName(
                 context,
                 pkgName,
@@ -162,22 +152,12 @@ internal class ExtensionInstallReceiver : BroadcastReceiver() {
     private suspend fun getMangaExtensionFromIntent(
         context: Context,
         intent: Intent?
-    ): MangaLoadResult {
-        val pkgName = getPackageNameFromIntent(intent)
-        if (pkgName == null) {
-            Logger.log("Package name not found")
-            return MangaLoadResult.Error(
-                ExtensionLoadError(
-                    name = "Unknown",
-                    pkgName = "",
-                    versionName = "",
-                    reason = ExtensionLoadFailureReason.MALFORMED,
-                    message = "Package name missing from broadcast intent",
-                    mediaTypeLabel = "Manga",
-                )
-            )
-        }
+    ): MangaLoadResult? {
+        val pkgName = getPackageNameFromIntent(intent) ?: return null
         return GlobalScope.async(Dispatchers.Default, CoroutineStart.DEFAULT) {
+            if (ExtensionLoader.getExtensionPackageInfoFromPkgName(context, pkgName, MediaType.MANGA) == null) {
+                return@async null
+            }
             ExtensionLoader.loadMangaExtensionFromPkgName(
                 context,
                 pkgName,
