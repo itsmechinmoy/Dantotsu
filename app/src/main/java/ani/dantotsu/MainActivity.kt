@@ -363,10 +363,7 @@ class MainActivity : AppCompatActivity() {
         val shortcutAction = extras.getString("shortcut_action")
         if (shortcutAction != null) {
             intent.removeExtra("shortcut_action")
-            when (shortcutAction) {
-                "search" -> startActivity(Intent(this, SearchActivity::class.java))
-                "downloads" -> startActivity(Intent(this, DownloadQueueActivity::class.java))
-            }
+            launchShortcutAction(shortcutAction)
         }
         val fragmentToLoad = extras.getString("FRAGMENT_TO_LOAD")
         val mediaId = extras.getInt("mediaId", -1)
@@ -785,14 +782,19 @@ class MainActivity : AppCompatActivity() {
         handleMediaOrProfileExtra(extras)
     }
 
+    private fun launchShortcutAction(action: String) {
+        when (action) {
+            "search" -> startActivity(Intent(this, SearchActivity::class.java))
+            "downloads" -> startActivity(Intent(this, DownloadQueueActivity::class.java))
+            "remote" -> startActivity(Intent(this, ani.dantotsu.connections.remote.PhoneRemoteActivity::class.java))
+        }
+    }
+
     private fun handleShortcutExtras(targetIntent: Intent, extras: android.os.Bundle) {
         val shortcutAction = extras.getString("shortcut_action")
         if (shortcutAction != null) {
             targetIntent.removeExtra("shortcut_action")
-            when (shortcutAction) {
-                "search" -> startActivity(Intent(this, SearchActivity::class.java))
-                "downloads" -> startActivity(Intent(this, DownloadQueueActivity::class.java))
-            }
+            launchShortcutAction(shortcutAction)
         }
         val shortcutTab = extras.getInt("shortcut_tab", -1).takeIf { it != -1 }
             ?: extras.getString("shortcut_tab")?.toIntOrNull()

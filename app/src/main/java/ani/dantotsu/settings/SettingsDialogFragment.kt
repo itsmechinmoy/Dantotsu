@@ -63,7 +63,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -71,11 +70,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import ani.dantotsu.connections.remote.PhoneRemoteActivity
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.theme.PoppinsFamily
-import ani.dantotsu.ui.tv.isTelevision
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -171,11 +168,6 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
             }
             MenuRow(R.drawable.ic_round_groups_24, stringResource(R.string.watch_rooms), tint = false) {
                 startActivity(Intent(activity, ani.dantotsu.together.WatchRoomActivity::class.java)); dismiss()
-            }
-            if (!LocalContext.current.isTelevision()) {
-                MenuRow(R.drawable.ic_round_cast_24, stringResource(R.string.remote_title), tint = false) {
-                    startActivity(Intent(activity, PhoneRemoteActivity::class.java)); dismiss()
-                }
             }
             MenuRow(R.drawable.ic_round_settings_24, stringResource(R.string.settings), tint = false, bottomGap = true) {
                 startActivity(Intent(activity, SettingsActivity::class.java)); dismiss()
