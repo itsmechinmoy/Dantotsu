@@ -31,7 +31,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -54,6 +56,8 @@ import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.ui.tv.keepFocusOnCurrentPage
+import ani.dantotsu.ui.tv.rememberTvEditState
+import ani.dantotsu.ui.tv.tvClickToEdit
 import ani.dantotsu.util.customAlertDialog
 import java.util.Locale
 
@@ -145,6 +149,8 @@ class ExtensionsActivity : AppCompatActivity() {
                         }
                     }
                     if (!prefShown) {
+                        val editState = rememberTvEditState()
+                        val keyboard = LocalSoftwareKeyboardController.current
                         OutlinedTextField(
                             value = query,
                             onValueChange = {
@@ -152,17 +158,23 @@ class ExtensionsActivity : AppCompatActivity() {
                                 (supportFragmentManager.findFragmentByTag("f$selectedTab") as? SearchQueryHandler)
                                     ?.updateContentBasedOnQuery(it.trim())
                             },
+                            readOnly = editState.readOnly,
                             singleLine = true,
                             label = { Text(getString(R.string.search), style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)) },
                             trailingIcon = { Icon(painterResource(R.drawable.ic_round_search_24), null) },
                             textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = {
+                                editState.deactivate()
+                                focus.clearFocus()
+                                keyboard?.hide()
+                            }),
                             shape = RoundedCornerShape(28.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedContainerColor = MaterialTheme.colorScheme.background,
                                 unfocusedContainerColor = MaterialTheme.colorScheme.background,
                             ),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).tvClickToEdit(editState),
                         )
                     }
                 }
