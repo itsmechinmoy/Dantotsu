@@ -1717,4 +1717,6 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="remote_pair_message">%1$s wants to control this device. Allow it only if its screen shows %2$s.</string>
     <string name="remote_allow">Allow</string>
     <string name="remote_phone_connected">%1$s connected as a remote</string>
+    <string name="shortcut_remote">TV remote</string>
+    <string name="shortcut_remote_desc">Open TV remote</string>
 </resources>

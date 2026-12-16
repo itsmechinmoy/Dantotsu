@@ -60,4 +60,19 @@
                 android:value="downloads" />
         </intent>
     </shortcut>
+    <shortcut
+        android:shortcutId="remote"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_remote"
+        android:shortcutShortLabel="@string/shortcut_remote"
+        android:shortcutLongLabel="@string/shortcut_remote_desc">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="ani.dantotsu"
+            android:targetClass="ani.dantotsu.MainActivity">
+            <extra
+                android:name="shortcut_action"
+                android:value="remote" />
+        </intent>
+    </shortcut>
 </shortcuts>
