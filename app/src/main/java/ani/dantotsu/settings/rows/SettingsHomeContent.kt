@@ -66,6 +66,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import ani.dantotsu.R
 import ani.dantotsu.settings.search.SearchableSetting
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.ui.tv.rememberTvEditState
+import ani.dantotsu.ui.tv.tvClickToEdit
 import ani.dantotsu.setSafeOnClickListener
 import kotlinx.coroutines.launch
 
@@ -189,6 +191,7 @@ private fun HomeHeader(actions: SettingsHomeActions) {
 @Composable
 private fun SearchPill(query: String, onQueryChange: (String) -> Unit) {
     val focus = LocalFocusManager.current
+    val editState = rememberTvEditState()
     Row(
         Modifier
             .fillMaxWidth()
@@ -218,14 +221,15 @@ private fun SearchPill(query: String, onQueryChange: (String) -> Unit) {
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
+                readOnly = editState.readOnly,
                 singleLine = true,
                 textStyle = TextStyle(
                     fontFamily = PoppinsFamily, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurface,
                 ),
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                modifier = Modifier.fillMaxWidth(),
+                keyboardActions = KeyboardActions(onSearch = { editState.deactivate(); focus.clearFocus() }),
+                modifier = Modifier.fillMaxWidth().tvClickToEdit(editState),
             )
         }
         if (query.isNotEmpty()) {

@@ -8,12 +8,14 @@ import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -67,18 +69,26 @@ class PhoneRemoteActivity : AppCompatActivity() {
             DantotsuTheme {
                 Column(
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-                        .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()),
+                        .navigationBarsPadding().imePadding(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     ScreenTopBar(getString(R.string.remote_title), onBack = { onBackPressedDispatcher.onBackPressed() })
-                    Content()
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        val minBodyHeight = maxHeight
+                        Column(
+                            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Content(minBodyHeight)
+                        }
+                    }
                 }
             }
         }
     }
 
     @Composable
-    private fun Content() {
+    private fun Content(minBodyHeight: androidx.compose.ui.unit.Dp) {
         val screen by model.screen.collectAsState()
         when (val now = screen) {
             is PhoneRemoteViewModel.Screen.Choosing -> Choosing(now.problem)
@@ -87,7 +97,7 @@ class PhoneRemoteActivity : AppCompatActivity() {
                 TextButton(onClick = model::disconnect) { Label(stringResource(R.string.cancel)) }
             }
             is PhoneRemoteViewModel.Screen.Comparing -> Comparing(now.code)
-            is PhoneRemoteViewModel.Screen.Connected -> Pad(now.name)
+            is PhoneRemoteViewModel.Screen.Connected -> Pad(now.name, minBodyHeight)
         }
     }
 
@@ -133,54 +143,79 @@ class PhoneRemoteActivity : AppCompatActivity() {
     }
 
     @Composable
-    private fun Pad(name: String) {
+    private fun Pad(name: String, minBodyHeight: androidx.compose.ui.unit.Dp) {
         var text by rememberSaveable { mutableStateOf("") }
-        Note(name)
-        Arrow(KeyEvent.KEYCODE_DPAD_UP, 90f, R.string.remote_up)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Arrow(KeyEvent.KEYCODE_DPAD_LEFT, 0f, R.string.remote_left)
-            Spacer(Modifier.width(12.dp))
-            val press = pressing(KeyEvent.KEYCODE_DPAD_CENTER)
-            Button(onClick = press, shape = CircleShape, modifier = Modifier.size(88.dp)) {
-                Label(stringResource(R.string.ok))
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = minBodyHeight),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        name,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontFamily = PoppinsFamily,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = model::disconnect) {
+                        Label(stringResource(R.string.remote_disconnect))
+                    }
+                }
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    label = { Label(stringResource(R.string.remote_type)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            model.type(text)
+                            text = ""
+                        },
+                        enabled = text.isNotEmpty(),
+                    ) { Label(stringResource(R.string.remote_send)) }
+                    Word(KeyEvent.KEYCODE_DEL, R.string.remote_delete)
+                    Word(KeyEvent.KEYCODE_ENTER, R.string.remote_enter)
+                }
             }
-            Spacer(Modifier.width(12.dp))
-            Arrow(KeyEvent.KEYCODE_DPAD_RIGHT, 180f, R.string.remote_right)
-        }
-        Arrow(KeyEvent.KEYCODE_DPAD_DOWN, 270f, R.string.remote_down)
 
-        Row(Modifier.padding(top = 24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Word(KeyEvent.KEYCODE_BACK, R.string.remote_back)
-            Word(KeyEvent.KEYCODE_MENU, R.string.remote_menu)
-        }
-        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Media(KeyEvent.KEYCODE_MEDIA_PREVIOUS, R.drawable.ic_round_skip_previous_24, R.string.remote_previous)
-            Media(KeyEvent.KEYCODE_MEDIA_REWIND, R.drawable.ic_round_fast_rewind_24, R.string.remote_rewind)
-            Media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, R.drawable.ic_round_play_arrow_24, R.string.remote_play_pause)
-            Media(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, R.drawable.ic_round_fast_forward_24, R.string.remote_forward)
-            Media(KeyEvent.KEYCODE_MEDIA_NEXT, R.drawable.ic_round_skip_next_24, R.string.remote_next)
-        }
+            // Keep the D-pad, navigation and media controls at the bottom within thumb reach.
+            Column(
+                Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Arrow(KeyEvent.KEYCODE_DPAD_UP, 90f, R.string.remote_up)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Arrow(KeyEvent.KEYCODE_DPAD_LEFT, 0f, R.string.remote_left)
+                    Spacer(Modifier.width(12.dp))
+                    val press = pressing(KeyEvent.KEYCODE_DPAD_CENTER)
+                    Button(onClick = press, shape = CircleShape, modifier = Modifier.size(88.dp)) {
+                        Label(stringResource(R.string.ok))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Arrow(KeyEvent.KEYCODE_DPAD_RIGHT, 180f, R.string.remote_right)
+                }
+                Arrow(KeyEvent.KEYCODE_DPAD_DOWN, 270f, R.string.remote_down)
 
-        OutlinedTextField(
-            value = text,
-            onValueChange = { text = it },
-            label = { Label(stringResource(R.string.remote_type)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = 8.dp),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
-                onClick = {
-                    model.type(text)
-                    text = ""
-                },
-                enabled = text.isNotEmpty(),
-            ) { Label(stringResource(R.string.remote_send)) }
-            Word(KeyEvent.KEYCODE_DEL, R.string.remote_delete)
-            Word(KeyEvent.KEYCODE_ENTER, R.string.remote_enter)
-        }
-        TextButton(onClick = model::disconnect, modifier = Modifier.padding(vertical = 16.dp)) {
-            Label(stringResource(R.string.remote_disconnect))
+                Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Word(KeyEvent.KEYCODE_BACK, R.string.remote_back)
+                    Word(KeyEvent.KEYCODE_MENU, R.string.remote_menu)
+                }
+                Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Media(KeyEvent.KEYCODE_MEDIA_PREVIOUS, R.drawable.ic_round_skip_previous_24, R.string.remote_previous)
+                    Media(KeyEvent.KEYCODE_MEDIA_REWIND, R.drawable.ic_round_fast_rewind_24, R.string.remote_rewind)
+                    Media(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, R.drawable.ic_round_play_arrow_24, R.string.remote_play_pause)
+                    Media(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, R.drawable.ic_round_fast_forward_24, R.string.remote_forward)
+                    Media(KeyEvent.KEYCODE_MEDIA_NEXT, R.drawable.ic_round_skip_next_24, R.string.remote_next)
+                }
+            }
         }
     }
 

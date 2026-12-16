@@ -40,6 +40,8 @@ import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.ui.tv.rememberTvEditState
+import ani.dantotsu.ui.tv.tvClickToEdit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -163,9 +165,11 @@ class ListActivity : AppCompatActivity() {
                     },
                     searchRow = {
                         if (searchOpen) {
+                            val editState = rememberTvEditState()
                             OutlinedTextField(
                                 value = searchText,
                                 onValueChange = { searchText = it; model.searchLists(it) },
+                                readOnly = editState.readOnly,
                                 singleLine = true,
                                 label = { Text(getString(R.string.search)) },
                                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
@@ -177,7 +181,7 @@ class ListActivity : AppCompatActivity() {
                                 trailingIcon = { Icon(painterResource(R.drawable.ic_round_search_24), null) },
                                 textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                                 shape = RoundedCornerShape(28.dp),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).tvClickToEdit(editState),
                             )
                         }
                     },

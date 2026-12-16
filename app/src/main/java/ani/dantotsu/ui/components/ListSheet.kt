@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.ui.tv.rememberTvEditState
+import ani.dantotsu.ui.tv.tvClickToEdit
 
 /**
  * The frame shared by the replies, watch order and news sheets: handle, bold title with optional
@@ -198,9 +200,11 @@ fun SearchSheet(
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
                 modifier = Modifier.fillMaxWidth().height(48.dp).wrapContentHeight(Alignment.Bottom),
             )
+            val editState = rememberTvEditState()
             OutlinedTextField(
                 value = query,
                 onValueChange = onQueryChange,
+                readOnly = editState.readOnly,
                 singleLine = true,
                 label = { Text(stringResource(R.string.search)) },
                 trailingIcon = {
@@ -210,7 +214,7 @@ fun SearchSheet(
                     )
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+                keyboardActions = KeyboardActions(onSearch = { editState.deactivate(); onSearch() }),
                 textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                 shape = RoundedCornerShape(28.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -218,7 +222,7 @@ fun SearchSheet(
                     unfocusedContainerColor = MaterialTheme.colorScheme.background,
                     focusedContainerColor = MaterialTheme.colorScheme.background,
                 ),
-                modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp),
+                modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp).tvClickToEdit(editState),
             )
             if (loading) {
                 Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }

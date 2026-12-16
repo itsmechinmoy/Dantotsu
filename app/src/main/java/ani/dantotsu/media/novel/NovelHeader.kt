@@ -32,7 +32,6 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
-import ani.dantotsu.ui.components.ListDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -64,6 +63,8 @@ import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
 import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.ui.tv.rememberTvEditState
+import ani.dantotsu.ui.tv.tvClickToEdit
 
 /** State behind the novel source header; [NovelReadAdapter] keeps it in sync with the fragment. */
 @Stable
@@ -103,7 +104,7 @@ fun NovelHeader(ui: NovelHeaderUi) {
     val onBackground = MaterialTheme.colorScheme.onBackground
     Column(Modifier.fillMaxWidth()) {
         if (ui.showSourceContainer) {
-            Column(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 8.dp)) {
+            Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp)) {
                 if (ui.showTitle) {
                     Text(
                         ui.titleText, color = onBackground, style = bold(14), maxLines = 1,
@@ -149,7 +150,6 @@ fun NovelHeader(ui: NovelHeaderUi) {
                 }
             }
         }
-        if (ui.showDivider) ListDivider(Modifier.padding(horizontal = 16.dp))
         if (ui.showSearch) SearchBox(ui)
         if (ui.progressVisible) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -182,7 +182,7 @@ fun NovelHeader(ui: NovelHeaderUi) {
             }
         }
         if (ui.showLocalHeader) {
-            Row(Modifier.fillMaxWidth().padding(start = 24.dp, top = 16.dp, end = 24.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 32.dp, top = 16.dp, end = 32.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Volumes", color = onBackground, style = bold(16), modifier = Modifier.weight(1f))
                 Icon(
                     painterResource(R.drawable.ic_round_filter_24), null, tint = onBackground,
@@ -215,14 +215,16 @@ fun NovelHeader(ui: NovelHeaderUi) {
 private fun SearchBox(ui: NovelHeaderUi) {
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
+    val editState = rememberTvEditState()
     OutlinedTextField(
-        value = ui.query, onValueChange = { ui.query = it }, singleLine = true,
+        value = ui.query, onValueChange = { ui.query = it }, readOnly = editState.readOnly, singleLine = true,
         label = { Text(stringResource(R.string.search)) },
         trailingIcon = { Icon(painterResource(R.drawable.ic_round_search_24), null, Modifier.clickable { ui.onSearch() }) },
         shape = RoundedCornerShape(28.dp), textStyle = bold(14),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = {
             ui.onSearch()
+            editState.deactivate()
             focusManager.clearFocus()
             keyboard?.hide()
         }),
@@ -230,14 +232,14 @@ private fun SearchBox(ui: NovelHeaderUi) {
             focusedContainerColor = colorResource(R.color.bg), unfocusedContainerColor = colorResource(R.color.bg),
             unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
         ),
-        modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium).height(64.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 16.dp).height(64.dp).tvClickToEdit(editState),
     )
 }
 
 @Composable
 private fun ContinueCard(ui: NovelHeaderUi, text: String) {
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(80.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp).height(80.dp)
             .clip(RoundedCornerShape(16.dp)).clickable { ui.onContinue() },
     ) {
         NetworkImage(ui.continueImage, Modifier.matchParentSize())

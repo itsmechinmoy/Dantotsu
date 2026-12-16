@@ -41,6 +41,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -205,7 +206,7 @@ class NotificationItem(
             AndroidView(
                 factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.CENTER_CROP } },
                 update = { blurImage(it, look.bannerUrl) },
-                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(banner),
+                modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().height(banner).clipToBounds(),
             )
             Box(
                 Modifier.align(Alignment.TopCenter).fillMaxWidth().height(banner).background(

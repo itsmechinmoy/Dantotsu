@@ -3,15 +3,18 @@ package ani.dantotsu.settings
 import ani.dantotsu.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
-import androidx.compose.material3.TextButton
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,9 +39,9 @@ class ExtensionListView(context: Context) {
 
     private var updateAll by mutableStateOf<(() -> Unit)?>(null)
 
-    /** Offers "Update all" when more than one of the listed extensions has an update. */
+    /** Offers "Update all" when any of the listed extensions has an update. */
     fun setUpdateAll(pending: Int, onClick: () -> Unit) {
-        updateAll = onClick.takeIf { pending > 1 }
+        updateAll = onClick.takeIf { pending > 0 }
     }
 
     fun setBanner(text: String?, onClick: (() -> Unit)?) {
@@ -62,7 +65,13 @@ class ExtensionListView(context: Context) {
                         )
                     }
                     updateAll?.let { onClick ->
-                        TextButton(onClick, Modifier.align(Alignment.End)) {
+                        OutlinedButton(
+                            onClick = onClick,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            modifier = Modifier.align(Alignment.End).padding(top = 6.dp, bottom = 2.dp),
+                        ) {
                             Text(stringResource(R.string.update_all), fontFamily = PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         }
                     }

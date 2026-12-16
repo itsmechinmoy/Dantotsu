@@ -1,7 +1,6 @@
 package ani.dantotsu.media.anime
 
 import ani.dantotsu.ui.components.fadeEdges
-import ani.dantotsu.ui.components.SheetSurface
 import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.ActivityNotFoundException
@@ -21,6 +20,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 //import androidx.compose.ui.geometry.isEmpty
 //import androidx.compose.ui.semantics.text
 import androidx.core.content.ContextCompat
+import android.graphics.drawable.GradientDrawable
+import android.widget.LinearLayout
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
@@ -120,22 +122,72 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
+        val ctx = requireContext()
+        val density = ctx.resources.displayMetrics.density
+        val surfaceColor = ctx.getThemeColor(com.google.android.material.R.attr.colorSurface)
         // The loading code reads the recycler before the sheet is first composed, so it is created up front.
-        if (ui.recycler == null) ui.recycler = RecyclerView(requireContext()).apply { layoutManager = LinearLayoutManager(requireContext()); fadeEdges() }
-        val root = ComposeView(requireContext()).apply {
+        // Keeping the RecyclerView as a direct child of the sheet's LinearLayout lets BottomSheetBehavior
+        // expand the sheet to the top of the screen on scroll, matching bottom_sheet_selector.xml.
+        val recycler = ui.recycler ?: RecyclerView(ctx).apply {
+            layoutManager = LinearLayoutManager(ctx)
+            fadeEdges()
+        }.also { ui.recycler = it }
+        (recycler.parent as? ViewGroup)?.removeView(recycler)
+
+        val headerView = ComposeView(ctx).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                DantotsuTheme {
-                    SheetSurface(handle = false) {
-                        SelectorSheet(ui) { ui.recycler!!.also { (it.parent as? android.view.ViewGroup)?.removeView(it) } }
-                    }
+            setContent { DantotsuTheme { SelectorHeader(ui) } }
+        }
+        val progressView = ComposeView(ctx).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent { DantotsuTheme { SelectorProgress(ui) } }
+        }
+        val radius = 16f * density
+        val root = object : LinearLayout(ctx) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val maxHeight = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+                    resources.displayMetrics.heightPixels
+                } else {
+                    MeasureSpec.getSize(heightMeasureSpec)
                 }
+                val contentWidthSpec = MeasureSpec.makeMeasureSpec(
+                    (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).coerceAtLeast(0),
+                    MeasureSpec.getMode(widthMeasureSpec),
+                )
+                val headerSpec = MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST)
+                headerView.measure(contentWidthSpec, headerSpec)
+                val used = paddingTop + paddingBottom + headerView.measuredHeight
+                if (progressView.visibility != GONE) {
+                    progressView.measure(contentWidthSpec, MeasureSpec.makeMeasureSpec((maxHeight - used).coerceAtLeast(0), MeasureSpec.AT_MOST))
+                }
+                val progressHeight = if (progressView.visibility != GONE) progressView.measuredHeight else 0
+                if (recycler.visibility != GONE) {
+                    val available = (maxHeight - used - progressHeight).coerceAtLeast(0)
+                    recycler.measure(contentWidthSpec, MeasureSpec.makeMeasureSpec(available, MeasureSpec.AT_MOST))
+                }
+                val recyclerHeight = if (recycler.visibility != GONE) recycler.measuredHeight else 0
+                val totalHeight = (used + recyclerHeight + progressHeight).coerceAtMost(maxHeight)
+                setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), totalHeight)
             }
+        }.apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(surfaceColor)
+                cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
+            }
+            clipToOutline = true
+            ViewCompat.setOnApplyWindowInsetsListener(this) { v, insets ->
+                val navBottom = insets.getInsets(WindowInsetsCompat.Type.navigationBars()).bottom
+                v.setPadding(v.paddingLeft, v.paddingTop, v.paddingRight, navBottom)
+                insets
+            }
+            addView(headerView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(recycler, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(progressView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         val window = dialog?.window
         window?.statusBarColor = Color.TRANSPARENT
-        window?.navigationBarColor =
-            requireContext().getThemeColor(com.google.android.material.R.attr.colorSurface)
+        window?.navigationBarColor = surfaceColor
         return root
     }
 

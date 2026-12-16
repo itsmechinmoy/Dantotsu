@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
@@ -44,6 +43,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
@@ -86,7 +86,7 @@ internal fun EditorField(
         onValueChange = onValueChange,
         modifier = modifier,
         singleLine = singleLine,
-        label = { Text(label) },
+        label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
         leadingIcon = { Icon(painterResource(icon), null) },
         suffix = suffix?.let { { Text(it) } },
         shape = EditorShape,
@@ -102,7 +102,7 @@ internal fun EditorPickerField(label: String, value: String, icon: Int?, modifie
     Box(modifier) {
         OutlinedTextField(
             value = value, onValueChange = {}, readOnly = true, singleLine = true,
-            label = { Text(label) },
+            label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontSize = 13.sp) },
             leadingIcon = icon?.let { { Icon(painterResource(it), null) } },
             shape = EditorShape,
             colors = editorColors(),
@@ -122,7 +122,7 @@ internal fun EditorDropdown(label: String, icon: Int, options: List<String>, sel
     ExposedDropdownMenuBox(open, { open = it }) {
         OutlinedTextField(
             value = selected.uppercase(), onValueChange = {}, readOnly = true, singleLine = true,
-            label = { Text(label) },
+            label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
             leadingIcon = { Icon(painterResource(icon), null) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
             shape = EditorShape,
@@ -152,7 +152,7 @@ internal fun EditorTitle() {
 private fun StepButton(text: String, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
-        modifier = Modifier.height(48.dp).offset(y = (-2).dp),
+        modifier = Modifier.padding(top = 8.dp).height(56.dp),
         shape = EditorShape,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
         contentPadding = PaddingValues(horizontal = 12.dp),
