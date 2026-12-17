@@ -240,7 +240,7 @@ class AnimeFragment : Fragment() {
                         animePageAdapter.updateMostFav(MediaAdaptor(0, it, requireActivity()), it)
                     }
                 }
-                if (animePageAdapter.trendingViewPager != null) {
+                if (animePageAdapter.wantsTrending) {
                     model.getTrending().observe(viewLifecycleOwner) {
                         if (it != null) {
                             if (PrefManager.getVal(PrefName.CarouselClearLogo)) {

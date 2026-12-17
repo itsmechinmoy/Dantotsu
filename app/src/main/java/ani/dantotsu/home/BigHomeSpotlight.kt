@@ -180,7 +180,7 @@ fun Spotlight(
             fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp,
         )
         SpotlightTitle(pick.media)
-        Text(metaLine(context, pick.media), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(metaLine(context, pick.media), color = MaterialTheme.colorScheme.onBackground, fontSize = 15.sp, fontWeight = FontWeight.Medium)
         pick.media.description?.takeIf { it.isNotBlank() && it != "null" }?.let { html ->
             Text(
                 AnnotatedString.fromHtml(html).text.replace('\n', ' '),
@@ -214,6 +214,7 @@ private fun SpotlightTitle(media: Media) {
     } else {
         Text(
             media.userPreferredName,
+            color = MaterialTheme.colorScheme.onBackground,
             fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold,
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )

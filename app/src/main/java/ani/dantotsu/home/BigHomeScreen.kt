@@ -78,7 +78,7 @@ class BigHomeSizes(
 )
 
 // TV sizes follow Saikou Neo's 960 x 540 dp design: 196 x 110 dp cards, rows from 70% of the height.
-private fun bigHomeSizes(layout: ScreenLayout, height: Dp) = if (layout == ScreenLayout.TV) {
+internal fun bigHomeSizes(layout: ScreenLayout, height: Dp) = if (layout == ScreenLayout.TV) {
     BigHomeSizes(24.dp, 48.dp, 196.dp, 110.dp, height * 0.7f, 1.05f)
 } else {
     BigHomeSizes(32.dp, 32.dp, 236.dp, 133.dp, height * 0.62f, 1f)
@@ -287,7 +287,7 @@ private fun CardRow(row: HomeMediaRow, media: List<Media>, sizes: BigHomeSizes, 
 
 /** A show as a wide card: its banner, title, and how far the user is or what it is. */
 @Composable
-private fun WideCard(media: Media, sizes: BigHomeSizes, onRest: (Media) -> Unit, modifier: Modifier = Modifier) {
+internal fun WideCard(media: Media, sizes: BigHomeSizes, onRest: (Media) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -336,7 +336,7 @@ private fun ProgressLine(fraction: Float) {
 }
 
 @Composable
-private fun SkeletonCards(sizes: BigHomeSizes) {
+internal fun SkeletonCards(sizes: BigHomeSizes) {
     Row(Modifier.padding(start = sizes.start, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
         repeat(SKELETON_CARDS) {
             Box(

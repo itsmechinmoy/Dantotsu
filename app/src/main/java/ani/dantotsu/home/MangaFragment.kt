@@ -266,7 +266,7 @@ class MangaFragment : Fragment() {
                         mangaPageAdapter.updateMostFav(MediaAdaptor(0, it, requireActivity()), it)
                     }
                 }
-                if (mangaPageAdapter.trendingViewPager != null) {
+                if (mangaPageAdapter.wantsTrending) {
                     model.getTrending().observe(viewLifecycleOwner) {
                         if (it != null) {
                             if (PrefManager.getVal(PrefName.CarouselClearLogo)) {

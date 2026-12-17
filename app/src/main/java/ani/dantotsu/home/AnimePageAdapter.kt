@@ -35,6 +35,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
+import ani.dantotsu.ui.adaptive.screenLayout
 import ani.dantotsu.media.CalendarActivity
 import ani.dantotsu.getAppString
 import ani.dantotsu.media.GenreActivity
@@ -72,8 +73,13 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
 
     @OptIn(ExperimentalFoundationApi::class)
     override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
+        big = holder.itemView.context.screenLayout().isBigScreen
         holder.show {
             val context = LocalContext.current
+            if (big) {
+                BigAnimeHeader()
+                return@show
+            }
             Column(Modifier.fillMaxWidth()) {
                 TrendingHeader(header, isAnime = true, ready = readyState)
                 Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp)) {
@@ -131,6 +137,38 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
     }
 
     override fun getItemCount(): Int = 1
+
+    /** Whether this page is on a tablet or TV, where it has no trending pager but still wants the trending shows. */
+    var big = false
+        private set
+
+    val wantsTrending get() = big || trendingViewPager != null
+
+    @androidx.compose.runtime.Composable
+    private fun BigAnimeHeader() {
+        val context = LocalContext.current
+        BigBrowseHeader(
+            header, isAnime = true, reason = stringResource(R.string.trending_anime),
+            rows = listOf(recently, movies, topRated, mostFav),
+            shortcuts = {
+                listOf(R.string.previous_season, R.string.this_season, R.string.next_season).forEachIndexed { i, res ->
+                    BrowsePill(stringResource(res), onLongClick = { onSeasonLongClick(i) }) { onSeasonClick(i) }
+                }
+                BrowsePill(stringResource(R.string.genres)) {
+                    ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "ANIME"), null)
+                }
+                BrowsePill(stringResource(R.string.release_calendar)) {
+                    ContextCompat.startActivity(context, Intent(context, CalendarActivity::class.java), null)
+                }
+            },
+            popular = {
+                PopularHeader(stringResource(R.string.popular_anime), PrefManager.getVal(PrefName.PopularAnimeList), popularVisible) {
+                    onIncludeListClick.invoke(it)
+                    PrefManager.setVal(PrefName.PopularAnimeList, it)
+                }
+            },
+        )
+    }
 
     fun updateTrending(adaptor: MediaAdaptor) {
         header.trendingAdapter = adaptor
