@@ -8,9 +8,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -32,10 +32,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -62,13 +62,13 @@ class RailState {
     fun requestFocus(): Boolean = runCatching { selectedItem.requestFocus() }.isSuccess
 }
 
-/** How far the page sits from the start edge, so the closed menu never covers it. */
-fun railContentStart(layout: ScreenLayout) = if (layout == ScreenLayout.TABLET) TabletWidth else ClosedWidth
+/** How far the page sits from the start edge, so the closed pill never covers it. */
+fun railContentStart(@Suppress("UNUSED_PARAMETER") layout: ScreenLayout) = PillMargin + ClosedWidth + PillMargin
 
 /**
- * The side menu that takes the floating bottom bar's place on tablets and TVs: Search, the main
- * screen's [tabs], and the profile. A tablet shows it open with names. A TV shows icons only and
- * opens it with names while it has focus, over the dimmed page.
+ * The side menu that takes the floating bottom bar's place on tablets and TVs: a slim pill floating
+ * at the start edge with Search, the main screen's [tabs] and the profile. It shows icons only; on a
+ * TV it widens with names while it has focus, over the dimmed page.
  */
 @Composable
 fun NavRail(
@@ -81,51 +81,45 @@ fun NavRail(
     onProfile: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val open = layout == ScreenLayout.TABLET || state.hasFocus
-    val width by animateDpAsState(
-        when {
-            layout == ScreenLayout.TABLET -> TabletWidth
-            open -> OpenWidth
-            else -> ClosedWidth
-        },
-        label = "railWidth",
-    )
-    Column(
-        modifier
-            .width(width)
-            .fillMaxHeight()
-            .background(railBackground(layout, open))
-            .onFocusChanged { state.hasFocus = it.hasFocus }
-            .focusGroup()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = RailPadding, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(ItemGap),
+    val open = layout == ScreenLayout.TV && state.hasFocus
+    val width by animateDpAsState(if (open) OpenWidth else ClosedWidth, label = "railWidth")
+    Box(
+        modifier.fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(start = PillMargin),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        RailItem(R.drawable.ic_round_search_24, stringResource(R.string.search), selected = false, open = open, onClick = onSearch)
-        Spacer(Modifier.height(SectionGap))
-        tabs.forEachIndexed { index, tab ->
-            val isSelected = index == selected
-            RailItem(
-                tab.icon, stringResource(tab.label), isSelected, open,
-                onClick = { onSelect(index) },
-                modifier = if (isSelected) Modifier.focusRequester(state.selectedItem) else Modifier,
-            )
+        Column(
+            Modifier
+                .width(width)
+                .shadow(PillElevation, PillShape)
+                .clip(PillShape)
+                .background(MaterialTheme.colorScheme.surfaceContainer, PillShape)
+                .onFocusChanged { state.hasFocus = it.hasFocus }
+                .focusGroup()
+                .padding(PillPadding),
+            verticalArrangement = Arrangement.spacedBy(ItemGap),
+        ) {
+            RailItem(R.drawable.ic_round_search_24, stringResource(R.string.search), selected = false, open = open, onClick = onSearch)
+            Divider()
+            tabs.forEachIndexed { index, tab ->
+                val isSelected = index == selected
+                RailItem(
+                    tab.icon, stringResource(tab.label), isSelected, open,
+                    onClick = { onSelect(index) },
+                    modifier = if (isSelected) Modifier.focusRequester(state.selectedItem) else Modifier,
+                )
+            }
+            Divider()
+            ProfileItem(open, onProfile)
         }
-        Spacer(Modifier.weight(1f))
-        ProfileItem(open, onProfile)
     }
 }
 
 @Composable
-private fun railBackground(layout: ScreenLayout, open: Boolean): Brush {
-    val colors = MaterialTheme.colorScheme
-    return when {
-        layout == ScreenLayout.TABLET -> Brush.horizontalGradient(listOf(colors.surfaceContainerLow, colors.surfaceContainerLow))
-        // the closed menu fades into the page, so the page's art shows through on the TV
-        open -> Brush.horizontalGradient(listOf(colors.background, colors.background.copy(alpha = 0.96f)))
-        else -> Brush.horizontalGradient(listOf(colors.background.copy(alpha = 0.9f), Color.Transparent))
-    }
+private fun Divider() {
+    Box(
+        Modifier.padding(horizontal = 14.dp).fillMaxWidth().height(1.dp)
+            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+    )
 }
 
 @Composable
@@ -138,18 +132,17 @@ private fun RailItem(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(ItemHeight / 2)
     val content = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
     Row(
         modifier
             .fillMaxWidth()
             .height(ItemHeight)
-            .clip(shape)
-            .background(if (selected) colors.primaryContainer else Color.Transparent, shape)
+            .clip(CircleShape)
+            .background(if (selected) colors.primaryContainer else Color.Transparent, CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = ItemPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LabelGap),
+        horizontalArrangement = if (open) Arrangement.spacedBy(LabelGap) else Arrangement.Center,
     ) {
         Icon(
             painterResource(icon),
@@ -178,17 +171,16 @@ private fun ProfileItem(open: Boolean, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
+            .height(ItemHeight)
             .clip(CircleShape)
-            .background(Color.Transparent, CircleShape)
-            .clickable(onClick = onClick)
-            .padding(PicturePadding),
+            .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(LabelGap),
+        horizontalArrangement = if (open) Arrangement.spacedBy(LabelGap) else Arrangement.Center,
     ) {
         AndroidView(
             factory = { ImageView(it).apply { contentDescription = label } },
             update = { HomePageAdapterHelper.bindServiceAvatar(it) },
-            modifier = Modifier.size(PictureSize).clip(CircleShape),
+            modifier = Modifier.padding(start = if (open) ItemPadding - 4.dp else 0.dp).size(PictureSize).clip(CircleShape),
         )
         if (open) {
             Text(
@@ -204,16 +196,16 @@ private fun ProfileItem(open: Boolean, onClick: () -> Unit) {
     }
 }
 
-// Sizes from Saikou Neo's TV rail: 72 dp closed, 240 dp open, 44 dp items with 20 dp icons.
-private val ClosedWidth = 72.dp
-private val OpenWidth = 240.dp
-private val TabletWidth = 220.dp
-private val RailPadding = 14.dp
-private val ItemHeight = 44.dp
-private val ItemPadding = 12.dp
-private val ItemGap = 8.dp
-private val SectionGap = 16.dp
-private val IconSize = 20.dp
+// A floating pill like AniMex's and Dartotsu's side bar: 64 dp of round icon buttons, wider with names on TV focus.
+private val ClosedWidth = 64.dp
+private val OpenWidth = 220.dp
+private val PillMargin = 12.dp
+private val PillPadding = 8.dp
+private val PillElevation = 6.dp
+private val PillShape = RoundedCornerShape(32.dp)
+private val ItemHeight = 48.dp
+private val ItemPadding = 14.dp
+private val ItemGap = 6.dp
+private val IconSize = 22.dp
 private val LabelGap = 14.dp
-private val PictureSize = 36.dp
-private val PicturePadding = 4.dp
+private val PictureSize = 30.dp
