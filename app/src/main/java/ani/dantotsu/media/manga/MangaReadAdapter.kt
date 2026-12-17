@@ -222,7 +222,9 @@ class MangaReadAdapter(
             fragment.onNotificationPressed(it, ui.sourceText)
         }
 
-        subscribeButton(false)
+        // A rebind recreates the button; keep the state the loaded list gave it, or a list that
+        // loaded before this bind would leave the bell disabled.
+        subscribe?.enabled(subscribeEnabled)
 
         ui.subscribeView.setOnLongClickListener {
             openSettings(fragment.requireContext(), CHANNEL_SUBSCRIPTION_CHECK)
@@ -316,7 +318,10 @@ class MangaReadAdapter(
         }
     }
 
+    private var subscribeEnabled = false
+
     fun subscribeButton(enabled: Boolean) {
+        subscribeEnabled = enabled
         subscribe?.enabled(enabled)
     }
 
