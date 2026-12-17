@@ -36,6 +36,8 @@ import com.google.android.material.imageview.ShapeableImageView
 import com.google.android.material.shape.CornerFamily
 import com.google.android.material.shape.RelativeCornerSize
 import com.google.android.material.shape.ShapeAppearanceModel
+import ani.dantotsu.ui.adaptive.ScreenLayout
+import ani.dantotsu.ui.adaptive.screenLayout
 import ani.dantotsu.ui.components.BottomNavBar
 
 /**
@@ -645,8 +647,15 @@ class MediaDetailsViews(private val context: Context) {
         addView(fragmentExtensionsContainer, CoordinatorLayout.LayoutParams(match, match))
     }
 
+    /** TVs and tablets: the header, tabs and pages laid out for a wide screen and the remote. */
+    internal val big: MediaDetailsBigLayout? = context.screenLayout().takeIf { it.isBigScreen }
+        ?.let { MediaDetailsBigLayout(context, this, it == ScreenLayout.TV) }
+    val bigScreen get() = big != null
+
     /** Portrait: the coordinator alone. Landscape: the coordinator with the tab bar docked to its side. */
-    val root: ViewGroup = if (landscape) {
+    val root: ViewGroup = if (big != null) {
+        big.build()
+    } else if (landscape) {
         LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = ViewGroup.LayoutParams(match, match)
