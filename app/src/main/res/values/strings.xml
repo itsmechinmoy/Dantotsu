@@ -1724,4 +1724,5 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="layout_mode_phone">Phone</string>
     <string name="layout_mode_tablet">Tablet</string>
     <string name="layout_mode_tv">TV</string>
+    <string name="rail_profile">Profile</string>
 </resources>
