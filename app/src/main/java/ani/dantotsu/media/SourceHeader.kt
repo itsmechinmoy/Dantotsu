@@ -120,6 +120,8 @@ class SourceHeaderUi(val subscribeView: ImageView) {
     var onScanlator: (Int) -> Unit = {}
     var onDub: (Boolean) -> Unit = {}
     var onWrong: () -> Unit = {}
+    /** Reloads the episode or chapter list: the big-screen chip for it, as a remote can't pull to refresh. */
+    var onRefresh: () -> Unit = {}
     var onListTitleLong: () -> Unit = {}
     var onParty: () -> Unit = {}
     var onTorrent: () -> Unit = {}

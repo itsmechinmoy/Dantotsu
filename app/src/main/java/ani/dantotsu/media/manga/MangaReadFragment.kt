@@ -184,6 +184,11 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
         return gridLayoutManager
     }
 
+    /** Reloads the list as a pull to refresh would, with its spinner. */
+    internal fun refreshList() {
+        _binding?.refresh()
+    }
+
     private fun setupSwipeRefresh() {
         binding.mediaSourceSwipeRefresh.apply {
             val primaryColor = PrefManager.getVal<Int>(PrefName.PrimaryColor)

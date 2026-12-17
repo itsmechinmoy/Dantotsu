@@ -52,7 +52,7 @@ private val PillShape = RoundedCornerShape(50)
 
 /**
  * The Watch/Read page's controls on a TV or tablet: one row of chips (source, language, scanlator,
- * sub/dub, Wrong title? and the list tools) instead of stacked full-width dropdowns, so the episodes
+ * sub/dub, Wrong title?, Refresh and the list tools) instead of stacked full-width dropdowns, so the episodes
  * start near the top and every control is one press away with the remote.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -97,6 +97,7 @@ private fun ControlChips(ui: SourceHeaderUi) {
         if (ui.dubVisible) DubChip(ui)
         ListTools(ui)
         if (ui.showWrong) ActionChip(stringResource(R.string.wrong), R.drawable.ic_round_search_sources_24, ui.onWrong)
+        ActionChip(stringResource(R.string.refresh), R.drawable.ic_round_refresh_24, ui.onRefresh)
     }
 }
 
