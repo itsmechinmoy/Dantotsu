@@ -62,6 +62,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
+import ani.dantotsu.media.anime.episodeProgressFraction
+import ani.dantotsu.media.MediaNameAdapter
+import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.media.Media
 import ani.dantotsu.profile.notification.NotificationActivity
 import ani.dantotsu.ui.adaptive.LocalScreenLayout
@@ -318,17 +321,46 @@ private fun CardText(media: Media, modifier: Modifier) {
     val context = LocalContext.current
     val progress = media.userProgress ?: 0
     val total = media.anime?.totalEpisodes ?: media.manga?.totalChapters
+    val resume = remember(media.id, progress) { resumePoint(media, progress) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
             media.userPreferredName, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
-        Text(
-            if (progress > 0) stringResource(R.string.card_progress, progress, total?.toString() ?: "?") else metaLine(context, media),
-            color = Color.White.copy(alpha = 0.75f), fontSize = 11.5.sp, maxLines = 1,
-        )
-        if (progress > 0 && total != null && total > 0) ProgressLine(progress.toFloat() / total)
+        val line = when {
+            resume != null -> stringResource(
+                if (media.anime != null) R.string.card_resume_episode else R.string.card_resume_chapter,
+                resume.first, (resume.second * 100).toInt(),
+            )
+            progress > 0 -> stringResource(R.string.card_progress, progress, total?.toString() ?: "?")
+            else -> metaLine(context, media)
+        }
+        Text(line, color = Color.White.copy(alpha = 0.75f), fontSize = 11.5.sp, maxLines = 1)
+        // how far into the episode or chapter to resume, as the player and reader saved it; else the list progress
+        when {
+            resume != null -> ProgressLine(resume.second)
+            progress > 0 && total != null && total > 0 -> ProgressLine(progress.toFloat() / total)
+        }
     }
+}
+
+/**
+ * The episode or chapter the user is part-way through and how far in they are (0..1), or null when
+ * there is none. It is the one the details page would resume: the next after the list progress, or a
+ * later one last opened in the app.
+ */
+private fun resumePoint(media: Media, progress: Int): Pair<Int, Float>? {
+    val opened = if (media.anime != null) {
+        PrefManager.getNullableCustomVal("${media.id}_current_ep", null, String::class.java)
+            ?.let { MediaNameAdapter.findEpisodeNumber(it)?.toInt() ?: it.toIntOrNull() }
+    } else {
+        PrefManager.getNullableCustomVal("${media.id}_current_chp", null, String::class.java)
+            ?.let { MediaNameAdapter.findChapterNumber(it)?.toInt() ?: it.toIntOrNull() }
+            ?: PrefManager.getNullableCustomVal("${media.id}_current_chp_num", null, String::class.java)?.toIntOrNull()
+    }
+    val number = maxOf(progress + 1, opened ?: 0)
+    val fraction = episodeProgressFraction(media.id, number.toString()) ?: return null
+    return if (fraction > 0f && fraction < 0.98f) number to fraction else null
 }
 
 @Composable

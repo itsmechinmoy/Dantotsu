@@ -1727,6 +1727,8 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="rail_profile">Profile</string>
     <string name="welcome_user">Welcome, %1$s</string>
     <string name="spotlight_resume">Resume E%1$d</string>
+    <string name="card_resume_episode">E%1$d · %2$d%% watched</string>
+    <string name="card_resume_chapter">Ch. %1$d · %2$d%% read</string>
     <string name="spotlight_resume_chapter">Resume Ch. %1$d</string>
     <string name="meta_episodes">%1$d eps</string>
     <string name="card_progress">%1$d of %2$s</string>
