@@ -37,8 +37,6 @@ import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.mapping.IdMapper
 import ani.dantotsu.connections.anilist.AnilistHomeViewModel
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -1012,21 +1010,11 @@ private fun PhoneFrame(views: MainViews) {
     }
 }
 
-/** Tablets and TVs: the pages beside the side menu, which a TV dims them behind while it is open. */
+/** Tablets and TVs: the pages beside the side menu. */
 @androidx.compose.runtime.Composable
 private fun BigScreenFrame(views: MainViews, layout: ScreenLayout, actions: MainActions) {
     Box(Modifier.fillMaxSize()) {
         AndroidView({ views.viewpager }, Modifier.fillMaxSize().padding(start = railContentStart(layout)))
-        AnimatedVisibility(
-            visible = layout == ScreenLayout.TV && views.rail.hasFocus,
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
-            Box(
-                Modifier.fillMaxSize()
-                    .background(androidx.compose.material3.MaterialTheme.colorScheme.background.copy(alpha = RAIL_SCRIM_ALPHA))
-            )
-        }
         NavRail(
             state = views.rail,
             tabs = views.tabs,
@@ -1038,8 +1026,6 @@ private fun BigScreenFrame(views: MainViews, layout: ScreenLayout, actions: Main
         )
     }
 }
-
-private const val RAIL_SCRIM_ALPHA = 0.55f
 
 @androidx.compose.runtime.Composable
 private fun OverlayBadge(

@@ -52,7 +52,14 @@ fun handleProgress(cont: LinearLayout, bar: View, empty: View, mediaId: Int, ep:
 }
 
 /** Watched fraction (0..1) saved for an episode, or null when there is no resume point. */
-fun episodeProgressFraction(mediaId: Int, ep: String): Float? {
+fun episodeProgressFraction(mediaId: Int, ep: String): Float? =
+    savedProgress(mediaId, ep)?.let { (curr, max) -> (curr.toFloat() / max.toFloat()).coerceIn(0f, 1f) }
+
+/**
+ * Where the player or reader left off in an episode or chapter and its length: milliseconds for an
+ * episode, pages for a chapter. Null when nothing is saved.
+ */
+fun savedProgress(mediaId: Int, ep: String): Pair<Long, Long>? {
     val cleanNum = MediaNameAdapter.findChapterNumber(ep)?.let {
         if (it % 1 == 0f) it.toInt().toString() else it.toString()
     } ?: MediaNameAdapter.findEpisodeNumber(ep)?.let {
@@ -62,7 +69,7 @@ fun episodeProgressFraction(mediaId: Int, ep: String): Float? {
         ?: cleanNum?.let { PrefManager.getNullableCustomVal("${mediaId}_${it}", null, Long::class.java) }
     val max = PrefManager.getNullableCustomVal("${mediaId}_${ep}_max", null, Long::class.java)
         ?: cleanNum?.let { PrefManager.getNullableCustomVal("${mediaId}_${it}_max", null, Long::class.java) }
-    return if (curr != null && max != null && max > 0L) (curr.toFloat() / max.toFloat()).coerceIn(0f, 1f) else null
+    return if (curr != null && max != null && max > 0L) curr.coerceIn(0L, max) to max else null
 }
 
 class EpisodeAdapter(

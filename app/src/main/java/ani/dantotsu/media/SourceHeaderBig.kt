@@ -68,7 +68,7 @@ internal fun BigSourceControls(ui: SourceHeaderUi) {
             )
         }
         ControlChips(ui)
-        Box(Modifier.widthIn(max = 560.dp)) { ContinueCard(ui) }
+        ContinueCard(ui)
     }
 }
 

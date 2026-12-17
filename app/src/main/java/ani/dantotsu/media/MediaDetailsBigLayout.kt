@@ -206,7 +206,7 @@ internal class MediaDetailsBigLayout(
         icon.clipToOutline = true
     }
 
-    /** The tabs go in a row under the header, pinned when the header scrolls away. */
+    /** The tabs go in a centred row under the header, pinned when the header scrolls away. */
     private fun arrangeTabs() {
         val bar = v.mediaBottomBar
         bar.isVerticalBar = false
@@ -216,6 +216,8 @@ internal class MediaDetailsBigLayout(
         val container = v.mediaBottomBarContainer
         container.removeAllViews()
         container.orientation = LinearLayout.HORIZONTAL
+        // centred, so the row never runs under the Home and close buttons when the header has scrolled away
+        container.gravity = Gravity.CENTER_HORIZONTAL
         container.setBackgroundColor(background)
         container.setPadding(safeStart, 0, safeStart, 0)
         container.addView(detach(bar), LinearLayout.LayoutParams(tabCount() * dp(140), dp(56)))
