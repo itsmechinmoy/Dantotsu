@@ -17,7 +17,6 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.Refresh
@@ -115,7 +114,7 @@ class AnimeFragment : Fragment() {
         val progressAdaptor = ProgressAdapter(searched = model.searched)
         val adapter = ConcatAdapter(animePageAdapter, popularAdaptor, progressAdaptor)
         binding.recycler.adapter = adapter
-        val layout = LinearLayoutManager(requireContext())
+        val layout = HomePageAdapterHelper.pageLayout(requireContext(), adapter)
         binding.recycler.layoutManager = layout
         ani.dantotsu.util.BounceEffect.apply(binding.recycler)
 
@@ -241,7 +240,7 @@ class AnimeFragment : Fragment() {
                         animePageAdapter.updateMostFav(MediaAdaptor(0, it, requireActivity()), it)
                     }
                 }
-                if (animePageAdapter.trendingViewPager != null) {
+                if (animePageAdapter.wantsTrending) {
                     model.getTrending().observe(viewLifecycleOwner) {
                         if (it != null) {
                             if (PrefManager.getVal(PrefName.CarouselClearLogo)) {

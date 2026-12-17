@@ -49,8 +49,10 @@ import ani.dantotsu.restartApp
 import ani.dantotsu.settings.rows.Kind
 import ani.dantotsu.settings.rows.Row
 import ani.dantotsu.settings.rows.Section
+import ani.dantotsu.settings.rows.Segment
 import ani.dantotsu.settings.rows.SettingsScreen
 import ani.dantotsu.settings.rows.actionRow
+import ani.dantotsu.settings.rows.segmentedRow
 import ani.dantotsu.settings.rows.sliderRow
 import ani.dantotsu.settings.rows.switchRow
 import ani.dantotsu.settings.saving.PrefManager
@@ -167,6 +169,14 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
 
     override fun sections() = listOf(
         Section(R.string.app, listOf(
+            segmentedRow(PrefName.LayoutMode, R.string.layout_mode, R.drawable.ic_round_view_list_24,
+                options = listOf(
+                    Segment(null, R.string.layout_mode_auto),
+                    Segment(null, R.string.layout_mode_phone),
+                    Segment(null, R.string.layout_mode_tablet),
+                    Segment(null, R.string.layout_mode_tv),
+                ),
+                onChange = { host, _ -> host.activity.restartApp() }),
             switchRow(PrefName.ImmersiveMode, R.string.immersive_mode, R.string.immersive_mode_info,
                 R.drawable.ic_round_fullscreen_24, onChange = { host, _ -> host.activity.restartApp() }),
             Row(

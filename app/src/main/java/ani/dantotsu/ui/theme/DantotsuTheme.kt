@@ -18,6 +18,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -27,6 +28,8 @@ import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.ui.adaptive.LocalScreenLayout
+import ani.dantotsu.ui.adaptive.screenLayout
 import com.google.android.material.R as MaterialR
 import com.google.android.material.color.MaterialColors
 
@@ -41,12 +44,14 @@ fun DantotsuTheme(content: @Composable () -> Unit) {
     val colors = remember(context) { context.themedColorScheme() }
     val typography = remember(context) { dantotsuTypography() }
     val bounce = remember(context) { PrefManager.getVal<Boolean>(PrefName.BounceEffect) }
+    val configuration = LocalConfiguration.current
+    val layout = remember(context, configuration) { context.screenLayout(configuration) }
     MaterialTheme(colorScheme = colors, typography = typography) {
         // the "Bounce effect" setting also covers the Compose scrollers (home tab, lists, rows)
         // MaterialTheme hands every Text a 24sp line height and 0.5sp tracking; the XML TextViews had
         // neither, so text sat lower than its neighbours and overflowed small badges.
         ProvideTextStyle(TextStyle(fontFamily = PoppinsFamily)) {
-            CompositionLocalProvider(LocalRippleConfiguration provides noFocusFill()) {
+            CompositionLocalProvider(LocalRippleConfiguration provides noFocusFill(), LocalScreenLayout provides layout) {
                 if (bounce) content() else CompositionLocalProvider(LocalOverscrollFactory provides null, content = content)
             }
         }

@@ -17,6 +17,7 @@ import androidx.lifecycle.MutableLiveData
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
+import ani.dantotsu.ui.adaptive.screenLayout
 import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.getAppString
@@ -57,8 +58,13 @@ class MangaPageAdapter(
         }
 
     override fun onBindViewHolder(holder: ComposeItemHolder, position: Int) {
+        big = holder.itemView.context.screenLayout().isBigScreen
         holder.show {
             val context = LocalContext.current
+            if (big) {
+                BigMangaHeader()
+                return@show
+            }
             Column(Modifier.fillMaxWidth()) {
                 TrendingHeader(header, isAnime = false, ready = readyState)
                 BannerPair {
@@ -106,6 +112,47 @@ class MangaPageAdapter(
     }
 
     override fun getItemCount(): Int = 1
+
+    /** Whether this page is on a tablet or TV, where it has no trending pager but still wants the trending shows. */
+    var big = false
+        private set
+
+    val wantsTrending get() = big || trendingViewPager != null
+
+    @androidx.compose.runtime.Composable
+    private fun BigMangaHeader() {
+        val context = LocalContext.current
+        BigBrowseHeader(
+            header,
+            reason = stringResource(if (isNovel) R.string.trending_novel else R.string.trending_manga),
+            rows = listOf(trendingManga, trendingManhwa, novel, topRated, mostFav),
+            shortcuts = {
+                BrowsePill(stringResource(R.string.genres)) {
+                    ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "MANGA"), null)
+                }
+                BrowsePill(stringResource(R.string.top_score)) {
+                    ContextCompat.startActivity(
+                        context,
+                        Intent(context, SearchActivity::class.java)
+                            .putExtra("type", "MANGA")
+                            .apply { if (isNovel) putExtra("format", "NOVEL") }
+                            .putExtra("sortBy", Anilist.sortBy[0])
+                            .putExtra("search", true),
+                        null
+                    )
+                }
+            },
+            popular = {
+                PopularHeader(
+                    stringResource(if (isNovel) R.string.popular_novels else R.string.popular_manga),
+                    PrefManager.getVal(PrefName.PopularMangaList), popularVisible,
+                ) {
+                    onIncludeListClick.invoke(it)
+                    PrefManager.setVal(PrefName.PopularMangaList, it)
+                }
+            },
+        )
+    }
 
     fun updateTrending(adaptor: MediaAdaptor) {
         header.trendingAdapter = adaptor

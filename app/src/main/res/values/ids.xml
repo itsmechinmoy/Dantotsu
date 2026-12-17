@@ -101,6 +101,7 @@
     <item name="mediaBanner" type="id" />
     <item name="mediaBannerNoKen" type="id" />
     <item name="mediaBottomBar" type="id" />
+    <item name="mediaBigWatch" type="id" />
     <item name="mediaBottomBarContainer" type="id" />
     <item name="mediaClose" type="id" />
     <item name="mediaCloseImage" type="id" />

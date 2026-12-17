@@ -173,6 +173,9 @@ dependencies {
     implementation(libs.mpd.parser)
     implementation(libs.stax.api)
 
+    // QR codes for signing in on a TV from a phone
+    implementation(libs.qrcodegen)
+
     // Firebase
     add("googleImplementation", platform(libs.firebase.bom))
     add("googleImplementation", libs.bundles.firebase)

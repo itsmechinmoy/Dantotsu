@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.adaptive.LocalScreenLayout
 import ani.dantotsu.ui.components.DropdownLabel
 import androidx.compose.ui.layout.layout
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -119,6 +120,8 @@ class SourceHeaderUi(val subscribeView: ImageView) {
     var onScanlator: (Int) -> Unit = {}
     var onDub: (Boolean) -> Unit = {}
     var onWrong: () -> Unit = {}
+    /** Reloads the episode or chapter list: the big-screen chip for it, as a remote can't pull to refresh. */
+    var onRefresh: () -> Unit = {}
     var onListTitleLong: () -> Unit = {}
     var onParty: () -> Unit = {}
     var onTorrent: () -> Unit = {}
@@ -129,13 +132,15 @@ class SourceHeaderUi(val subscribeView: ImageView) {
     var onFaq: () -> Unit = {}
 }
 
-private fun bold(size: Int) = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = size.sp)
+internal fun headerBold(size: Int) = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = size.sp)
 
 @Composable
 fun SourceHeader(ui: SourceHeaderUi) {
     val onBackground = MaterialTheme.colorScheme.onBackground
     Column(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp)) {
+        if (LocalScreenLayout.current.isBigScreen) {
+            BigSourceControls(ui)
+        } else Column(Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 16.dp, bottom = 8.dp)) {
             if (ui.showYt) {
                 Button(
                     onClick = ui.onYt,
@@ -144,7 +149,7 @@ fun SourceHeader(ui: SourceHeaderUi) {
                     modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
                 ) {
                     Icon(painterResource(R.drawable.ic_round_play_circle_24), null)
-                    Text(stringResource(R.string.play_yt), style = bold(14), modifier = Modifier.padding(start = 8.dp))
+                    Text(stringResource(R.string.play_yt), style = headerBold(14), modifier = Modifier.padding(start = 8.dp))
                 }
             }
             ui.airing?.let { (episode, at) -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CountdownBadge(episode, at) } }
@@ -162,7 +167,7 @@ fun SourceHeader(ui: SourceHeaderUi) {
                     val selected = ui.chipSelected == index
                     // item_chip: surface background, primaryContainer outline, a tick when checked
                     FilterChip(
-                        selected, { ui.chipSelected = index; ui.onChip(index) }, { Text(label, style = bold(14)) },
+                        selected, { ui.chipSelected = index; ui.onChip(index) }, { Text(label, style = headerBold(14)) },
                         leadingIcon = if (selected) {
                             { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp)) }
                         } else null,
@@ -183,7 +188,7 @@ fun SourceHeader(ui: SourceHeaderUi) {
         }
         ui.notFoundText?.let { text ->
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(text, color = onBackground, style = bold(16), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp))
+                Text(text, color = onBackground, style = headerBold(16), textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(start = 32.dp, top = 32.dp, end = 32.dp, bottom = 16.dp))
                 Button(
                     onClick = ui.onFaq,
                     colors = ButtonDefaults.buttonColors(
@@ -194,7 +199,7 @@ fun SourceHeader(ui: SourceHeaderUi) {
                     modifier = Modifier.padding(bottom = 16.dp).height(50.dp).widthIn(min = 120.dp).padding(vertical = 6.dp),
                 ) {
                     Icon(painterResource(R.drawable.ic_round_help_outline), null)
-                    Text(stringResource(R.string.faq), style = bold(14), modifier = Modifier.padding(start = 8.dp))
+                    Text(stringResource(R.string.faq), style = headerBold(14), modifier = Modifier.padding(start = 8.dp))
                 }
             }
         }
@@ -207,7 +212,7 @@ private fun SourceRows(ui: SourceHeaderUi) {
     val onBackground = MaterialTheme.colorScheme.onBackground
     if (ui.showTitle) {
         Text(
-            ui.titleText, color = onBackground, style = bold(14), maxLines = 1,
+            ui.titleText, color = onBackground, style = headerBold(14), maxLines = 1,
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).basicMarquee(),
         )
     }
@@ -243,13 +248,13 @@ private fun SourceRows(ui: SourceHeaderUi) {
             Switch(ui.dubChecked, { ui.dubChecked = it; ui.onDub(it) }, Modifier.scale(0.8f))
             Text(
                 stringResource(if (ui.dubChecked) R.string.dubbed else R.string.subbed), color = onBackground,
-                style = bold(14), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                style = headerBold(14), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
         Box(Modifier.weight(1f))
         if (ui.showWrong) {
             Text(
-                stringResource(R.string.wrong), color = MaterialTheme.colorScheme.secondary, style = bold(14),
+                stringResource(R.string.wrong), color = MaterialTheme.colorScheme.secondary, style = headerBold(14),
                 textAlign = TextAlign.End, modifier = Modifier.clickable { ui.onWrong() }.padding(12.dp),
             )
         }
@@ -261,7 +266,7 @@ private fun SourceRows(ui: SourceHeaderUi) {
 private fun ListTitleRow(ui: SourceHeaderUi, onBackground: Color) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
-            stringResource(ui.listTitle), color = onBackground, style = bold(16),
+            stringResource(ui.listTitle), color = onBackground, style = headerBold(16),
             modifier = Modifier.weight(1f).combinedClickable(onClick = {}, onLongClick = ui.onListTitleLong),
         )
         AndroidView({ ui.subscribeView })
@@ -286,7 +291,7 @@ private fun ListTitleRow(ui: SourceHeaderUi, onBackground: Color) {
 }
 
 @Composable
-private fun ContinueCard(ui: SourceHeaderUi) {
+internal fun ContinueCard(ui: SourceHeaderUi) {
     val text = ui.continueText ?: return
     Box(
         Modifier.fillMaxWidth().padding(vertical = 8.dp).height(80.dp).clip(RoundedCornerShape(16.dp)).clickable { ui.onContinue() },
@@ -305,7 +310,7 @@ private fun ContinueCard(ui: SourceHeaderUi) {
         if (ui.continueFiller) Box(Modifier.matchParentSize().background(colorResource(R.color.filler)))
         Row(Modifier.align(Alignment.Center).fillMaxWidth().padding(MaterialTheme.padding.medium), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text, color = colorResource(R.color.bg_white), style = bold(14), textAlign = TextAlign.Center,
+                text, color = colorResource(R.color.bg_white), style = headerBold(14), textAlign = TextAlign.Center,
                 maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             )
             Icon(painterResource(R.drawable.ic_round_play_arrow_24), null, tint = colorResource(R.color.bg_white))
@@ -338,7 +343,7 @@ private fun HeaderDropdown(
             label = { Text(label) },
             leadingIcon = { Icon(painterResource(icon), null) },
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-            shape = RoundedCornerShape(8.dp), textStyle = bold(14),
+            shape = RoundedCornerShape(8.dp), textStyle = headerBold(14),
             colors = OutlinedTextFieldDefaults.colors(
                 unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
                 unfocusedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,

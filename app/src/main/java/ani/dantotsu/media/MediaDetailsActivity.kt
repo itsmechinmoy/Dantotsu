@@ -19,6 +19,8 @@ import android.widget.ImageView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
 import androidx.core.text.bold
@@ -251,7 +253,11 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             syncExtensionPrefsUi()
         }
 
-        binding.mediaBottomBarContainer?.setPadding(0, 0, 0, navBarHeight)
+        if (binding.bigScreen) {
+            binding.mediaViewPagerContainer.setPadding(0, 0, 0, navBarHeight)
+        } else {
+            binding.mediaBottomBarContainer?.setPadding(0, 0, 0, navBarHeight)
+        }
 
         AndroidBug5497Workaround.assistActivity(this) { keyboardVisible ->
             navBar.visibility = if (keyboardVisible) View.GONE else View.VISIBLE
@@ -447,6 +453,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             binding.mediaAddToList.setText(R.string.add_list)
         }
         updateMediaTotalText()
+        updateBigScreenHeader()
     }
 
     private fun setupAddToListButton(rescueMode: Boolean) {
@@ -583,6 +590,54 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         binding.mediaTitle.translationX = -screenWidth
 
         setupBottomNavTabs(commentsEnabled, rescueMode, isDownload)
+        setupBigScreenFocus()
+    }
+
+    /** The big-screen header's facts line and its Watch/Read button. */
+    private fun updateBigScreenHeader() {
+        val big = binding.big ?: return
+        big.facts.text = listOfNotNull(
+            media.format?.replace('_', ' '),
+            media.startDate?.year?.toString(),
+            media.meanScore?.let { "★ ${it / 10.0}" },
+            media.genres.take(3).joinToString(", ").ifEmpty { null }
+        ).joinToString("  ·  ")
+        val progress = media.userProgress ?: 0
+        big.watchButton.text = when {
+            media.anime != null && progress > 0 -> getString(R.string.spotlight_resume, progress + 1)
+            media.anime != null -> getString(R.string.watch)
+            else -> getString(R.string.read)
+        }
+        big.watchButton.setOnClickListener {
+            navBar.selectTabAt(1)
+            binding.mediaViewPager.post { binding.mediaViewPager.requestFocus() }
+        }
+    }
+
+    /**
+     * With a remote the header slides away while focus is on the tabs or a page, and comes back when
+     * focus returns to its buttons, so the page in use always has the screen.
+     */
+    private fun setupBigScreenFocus() {
+        val big = binding.big ?: return
+        binding.root.viewTreeObserver.addOnGlobalFocusChangeListener { _, focused ->
+            if (focused == null || compactPlayerActive) return@addOnGlobalFocusChangeListener
+            when {
+                focused.isInside(binding.mediaCollapsing) -> binding.mediaAppBar.setExpanded(true, true)
+                focused.isInside(binding.mediaBottomBarContainer) ||
+                    focused.isInside(binding.mediaViewPagerContainer) -> binding.mediaAppBar.setExpanded(false, true)
+            }
+        }
+        big.watchButton.post { big.watchButton.requestFocus() }
+    }
+
+    private fun View.isInside(parent: View): Boolean {
+        var view: View? = this
+        while (view != null) {
+            if (view === parent) return true
+            view = view.parent as? View
+        }
+        return false
     }
 
     private fun setupViewPagerAdapter(viewPager: androidx.viewpager2.widget.ViewPager2) {
@@ -680,7 +735,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        if (!::navBar.isInitialized) return
+        if (!::navBar.isInitialized || binding.bigScreen) return
         val rightMargin = if (resources.configuration.orientation ==
             Configuration.ORIENTATION_LANDSCAPE
         ) navBarHeight else 0
@@ -845,7 +900,9 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             if (view !== binding.mediaCover) view.isInvisible = false
         }
         val screenW = resources.displayMetrics.widthPixels
-        playerView.updateLayoutParams { height = screenW * 9 / 16 }
+        // a full-width 16:9 player is taller than a TV or landscape tablet screen
+        val maxHeight = if (binding.bigScreen) resources.displayMetrics.heightPixels * 3 / 4 else Int.MAX_VALUE
+        playerView.updateLayoutParams { height = minOf(screenW * 9 / 16, maxHeight) }
         container.setPadding(0, statusBarHeight, 0, 0)
         listOf(
             binding.mediaBanner, binding.mediaBannerNoKen, binding.mediaCollapseContainer,
@@ -1235,8 +1292,18 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     private var mMaxScrollSize = 0
     private var screenWidth: Float = 0f
 
+    /**
+     * Whether the header is fully open. On big screens the source list's pull-to-refresh waits for
+     * this, so dragging down first opens the header instead of reloading the episodes.
+     */
+    var headerOpen by androidx.compose.runtime.mutableStateOf(true)
+        private set
+
+    fun openHeader() = binding.mediaAppBar.setExpanded(true, true)
+
     override fun onOffsetChanged(appBar: AppBarLayout, i: Int) {
         if (!::binding.isInitialized) return
+        if (binding.bigScreen) headerOpen = i == 0
         if (compactPlayerActive) {
             binding.mediaCover.isVisible = false
             binding.mediaBanner.isVisible = false

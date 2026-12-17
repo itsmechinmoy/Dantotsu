@@ -114,6 +114,7 @@ enum class PrefName(val data: Pref) {
     SmallView(Pref(Location.UI, Boolean::class, true)),
     CarouselClearLogo(Pref(Location.UI, Boolean::class, true)),
     DefaultStartUpTab(Pref(Location.UI, Int::class, 1)),
+    LayoutMode(Pref(Location.UI, Int::class, 0)),
     HomeLayout(
         Pref(
             Location.UI,

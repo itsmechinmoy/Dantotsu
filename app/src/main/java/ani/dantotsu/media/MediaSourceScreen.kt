@@ -23,6 +23,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -84,7 +90,14 @@ class MediaSourceUi(context: Context) {
 @Composable
 fun MediaSourceScreen(ui: MediaSourceUi) {
     Box(Modifier.fillMaxSize().nestedScrollToViews()) {
-        PullToRefreshBox(isRefreshing = ui.isRefreshing, onRefresh = ui::refresh, modifier = Modifier.fillMaxSize()) {
+        // on a big screen's details page, a pull first opens the header; only then does it reload
+        val details = LocalContext.current as? MediaDetailsActivity
+        val headerOpen = details?.headerOpen ?: true
+        val openHeader = remember(details) { OpenHeaderOnPull(details) }
+        PullToRefreshBox(
+            isRefreshing = ui.isRefreshing, onRefresh = ui::refresh,
+            modifier = Modifier.fillMaxSize().nestedScroll(openHeader), enabled = headerOpen,
+        ) {
             AndroidView({ ui.mediaSourceRecycler }, Modifier.fillMaxSize())
         }
         ui.notSupported?.let {
@@ -110,6 +123,15 @@ fun MediaSourceScreen(ui: MediaSourceUi) {
                 )
             }
         }
+    }
+}
+
+/** Opens the details page's header when a pull down goes past the list's top while the header is closed. */
+private class OpenHeaderOnPull(private val details: MediaDetailsActivity?) : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (details == null || details.headerOpen || available.y <= 0f) return Offset.Zero
+        details.openHeader()
+        return available
     }
 }
 

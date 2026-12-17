@@ -198,6 +198,8 @@ class MangaReadAdapter(
             }
         }
 
+        ui.onRefresh = { fragment.refreshList() }
+
         ui.onSettings = {
             (mangaReadSources[source] as? DynamicMangaParser)?.let { ext ->
                 fragment.openSettings(ext.extension)

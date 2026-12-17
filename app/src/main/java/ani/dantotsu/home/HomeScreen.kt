@@ -98,6 +98,9 @@ class HomeMediaRow(
     var empty by mutableStateOf(false)
     var adapter by mutableStateOf<MediaAdaptor?>(null)
     var media: ArrayList<Media>? = null
+
+    /** Goes up whenever [media] changes, so screens that read the list itself redraw. */
+    var mediaTick by mutableIntStateOf(0)
     var onMore: () -> Unit = {}
     var onTitleLongClick: (() -> Unit)? = null
     var onEndReached: (() -> Unit)? = null
@@ -110,6 +113,7 @@ class HomeMediaRow(
             adapter = MediaAdaptor(0, list, activity)
         }
         media = list
+        mediaTick++
     }
 }
 
@@ -248,7 +252,7 @@ fun HomeMediaSection(row: HomeMediaRow, visible: Boolean = true, minHeight: Dp =
 }
 
 @Composable
-private fun StatusSection(state: HomeScreenState, visible: Boolean) {
+internal fun StatusSection(state: HomeScreenState, visible: Boolean) {
     if (!visible || !state.statusVisible) return
     Box(Modifier.fillMaxWidth().heightIn(min = 120.dp).padding(vertical = 8.dp)) {
         val adapter = state.statusAdapter

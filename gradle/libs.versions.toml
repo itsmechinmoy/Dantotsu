@@ -38,6 +38,7 @@ leakcanary-android = { module = "com.squareup.leakcanary:leakcanary-android", ve
 leakcanary-plumber = { module = "com.squareup.leakcanary:plumber-android", version.ref = "leakcanary" }
 ffmpeg-kit = { module = "io.github.animiruorg:ffmpeg-kit-next", version.ref = "ffmpeg-kit" }
 junit = { module = "junit:junit", version = "4.13.2" }
+qrcodegen = { module = "io.nayuki:qrcodegen", version = "1.8.0" }
 
 
 # Firebase
@@ -46,10 +47,10 @@ firebase-analytics = { module = "com.google.firebase:firebase-analytics" }
 firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics" }
 
 # AndroidX Core
-androidx-core = "androidx.core:core-ktx:1.19.1"
+androidx-core = "androidx.core:core-ktx:1.20.0"
 androidx-appcompat = "androidx.appcompat:appcompat:1.8.0"
 androidx-activity = "androidx.activity:activity-ktx:1.13.0"
-androidx-fragment = "androidx.fragment:fragment-ktx:1.9.1"
+androidx-fragment = "androidx.fragment:fragment-ktx:1.9.2"
 androidx-browser = "androidx.browser:browser:1.10.0"
 androidx-swipe = "androidx.swiperefreshlayout:swiperefreshlayout:1.2.0"
 androidx-legacy = "androidx.legacy:legacy-support-v4:1.0.0"
@@ -58,7 +59,7 @@ androidx-work = "androidx.work:work-runtime-ktx:2.12.0"
 androidx-preference = "androidx.preference:preference-ktx:1.2.1"
 androidx-webkit = "androidx.webkit:webkit:1.18.0"
 androidx-biometric = "androidx.biometric:biometric:1.4.0"
-mediarouter = "androidx.mediarouter:mediarouter:1.9.0"
+mediarouter = "androidx.mediarouter:mediarouter:1.9.1"
 paging = "androidx.paging:paging-runtime-ktx:3.5.3"
 
 # Kotlin

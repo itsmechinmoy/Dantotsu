@@ -162,9 +162,9 @@ class MangaFragment : Fragment() {
         }
         val popularAdaptor = MediaAdaptor(1, model.aniMangaSearchResults.results, requireActivity())
         val progressAdaptor = ProgressAdapter(searched = model.searched)
-        binding.recycler.adapter =
-            ConcatAdapter(mangaPageAdapter, popularAdaptor, progressAdaptor)
-        val layout = LinearLayoutManager(requireContext())
+        val adapter = ConcatAdapter(mangaPageAdapter, popularAdaptor, progressAdaptor)
+        binding.recycler.adapter = adapter
+        val layout = HomePageAdapterHelper.pageLayout(requireContext(), adapter)
         binding.recycler.layoutManager = layout
         ani.dantotsu.util.BounceEffect.apply(binding.recycler)
 
@@ -266,7 +266,7 @@ class MangaFragment : Fragment() {
                         mangaPageAdapter.updateMostFav(MediaAdaptor(0, it, requireActivity()), it)
                     }
                 }
-                if (mangaPageAdapter.trendingViewPager != null) {
+                if (mangaPageAdapter.wantsTrending) {
                     model.getTrending().observe(viewLifecycleOwner) {
                         if (it != null) {
                             if (PrefManager.getVal(PrefName.CarouselClearLogo)) {

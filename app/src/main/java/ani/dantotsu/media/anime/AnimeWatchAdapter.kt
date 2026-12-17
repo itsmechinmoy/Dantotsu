@@ -224,6 +224,8 @@ class AnimeWatchAdapter(
             }
         }
 
+        ui.onRefresh = { fragment.refreshList() }
+
         // Settings
         ui.onSettings = {
             (watchSources[source] as? DynamicAnimeParser)?.let { ext ->

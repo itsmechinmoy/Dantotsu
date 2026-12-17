@@ -14,7 +14,10 @@ import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
 import ani.dantotsu.util.Logger
+import ani.dantotsu.startMainActivity
+import ani.dantotsu.util.AlertDialogBuilder
 import ani.dantotsu.util.customAlertDialog
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.IOException
 import java.lang.ref.WeakReference
@@ -61,11 +64,22 @@ object RemoteReceiver : Application.ActivityLifecycleCallbacks {
         application.registerActivityLifecycleCallbacks(this)
     }
 
+    /** While a TV sign-in screen is showing it listens even with the setting off. */
+    @Volatile
+    var signInScreenOpen = false
+        set(value) {
+            field = value
+            main.post { refresh() }
+        }
+
     /** Call after the setting changes. */
     fun refresh() {
-        val wanted = started > 0 && PrefManager.getVal<Boolean>(PrefName.PhoneRemoteReceiver)
+        val wanted = started > 0 && (signInScreenOpen || PrefManager.getVal<Boolean>(PrefName.PhoneRemoteReceiver))
         if (wanted) start() else stop()
     }
+
+    /** The port phones should connect to, while listening. */
+    val port: Int? get() = server?.localPort
 
     private fun start() {
         if (server != null) return
@@ -120,15 +134,20 @@ object RemoteReceiver : Application.ActivityLifecycleCallbacks {
                     val phone = RemoteHandshake.asTv(channel, side)
                     channel.timeout(0)
                     main.post { snackString(app.getString(R.string.remote_phone_connected, phone.name)) }
-                    while (true) obey(channel.receive())
+                    while (true) obey(channel, phone, channel.receive())
                 }
             }.onFailure { Logger.log("Phone remote disconnected: $it") }
             clients.remove(socket)
         }
     }
 
-    private fun obey(message: JSONObject) {
+    private fun obey(channel: RemoteChannel, phone: RemoteDevice, message: JSONObject) {
         val type = message.optString("type")
+        // sign-ins wait for the person's answer, so they run on this phone's own thread
+        when (type) {
+            "account" -> return signIn(channel, phone, message)
+            "mal_code" -> return finishMal(message)
+        }
         val code = message.optInt("code")
         val text = message.optString("text")
         main.post {
@@ -139,6 +158,49 @@ object RemoteReceiver : Application.ActivityLifecycleCallbacks {
                     "text" -> RemoteInput.type(activity, text)
                 }
             }.onFailure { Logger.log("Phone remote press failed: $it") }
+        }
+    }
+
+    private fun signIn(channel: RemoteChannel, phone: RemoteDevice, message: JSONObject) {
+        val names = RemoteAccounts.describe(message)
+        if (names.isEmpty()) return
+        if (!askToSignIn(phone, names)) {
+            channel.send(JSONObject().put("type", "account_no"))
+            return
+        }
+        runCatching { RemoteAccounts.save(message) }.onFailure { Logger.log("Phone sign-in not saved: $it") }
+        val reply = JSONObject().put("type", "account_ok")
+        if (RemoteAccounts.wantsMal(message)) {
+            reply.put("mal_url", RemoteMalLogin.begin())
+            main.post { snackString(app.getString(R.string.remote_account_mal_wait)) }
+        } else {
+            restartSignedIn()
+        }
+        channel.send(reply)
+    }
+
+    private fun finishMal(message: JSONObject) {
+        val signedIn = runBlocking {
+            RemoteMalLogin.finish(message.optString("code"), message.optString("state"))
+        }
+        if (!signedIn) main.post { snackString(app.getString(R.string.remote_account_mal_failed)) }
+        restartSignedIn()
+    }
+
+    // the app starts again so every screen loads as the new account, like after a browser sign-in
+    private fun restartSignedIn() = main.post {
+        val activity = front.get() ?: return@post
+        snackString(app.getString(R.string.remote_account_done))
+        startMainActivity(activity)
+    }
+
+    private fun askToSignIn(phone: RemoteDevice, names: List<String>): Boolean = answer { activity, complete ->
+        activity.customAlertDialog().apply {
+            setTitle(R.string.remote_account_title)
+            setMessage(R.string.remote_account_message, phone.name, names.joinToString("\n"))
+            setCancelable(false)
+            setPosButton(R.string.remote_account_sign_in) { complete(true) }
+            setNegButton(R.string.cancel) { complete(false) }
         }
     }
 
@@ -161,7 +223,18 @@ object RemoteReceiver : Application.ActivityLifecycleCallbacks {
         }
     }
 
-    private fun ask(phone: RemoteDevice, code: String): Boolean {
+    private fun ask(phone: RemoteDevice, code: String): Boolean = answer { activity, complete ->
+        activity.customAlertDialog().apply {
+            setTitle(R.string.remote_pair_title)
+            setMessage(R.string.remote_pair_message, phone.name, code)
+            setCancelable(false)
+            setPosButton(R.string.remote_allow) { complete(true) }
+            setNegButton(R.string.cancel) { complete(false) }
+        }
+    }
+
+    /** Shows the dialog [build] makes on the TV and waits for a yes or no; no answer in time is a no. */
+    private fun answer(build: (Activity, (Boolean) -> Unit) -> AlertDialogBuilder): Boolean {
         val answer = CompletableFuture<Boolean>()
         var close: () -> Unit = {}
         main.post {
@@ -170,12 +243,7 @@ object RemoteReceiver : Application.ActivityLifecycleCallbacks {
                 answer.complete(false)
                 return@post
             }
-            activity.customAlertDialog().apply {
-                setTitle(R.string.remote_pair_title)
-                setMessage(R.string.remote_pair_message, phone.name, code)
-                setCancelable(false)
-                setPosButton(R.string.remote_allow) { answer.complete(true) }
-                setNegButton(R.string.cancel) { answer.complete(false) }
+            build(activity) { answer.complete(it) }.apply {
                 attach { dialog -> close = { dialog.dismiss() } }
                 show()
             }

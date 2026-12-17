@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.tv.rememberTvEditState
+import ani.dantotsu.ui.tv.tvClickToEdit
 import androidx.compose.foundation.lazy.rememberLazyListState
 import ani.dantotsu.ui.components.fadingEdges
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -148,12 +150,15 @@ private fun SearchField(ui: SearchHeaderUi) {
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(ui.focusTick) { if (ui.focusTick > 0) runCatching { focus.requestFocus() } }
     val onBackground = MaterialTheme.colorScheme.onBackground
+    // on TV the keyboard waits for OK, so landing on the field with the remote doesn't cover the results
+    val editState = rememberTvEditState()
     OutlinedTextField(
         value = ui.query,
         onValueChange = ui::userEdited,
+        readOnly = editState.readOnly,
         modifier = Modifier.fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = if (ui.showListOnly || ui.showAdult) 0.dp else 12.dp)
-            .height(64.dp).focusRequester(focus),
+            .height(64.dp).focusRequester(focus).tvClickToEdit(editState),
         singleLine = true,
         shape = RoundedCornerShape(28.dp),
         label = { Text(ui.hint) },
@@ -170,6 +175,7 @@ private fun SearchField(ui: SearchHeaderUi) {
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = {
             ui.onSearch()
+            editState.deactivate()
             focusManager.clearFocus()
             keyboard?.hide()
         }),
