@@ -114,7 +114,8 @@ class MangaReadAdapter(
 
         ui.showTorrent = false
         ui.showParty = false
-        ui.onNested = { showLayoutOptionsDialog(source) }
+        // read at tap time: the source picked after this bind, not the one it was bound with
+        ui.onNested = { showLayoutOptionsDialog(media.selected?.sourceIndex ?: source) }
 
         handleChapters()
     }
