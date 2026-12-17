@@ -105,6 +105,7 @@ class CommentItem(
 
     /** Bumped after a vote, since the [Comment] counters are not observable. */
     private var voteVersion by mutableIntStateOf(0)
+    private var votePending = false
     var MAX_DEPTH = 3
 
     init {
@@ -171,20 +172,26 @@ class CommentItem(
     }
 
     private fun vote(target: Int) {
-        val voteType = if (comment.userVoteType == target) 0 else target
-        val previousVoteType = comment.userVoteType
+        if (votePending) return
+        val previousVoteType = comment.userVoteType ?: 0
+        val voteType = if (previousVoteType == target) 0 else target
+        // Show the vote at once and put it back if the server turns it down.
+        applyVote(previousVoteType, voteType)
+        votePending = true
         CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
-            if (!CommentsAPI.vote(comment.commentId, voteType)) return@launch
-            comment.userVoteType = voteType
-            if (target == 1) {
-                if (previousVoteType == -1) comment.downvotes -= 1
-                comment.upvotes += if (voteType == 1) 1 else -1
-            } else {
-                if (previousVoteType == 1) comment.upvotes -= 1
-                comment.downvotes += if (voteType == -1) 1 else -1
-            }
-            voteVersion++
+            val sent = CommentsAPI.vote(comment.commentId, voteType)
+            votePending = false
+            if (!sent) applyVote(voteType, previousVoteType)
         }
+    }
+
+    private fun applyVote(from: Int, to: Int) {
+        if (from == 1) comment.upvotes -= 1
+        if (from == -1) comment.downvotes -= 1
+        if (to == 1) comment.upvotes += 1
+        if (to == -1) comment.downvotes += 1
+        comment.userVoteType = to
+        voteVersion++
     }
 
     // ---- UI ------------------------------------------------------------------------------------
@@ -348,6 +355,8 @@ class CommentItem(
 
     @Composable
     private fun VoteButtons() {
+        // Read here too: this function is skipped when Content() recomposes, so it must observe the vote itself.
+        @Suppress("UNUSED_VARIABLE") val version = voteVersion
         val onBackground = MaterialTheme.colorScheme.onBackground
         val up = comment.userVoteType == 1
         val down = comment.userVoteType == -1
