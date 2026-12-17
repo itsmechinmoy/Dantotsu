@@ -1725,4 +1725,10 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="layout_mode_tablet">Tablet</string>
     <string name="layout_mode_tv">TV</string>
     <string name="rail_profile">Profile</string>
+    <string name="welcome_user">Welcome, %1$s</string>
+    <string name="spotlight_resume">Resume E%1$d</string>
+    <string name="meta_episodes">%1$d eps</string>
+    <string name="card_progress">%1$d of %2$s</string>
+    <string name="home_episodes_total">%1$s episodes</string>
+    <string name="home_chapters_total">%1$s chapters</string>
 </resources>

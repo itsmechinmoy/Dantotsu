@@ -73,6 +73,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 import androidx.compose.ui.platform.ComposeView
+import ani.dantotsu.ui.adaptive.LocalScreenLayout
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import ani.dantotsu.ui.theme.DantotsuTheme
 class HomeFragment : Fragment() {
@@ -102,7 +103,11 @@ class HomeFragment : Fragment() {
         viewCreated = true
         return ComposeView(ctx).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { DantotsuTheme { HomeScreen(ui, navBarHeight) } }
+            setContent {
+                DantotsuTheme {
+                    if (LocalScreenLayout.current.isBigScreen) BigHomeScreen(ui) else HomeScreen(ui, navBarHeight)
+                }
+            }
         }
     }
 
