@@ -108,8 +108,9 @@ internal class MediaDetailsBigLayout(
         listOf(v.mediaBanner, v.mediaBannerNoKen, v.mediaTrailerWebView).forEach {
             collapsing.addView(it, collapsingParams(heroHeight, CollapsingToolbarLayout.LayoutParams.COLLAPSE_MODE_PARALLAX))
         }
-        collapsing.addView(scrim(horizontalScrim(), GradientDrawable.Orientation.LEFT_RIGHT), collapsingParams(heroHeight))
-        collapsing.addView(scrim(verticalScrim(), GradientDrawable.Orientation.TOP_BOTTOM), collapsingParams(heroHeight))
+        // the art grows by the status bar's height later, so the fades fill the header rather than a set height
+        collapsing.addView(scrim(horizontalScrim(), GradientDrawable.Orientation.LEFT_RIGHT), collapsingParams(match))
+        collapsing.addView(scrim(verticalScrim(), GradientDrawable.Orientation.TOP_BOTTOM), collapsingParams(match))
         collapsing.addView(
             v.mediaTrailerControls,
             CollapsingToolbarLayout.LayoutParams(wrap, dp(36)).apply {

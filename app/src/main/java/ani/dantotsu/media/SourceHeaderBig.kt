@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
@@ -155,13 +156,33 @@ private fun ActionChip(
     container: Color = MaterialTheme.colorScheme.surface,
     iconTint: Color? = null,
 ) {
+    if (label == null) {
+        IconChip(icon, onClick, container, iconTint)
+        return
+    }
     AssistChip(
         onClick = onClick,
-        label = { if (label != null) Text(label, style = headerBold(14), maxLines = 1) },
+        label = { Text(label, style = headerBold(14), maxLines = 1) },
         leadingIcon = { Icon(painterResource(icon), null, Modifier.size(18.dp), tint = iconTint ?: MaterialTheme.colorScheme.onSurface) },
         shape = PillShape,
         colors = AssistChipDefaults.assistChipColors(containerColor = container, labelColor = MaterialTheme.colorScheme.onSurface),
     )
+}
+
+/** A round button for a control that is only an icon, the height of the chips beside it. */
+@Composable
+private fun IconChip(icon: Int, onClick: () -> Unit, container: Color, iconTint: Color?) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = container,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.size(32.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(painterResource(icon), null, Modifier.size(18.dp), tint = iconTint ?: MaterialTheme.colorScheme.onSurface)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
