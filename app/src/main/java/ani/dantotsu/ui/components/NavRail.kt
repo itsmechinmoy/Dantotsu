@@ -3,7 +3,6 @@ package ani.dantotsu.ui.components
 import android.widget.ImageView
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -23,7 +22,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -39,10 +37,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.R
 import ani.dantotsu.home.HomePageAdapterHelper
@@ -63,33 +58,31 @@ class RailState {
 }
 
 /** How far the page sits from the start edge, so the closed pill never covers it. */
-fun railContentStart(@Suppress("UNUSED_PARAMETER") layout: ScreenLayout) = PillMargin + ClosedWidth + PillMargin
+fun railContentStart(@Suppress("UNUSED_PARAMETER") layout: ScreenLayout) = PillMargin + PillWidth + PillMargin
 
 /**
  * The side menu that takes the floating bottom bar's place on tablets and TVs: a slim pill floating
- * at the start edge with Search, the main screen's [tabs] and the profile. It shows icons only; on a
- * TV it widens with names while it has focus, over the dimmed page.
+ * at the start edge with Search, the main screen's [tabs] and the profile. It shows icons only, and
+ * stays that size when a remote focuses it, like AniMex's and Dartotsu's side bar.
  */
 @Composable
 fun NavRail(
     state: RailState,
     tabs: List<RailTab>,
     selected: Int,
-    layout: ScreenLayout,
+    @Suppress("UNUSED_PARAMETER") layout: ScreenLayout,
     onSelect: (Int) -> Unit,
     onSearch: () -> Unit,
     onProfile: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val open = layout == ScreenLayout.TV && state.hasFocus
-    val width by animateDpAsState(if (open) OpenWidth else ClosedWidth, label = "railWidth")
     Box(
         modifier.fillMaxHeight().statusBarsPadding().navigationBarsPadding().padding(start = PillMargin),
         contentAlignment = Alignment.CenterStart,
     ) {
         Column(
             Modifier
-                .width(width)
+                .width(PillWidth)
                 .shadow(PillElevation, PillShape)
                 .clip(PillShape)
                 .background(MaterialTheme.colorScheme.surfaceContainer, PillShape)
@@ -98,18 +91,18 @@ fun NavRail(
                 .padding(PillPadding),
             verticalArrangement = Arrangement.spacedBy(ItemGap),
         ) {
-            RailItem(R.drawable.ic_round_search_24, stringResource(R.string.search), selected = false, open = open, onClick = onSearch)
+            RailItem(R.drawable.ic_round_search_24, stringResource(R.string.search), selected = false, onClick = onSearch)
             Divider()
             tabs.forEachIndexed { index, tab ->
                 val isSelected = index == selected
                 RailItem(
-                    tab.icon, stringResource(tab.label), isSelected, open,
+                    tab.icon, stringResource(tab.label), isSelected,
                     onClick = { onSelect(index) },
                     modifier = if (isSelected) Modifier.focusRequester(state.selectedItem) else Modifier,
                 )
             }
             Divider()
-            ProfileItem(open, onProfile)
+            ProfileItem(onProfile)
         }
     }
 }
@@ -127,7 +120,6 @@ private fun RailItem(
     @DrawableRes icon: Int,
     label: String,
     selected: Boolean,
-    open: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -143,31 +135,15 @@ private fun RailItem(
             .clickable(onClick = onClick)
             .padding(horizontal = ItemPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (open) Arrangement.spacedBy(LabelGap) else Arrangement.Center,
+        horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            painterResource(icon),
-            contentDescription = if (open) null else label,
-            tint = content,
-            modifier = Modifier.size(IconSize),
-        )
-        if (open) {
-            Text(
-                label,
-                color = content,
-                fontSize = 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
-            )
-        }
+        Icon(painterResource(icon), contentDescription = label, tint = content, modifier = Modifier.size(IconSize))
     }
 }
 
 /** The account's picture, which opens the same sheet as the picture on Home. */
 @Composable
-private fun ProfileItem(open: Boolean, onClick: () -> Unit) {
+private fun ProfileItem(onClick: () -> Unit) {
     val label = stringResource(R.string.rail_profile)
     Row(
         Modifier
@@ -176,30 +152,18 @@ private fun ProfileItem(open: Boolean, onClick: () -> Unit) {
             .clip(CircleShape)
             .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (open) Arrangement.spacedBy(LabelGap) else Arrangement.Center,
+        horizontalArrangement = Arrangement.Center,
     ) {
         AndroidView(
             factory = { ImageView(it).apply { contentDescription = label } },
             update = { HomePageAdapterHelper.bindServiceAvatar(it) },
-            modifier = Modifier.padding(start = if (open) ItemPadding - 4.dp else 0.dp).size(PictureSize).clip(CircleShape),
+            modifier = Modifier.size(PictureSize).clip(CircleShape),
         )
-        if (open) {
-            Text(
-                label,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
-            )
-        }
     }
 }
 
-// A floating pill like AniMex's and Dartotsu's side bar: 64 dp of round icon buttons, wider with names on TV focus.
-private val ClosedWidth = 64.dp
-private val OpenWidth = 220.dp
+// A floating pill like AniMex's and Dartotsu's side bar: 64 dp of round icon buttons.
+private val PillWidth = 64.dp
 private val PillMargin = 12.dp
 private val PillPadding = 8.dp
 private val PillElevation = 6.dp
@@ -208,5 +172,4 @@ private val ItemHeight = 48.dp
 private val ItemPadding = 14.dp
 private val ItemGap = 6.dp
 private val IconSize = 22.dp
-private val LabelGap = 14.dp
 private val PictureSize = 30.dp
