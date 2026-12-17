@@ -143,6 +143,13 @@ class LoginFragment : Fragment() {
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
                 )
             }
+            if (ani.dantotsu.connections.MediaServiceType.current() == ani.dantotsu.connections.MediaServiceType.ANILIST) {
+                Text(
+                    stringResource(R.string.login_token_use), color = MaterialTheme.colorScheme.primary,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp),
+                    modifier = Modifier.padding(bottom = 8.dp).clickable { showTokenSheet() }.padding(8.dp),
+                )
+            }
             Row(Modifier.alpha(0.5f), verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     painterResource(R.drawable.ic_discord), null, tint = MaterialTheme.colorScheme.outline,
@@ -158,6 +165,12 @@ class LoginFragment : Fragment() {
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp),
                 modifier = Modifier.padding(8.dp).clickable { openDocumentLauncher.launch(arrayOf("*/*")) },
             )
+        }
+    }
+
+    private fun showTokenSheet() {
+        if (childFragmentManager.findFragmentByTag(TOKEN_SHEET) == null) {
+            TokenLoginSheet().show(childFragmentManager, TOKEN_SHEET)
         }
     }
 
@@ -194,4 +207,7 @@ class LoginFragment : Fragment() {
         startActivity(intent)
     }
 
+    private companion object {
+        const val TOKEN_SHEET = "tokenLogin"
+    }
 }

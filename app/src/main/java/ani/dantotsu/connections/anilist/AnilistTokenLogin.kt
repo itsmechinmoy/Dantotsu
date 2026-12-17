@@ -1,0 +1,52 @@
+package ani.dantotsu.connections.anilist
+
+import android.net.Uri
+import eu.kanade.tachiyomi.network.NetworkHelper
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+
+/** Signing in by pasting an AniList token, for devices whose browser can't hand it back to the app. */
+object AnilistTokenLogin {
+    private const val CLIENT_ID = 14959
+
+    /** AniList's page that asks the user to allow Dantotsu and then sends back a token. */
+    const val AUTHORIZE_URL = "https://anilist.co/api/v2/oauth/authorize?client_id=$CLIENT_ID&response_type=token"
+
+    /**
+     * The token in what the user pasted: the token alone, or the whole address AniList redirected
+     * to, where it sits after `access_token=`.
+     */
+    fun parse(input: String): String? {
+        val text = input.trim()
+        if (text.isEmpty()) return null
+        if (!text.contains("access_token=")) return text.takeIf { ' ' !in it && '/' !in it }
+        val fragment = Uri.parse(text).let { it.encodedFragment ?: it.encodedQuery }
+        return fragment?.let { Uri.parse("https://localhost?$it").getQueryParameter("access_token") }
+            ?.takeIf { it.isNotBlank() }
+            ?: Regex("""(?<=access_token=)[^&\s]+""").find(text)?.value
+    }
+
+    /** The name of the AniList account the token belongs to, or null if AniList refuses it. */
+    suspend fun viewerName(token: String): String? = withContext(Dispatchers.IO) {
+        val body = """{"query":"{Viewer{name}}"}""".toRequestBody("application/json".toMediaType())
+        val request = Request.Builder()
+            .url("https://graphql.anilist.co")
+            .post(body)
+            .header("Authorization", "Bearer $token")
+            .header("Accept", "application/json")
+            .build()
+        runCatching {
+            Injekt.get<NetworkHelper>().client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                JSONObject(response.body.string()).optJSONObject("data")
+                    ?.optJSONObject("Viewer")?.optString("name")?.takeIf { it.isNotBlank() }
+            }
+        }.getOrNull()
+    }
+}
