@@ -132,13 +132,14 @@ private fun RailItem(
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val content = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+    // primary, not primaryContainer: some themes (Oriax) give the container a different hue from the accent
+    val content = if (selected) colors.onPrimary else colors.onSurfaceVariant
     Row(
         modifier
             .fillMaxWidth()
             .height(ItemHeight)
             .clip(CircleShape)
-            .background(if (selected) colors.primaryContainer else Color.Transparent, CircleShape)
+            .background(if (selected) colors.primary else Color.Transparent, CircleShape)
             .clickable(onClick = onClick)
             .padding(horizontal = ItemPadding),
         verticalAlignment = Alignment.CenterVertically,

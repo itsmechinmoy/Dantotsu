@@ -104,14 +104,15 @@ private fun BrowseTopBar(isAnime: Boolean, modifier: Modifier) {
         BrowsePill(stringResource(R.string.search), R.drawable.ic_round_search_24, accent = true, onClick = { openPageSearch(context, isAnime) })
         Box(
             Modifier.size(40.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
+                .background(MaterialTheme.colorScheme.background.copy(alpha = GLASS_ALPHA), CircleShape)
+                .border(1.dp, MaterialTheme.colorScheme.primary, CircleShape)
                 .clickable {
                     val page = if (isAnime) SettingsDialogFragment.Companion.PageType.ANIME else SettingsDialogFragment.Companion.PageType.MANGA
                     SettingsDialogFragment.newInstance(page).show((context as AppCompatActivity).supportFragmentManager, "dialog")
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_round_settings_24), stringResource(R.string.settings), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Icon(painterResource(R.drawable.ic_round_settings_24), stringResource(R.string.settings), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -137,12 +138,12 @@ internal fun BrowsePill(
 ) {
     val shape = RoundedCornerShape(20.dp)
     val colors = MaterialTheme.colorScheme
-    // the accent pills sit over the art, so they take the theme's colour to stay easy to see
-    val container = if (accent) colors.primaryContainer else colors.onBackground.copy(alpha = 0.12f)
-    val content = if (accent) colors.onPrimaryContainer else colors.onBackground
+    // the accent pills sit over the art: see-through like the phone's search bar, with the theme's colour on the edge and label
+    val container = if (accent) colors.background.copy(alpha = GLASS_ALPHA) else colors.onBackground.copy(alpha = 0.12f)
+    val content = if (accent) colors.primary else colors.onBackground
     Row(
         Modifier.height(40.dp).clip(shape).background(container, shape)
-            .then(if (accent) Modifier else Modifier.border(1.dp, colors.primary.copy(alpha = 0.6f), shape))
+            .border(1.dp, if (accent) colors.primary else colors.primary.copy(alpha = 0.6f), shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -183,3 +184,4 @@ private fun BrowseRow(row: HomeRow, sizes: BigHomeSizes) {
 }
 
 private const val SPOTLIGHT_SHOWS = 5
+private const val GLASS_ALPHA = 0.45f
