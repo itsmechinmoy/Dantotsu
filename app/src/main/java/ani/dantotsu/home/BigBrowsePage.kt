@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -48,7 +47,6 @@ import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
 import ani.dantotsu.media.MediaListViewActivity
 import ani.dantotsu.media.SearchActivity
-import ani.dantotsu.settings.SettingsDialogFragment
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.ui.adaptive.LocalScreenLayout
@@ -62,7 +60,6 @@ import ani.dantotsu.ui.components.uniqueKeys
 @Composable
 internal fun BigBrowseHeader(
     header: HomeHeaderState,
-    isAnime: Boolean,
     reason: String,
     rows: List<HomeRow>,
     shortcuts: @Composable RowScope.() -> Unit,
@@ -79,7 +76,6 @@ internal fun BigBrowseHeader(
         Box(Modifier.fillMaxWidth().height(sizes.spotlight)) {
             val art = picks.getOrNull(shown)?.media
             HomeBackdrop(art?.banner ?: art?.cover, 0f, art?.trailer)
-            BrowseTopBar(isAnime, Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = sizes.end))
             Spotlight(
                 picks, shown.coerceAtMost((picks.size - 1).coerceAtLeast(0)), { shown = it }, playFocus,
                 Modifier.align(Alignment.BottomStart).padding(start = sizes.start, bottom = 8.dp, end = sizes.end),
@@ -96,28 +92,8 @@ internal fun BigBrowseHeader(
     }
 }
 
-/** Search and the page's settings, which the phone keeps in its header. */
-@Composable
-private fun BrowseTopBar(isAnime: Boolean, modifier: Modifier) {
-    val context = LocalContext.current
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BrowsePill(stringResource(R.string.search), R.drawable.ic_round_search_24, accent = true, onClick = { openPageSearch(context, isAnime) })
-        Box(
-            Modifier.size(40.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.background.copy(alpha = GLASS_ALPHA), CircleShape)
-                .border(1.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                .clickable {
-                    val page = if (isAnime) SettingsDialogFragment.Companion.PageType.ANIME else SettingsDialogFragment.Companion.PageType.MANGA
-                    SettingsDialogFragment.newInstance(page).show((context as AppCompatActivity).supportFragmentManager, "dialog")
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(painterResource(R.drawable.ic_round_settings_24), stringResource(R.string.settings), Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-        }
-    }
-}
-
-private fun openPageSearch(context: Context, isAnime: Boolean) {
+/** Opens search for the Anime or Manga page, straight to the search screen when the user set it so. */
+internal fun openPageSearch(context: Context, isAnime: Boolean) {
     val type = if (isAnime) "ANIME" else "MANGA"
     if (PrefManager.getVal(PrefName.AniMangaSearchDirect) && HomePageAdapterHelper.isCurrentServiceLoggedIn()) {
         context.startActivity(Intent(context, SearchActivity::class.java).putExtra("type", type))
@@ -132,18 +108,16 @@ private fun openPageSearch(context: Context, isAnime: Boolean) {
 internal fun BrowsePill(
     label: String,
     icon: Int? = null,
-    accent: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(20.dp)
     val colors = MaterialTheme.colorScheme
-    // the accent pills sit over the art: see-through like the phone's search bar, with the theme's colour on the edge and label
-    val container = if (accent) colors.background.copy(alpha = GLASS_ALPHA) else colors.onBackground.copy(alpha = 0.12f)
-    val content = if (accent) colors.primary else colors.onBackground
+    val container = colors.onBackground.copy(alpha = 0.12f)
+    val content = colors.onBackground
     Row(
         Modifier.height(40.dp).clip(shape).background(container, shape)
-            .border(1.dp, if (accent) colors.primary else colors.primary.copy(alpha = 0.6f), shape)
+            .border(1.dp, colors.primary.copy(alpha = 0.6f), shape)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -184,4 +158,3 @@ private fun BrowseRow(row: HomeRow, sizes: BigHomeSizes) {
 }
 
 private const val SPOTLIGHT_SHOWS = 5
-private const val GLASS_ALPHA = 0.45f

@@ -76,6 +76,7 @@ import ani.dantotsu.ui.components.RailState
 import ani.dantotsu.ui.components.RailTab
 import ani.dantotsu.ui.components.createFloatingBottomBar
 import ani.dantotsu.ui.components.railContentStart
+import ani.dantotsu.home.openPageSearch
 import ani.dantotsu.ui.tv.RailFocus
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.tv.keepFocusOnCurrentPage
@@ -318,6 +319,7 @@ class MainActivity : AppCompatActivity() {
                 navbar.removeTabAt(0)
             }
             val tabs = mainTabs(isMangaBaka)
+            tabIds = tabs.map { it.second }
             navbar.addTabs(tabs.map { (tab, id) -> navbar.createTab(tab.icon, tab.label, id) })
             binding.tabs = tabs.map { it.first }
             navbar.tag = isMangaBaka
@@ -328,6 +330,11 @@ class MainActivity : AppCompatActivity() {
         }
         attachNavbarTabListener(navbar, binding.viewpager)
     }
+
+    private var tabIds: List<Int> = emptyList()
+
+    /** The open tab's id, so the side menu's Search and profile act for that page. */
+    private val currentTabId get() = tabIds.getOrNull(binding.selectedTab) ?: R.id.home
 
     /** The three tabs of the main screen, shared by the bottom bar and the side menu. */
     private fun mainTabs(isMangaBaka: Boolean): List<Pair<RailTab, Int>> = if (isMangaBaka) {
@@ -559,10 +566,21 @@ class MainActivity : AppCompatActivity() {
             MediaServiceType.select(MediaServiceType.ANILIST)
             serviceChanged()
         },
-        onSearch = { SearchBottomSheet.newInstance().show(supportFragmentManager, "search") },
+        // the big-screen pages have no header of their own, so the menu opens the open page's search and settings
+        onSearch = {
+            when (currentTabId) {
+                R.id.anime -> openPageSearch(this, isAnime = true)
+                R.id.manga -> openPageSearch(this, isAnime = false)
+                else -> SearchBottomSheet.newInstance().show(supportFragmentManager, "search")
+            }
+        },
         onProfile = {
-            SettingsDialogFragment.newInstance(SettingsDialogFragment.Companion.PageType.HOME)
-                .show(supportFragmentManager, "dialog")
+            val page = when (currentTabId) {
+                R.id.anime -> SettingsDialogFragment.Companion.PageType.ANIME
+                R.id.manga -> SettingsDialogFragment.Companion.PageType.MANGA
+                else -> SettingsDialogFragment.Companion.PageType.HOME
+            }
+            SettingsDialogFragment.newInstance(page).show(supportFragmentManager, "dialog")
         },
         onSelectTab = { index ->
             binding.navbar.selectTabAt(index)

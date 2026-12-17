@@ -123,7 +123,7 @@ class MangaPageAdapter(
     private fun BigMangaHeader() {
         val context = LocalContext.current
         BigBrowseHeader(
-            header, isAnime = false,
+            header,
             reason = stringResource(if (isNovel) R.string.trending_novel else R.string.trending_manga),
             rows = listOf(trendingManga, trendingManhwa, novel, topRated, mostFav),
             shortcuts = {

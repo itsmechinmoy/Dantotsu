@@ -148,7 +148,7 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
     private fun BigAnimeHeader() {
         val context = LocalContext.current
         BigBrowseHeader(
-            header, isAnime = true, reason = stringResource(R.string.trending_anime),
+            header, reason = stringResource(R.string.trending_anime),
             rows = listOf(recently, movies, topRated, mostFav),
             shortcuts = {
                 listOf(R.string.previous_season, R.string.this_season, R.string.next_season).forEachIndexed { i, res ->
