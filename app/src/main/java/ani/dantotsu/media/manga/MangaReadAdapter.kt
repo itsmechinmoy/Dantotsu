@@ -114,7 +114,8 @@ class MangaReadAdapter(
 
         ui.showTorrent = false
         ui.showParty = false
-        ui.onNested = { showLayoutOptionsDialog(source) }
+        // read at tap time: the source picked after this bind, not the one it was bound with
+        ui.onNested = { showLayoutOptionsDialog(media.selected?.sourceIndex ?: source) }
 
         handleChapters()
     }
@@ -222,7 +223,9 @@ class MangaReadAdapter(
             fragment.onNotificationPressed(it, ui.sourceText)
         }
 
-        subscribeButton(false)
+        // A rebind recreates the button; keep the state the loaded list gave it, or a list that
+        // loaded before this bind would leave the bell disabled.
+        subscribe?.enabled(subscribeEnabled)
 
         ui.subscribeView.setOnLongClickListener {
             openSettings(fragment.requireContext(), CHANNEL_SUBSCRIPTION_CHECK)
@@ -316,7 +319,10 @@ class MangaReadAdapter(
         }
     }
 
+    private var subscribeEnabled = false
+
     fun subscribeButton(enabled: Boolean) {
+        subscribeEnabled = enabled
         subscribe?.enabled(enabled)
     }
 

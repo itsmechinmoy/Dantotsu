@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.size
 import ani.dantotsu.ui.theme.padding
 import android.content.Context
+import android.content.DialogInterface
 import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
@@ -81,6 +82,9 @@ class ImageViewDialog : ComposeBottomSheetFragment() {
     private var _image2: FileUrl? = null
 
     var onReloadPressed: ((ImageViewDialog) -> Unit)? = null
+
+    /** Runs when the sheet closes, however it was closed. */
+    var onDismissed: (() -> Unit)? = null
     var trans1: List<BitmapTransformation>? = null
     var trans2: List<BitmapTransformation>? = null
 
@@ -178,6 +182,11 @@ class ImageViewDialog : ComposeBottomSheetFragment() {
                 failed = true
             }
         }
+    }
+
+    override fun onDismiss(dialog: DialogInterface) {
+        super.onDismiss(dialog)
+        onDismissed?.invoke()
     }
 
     override fun onDestroyView() {

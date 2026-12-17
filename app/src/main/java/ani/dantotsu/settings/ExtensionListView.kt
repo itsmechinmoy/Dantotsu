@@ -20,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -75,7 +76,8 @@ class ExtensionListView(context: Context) {
                             Text(stringResource(R.string.update_all), fontFamily = PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                         }
                     }
-                    AndroidView({ recycler }, Modifier.weight(1f).fillMaxWidth())
+                    // Interop views are not clipped by their parent, so scrolled rows would draw over the button above.
+                    AndroidView({ recycler }, Modifier.weight(1f).fillMaxWidth().clipToBounds())
                 }
             }
         }

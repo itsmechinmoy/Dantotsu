@@ -20,6 +20,7 @@
     <item name="imgProgImageNoGestures" type="id" />
     <item name="imgProgProgress" type="id" />
     <item name="imgProgCover" type="id" />
+    <item name="imgProgRetry" type="id" />
     <item name="novelReaderFragmentContainer" type="id" />
     <item name="customSubtitleView" type="id" />
     <item name="exo_anime_title" type="id" />

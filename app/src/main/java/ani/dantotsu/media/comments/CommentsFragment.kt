@@ -941,6 +941,10 @@ class CommentsFragment : Fragment() {
         val imm = activity.getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
         imm.showSoftInput(activity.binding.commentInput, InputMethodManager.SHOW_IMPLICIT)
         interactionState = InteractionState.EDIT
+        // The same bar replies use, so the edit can be left at the comment box too.
+        activity.binding.commentReplyTo.text = getString(R.string.editing_comment)
+        activity.binding.commentReplyToCancel.setOnClickListener { resetOldState() }
+        activity.binding.commentReplyToContainer.visibility = View.VISIBLE
     }
 
     /**

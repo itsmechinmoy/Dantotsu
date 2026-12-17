@@ -29,6 +29,7 @@ import com.bumptech.glide.load.model.GlideUrl
 import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
 import ani.dantotsu.parsers.MangaImage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uy.kohesive.injekt.api.get
@@ -122,10 +123,50 @@ abstract class BaseImageAdapter(
         super.onViewRecycled(holder)
     }
 
+    private var recycler: RecyclerView? = null
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        super.onAttachedToRecyclerView(recyclerView)
+        recycler = recyclerView
+    }
+
     override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
         loadJobs.values.forEach { it.cancel() }
         loadJobs.clear()
+        recycler = null
         super.onDetachedFromRecyclerView(recyclerView)
+    }
+
+    /**
+     * Loads the page in [view], trying again before it gives up and offers tap-to-retry, so a
+     * request that fails or never answers does not leave the page spinning.
+     */
+    private fun startPageLoad(holder: RecyclerView.ViewHolder, position: Int, view: View) {
+        loadJobs.remove(holder)?.cancel()
+        val retry = view.findViewById<View>(R.id.imgProgRetry)
+        retry?.visibility = View.GONE
+        loadJobs[holder] = activity.lifecycleScope.launch {
+            repeat(PAGE_LOAD_ATTEMPTS) {
+                if (loadImage(position, view)) return@launch
+                if (!isActive) return@launch
+            }
+            view.findViewById<View>(R.id.imgProgProgress)?.visibility = View.GONE
+            retry?.apply {
+                visibility = View.VISIBLE
+                setOnClickListener { reloadPage(view) }
+            }
+        }
+    }
+
+    /**
+     * Loads the page in [view] again. With [onlyIfNotShown] it leaves a page that is already
+     * showing alone (used when the long-press sheet closes, which may just have loaded it).
+     */
+    fun reloadPage(view: View, onlyIfNotShown: Boolean = false) {
+        if (onlyIfNotShown && view.getTag(R.id.imgProgImageNoGestures) != null) return
+        val holder = recycler?.findContainingViewHolder(view) ?: return
+        val position = holder.bindingAdapterPosition.takeIf { it != RecyclerView.NO_POSITION } ?: return
+        startPageLoad(holder, position, view)
     }
 
     inner class TransitionViewHolder(
@@ -297,10 +338,11 @@ abstract class BaseImageAdapter(
                     is ReaderItem.DualPage -> Triple(targetItem.pageNumber - 1, targetItem.first, targetItem.second)
                     else -> return@OnLongClickListener false
                 }
-                activity.onImageLongClicked(pagePos.coerceAtLeast(0), img1, img2) { dialog ->
-                    activity.lifecycleScope.launch {
-                        loadImage(pos, view)
-                    }
+                activity.onImageLongClicked(
+                    pagePos.coerceAtLeast(0), img1, img2,
+                    onClosed = { reloadPage(view, onlyIfNotShown = true) },
+                ) { dialog ->
+                    reloadPage(view)
                     view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                     dialog.dismiss()
                 }
@@ -319,10 +361,8 @@ abstract class BaseImageAdapter(
                 setOnLongClickListener(onLongClick)
             }
         }
-        loadJobs.remove(holder)?.cancel()
         val targetPos = holder.bindingAdapterPosition.takeIf { it != RecyclerView.NO_POSITION } ?: position
-        val job = activity.lifecycleScope.launch { loadImage(targetPos, view) }
-        loadJobs[holder] = job
+        startPageLoad(holder, targetPos, view)
     }
 
     abstract fun isZoomed(): Boolean
@@ -333,6 +373,7 @@ abstract class BaseImageAdapter(
     companion object {
         const val VIEW_TYPE_IMAGE = 0
         const val VIEW_TYPE_TRANSITION = 1
+        private const val PAGE_LOAD_ATTEMPTS = 2
 
         suspend fun Context.loadBitmapOld(
             link: FileUrl,

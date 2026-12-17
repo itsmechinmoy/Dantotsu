@@ -411,6 +411,7 @@
     <string name="wrap_images">Wrap Images</string>
     <string name="wrap_images_info">Mostly useful for larger devices, removes space between images, if they exist.</string>
     <string name="reload">Reload</string>
+    <string name="tap_to_retry">Couldn\'t load this page. Tap to retry</string>
     <string name="share">Share</string>
     <string name="skip">Skip</string>
     <string name="other">Other</string>
@@ -976,6 +977,7 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="view_replies">View replies</string>
     <string name="view_replies_count">View %1$d replies</string>
     <string name="replying_to">Replying to %1$s</string>
+    <string name="editing_comment">Editing comment</string>
 
     <string name="delete_comment">Delete Comment</string>
     <string name="delete_comment_confirm">Are you sure you want to delete this comment?</string>
