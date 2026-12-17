@@ -147,7 +147,7 @@ private fun BrowseRow(row: HomeRow, sizes: BigHomeSizes) {
     val adapter = row.adapter
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            row.title, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+            row.title, color = MaterialTheme.colorScheme.onBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = sizes.start).clip(RoundedCornerShape(8.dp))
                 .clickable(enabled = adapter != null) {
                     MediaListViewActivity.passedMedia = ArrayList(row.media)

@@ -44,6 +44,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.foundation.border
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -105,7 +107,8 @@ fun BigHomeScreen(state: HomeScreenState) {
         if (layout == ScreenLayout.TV && picks.isNotEmpty()) runCatching { playFocus.requestFocus() }
     }
     val focusMemory = rememberFocusMemory()
-    CompositionLocalProvider(LocalFocusMemory provides focusMemory) {
+    // text and icons without their own colour follow the theme, not Compose's default black
+    CompositionLocalProvider(LocalFocusMemory provides focusMemory, LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sizes = bigHomeSizes(layout, maxHeight)
         // the trailer plays only for the spotlight, not behind the rows
@@ -224,11 +227,12 @@ private fun HomeTopBar(state: HomeScreenState, modifier: Modifier) {
 private fun SmallPill(label: String, onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Box(
-        Modifier.height(36.dp).clip(shape).background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f), shape)
+        Modifier.height(36.dp).clip(shape).background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f), shape)
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), shape)
             .clickable(onClick = onClick).padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        Text(label, color = MaterialTheme.colorScheme.onBackground, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -236,11 +240,12 @@ private fun SmallPill(label: String, onClick: () -> Unit) {
 private fun RoundIconButton(icon: Int, label: String, onClick: () -> Unit) {
     Box(
         Modifier.size(36.dp).clip(CircleShape)
-            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.14f), CircleShape)
+            .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f), CircleShape)
+            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f), CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), label, modifier = Modifier.size(20.dp))
+        Icon(painterResource(icon), label, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onBackground)
     }
 }
 
@@ -252,7 +257,7 @@ private fun BigMediaRow(row: HomeMediaRow, sizes: BigHomeSizes, onRest: (Media) 
     val media = row.media.orEmpty().toList()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            row.title,
+            row.title, color = MaterialTheme.colorScheme.onBackground,
             fontSize = 18.sp, fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = sizes.start)
                 .clip(RoundedCornerShape(8.dp))
