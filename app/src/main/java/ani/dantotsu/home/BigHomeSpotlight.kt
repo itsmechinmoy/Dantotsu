@@ -3,6 +3,12 @@ package ani.dantotsu.home
 import android.content.Context
 import android.content.Intent
 import android.widget.ImageView
+import android.view.View
+import android.webkit.WebView
+import android.widget.ImageButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.viewinterop.AndroidView
+import ani.dantotsu.media.TrailerBannerHelper
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -74,13 +80,15 @@ fun openMedia(context: Context, media: Media, fromContinue: Boolean = false) {
  * further by [dim] once the user is browsing the rows.
  */
 @Composable
-fun HomeBackdrop(art: String?, dim: Float) {
+fun HomeBackdrop(art: String?, dim: Float, trailer: String? = null) {
     val background = MaterialTheme.colorScheme.background
     val extra by animateFloatAsState(dim, tween(BACKDROP_MILLIS), label = "dim")
+    var trailerShowing by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize().background(background)) {
         Crossfade(art, animationSpec = tween(BACKDROP_MILLIS), label = "art") { url ->
-            if (url != null) NetworkImage(url, Modifier.fillMaxSize(), ImageView.ScaleType.CENTER_CROP)
+            if (url != null && !trailerShowing) NetworkImage(url, Modifier.fillMaxSize(), ImageView.ScaleType.CENTER_CROP)
         }
+        SpotlightTrailer(trailer) { trailerShowing = it }
         Box(
             Modifier.fillMaxSize().background(
                 Brush.horizontalGradient(
@@ -104,6 +112,51 @@ fun HomeBackdrop(art: String?, dim: Float) {
         )
         Box(Modifier.fillMaxSize().background(background.copy(alpha = extra * DIM_ALPHA)))
     }
+}
+
+/**
+ * The spotlight show's trailer behind the art, muted, when the Trailer banner setting is on, as the
+ * details page plays it. The art stays until the video is ready and comes back if it fails.
+ */
+@Composable
+private fun SpotlightTrailer(trailer: String?, onShowing: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val enabled = remember {
+        PrefManager.getVal<Boolean>(PrefName.TrailerBanner) && !PrefManager.getVal<Boolean>(PrefName.OfflineMode)
+    }
+    if (!enabled || trailer.isNullOrBlank() || !ani.dantotsu.isOnline(context)) {
+        LaunchedEffect(Unit) { onShowing(false) }
+        return
+    }
+    val views = remember { TrailerViews(context) }
+    val helper = remember {
+        TrailerBannerHelper(
+            webView = views.web, controlsContainer = views.controls,
+            playPauseButton = views.playPause, muteButton = views.mute,
+            onFallbackToImageBanner = { onShowing(false) },
+            onTrailerReadyUi = { onShowing(true) },
+        )
+    }
+    LaunchedEffect(trailer) { helper.loadTrailer(trailer) }
+    DisposableEffect(Unit) {
+        onDispose {
+            onShowing(false)
+            helper.release()
+        }
+    }
+    // the WebView can't take remote focus: the spotlight's buttons keep it
+    AndroidView({ views.web }, Modifier.fillMaxSize())
+}
+
+/** The views the trailer helper drives; the controls stay hidden, the trailer is muted scenery. */
+private class TrailerViews(context: Context) {
+    val web = WebView(context).apply {
+        isFocusable = false
+        isFocusableInTouchMode = false
+    }
+    val controls = View(context).apply { visibility = View.GONE }
+    val playPause = ImageButton(context)
+    val mute = ImageButton(context)
 }
 
 /**

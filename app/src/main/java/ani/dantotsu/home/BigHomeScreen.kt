@@ -1,5 +1,9 @@
 package ani.dantotsu.home
 
+import androidx.compose.runtime.CompositionLocalProvider
+import ani.dantotsu.ui.tv.LocalFocusMemory
+import ani.dantotsu.ui.tv.rememberFocusMemory
+import ani.dantotsu.ui.tv.rememberedFocus
 import android.content.Intent
 import android.widget.ImageView
 import androidx.compose.animation.core.animateFloatAsState
@@ -99,9 +103,13 @@ fun BigHomeScreen(state: HomeScreenState) {
         // a TV starts on the spotlight's main button, so OK plays straight away
         if (layout == ScreenLayout.TV && picks.isNotEmpty()) runCatching { playFocus.requestFocus() }
     }
+    val focusMemory = rememberFocusMemory()
+    CompositionLocalProvider(LocalFocusMemory provides focusMemory) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val sizes = bigHomeSizes(layout, maxHeight)
-        HomeBackdrop(art?.banner ?: art?.cover, if (browsing) 1f else 0f)
+        // the trailer plays only for the spotlight, not behind the rows
+        val trailer = if (browsing) null else picks.getOrNull(shown)?.media?.trailer
+        HomeBackdrop(art?.banner ?: art?.cover, if (browsing) 1f else 0f, trailer)
         LazyColumn(
             state = list,
             modifier = Modifier.fillMaxSize(),
@@ -113,6 +121,7 @@ fun BigHomeScreen(state: HomeScreenState) {
             }
             homeSections(state, sizes) { rested = it }
         }
+    }
     }
 }
 
@@ -270,20 +279,22 @@ private fun CardRow(row: HomeMediaRow, media: List<Media>, sizes: BigHomeSizes, 
         contentPadding = PaddingValues(start = sizes.start, end = sizes.end, top = 6.dp, bottom = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
     ) {
-        itemsIndexed(media, key = { index, _ -> keys[index] }) { _, item -> WideCard(item, sizes, onRest) }
+        itemsIndexed(media, key = { index, _ -> keys[index] }) { index, item ->
+            WideCard(item, sizes, onRest, Modifier.rememberedFocus(row.title to keys[index]))
+        }
     }
 }
 
 /** A show as a wide card: its banner, title, and how far the user is or what it is. */
 @Composable
-private fun WideCard(media: Media, sizes: BigHomeSizes, onRest: (Media) -> Unit) {
+private fun WideCard(media: Media, sizes: BigHomeSizes, onRest: (Media) -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (focused) sizes.focusScale else 1f, label = "cardScale")
     val shape = RoundedCornerShape(10.dp)
     Box(
-        Modifier.size(sizes.cardWidth, sizes.cardHeight)
+        modifier.size(sizes.cardWidth, sizes.cardHeight)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceVariant, shape)
