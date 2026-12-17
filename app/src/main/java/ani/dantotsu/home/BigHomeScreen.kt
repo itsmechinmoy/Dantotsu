@@ -80,7 +80,7 @@ class BigHomeSizes(
 // TV sizes follow Saikou Neo's 960 x 540 dp design with 196 x 110 dp cards. The spotlight takes about half the
 // height, as Netflix's does, so the first row is on screen; a TV keeps a little more for its ~320 dp of text and buttons.
 internal fun bigHomeSizes(layout: ScreenLayout, height: Dp) = if (layout == ScreenLayout.TV) {
-    BigHomeSizes(24.dp, 48.dp, 196.dp, 110.dp, height * 0.6f, 1.05f)
+    BigHomeSizes(24.dp, 48.dp, 196.dp, 110.dp, height * 0.62f, 1.05f)
 } else {
     BigHomeSizes(32.dp, 32.dp, 236.dp, 133.dp, height * 0.5f, 1f)
 }

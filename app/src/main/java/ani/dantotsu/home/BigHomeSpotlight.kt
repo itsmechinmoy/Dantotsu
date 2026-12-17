@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -175,7 +176,7 @@ fun Spotlight(
 ) {
     val pick = picks.getOrNull(shown) ?: return
     val context = LocalContext.current
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.Bottom)) {
         Text(
             pick.reason.uppercase(),
             color = MaterialTheme.colorScheme.primary,
@@ -207,7 +208,10 @@ fun Spotlight(
                 openMedia(context, pick.media)
             }
         }
-        if (picks.size > 1) SpotlightDots(picks.size, shown, onShow)
+        // centred under the spotlight, like a pager's dots
+        if (picks.size > 1) {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SpotlightDots(picks.size, shown, onShow) }
+        }
     }
 }
 
@@ -260,7 +264,7 @@ fun PillButton(label: String, icon: Int, primary: Boolean, modifier: Modifier = 
 @Composable
 private fun SpotlightDots(count: Int, shown: Int, onShow: (Int) -> Unit) {
     Row(
-        Modifier.padding(top = 18.dp).heightIn(min = 24.dp),
+        Modifier.padding(top = 6.dp).heightIn(min = 24.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -303,7 +307,7 @@ fun metaLine(context: Context, media: Media): String = listOfNotNull(
 private val SynopsisWidth = 380.dp
 private val LogoHeight = 80.dp
 private val LogoWidth = 360.dp
-private val BigLogoHeight = 112.dp
+private val BigLogoHeight = 96.dp
 private val BigLogoWidth = 440.dp
 private const val GENRES_SHOWN = 3
 private val ButtonHeight = 44.dp

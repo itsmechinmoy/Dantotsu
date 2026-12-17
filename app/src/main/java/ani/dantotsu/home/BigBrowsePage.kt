@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -79,6 +82,12 @@ internal fun BigBrowseHeader(
             // the art sits on the end side and fades into the page under the text, as Disney+ and Netflix place it
             Box(Modifier.fillMaxHeight().fillMaxWidth(ART_WIDTH).align(Alignment.TopEnd)) {
                 HomeBackdrop(art?.banner ?: art?.cover, 0f, art?.trailer)
+                // fade the art's start edge fully into the page, so it has no hard line
+                Box(
+                    Modifier.fillMaxSize().background(
+                        Brush.horizontalGradient(0f to MaterialTheme.colorScheme.background, EDGE_FADE to Color.Transparent),
+                    ),
+                )
             }
             Spotlight(
                 picks, shown.coerceAtMost((picks.size - 1).coerceAtLeast(0)), { shown = it }, playFocus,
@@ -163,3 +172,4 @@ private fun BrowseRow(row: HomeRow, sizes: BigHomeSizes) {
 
 private const val SPOTLIGHT_SHOWS = 5
 private const val ART_WIDTH = 0.72f
+private const val EDGE_FADE = 0.3f
