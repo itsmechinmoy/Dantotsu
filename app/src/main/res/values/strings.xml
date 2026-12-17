@@ -1740,6 +1740,7 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="login_token_sign_in">Sign in</string>
     <string name="login_token_checking">Checking…</string>
     <string name="login_token_invalid">AniList did not accept this token</string>
+    <string name="login_token_cut">This token was cut short (it has \u2026 in it). Copy the whole address again</string>
     <string name="login_token_welcome">Signed in as %1$s</string>
     <string name="remote_account_send">Send sign-ins to the TV</string>
     <string name="remote_account_none">This phone is not signed in to any tracker</string>

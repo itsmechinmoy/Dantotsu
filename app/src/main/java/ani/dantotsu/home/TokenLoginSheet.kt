@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,19 +51,20 @@ class TokenLoginSheet : ComposeBottomSheetFragment() {
     override fun Content() {
         var input by rememberSaveable { mutableStateOf("") }
         var checking by rememberSaveable { mutableStateOf(false) }
-        var error by rememberSaveable { mutableStateOf(false) }
+        // the message under the field, or 0 when there is none
+        var error by rememberSaveable { mutableIntStateOf(0) }
         val scope = rememberCoroutineScope()
         val editState = rememberTvEditState()
         val submit: () -> Unit = {
             val token = AnilistTokenLogin.parse(input)
             if (token == null) {
-                error = true
+                error = if (AnilistTokenLogin.isCutOff(input)) R.string.login_token_cut else R.string.login_token_invalid
             } else if (!checking) {
                 checking = true
                 scope.launch {
                     val name = AnilistTokenLogin.viewerName(token)
                     checking = false
-                    error = name == null
+                    error = if (name == null) R.string.login_token_invalid else 0
                     if (name != null) signIn(token, name)
                 }
             }
@@ -81,13 +83,13 @@ class TokenLoginSheet : ComposeBottomSheetFragment() {
             }
             OutlinedTextField(
                 value = input,
-                onValueChange = { input = it; error = false },
+                onValueChange = { input = it; error = 0 },
                 readOnly = editState.readOnly,
                 singleLine = true,
                 label = { Text(stringResource(R.string.login_token_hint)) },
-                isError = error,
-                supportingText = if (error) {
-                    { Text(stringResource(R.string.login_token_invalid)) }
+                isError = error != 0,
+                supportingText = if (error != 0) {
+                    { Text(stringResource(error)) }
                 } else null,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
