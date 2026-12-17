@@ -20,11 +20,16 @@ import ani.dantotsu.settings.saving.PrefName
 import com.bumptech.glide.load.resource.bitmap.BitmapTransformation
 import com.davemorrissey.labs.subscaleview.ImageSource
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+
+private const val PAGE_TIMEOUT_MS = 20_000L
 
 open class ImageAdapter(
     activity: MangaReaderActivity,
@@ -99,6 +104,18 @@ open class ImageAdapter(
         return activity.loadBitmap(link, transforms)
     }
 
+    /**
+     * The fetch blocks inside Glide or the extension and does not notice cancellation, so it is
+     * awaited from outside: a request that never answers gives up instead of spinning forever.
+     */
+    private suspend fun loadBitmapOrTimeout(position: Int, parent: View): Bitmap? {
+        val load = activity.lifecycleScope.async { loadBitmap(position, parent) }
+        return withTimeoutOrNull(PAGE_TIMEOUT_MS) { load.await() } ?: run {
+            load.cancel()
+            null
+        }
+    }
+
     override suspend fun loadImage(position: Int, parent: View): Boolean {
         val imageView = parent.findViewById<SubsamplingScaleImageView>(R.id.imgProgImageNoGestures)
             ?: return false
@@ -109,10 +126,10 @@ open class ImageAdapter(
         imageView.visibility = View.GONE
         progress.visibility = View.VISIBLE
 
-        var bitmap = loadBitmap(position, parent)
+        var bitmap = loadBitmapOrTimeout(position, parent)
         if (bitmap == null) {
             delay(350)
-            bitmap = loadBitmap(position, parent)
+            bitmap = loadBitmapOrTimeout(position, parent)
         }
         if (bitmap == null) {
             return false

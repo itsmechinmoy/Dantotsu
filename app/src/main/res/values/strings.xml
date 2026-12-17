@@ -411,6 +411,7 @@
     <string name="wrap_images">Wrap Images</string>
     <string name="wrap_images_info">Mostly useful for larger devices, removes space between images, if they exist.</string>
     <string name="reload">Reload</string>
+    <string name="tap_to_retry">Couldn\'t load this page. Tap to retry</string>
     <string name="share">Share</string>
     <string name="skip">Skip</string>
     <string name="other">Other</string>

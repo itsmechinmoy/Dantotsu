@@ -934,10 +934,9 @@ class MangaReaderActivity : AppCompatActivity() {
         val child = binding.mangaReaderRecycler.findChildViewUnder(e.x, e.y) ?: return false
         val frameLayout = child as? GestureFrameLayout ?: return false
         val pos = binding.mangaReaderRecycler.getChildAdapterPosition(child)
+        val onClosed: () -> Unit = { imageAdapter?.reloadPage(frameLayout, onlyIfNotShown = true) }
         val callback: (ImageViewDialog) -> Unit = { dialog ->
-            lifecycleScope.launch {
-                imageAdapter?.loadImage(pos, frameLayout)
-            }
+            imageAdapter?.reloadPage(frameLayout)
             binding.mangaReaderRecycler.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             dialog.dismiss()
         }
@@ -946,18 +945,19 @@ class MangaReaderActivity : AppCompatActivity() {
                 val pagePos = (item.pageNumber - 1).coerceAtLeast(0)
                 val nextPage = item.second
                 if (defaultSettings.direction != LEFT_TO_RIGHT && nextPage != null)
-                    onImageLongClicked(pagePos, nextPage, item.first, callback)
+                    onImageLongClicked(pagePos, nextPage, item.first, onClosed, callback)
                 else
-                    onImageLongClicked(pagePos, item.first, nextPage, callback)
+                    onImageLongClicked(pagePos, item.first, nextPage, onClosed, callback)
             }
             is ReaderItem.Page -> onImageLongClicked(
                 (item.pageNumber - 1).coerceAtLeast(0),
                 item.image,
                 null,
+                onClosed,
                 callback
             )
             else -> chapImages?.getOrNull(pos)?.let {
-                onImageLongClicked(pos, it, null, callback)
+                onImageLongClicked(pos, it, null, onClosed, callback)
             } ?: false
         }
     }
@@ -1759,6 +1759,7 @@ class MangaReaderActivity : AppCompatActivity() {
         pos: Int,
         img1: MangaImage,
         img2: MangaImage?,
+        onClosed: (() -> Unit)? = null,
         callback: ((ImageViewDialog) -> Unit)? = null
     ): Boolean {
         if (!defaultSettings.longClickImage) return false
@@ -1787,6 +1788,7 @@ class MangaReaderActivity : AppCompatActivity() {
             trans1 = transforms1.ifEmpty { null }
             trans2 = transforms2.ifEmpty { null }
             onReloadPressed = callback
+            onDismissed = onClosed
             show(supportFragmentManager, "image")
         }
         return true
