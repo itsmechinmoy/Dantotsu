@@ -217,6 +217,8 @@ class MangaReaderViews(private val context: Context) {
         stepSize = 1f
         valueFrom = 1f
         valueTo = 100f
+        // the default value is 0, below valueFrom; a reader whose pages never load would crash on layout
+        value = 1f
         labelBehavior = LabelFormatter.LABEL_FLOATING
         thumbRadius = dp(8)
         trackHeight = dp(2)
