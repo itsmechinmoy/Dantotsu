@@ -190,7 +190,10 @@ fun Spotlight(
             )
         }
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton(playLabel(pick.media), R.drawable.ic_round_play_arrow_24, primary = true,
+            PillButton(
+                playLabel(pick.media),
+                if (pick.media.anime != null) R.drawable.ic_round_play_arrow_24 else R.drawable.ic_round_import_contacts_24,
+                primary = true,
                 modifier = Modifier.focusRequester(playFocus)) { openMedia(context, pick.media, fromContinue = true) }
             PillButton(stringResource(R.string.details), R.drawable.ic_round_info_24, primary = false) {
                 openMedia(context, pick.media)
@@ -265,7 +268,14 @@ private fun SpotlightDots(count: Int, shown: Int, onShow: (Int) -> Unit) {
 @Composable
 private fun playLabel(media: Media): String {
     val progress = media.userProgress ?: 0
-    return if (progress > 0) stringResource(R.string.spotlight_resume, progress + 1) else stringResource(R.string.play)
+    // manga and novels are read, so they get chapters and "Read" rather than episodes and "Play"
+    val anime = media.anime != null
+    return when {
+        progress > 0 && anime -> stringResource(R.string.spotlight_resume, progress + 1)
+        progress > 0 -> stringResource(R.string.spotlight_resume_chapter, progress + 1)
+        anime -> stringResource(R.string.play)
+        else -> stringResource(R.string.read)
+    }
 }
 
 /** "★ 8.0 · TV · 2011 · 25 eps", leaving out whatever isn't known. */
