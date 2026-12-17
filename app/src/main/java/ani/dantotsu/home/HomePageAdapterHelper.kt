@@ -1,6 +1,9 @@
 package ani.dantotsu.home
 
 import android.content.Context
+import ani.dantotsu.ui.adaptive.screenLayout
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ConcatAdapter
 import android.content.Intent
 import android.view.View
 import android.view.animation.LayoutAnimationController
@@ -31,6 +34,27 @@ import ani.dantotsu.toast
 import com.bumptech.glide.Glide
 
 object HomePageAdapterHelper {
+    /**
+     * The Anime and Manga tabs: the header across the top, then the popular list. On TVs and tablets
+     * that list is a grid of wide cards instead of one card per line, so a wide screen is filled.
+     */
+    fun pageLayout(context: Context, adapter: ConcatAdapter): LinearLayoutManager {
+        if (!context.screenLayout().isBigScreen) return LinearLayoutManager(context)
+        val widthDp = context.resources.configuration.screenWidthDp
+        val columns = (widthDp / BIG_CARD_WIDTH_DP).coerceAtLeast(2)
+        return GridLayoutManager(context, columns).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                // the first adapter is the header and the last the loading row; both take the whole width
+                override fun getSpanSize(position: Int): Int {
+                    val last = adapter.itemCount - 1
+                    return if (position == 0 || position == last) columns else 1
+                }
+            }
+        }
+    }
+
+    private const val BIG_CARD_WIDTH_DP = 400
+
 
     fun handlePopularResults(
         it: AniMangaSearchResults,

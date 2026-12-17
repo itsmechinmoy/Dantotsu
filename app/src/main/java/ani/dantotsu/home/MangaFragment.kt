@@ -162,9 +162,9 @@ class MangaFragment : Fragment() {
         }
         val popularAdaptor = MediaAdaptor(1, model.aniMangaSearchResults.results, requireActivity())
         val progressAdaptor = ProgressAdapter(searched = model.searched)
-        binding.recycler.adapter =
-            ConcatAdapter(mangaPageAdapter, popularAdaptor, progressAdaptor)
-        val layout = LinearLayoutManager(requireContext())
+        val adapter = ConcatAdapter(mangaPageAdapter, popularAdaptor, progressAdaptor)
+        binding.recycler.adapter = adapter
+        val layout = HomePageAdapterHelper.pageLayout(requireContext(), adapter)
         binding.recycler.layoutManager = layout
         ani.dantotsu.util.BounceEffect.apply(binding.recycler)
 
