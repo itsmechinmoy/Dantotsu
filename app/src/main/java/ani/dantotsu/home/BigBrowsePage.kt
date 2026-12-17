@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -75,7 +76,10 @@ internal fun BigBrowseHeader(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         Box(Modifier.fillMaxWidth().height(sizes.spotlight)) {
             val art = picks.getOrNull(shown)?.media
-            HomeBackdrop(art?.banner ?: art?.cover, 0f, art?.trailer)
+            // the art sits on the end side and fades into the page under the text, as Disney+ and Netflix place it
+            Box(Modifier.fillMaxHeight().fillMaxWidth(ART_WIDTH).align(Alignment.TopEnd)) {
+                HomeBackdrop(art?.banner ?: art?.cover, 0f, art?.trailer)
+            }
             Spotlight(
                 picks, shown.coerceAtMost((picks.size - 1).coerceAtLeast(0)), { shown = it }, playFocus,
                 Modifier.align(Alignment.BottomStart).padding(start = sizes.start, bottom = 8.dp, end = sizes.end),
@@ -158,3 +162,4 @@ private fun BrowseRow(row: HomeRow, sizes: BigHomeSizes) {
 }
 
 private const val SPOTLIGHT_SHOWS = 5
+private const val ART_WIDTH = 0.72f

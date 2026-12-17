@@ -58,6 +58,8 @@ import ani.dantotsu.media.Media
 import ani.dantotsu.media.MediaDetailsActivity
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.ui.adaptive.LocalScreenLayout
+import ani.dantotsu.ui.adaptive.ScreenLayout
 import ani.dantotsu.ui.components.NetworkImage
 import java.io.Serializable
 
@@ -189,6 +191,12 @@ fun Spotlight(
                 modifier = Modifier.widthIn(max = SynopsisWidth),
             )
         }
+        if (pick.media.genres.isNotEmpty()) {
+            Text(
+                pick.media.genres.take(GENRES_SHOWN).joinToString("  |  "),
+                color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            )
+        }
         Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PillButton(
                 playLabel(pick.media),
@@ -213,7 +221,13 @@ private fun SpotlightTitle(media: Media) {
     }
     val url = logo
     if (wantsLogo && url != null) {
-        NetworkImage(url, Modifier.height(LogoHeight).widthIn(max = LogoWidth), ImageView.ScaleType.FIT_START)
+        // a tablet has the room for a bigger logo; a TV's spotlight is shorter in dp
+        val tv = LocalScreenLayout.current == ScreenLayout.TV
+        NetworkImage(
+            url,
+            Modifier.height(if (tv) LogoHeight else BigLogoHeight).widthIn(max = if (tv) LogoWidth else BigLogoWidth),
+            ImageView.ScaleType.FIT_START,
+        )
     } else {
         Text(
             media.userPreferredName,
@@ -289,6 +303,9 @@ fun metaLine(context: Context, media: Media): String = listOfNotNull(
 private val SynopsisWidth = 380.dp
 private val LogoHeight = 80.dp
 private val LogoWidth = 360.dp
+private val BigLogoHeight = 112.dp
+private val BigLogoWidth = 440.dp
+private const val GENRES_SHOWN = 3
 private val ButtonHeight = 44.dp
 private const val BACKDROP_MILLIS = 400
 private const val DIM_ALPHA = 0.55f
