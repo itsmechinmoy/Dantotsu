@@ -1719,4 +1719,9 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="remote_phone_connected">%1$s connected as a remote</string>
     <string name="shortcut_remote">TV remote</string>
     <string name="shortcut_remote_desc">Open TV remote</string>
+    <string name="layout_mode">Screen layout</string>
+    <string name="layout_mode_auto">Auto</string>
+    <string name="layout_mode_phone">Phone</string>
+    <string name="layout_mode_tablet">Tablet</string>
+    <string name="layout_mode_tv">TV</string>
 </resources>
