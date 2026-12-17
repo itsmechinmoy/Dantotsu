@@ -405,15 +405,32 @@ class CommentItem(
         }
     }
 
+    /** Offers Edit next to Delete on the user's own comment, since an edit often makes deleting unnecessary. */
     private fun confirmDelete() {
-        dialogBuilder(getAppString(R.string.delete_comment), getAppString(R.string.delete_comment_confirm)) {
-            CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
-                if (CommentsAPI.deleteComment(comment.commentId)) {
-                    snackString(R.string.comment_deleted)
-                    parentSection.remove(this@CommentItem)
-                }
+        commentsFragment.activity.customAlertDialog().apply {
+            setTitle(getAppString(R.string.delete_comment))
+            setMessage(getAppString(R.string.delete_comment_confirm))
+            setPosButton(getAppString(R.string.delete)) { deleteComment() }
+            if (CommentsAPI.userId == comment.userId) {
+                setNeutralButton(getAppString(R.string.edit)) { startEditing() }
+            }
+            setNegButton(R.string.cancel) {}
+        }.show()
+    }
+
+    private fun deleteComment() {
+        CoroutineScope(Dispatchers.Main + SupervisorJob()).launch {
+            if (CommentsAPI.deleteComment(comment.commentId)) {
+                snackString(R.string.comment_deleted)
+                parentSection.remove(this@CommentItem)
             }
         }
+    }
+
+    private fun startEditing() {
+        if (isEditing) return
+        editing(true)
+        commentsFragment.editCallback(this)
     }
 
     private fun confirmBan() {
