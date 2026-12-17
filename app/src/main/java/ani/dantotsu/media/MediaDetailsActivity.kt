@@ -19,6 +19,8 @@ import android.widget.ImageView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.core.content.ContextCompat
 import androidx.core.text.bold
@@ -1290,8 +1292,18 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     private var mMaxScrollSize = 0
     private var screenWidth: Float = 0f
 
+    /**
+     * Whether the header is fully open. On big screens the source list's pull-to-refresh waits for
+     * this, so dragging down first opens the header instead of reloading the episodes.
+     */
+    var headerOpen by androidx.compose.runtime.mutableStateOf(true)
+        private set
+
+    fun openHeader() = binding.mediaAppBar.setExpanded(true, true)
+
     override fun onOffsetChanged(appBar: AppBarLayout, i: Int) {
         if (!::binding.isInitialized) return
+        if (binding.bigScreen) headerOpen = i == 0
         if (compactPlayerActive) {
             binding.mediaCover.isVisible = false
             binding.mediaBanner.isVisible = false
