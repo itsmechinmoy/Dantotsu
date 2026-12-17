@@ -225,8 +225,22 @@
             android:parentActivityName=".MainActivity" />
         <activity
             android:name=".connections.remote.PhoneRemoteActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
             android:parentActivityName=".settings.SettingsCommonActivity"
-            android:windowSoftInputMode="adjustResize|stateHidden" />
+            android:windowSoftInputMode="adjustResize|stateHidden">
+            <!-- a TV's sign-in QR code: the phone's camera opens the remote connected to that TV -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="pair"
+                    android:scheme="dantotsu" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".settings.SettingsExtensionsActivity"
             android:parentActivityName=".MainActivity"

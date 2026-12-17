@@ -28,16 +28,9 @@ object MAL {
     var chaptersRead: Int? = null
 
     fun loginIntent(context: Context) {
-        val codeVerifierBytes = ByteArray(96)
-        SecureRandom().nextBytes(codeVerifierBytes)
-        val codeChallenge = Base64.encodeToString(codeVerifierBytes, Base64.DEFAULT).trimEnd('=')
-            .replace("+", "-")
-            .replace("/", "_")
-            .replace("\n", "")
-
+        val codeChallenge = newCodeVerifier()
         PrefManager.setVal(PrefName.MALCodeChallenge, codeChallenge)
-        val request =
-            "https://myanimelist.net/v1/oauth2/authorize?response_type=code&client_id=$clientId&code_challenge=$codeChallenge"
+        val request = authorizeUrl(codeChallenge)
         try {
             CustomTabsIntent.Builder().build().launchUrl(
                 context,
@@ -47,6 +40,21 @@ object MAL {
             openLinkInBrowser(request)
         }
     }
+
+    /** A PKCE verifier; MAL takes it as the challenge too (the plain method). */
+    fun newCodeVerifier(): String {
+        val codeVerifierBytes = ByteArray(96)
+        SecureRandom().nextBytes(codeVerifierBytes)
+        return Base64.encodeToString(codeVerifierBytes, Base64.DEFAULT).trimEnd('=')
+            .replace("+", "-")
+            .replace("/", "_")
+            .replace("\n", "")
+    }
+
+    /** [state] comes back with the code; a TV uses it to recognise the sign-in a phone did for it. */
+    fun authorizeUrl(codeChallenge: String, state: String? = null): String =
+        "https://myanimelist.net/v1/oauth2/authorize?response_type=code&client_id=$clientId&code_challenge=$codeChallenge" +
+            (state?.let { "&state=$it" } ?: "")
 
     private suspend fun refreshToken(): ResponseToken? {
         return tryWithSuspend {

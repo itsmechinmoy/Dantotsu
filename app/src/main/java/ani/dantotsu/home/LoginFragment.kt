@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.painterResource
@@ -45,6 +47,7 @@ import ani.dantotsu.settings.saving.internal.PreferencePackager
 import ani.dantotsu.toast
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.ui.tv.isTelevision
 import ani.dantotsu.util.Logger
 import ani.dantotsu.util.TextBoxState
 import ani.dantotsu.util.customAlertDialog
@@ -111,13 +114,26 @@ class LoginFragment : Fragment() {
 
     @Composable
     private fun LoginScreen() {
+        if (!LocalContext.current.isTelevision()) {
+            LoginColumn(Modifier.fillMaxSize())
+            return
+        }
+        // a TV also offers signing in from a phone, beside the usual buttons
+        Row(Modifier.fillMaxSize().padding(horizontal = 58.dp), verticalAlignment = Alignment.CenterVertically) {
+            LoginColumn(Modifier.weight(1f).fillMaxHeight())
+            TvPhoneSignIn()
+        }
+    }
+
+    @Composable
+    private fun LoginColumn(modifier: Modifier) {
         val icon = when (ani.dantotsu.connections.MediaServiceType.current()) {
             ani.dantotsu.connections.MediaServiceType.MAL -> R.drawable.ic_myanimelist
             ani.dantotsu.connections.MediaServiceType.MANGABAKA -> R.drawable.ic_mangabaka
             ani.dantotsu.connections.MediaServiceType.COMICK -> R.drawable.ic_comick
             ani.dantotsu.connections.MediaServiceType.ANILIST -> R.drawable.ic_anilist
         }
-        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text(
                 stringResource(R.string.app_name), color = MaterialTheme.colorScheme.primary,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Thin, fontSize = 64.sp),

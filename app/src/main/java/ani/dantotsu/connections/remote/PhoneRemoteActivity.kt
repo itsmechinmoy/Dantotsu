@@ -1,10 +1,12 @@
 package ani.dantotsu.connections.remote
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,10 +55,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
 import ani.dantotsu.initActivity
+import ani.dantotsu.openLinkInBrowser
+import ani.dantotsu.snackString
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.ui.components.ScreenTopBar
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.util.customAlertDialog
+import androidx.core.net.toUri
 
 /** The phone as a remote for Dantotsu on a TV. */
 class PhoneRemoteActivity : AppCompatActivity() {
@@ -65,6 +72,7 @@ class PhoneRemoteActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
+        if (savedInstanceState == null) connectFromLink(intent)
         setContent {
             DantotsuTheme {
                 Column(
@@ -85,6 +93,59 @@ class PhoneRemoteActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        connectFromLink(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // back from MAL's page, where the person signed the TV in
+        model.sendMalCode()
+    }
+
+    /** A TV's QR code opens dantotsu://pair?host=…&port=…&name=…, which connects straight to it. */
+    private fun connectFromLink(intent: Intent?) {
+        val link = intent?.data?.takeIf { it.scheme == "dantotsu" && it.host == "pair" } ?: return
+        val host = link.getQueryParameter("host")?.takeIf { it.isNotBlank() } ?: return
+        val port = link.getQueryParameter("port")?.toIntOrNull() ?: RemoteReceiver.PORT
+        model.connect(link.getQueryParameter("name") ?: host, host, port)
+    }
+
+    private fun chooseAccounts() {
+        val accounts = RemoteAccounts.signedIn()
+        if (accounts.isEmpty()) {
+            snackString(R.string.remote_account_none)
+            return
+        }
+        val checked = BooleanArray(accounts.size) { true }
+        customAlertDialog().apply {
+            setTitle(R.string.remote_account_send)
+            multiChoiceItems(accounts.map { "${it.service.label}: ${it.name}" }.toTypedArray(), checked) { picked ->
+                picked.copyInto(checked)
+            }
+            setPosButton(R.string.remote_send) { model.sendAccounts(accounts.filterIndexed { i, _ -> checked[i] }) }
+            setNegButton(R.string.cancel)
+        }.show()
+    }
+
+    @Composable
+    private fun AccountRow() {
+        val note by model.accountNote.collectAsState()
+        val malUrl by model.malUrl.collectAsState()
+        LaunchedEffect(malUrl) {
+            malUrl?.let { url ->
+                model.malUrlOpened()
+                runCatching { CustomTabsIntent.Builder().build().launchUrl(this@PhoneRemoteActivity, url.toUri()) }
+                    .onFailure { openLinkInBrowser(url) }
+            }
+        }
+        FilledTonalButton(onClick = ::chooseAccounts, modifier = Modifier.padding(top = 8.dp)) {
+            Label(stringResource(R.string.remote_account_send))
+        }
+        if (note != 0) Note(stringResource(note))
     }
 
     @Composable
@@ -184,6 +245,7 @@ class PhoneRemoteActivity : AppCompatActivity() {
                     Word(KeyEvent.KEYCODE_DEL, R.string.remote_delete)
                     Word(KeyEvent.KEYCODE_ENTER, R.string.remote_enter)
                 }
+                AccountRow()
             }
 
             // Keep the D-pad, navigation and media controls at the bottom within thumb reach.

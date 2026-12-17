@@ -37,6 +37,14 @@ class PhoneRemoteViewModel(application: Application) : AndroidViewModel(applicat
     private val mutableTvs = MutableStateFlow(emptyList<Tv>())
     val tvs = mutableTvs.asStateFlow()
 
+    /** How sending sign-ins to the TV went, as a string id, or 0. */
+    private val mutableAccountNote = MutableStateFlow(0)
+    val accountNote = mutableAccountNote.asStateFlow()
+
+    /** A MAL page to open for the TV; the screen opens it and clears it. */
+    private val mutableMalUrl = MutableStateFlow<String?>(null)
+    val malUrl = mutableMalUrl.asStateFlow()
+
     private val nsd = application.getSystemService(NsdManager::class.java)
     private var discovery: NsdManager.DiscoveryListener? = null
     private val unresolved = ArrayDeque<NsdServiceInfo>()
@@ -75,6 +83,39 @@ class PhoneRemoteViewModel(application: Application) : AndroidViewModel(applicat
 
     fun type(text: String) = send(JSONObject().put("type", "text").put("text", text))
 
+    internal fun sendAccounts(chosen: List<RemoteAccounts.Account>) {
+        if (chosen.isEmpty()) return
+        mutableAccountNote.value = R.string.remote_account_waiting
+        send(RemoteAccounts.pack(chosen))
+    }
+
+    fun malUrlOpened() {
+        mutableMalUrl.value = null
+    }
+
+    /** Sends MAL's answer to the TV after the phone's browser sign-in for it. */
+    fun sendMalCode() {
+        val (code, state) = RemoteMalLogin.take() ?: return
+        send(JSONObject().put("type", "mal_code").put("code", code).put("state", state))
+        mutableAccountNote.value = R.string.remote_account_sent
+    }
+
+    private fun hear(message: JSONObject) {
+        when (message.optString("type")) {
+            "account_no" -> mutableAccountNote.value = R.string.remote_account_refused
+            "account_ok" -> {
+                val url = message.optString("mal_url").takeIf { it.isNotBlank() }
+                if (url != null) {
+                    RemoteMalLogin.expect(url)
+                    mutableMalUrl.value = url
+                    mutableAccountNote.value = R.string.remote_account_mal_note
+                } else {
+                    mutableAccountNote.value = R.string.remote_account_sent
+                }
+            }
+        }
+    }
+
     private fun send(message: JSONObject) {
         val open = channel ?: return
         sender.execute { runCatching { open.send(message) }.onFailure { open.close() } }
@@ -105,7 +146,7 @@ class PhoneRemoteViewModel(application: Application) : AndroidViewModel(applicat
                     refused?.let { throw it }
                     mutableScreen.value = Screen.Connected(name)
                     open.timeout(0)
-                    while (true) open.receive()
+                    while (true) hear(open.receive())
                 }
             }
         }

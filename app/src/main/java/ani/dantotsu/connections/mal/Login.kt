@@ -1,5 +1,6 @@
 package ani.dantotsu.connections.mal
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
@@ -8,6 +9,8 @@ import ani.dantotsu.R
 import ani.dantotsu.client
 import ani.dantotsu.connections.mal.MAL.clientId
 import ani.dantotsu.connections.mal.MAL.saveResponse
+import ani.dantotsu.connections.remote.PhoneRemoteActivity
+import ani.dantotsu.connections.remote.RemoteMalLogin
 import ani.dantotsu.logError
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -26,6 +29,7 @@ class Login : AppCompatActivity() {
         try {
             val data: Uri = intent?.data
                 ?: throw Exception(getString(R.string.mal_login_uri_not_found))
+            if (handOverToTv(data)) return
             val codeChallenge = PrefManager.getVal(PrefName.MALCodeChallenge, null as String?)
                 ?: throw Exception(getString(R.string.mal_login_code_challenge_not_found))
             val code = data.getQueryParameter("code")
@@ -58,4 +62,15 @@ class Login : AppCompatActivity() {
         }
     }
 
+    /** A sign-in the phone did for a TV goes back to the remote screen, which sends it on. */
+    private fun handOverToTv(data: Uri): Boolean {
+        val code = data.getQueryParameter("code") ?: return false
+        if (!RemoteMalLogin.keepIfForTv(code, data.getQueryParameter("state"))) return false
+        startActivity(
+            Intent(this, PhoneRemoteActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        )
+        finish()
+        return true
+    }
 }
