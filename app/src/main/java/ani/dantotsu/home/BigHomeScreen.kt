@@ -62,7 +62,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
-import ani.dantotsu.media.anime.episodeProgressFraction
+import ani.dantotsu.media.anime.savedProgress
 import ani.dantotsu.media.MediaNameAdapter
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.media.Media
@@ -328,17 +328,17 @@ private fun CardText(media: Media, modifier: Modifier) {
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         val line = when {
-            resume != null -> stringResource(
-                if (media.anime != null) R.string.card_resume_episode else R.string.card_resume_chapter,
-                resume.first, (resume.second * 100).toInt(),
+            resume != null && media.anime != null -> stringResource(
+                R.string.card_resume_episode, resume.number, clock(resume.done), clock(resume.length), resume.percent,
             )
+            resume != null -> stringResource(R.string.card_resume_chapter, resume.number, resume.done, resume.length, resume.percent)
             progress > 0 -> stringResource(R.string.card_progress, progress, total?.toString() ?: "?")
             else -> metaLine(context, media)
         }
-        Text(line, color = Color.White.copy(alpha = 0.75f), fontSize = 11.5.sp, maxLines = 1)
+        Text(line, color = Color.White.copy(alpha = 0.75f), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         // how far into the episode or chapter to resume, as the player and reader saved it; else the list progress
         when {
-            resume != null -> ProgressLine(resume.second)
+            resume != null -> ProgressLine(resume.fraction)
             progress > 0 && total != null && total > 0 -> ProgressLine(progress.toFloat() / total)
         }
     }
@@ -349,7 +349,7 @@ private fun CardText(media: Media, modifier: Modifier) {
  * there is none. It is the one the details page would resume: the next after the list progress, or a
  * later one last opened in the app.
  */
-private fun resumePoint(media: Media, progress: Int): Pair<Int, Float>? {
+private fun resumePoint(media: Media, progress: Int): ResumePoint? {
     val opened = if (media.anime != null) {
         PrefManager.getNullableCustomVal("${media.id}_current_ep", null, String::class.java)
             ?.let { MediaNameAdapter.findEpisodeNumber(it)?.toInt() ?: it.toIntOrNull() }
@@ -359,8 +359,22 @@ private fun resumePoint(media: Media, progress: Int): Pair<Int, Float>? {
             ?: PrefManager.getNullableCustomVal("${media.id}_current_chp_num", null, String::class.java)?.toIntOrNull()
     }
     val number = maxOf(progress + 1, opened ?: 0)
-    val fraction = episodeProgressFraction(media.id, number.toString()) ?: return null
-    return if (fraction > 0f && fraction < 0.98f) number to fraction else null
+    val (done, length) = savedProgress(media.id, number.toString()) ?: return null
+    val point = ResumePoint(number, done, length)
+    return if (point.fraction > 0f && point.fraction < 0.98f) point else null
+}
+
+/** How far into episode or chapter [number] the user is: [done] of [length] milliseconds or pages. */
+private class ResumePoint(val number: Int, val done: Long, val length: Long) {
+    val fraction = done.toFloat() / length
+    val percent = (fraction * 100).toInt()
+}
+
+/** A position in milliseconds as m:ss, or h:mm:ss from an hour up. */
+private fun clock(ms: Long): String {
+    val total = ms / 1000
+    val (h, m, s) = Triple(total / 3600, total / 60 % 60, total % 60)
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
 }
 
 @Composable
