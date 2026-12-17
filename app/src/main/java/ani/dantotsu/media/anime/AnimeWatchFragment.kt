@@ -25,6 +25,7 @@ import androidx.lifecycle.LiveData
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
+import ani.dantotsu.ui.adaptive.screenLayout
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.FileUrl
@@ -155,6 +156,7 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
         var maxGridSize = (screenWidth / 100f).roundToInt()
         maxGridSize = max(4, maxGridSize - (maxGridSize % 2))
 
+        val bigScreen = requireContext().screenLayout().isBigScreen
         val gridLayoutManager = GridLayoutManager(requireContext(), maxGridSize)
         gridLayoutManager.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
             override fun getSpanSize(position: Int): Int {
@@ -163,7 +165,8 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
                 return when (position) {
                     0 -> maxGridSize
                     else -> when (style) {
-                        0 -> maxGridSize
+                        // big screens put the episode rows side by side, two to a line
+                        0 -> if (bigScreen) maxGridSize / 2 else maxGridSize
                         1 -> 2
                         2 -> 1
                         else -> maxGridSize
