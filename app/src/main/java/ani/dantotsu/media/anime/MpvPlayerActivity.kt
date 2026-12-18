@@ -209,6 +209,14 @@ class MpvPlayerActivity : AppCompatActivity() {
     private var hasExtSubtitles = false
     var currentEmbeddedSubtitleTracks: List<SubtitleTrack> = emptyList()
         private set
+
+    /** The subtitle tracks mpv has listed; empty until the file's tracks load. */
+    val liveSubtitleTracks: List<SubtitleTrack>
+        get() = if (this::playerManager.isInitialized) playerManager.mpvView.subtitleTracks.value else emptyList()
+
+    /** The track mpv is showing now (its live `sid`), or null when subtitles are off. */
+    val liveSubtitleTrack: SubtitleTrack?
+        get() = if (this::playerManager.isInitialized) playerManager.mpvView.currentSubtitleTrack.value else null
     private var currentAudioTracks: List<AudioTrack> = emptyList()
     private var currentVideoTracks: List<VideoTrack> = emptyList()
     private var currentMpvChapters: List<MpvChapter> = emptyList()

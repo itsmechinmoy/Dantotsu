@@ -55,6 +55,12 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
     data class EmbeddedSubtitleTrack(val track: SubtitleTrack, val flatIndex: Int = 0)
     enum class TabType { SERVER, ONLINE, LOCAL }
 
+    private companion object {
+        /** Track titles PlayerSubtitleManager gives subtitles it loads from a file. */
+        const val ONLINE_TRACK_PREFIX = "Online: "
+        const val LOCAL_TRACK_PREFIX = "Local: "
+    }
+
     private val ui = SubtitleSheetUi()
     val model: MediaDetailsViewModel by activityViewModels()
 
@@ -299,7 +305,19 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
             else -> getString(R.string.active_sub_prefix, "${mapLanguageCode(savedLang)} [Server]")
         }
 
-        ui.activeBadge = badgeText
+        ui.activeBadge = liveBadgeText(mpvActivity, onlineName, savedLang) ?: badgeText
+    }
+
+    /**
+     * The badge from what mpv shows now (its live `sid`), like Animiru's player; null keeps the saved-choice text.
+     * Only overrides the saved text when the two disagree, so the provider/server labels stay as before.
+     */
+    private fun liveBadgeText(mpvActivity: MpvPlayerActivity?, onlineName: String?, savedLang: String?): String? {
+        if (mpvActivity == null || mpvActivity.liveSubtitleTracks.isEmpty()) return null
+        val live = mpvActivity.liveSubtitleTrack ?: return getString(R.string.status_sub_off)
+        val savedSaysOff = onlineName == null && (savedLang == null || savedLang == "None" || savedLang.startsWith("Online:"))
+        if (!savedSaysOff) return null
+        return getString(R.string.active_sub_prefix, live.rawTitle ?: live.name)
     }
 
     private fun resolveActiveExternalSubtitle(mediaId: Int, mpvActivity: MpvPlayerActivity?, savedLang: String?): Any? {
@@ -674,8 +692,13 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
         val mpvActivity: MpvPlayerActivity?,
         val mediaId: Int,
         val effectiveOnlineId: String?,
-        val savedLang: String?
-    )
+        val savedLang: String?,
+        /** True once mpv has listed subtitle tracks: cards then follow mpv's live `sid`, not the saved choice. */
+        val liveKnown: Boolean = false,
+        val liveTrack: SubtitleTrack? = null
+    ) {
+        val liveTitle: String? get() = liveTrack?.let { it.rawTitle ?: it.name }
+    }
 
     private fun buildCards(items: List<Any>, tabType: TabType): List<SubtitleCard> {
         val builder = CardBuilder(tabType)
@@ -703,8 +726,19 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
                 mpvActivity = mpvActivity,
                 mediaId = mediaId,
                 effectiveOnlineId = effectiveOnlineId,
-                savedLang = savedLang
+                savedLang = savedLang,
+                liveKnown = mpvActivity?.liveSubtitleTracks?.isNotEmpty() == true,
+                liveTrack = mpvActivity?.liveSubtitleTrack
             )
+        }
+
+        /** A server subtitle is live when mpv shows the external track loaded from its URL (or, failing that, its label). */
+        private fun isLiveServerTrack(item: Subtitle, embedUrl: String, live: SubtitleTrack?): Boolean {
+            if (live == null || !live.isExternal) return false
+            val title = live.rawTitle ?: live.name
+            if (title.startsWith(ONLINE_TRACK_PREFIX) || title.startsWith(LOCAL_TRACK_PREFIX)) return false
+            val url = PlayerSubtitleManager.unwrapProxyUrl(PlayerSubtitleManager.resolveSubtitleUrl(item.file.url, embedUrl, ""))
+            return live.externalFilename == url || title.equals(item.language, ignoreCase = true)
         }
 
         private fun bindNoneOption(card: CardDraft, ctx: SubtitleBindContext) {
@@ -712,7 +746,11 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
             card.title = getString(R.string.subtitles_off)
             card.details = getString(R.string.subtitles_off_desc)
 
-            val isSelected = ctx.effectiveOnlineId == null && (ctx.savedLang == "None" || (ctx.savedLang == null && (episode.selectedSubtitle == null || episode.selectedSubtitle == -1)))
+            val isSelected = if (ctx.liveKnown) {
+                ctx.liveTrack == null
+            } else {
+                ctx.effectiveOnlineId == null && (ctx.savedLang == "None" || (ctx.savedLang == null && (episode.selectedSubtitle == null || episode.selectedSubtitle == -1)))
+            }
             if (isSelected) {
                 card.selected = true
             }
@@ -737,7 +775,12 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
             val ext = item.format ?: "SRT"
             card.badge = ext
 
-            if (ctx.effectiveOnlineId != null) {
+            val isSelected = if (ctx.liveKnown) {
+                ctx.liveTitle?.startsWith(ONLINE_TRACK_PREFIX) == true
+            } else {
+                ctx.effectiveOnlineId != null
+            }
+            if (isSelected) {
                 card.selected = true
             }
 
@@ -757,7 +800,11 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
             if (ext.isNotBlank()) {
                 card.badge = ext
             }
-            val isSelected = ctx.effectiveOnlineId == null && (ctx.savedLang == item.language || (ctx.savedLang?.startsWith("[Local]") == true && ctx.savedLang.contains(fileName)))
+            val isSelected = if (ctx.liveKnown) {
+                ctx.liveTitle == "$LOCAL_TRACK_PREFIX$fileName"
+            } else {
+                ctx.effectiveOnlineId == null && (ctx.savedLang == item.language || (ctx.savedLang?.startsWith("[Local]") == true && ctx.savedLang.contains(fileName)))
+            }
             if (isSelected) {
                 card.selected = true
             }
@@ -810,7 +857,11 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
             val sel = episode.selectedSubtitle?.takeIf { it in curSubs.indices }
                 ?: curSubs.indexOfFirst { it.language.equals(ctx.savedLang, ignoreCase = true) }.takeIf { it != -1 }
                 ?: 0
-            val isSelected = ctx.effectiveOnlineId == null && ctx.savedLang == item.language && sel == subIndex
+            val isSelected = if (ctx.liveKnown) {
+                isLiveServerTrack(item, currentExtractor?.server?.embed?.url.orEmpty(), ctx.liveTrack)
+            } else {
+                ctx.effectiveOnlineId == null && ctx.savedLang == item.language && sel == subIndex
+            }
             if (isSelected) {
                 card.selected = true
             }
@@ -844,7 +895,13 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
             card.details = "${item.serverName} • ${item.subtitle.language}${item.suffix}"
 
             val uniqueKey = "${item.subtitle.language}${item.suffix} [${item.serverName}]"
-            val isSelected = ctx.effectiveOnlineId == null && ctx.savedLang == uniqueKey
+            // PlayerSubtitleManager loads another server's subtitle as "Online: <language> [<server>]".
+            val isSelected = if (ctx.liveKnown) {
+                ctx.liveTitle == "$ONLINE_TRACK_PREFIX${item.subtitle.language} [${item.serverName}]" &&
+                    (item.suffix.isEmpty() || ctx.savedLang == uniqueKey)
+            } else {
+                ctx.effectiveOnlineId == null && ctx.savedLang == uniqueKey
+            }
             if (isSelected) {
                 card.selected = true
             }
@@ -875,7 +932,11 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
 
             val uniqueKey = "Embedded:$accurateName"
             val isTrackMatched = if (ctx.savedLang != null) ctx.savedLang == uniqueKey else item.track.isSelected
-            val isSelected = ctx.effectiveOnlineId == null && isTrackMatched
+            val isSelected = if (ctx.liveKnown) {
+                ctx.liveTrack?.id == item.track.id
+            } else {
+                ctx.effectiveOnlineId == null && isTrackMatched
+            }
             if (isSelected) {
                 card.selected = true
             }
