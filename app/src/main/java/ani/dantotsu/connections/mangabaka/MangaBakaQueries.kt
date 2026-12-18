@@ -244,7 +244,7 @@ class MangaBakaQueries {
         val listNames = if (withLists) MangaBaka.lists.all().associate { it.id to it.name } else emptyMap()
         val byList = linkedMapOf<String, ArrayList<Media>>()
         var complete = false
-        MangaBaka.lists.startRecording()
+        val membership = HashMap<Long, Set<Long>>()
         tryWithSuspend {
             var nextUrl: String? = "$v2/my/library?page=1&limit=100&sort_by=updated_at_desc"
             var safety = 0
@@ -262,7 +262,7 @@ class MangaBakaQueries {
                         ?: entry["series_id"]?.jsonPrimitive?.longOrNull
                         ?: continue
                     val onLists = item["lists"] as? JsonArray
-                    MangaBaka.lists.record(mbId, onLists)
+                    membership[mbId] = MangaBaka.lists.idsIn(onLists)
                     val rawState = entry["state"]?.jsonPrimitive?.contentOrNull()
                     val label = when (rawState) {
                         "reading" -> "Reading"
@@ -289,7 +289,7 @@ class MangaBakaQueries {
             }
         }
         // Membership counts as known only when every page loaded.
-        if (complete) MangaBaka.lists.finishRecording()
+        if (complete) MangaBaka.lists.replaceMembership(membership)
         // A list named like a reading state gets a suffix rather than merging into it.
         byList.forEach { (name, items) -> result[if (name in result) "$name (list)" else name] = items }
         return result

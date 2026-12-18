@@ -28,8 +28,6 @@ class MangaBakaLibraryLists {
 
     /** Series id to the ids of the lists it is on, from the last full library load. */
     private val membership = ConcurrentHashMap<Long, Set<Long>>()
-    /** The load in progress; it replaces [membership] only once every page has loaded. */
-    private val pending = ConcurrentHashMap<Long, Set<Long>>()
     @Volatile private var membershipLoadedAt = 0L
 
     /** The user's lists, private ones included; cached until something changes them. */
@@ -46,17 +44,18 @@ class MangaBakaLibraryLists {
         return lists
     }
 
-    /** Records the lists one library entry is on, from a `/v2/my/library` item's `lists`. */
-    internal fun record(seriesId: Long, lists: JsonArray?) {
-        pending[seriesId] = lists?.mapNotNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.longOrNull }?.toSet().orEmpty()
-    }
+    /** The list ids in a `/v2/my/library` item's `lists`. */
+    internal fun idsIn(lists: JsonArray?): Set<Long> =
+        lists?.mapNotNull { ((it as? JsonObject)?.get("id") as? JsonPrimitive)?.longOrNull }?.toSet().orEmpty()
 
-    internal fun startRecording() = pending.clear()
-
-    internal fun finishRecording() {
+    /**
+     * Replaces the membership with one complete library load. Each load collects its own map, so
+     * two loads at once (home and the list editor) never mix, and a load that stopped partway
+     * never gets here.
+     */
+    internal fun replaceMembership(loaded: Map<Long, Set<Long>>) {
         membership.clear()
-        membership.putAll(pending)
-        pending.clear()
+        membership.putAll(loaded)
         membershipLoadedAt = System.currentTimeMillis()
     }
 
