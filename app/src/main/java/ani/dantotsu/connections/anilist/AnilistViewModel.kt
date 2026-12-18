@@ -1044,7 +1044,7 @@ class AnilistMangaViewModel : ViewModel() {
                     tryWithSuspend { popularManga.postValue(MangaBaka.query.getPopularManga().toMutableList()) }
                     tryWithSuspend { popularManhwa.postValue(MangaBaka.query.getPopularManhwa().toMutableList()) }
                     tryWithSuspend { topRatedManga.postValue(MangaBaka.query.getTopRated().toMutableList()) }
-                    tryWithSuspend { mostFavManga.postValue(MangaBaka.query.getMostFav().toMutableList()) }
+                    tryWithSuspend { mostFavManga.postValue(MangaBaka.query.getLatestReleases().toMutableList()) }
                 }
                 tryWithSuspend { loadPopular(if (isNovel) "NOVEL" else "MANGA", onList = onList) }
                 return true
@@ -1053,9 +1053,8 @@ class AnilistMangaViewModel : ViewModel() {
                 tryWithSuspend { loadTrending() }
                 tryWithSuspend { popularManga.postValue(Comick.query.getPopularManga().toMutableList()) }
                 tryWithSuspend { popularManhwa.postValue(Comick.query.getPopularManhwa().toMutableList()) }
-                tryWithSuspend { popularNovel.postValue(Comick.query.getPopularNovels().toMutableList()) }
                 tryWithSuspend { topRatedManga.postValue(Comick.query.getTopRated().toMutableList()) }
-                tryWithSuspend { mostFavManga.postValue(Comick.query.getMostFav().toMutableList()) }
+                tryWithSuspend { mostFavManga.postValue(Comick.query.getMostFollowed().toMutableList()) }
                 tryWithSuspend { loadPopular("MANGA", onList = onList) }
                 return true
             }

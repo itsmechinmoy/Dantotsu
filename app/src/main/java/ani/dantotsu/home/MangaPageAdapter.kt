@@ -38,11 +38,22 @@ class MangaPageAdapter(
     private var readyState by mutableStateOf(false)
     private val trendingManga = HomeRow(getAppString(R.string.trending_manga)).also { it.gone = isNovel }
     private val trendingManhwa = HomeRow(getAppString(R.string.trending_manhwa)).also { it.gone = isNovel }
+    private val service = MediaServiceType.current()
+    // Comick has no novels; MangaBaka shows novels on their own tab.
     private val novel = HomeRow(getAppString(R.string.trending_novel)).also {
-        it.gone = !isNovel && MediaServiceType.current() == MediaServiceType.MANGABAKA
+        it.gone = !isNovel && (service == MediaServiceType.MANGABAKA || service == MediaServiceType.COMICK)
     }
     private val topRated = HomeRow(getAppString(R.string.top_rated))
-    private val mostFav = HomeRow(getAppString(if (isNovel) R.string.latest_releases else R.string.most_favourite))
+    // Neither MangaBaka nor Comick has favourites, so that row shows what each one does have.
+    private val mostFav = HomeRow(
+        getAppString(
+            when {
+                isNovel || service == MediaServiceType.MANGABAKA -> R.string.latest_releases
+                service == MediaServiceType.COMICK -> R.string.most_followed
+                else -> R.string.most_favourite
+            }
+        )
+    )
     private var popularVisible by mutableStateOf(false)
 
     val trendingViewPager: ViewPager2? get() = header.viewPager

@@ -162,8 +162,37 @@ class ComickQueries {
         return list
     }
 
+    /** The manga feeds from `/top`: trending, rank, top follows and more, all in one response. */
+    private suspend fun topFeeds(): JsonObject? {
+        val adult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
+        topCache?.let { (at, wasAdult, root) ->
+            if (wasAdult == adult && System.currentTimeMillis() - at < TOP_TTL_MS) return root
+        }
+        return tryWithSuspend {
+            val res = client.get("${Comick.apiHost}/top?type=trending&media_type=manga&accept_mature_content=$adult")
+            if (res.code in 200..299) parse(res.text) as? JsonObject else null
+        }?.also { topCache = Triple(System.currentTimeMillis(), adult, it) }
+    }
+
+    /** One `/top` response feeds several rows, so it is kept briefly. */
+    private var topCache: Triple<Long, Boolean, JsonObject>? = null
+
+    private fun feed(root: JsonObject?, key: String, window: String? = null): ArrayList<Media> {
+        val node = root?.get(key)
+        val arr = (if (window != null) (node as? JsonObject)?.get(window) else node) as? JsonArray
+            ?: return arrayListOf()
+        return mapCatalogArray(arr, PrefManager.getVal(PrefName.AdultOnly), MANGA)
+    }
+
+    /** This week's trending manga from `/top`, falling back to search by views. */
     suspend fun getTrending(): ArrayList<Media> =
-        ArrayList(searchManga(limit = 12, sort = "view").results)
+        ArrayList(feed(topFeeds(), "trending", "7").take(12))
+            .ifEmpty { ArrayList(searchManga(limit = 12, sort = "view").results) }
+
+    /** The month's most-followed manga from `/top`. */
+    suspend fun getMostFollowed(): ArrayList<Media> =
+        ArrayList(feed(topFeeds(), "topFollowComics", "30").take(15))
+            .ifEmpty { ArrayList(searchManga(limit = 15, sort = "follow").results) }
 
     suspend fun getTrendingAnime(): ArrayList<Media> =
         ArrayList(searchAnime(limit = 12, sort = "view").results)
@@ -174,14 +203,9 @@ class ComickQueries {
     suspend fun getPopularManhwa(): ArrayList<Media> =
         ArrayList(searchManga(limit = 15, sort = "follow", country = "kr").results)
 
-    suspend fun getPopularNovels(): ArrayList<Media> =
-        ArrayList(searchManga(limit = 15, sort = "uploaded", country = "cn").results)
-
     suspend fun getTopRated(): ArrayList<Media> =
         ArrayList(searchManga(limit = 15, sort = "rating").results)
 
-    suspend fun getMostFav(): ArrayList<Media> =
-        ArrayList(searchManga(limit = 15, sort = "follow").results)
 
     /**
      * The signed-in user's Comick library for [mediaType], grouped by list name. Follows
@@ -542,5 +566,7 @@ class ComickQueries {
         fun mediaIdFor(hid: String): Int = -(0x40000000 or (hid.hashCode() and 0x3FFFFFFF))
 
         fun hidKey(id: Int) = "comick_hid_$id"
+
+        private const val TOP_TTL_MS = 5 * 60 * 1000L
     }
 }
