@@ -192,12 +192,14 @@ class MediaDetailsViewModel : ViewModel() {
         }
     }
 
-    /** AniList details, or MAL's in rescue mode; a title without an id is shown as it is. */
+    /** AniList details, or MAL's for a MAL title and in rescue mode; a title without an id is shown as it is. */
     private suspend fun loadAnilistOrRescue(m: Media) {
         val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
         if (m.id <= 0) m.folderName = m.folderName ?: m.name
         when {
-            rescueMode && m.idMAL != null -> loadRescueMedia(m)
+            // A MAL title's id is its MAL id, which AniList would read as another title, so its
+            // details come from MAL (and Jikan), as in rescue mode.
+            (rescueMode || m.origin == MediaServiceType.MAL.id) && m.idMAL != null -> loadRescueMedia(m)
             rescueMode || m.id <= 0 -> media.postValue(m)
             else -> media.postValue(Anilist.query.mediaDetails(m))
         }
