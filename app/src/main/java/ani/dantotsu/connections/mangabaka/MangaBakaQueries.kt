@@ -17,6 +17,7 @@ import ani.dantotsu.util.Logger
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -508,7 +509,7 @@ class MangaBakaQueries {
                 "REPEATING" -> "rereading"
                 else -> "reading"
             }
-            val body = mutableMapOf<String, Any>("state" to mbState)
+            val body = mutableMapOf<String, Any?>("state" to mbState)
             if (progress != null && progress >= 0) {
                 body["progress_chapter"] = progress
             }
@@ -521,15 +522,28 @@ class MangaBakaQueries {
                 extras.rereads?.takeIf { it >= 0 }?.let { body["number_of_rereads"] = it.coerceAtMost(1000) }
                 extras.notes?.let { body["note"] = it }
                 extras.isPrivate?.let { body["is_private"] = it }
-                // The API takes date-times; a date the user did not set is left as it is.
-                formatDate(extras.start)?.let { body["start_date"] = "${it}T00:00:00.000Z" }
-                formatDate(extras.end)?.let { body["finish_date"] = "${it}T00:00:00.000Z" }
+                // The full editor always shows both dates, so an empty one was cleared there:
+                // send null, which MangaBaka takes as "no date". Only it passes extras.
+                body["start_date"] = formatDate(extras.start)
+                body["finish_date"] = formatDate(extras.end)
             }
             writeLibraryEntry(seriesId, body)
         } ?: false
     }
 
-    private suspend fun writeLibraryEntry(seriesId: Long, body: Map<String, Any>): Boolean {
+    /**
+     * Writes a library entry. The body goes out as a JSON string so a null value stays in it
+     * (a cleared date) instead of being dropped.
+     */
+    private suspend fun writeLibraryEntry(seriesId: Long, fields: Map<String, Any?>): Boolean {
+        val body = JsonObject(fields.mapValues { (_, v) ->
+            when (v) {
+                null -> JsonNull
+                is Number -> JsonPrimitive(v)
+                is Boolean -> JsonPrimitive(v)
+                else -> JsonPrimitive(v.toString())
+            }
+        }).toString()
         var headers = getAuthHeaders() + ("Content-Type" to "application/json")
         if (headers.size <= 1) return false
 
