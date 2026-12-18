@@ -71,11 +71,14 @@ class StacksViewModel : ViewModel() {
     val state: StateFlow<State> = _state
     private var page = 0
     private var job: Job? = null
-    private var key: Triple<StackSource, String?, Long?>? = null
+    @Volatile private var key: Triple<StackSource, String?, Long?>? = null
+    /** The list shown, so coming back to the screen can load it again. */
+    private var last: (() -> Unit)? = null
 
-    fun reset(source: StackSource, query: String?, arg: String?, seriesId: Long?) {
+    fun reset(source: StackSource, query: String?, arg: String?, seriesId: Long?, force: Boolean = false) {
         val k = Triple(source, query ?: arg, seriesId)
-        if (k == key) return
+        last = { reset(source, query, arg, seriesId, force = true) }
+        if (k == key && !force) return
         key = k
         job?.cancel()
         page = 0
@@ -88,6 +91,7 @@ class StacksViewModel : ViewModel() {
         if (s.loading || !s.hasNext) return
         _state.value = s.copy(loading = true)
         val next = page + 1
+        val forKey = key
         job = viewModelScope.launch(Dispatchers.IO) {
             val result: MangaBakaStackPage = when (source) {
                 StackSource.BROWSE -> if (query.isNullOrBlank()) MangaBaka.stacks.browse(next) else MangaBaka.stacks.search(query, next)
@@ -97,6 +101,8 @@ class StacksViewModel : ViewModel() {
                 StackSource.SERIES -> seriesId?.let { MangaBaka.stacks.forSeries(it, next) } ?: MangaBakaStackPage(emptyList(), false)
                 StackSource.USER -> arg?.let { MangaBaka.stacks.forUser(it, next) } ?: MangaBakaStackPage(emptyList(), false)
             }
+            // A page for a list no longer shown (the tab or search changed meanwhile) is dropped.
+            if (forKey != key) return@launch
             page = next
             val cur = _state.value
             _state.value = cur.copy(
@@ -104,6 +110,11 @@ class StacksViewModel : ViewModel() {
                 loading = false, hasNext = result.hasNext, loaded = true,
             )
         }
+    }
+
+    /** Loads the list shown again, for the user's own stacks after one was edited or deleted. */
+    fun reloadMine() {
+        if (key?.first == StackSource.MINE) last?.invoke()
     }
 }
 
@@ -161,6 +172,11 @@ class StacksActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        model.reloadMine()
     }
 
     @Composable
