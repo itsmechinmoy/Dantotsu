@@ -96,11 +96,19 @@ abstract class BaseParser {
         } else {
             setUserText("Searching : ${mediaObj.mainName()}")
             Logger.log("Searching : ${mediaObj.mainName()}")
-            val results = search(mediaObj.mainName())
+            val searched = search(mediaObj.mainName())
             //log all results
-            results.forEach {
+            searched.forEach {
                 Logger.log("Result: ${it.name}")
             }
+            val ids = mediaObj.trackerIds()
+            searched.firstOrNull { it.trackerVerdict(ids) == true }?.let { match ->
+                Logger.log("Tracker id match: ${match.name}")
+                saveShowResponse(mediaObj.id, match)
+                return match
+            }
+            // A result the source tags with another title's id is never the right one
+            val results = searched.filterNot { it.trackerVerdict(ids) == false }
             val sortedResults = if (results.isNotEmpty()) {
                 results.sortedByDescending {
                     fuzzyMatch(it.name, mediaObj.mainName())
@@ -426,4 +434,27 @@ data class ShowResponse(
     companion object {
         private const val serialVersionUID = 1L
     }
+}
+
+/** The ids this title has on trackers that sources can tag their manga with. */
+private fun Media.trackerIds(): Map<SManga.Tracker, String> = buildMap {
+    anilistId?.let { put(SManga.Tracker.AniList, it.toString()) }
+    idMAL?.takeIf { it > 0 }?.let { put(SManga.Tracker.MyAnimeList, it.toString()) }
+    idKitsu?.takeIf { it.isNotBlank() }?.let { put(SManga.Tracker.Kitsu, it) }
+}
+
+/**
+ * True when the source tags this result with one of the title's tracker ids, false when it tags it
+ * only with different ids for those trackers, and null when it gives none to compare.
+ */
+private fun ShowResponse.trackerVerdict(ids: Map<SManga.Tracker, String>): Boolean? {
+    val theirs = sManga?.trackers.orEmpty()
+    if (theirs.isEmpty() || ids.isEmpty()) return null
+    var compared = false
+    for ((tracker, id) in ids) {
+        val other = theirs[tracker]?.trim() ?: continue
+        if (other == id) return true
+        compared = true
+    }
+    return if (compared) false else null
 }
