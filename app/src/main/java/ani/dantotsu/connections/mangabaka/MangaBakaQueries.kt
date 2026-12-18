@@ -29,7 +29,7 @@ import kotlin.math.roundToInt
 
 class MangaBakaQueries {
 
-    private fun getAuthHeaders(): Map<String, String> {
+    internal fun getAuthHeaders(): Map<String, String> {
         val tok = MangaBaka.token ?: return emptyMap()
         return mapOf(
             "Authorization" to "Bearer $tok",
@@ -37,7 +37,7 @@ class MangaBakaQueries {
         )
     }
 
-    private suspend fun getWithRefresh(
+    internal suspend fun getWithRefresh(
         url: String,
         fallbackPublic: Boolean = false
     ): com.lagradost.nicehttp.NiceResponse {
@@ -447,7 +447,7 @@ class MangaBakaQueries {
         }
     }
 
-    private fun resolveRecommendationCover(value: JsonElement?): String? {
+    internal fun resolveRecommendationCover(value: JsonElement?): String? {
         if (value == null) return null
         if (value is JsonPrimitive && value.isString) {
             return value.content.takeIf { it.isNotBlank() }
