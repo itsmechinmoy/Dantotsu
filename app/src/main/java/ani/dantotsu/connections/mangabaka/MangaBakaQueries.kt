@@ -747,7 +747,10 @@ class MangaBakaQueries {
             else if (libRes.code == 404) {
                 target.userStatus = null
                 target.userProgress = null
+                target.userProgressVolumes = null
                 target.userScore = 0
+                target.listState = null
+                target.listPriority = null
             }
         }
     }

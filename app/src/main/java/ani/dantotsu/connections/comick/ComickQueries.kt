@@ -763,6 +763,7 @@ class ComickQueries {
             } else if (res.code == 404) {
                 target.userStatus = null
                 target.userProgress = null
+                target.userProgressVolumes = null
                 target.userScore = 0
             }
         }

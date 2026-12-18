@@ -845,6 +845,8 @@ fun Media?.deleteFromList(
                     // Comick / MangaBaka active: remove there, and from every other signed-in service it maps to.
                     if (ServiceWrites.deleteIsolated(media) == true) {
                         media.userStatus = null
+                        media.listState = null
+                        media.userProgressVolumes = null
                         media.userProgress = null
                         media.userScore = 0
                         media.userListId = null
