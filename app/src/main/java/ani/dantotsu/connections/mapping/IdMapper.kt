@@ -656,25 +656,19 @@ object IdMapper {
      */
     fun getCachedChapters(media: Media): Int? {
         if (media.manga == null || !PrefManager.getVal<Boolean>(PrefName.ShowMappedChapterCount)) return null
-        val service = MediaServiceType.current()
-        if (service == MediaServiceType.MAL) {
-            media.idMAL?.let { malId -> malMangaChapters[malId]?.let { return it } }
-            malMangaChapters[media.id]?.let { return it }
+        val mbId = when {
+            media.origin == MediaServiceType.MANGABAKA.id -> -media.id
+            else -> media.anilistId?.let { PrefManager.getCustomVal<Long?>("mb_id_$it", null)?.toInt() }
         }
-        if (service == MediaServiceType.MANGABAKA) {
-            val mbId = PrefManager.getCustomVal<Long?>("mb_id_${media.id}", null)?.toInt()
-                ?: if (media.id < 0) -media.id else null
-            mbId?.let { mbMangaChapters[it]?.let { ch -> return ch } }
+        val alId = media.anilistId
+        when (MediaServiceType.of(media)) {
+            MediaServiceType.MAL -> media.idMAL?.let { malId -> malMangaChapters[malId]?.let { return it } }
+            MediaServiceType.MANGABAKA -> mbId?.let { mbMangaChapters[it]?.let { ch -> return ch } }
+            else -> Unit
         }
-        if (media.id > 0) {
-            getCachedChapters(media.id)?.let { return it }
-        }
+        alId?.let { getCachedChapters(it)?.let { ch -> return ch } }
         media.idMAL?.let { malId -> malMangaChapters[malId]?.let { return it } }
-        val mbId = PrefManager.getCustomVal<Long?>("mb_id_${media.id}", null)?.toInt()
-            ?: if (media.id < 0) -media.id else null
-        if (mbId != null) {
-            mbMangaChapters[mbId]?.let { return it }
-        }
+        mbId?.let { mbMangaChapters[it]?.let { ch -> return ch } }
         return null
     }
 

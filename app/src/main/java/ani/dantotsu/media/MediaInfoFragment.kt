@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.connections.MediaServiceType
 import androidx.compose.runtime.key
 import androidx.compose.runtime.neverEqualPolicy
 import ani.dantotsu.ui.theme.PoppinsFamily
@@ -541,7 +542,9 @@ class MediaInfoFragment : Fragment() {
             })
         }
         val author = m.anime?.author ?: m.manga?.author ?: return
-        val open = m.anime != null || !offlineMode
+        // The author page reads AniList or MAL; Comick and MangaBaka authors are only names.
+        val hasAuthorPage = m.origin == null || m.origin == MediaServiceType.MAL.id
+        val open = hasAuthorPage && (m.anime != null || !offlineMode)
         val onClick: (() -> Unit)? = if (open) { { openAuthor(author) } } else null
         InfoRow(stringResource(R.string.author), author.name ?: "", onClick = onClick, accent = true)
     }

@@ -128,7 +128,7 @@ private fun smallBitmap(source: Bitmap?, maxDimension: Int): Bitmap? {
 
 /** Opens the media details page, sharing the cover as a scene transition when [cover] is given. */
 fun openMediaDetails(activity: Activity, media: Media, cover: ImageView?) {
-    if (media.id < 0) return
+    if (media.isSkeleton) return
     val bitmap = cover?.let { smallBitmap(imageBitmap(it), 100) }
     if (bitmap != null) MediaSingleton.bitmap = bitmap
     ContextCompat.startActivity(
@@ -144,7 +144,7 @@ fun openMediaDetails(activity: Activity, media: Media, cover: ImageView?) {
 
 /** Opens the quick list editor for [media] unless it is already open. */
 fun openMediaListEditor(activity: FragmentActivity, media: Media): Boolean {
-    if (media.id < 0) return false
+    if (media.isSkeleton) return false
     if (activity.supportFragmentManager.findFragmentByTag("list") != null) return false
     MediaListDialogSmallFragment.newInstance(media).show(activity.supportFragmentManager, "list")
     return true
@@ -216,7 +216,7 @@ internal fun CoverImage(media: Media, width: Int, height: Int, modifier: Modifie
             // the shared-element transition hides its source view; a reused one must not stay blank
             view.visibility = View.VISIBLE
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) view.transitionAlpha = 1f
-            if (media.id < 0) view.setImageResource(R.drawable.skeleton_cover_placeholder)
+            if (media.isSkeleton) view.setImageResource(R.drawable.skeleton_cover_placeholder)
             else view.loadCardCover(media, widthPx, heightPx)
         },
         modifier = modifier.size(width = width.dp, height = height.dp),
@@ -236,7 +236,7 @@ fun MediaCompactCard(
     isOtherUser: Boolean = false,
     showCalendarStreams: Boolean = false,
 ) {
-    val skeleton = media.id < 0
+    val skeleton = media.isSkeleton
     var cover: ImageView? = null
     val ongoing = media.status == stringResource(R.string.status_releasing)
     Column(

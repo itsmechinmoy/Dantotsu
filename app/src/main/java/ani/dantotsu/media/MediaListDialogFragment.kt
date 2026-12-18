@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.connections.ServiceWrites
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
@@ -112,6 +113,8 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         val volumeTotal = remember { media.manga?.totalVolumes }
         val rescue = remember { PrefManager.getVal<Boolean>(PrefName.RescueMode) }
         val nonAnilist = remember { MediaServiceType.current() != MediaServiceType.ANILIST }
+        // Comick / MangaBaka saves (and their copies to other services) carry status, progress and score only.
+        val isolated = remember { ServiceWrites.isolatedService() != null }
         val removeList = remember { PrefManager.getCustomVal<Set<String>>("removeList", emptySet()) }
         val start = remember { DatePickerFragment(requireActivity(), media.userStartedAt) }
         val end = remember { DatePickerFragment(requireActivity(), media.userCompletedAt) }
@@ -131,7 +134,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             EditorDropdown(stringResource(R.string.status), R.drawable.ic_round_playlist_play_24, statusStrings.toList(), ed.status) { ed.pickStatus(it) }
             Box(Modifier.height(16.dp))
             ProgressRow(ed.progress, total, { ed.progress = it }, onPlus = { ed.plus() }, onMinus = { ed.minus() })
-            if (media.manga != null) {
+            if (media.manga != null && !isolated) {
                 Box(Modifier.height(16.dp))
                 EditorField(
                     value = ed.volumes,
@@ -145,8 +148,8 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             }
             Box(Modifier.height(16.dp))
             ScoreField(ed.score) { ed.score = it }
-            Box(Modifier.height(16.dp))
-            Row {
+            if (!isolated) Box(Modifier.height(16.dp))
+            if (!isolated) Row {
                 EditorPickerField(stringResource(R.string.started_at), ed.startText, R.drawable.ic_round_date_range_24, Modifier.weight(1f)) {
                     tryWith(false) { if (!start.dialog.isShowing) start.dialog.show() }
                 }
@@ -161,6 +164,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                 OtherSection(
                     media, ed.rewatch, { ed.rewatch = it }, ed.notes, { ed.notes = it }, ed.private, { ed.private = it },
                     ed.hide, { ed.hide = it; ed.hideChanged = true }, ed.custom, !rescue && !nonAnilist,
+                    entryDetails = !isolated,
                 )
             }
             Box(Modifier.height(16.dp))
@@ -266,20 +270,23 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         hide: Boolean, onHide: (Boolean) -> Unit,
         custom: MutableMap<String, Boolean>,
         anilistFeatures: Boolean,
+        entryDetails: Boolean = true,
     ) {
-        EditorField(
-            value = rewatch,
-            onValueChange = { v -> if (v.isEmpty() || v.toIntOrNull() != null) onRewatch(v.take(4)) },
-            label = stringResource(R.string.total_repeats),
-            icon = R.drawable.ic_round_refresh_24,
-            keyboardType = KeyboardType.Number,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Box(Modifier.height(16.dp))
-        EditorField(
-            value = notes, onValueChange = onNotes, label = stringResource(R.string.note),
-            icon = R.drawable.ic_round_edit_note_24, singleLine = false, modifier = Modifier.fillMaxWidth(),
-        )
+        if (entryDetails) {
+            EditorField(
+                value = rewatch,
+                onValueChange = { v -> if (v.isEmpty() || v.toIntOrNull() != null) onRewatch(v.take(4)) },
+                label = stringResource(R.string.total_repeats),
+                icon = R.drawable.ic_round_refresh_24,
+                keyboardType = KeyboardType.Number,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Box(Modifier.height(16.dp))
+            EditorField(
+                value = notes, onValueChange = onNotes, label = stringResource(R.string.note),
+                icon = R.drawable.ic_round_edit_note_24, singleLine = false, modifier = Modifier.fillMaxWidth(),
+            )
+        }
         if (anilistFeatures) { Box(Modifier.height(16.dp)); EditorSwitch(stringResource(R.string.list_private), private) { onPrivate(it); media.isListPrivate = it } }
         Box(Modifier.height(16.dp))
         EditorSwitch(stringResource(R.string.hide_in_home_screen), hide) { onHide(it) }
@@ -319,6 +326,8 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         media.userProgress = progress
         if (score != null) media.userScore = score
 
+        if (ServiceWrites.saveIsolated(media, status, progress, score) != null) return@withContext
+
         if (rescueMode && media.id > 0) {
             val pending = PendingProgressUpdate(
                 mediaId = media.id,
@@ -338,9 +347,9 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                 PrefManager.getVal(PrefName.PendingProgressUpdates, listOf())
             val updated = existing.filterNot { it.mediaId == media.id } + pending
             PrefManager.setVal(PrefName.PendingProgressUpdates, updated)
-        } else if (Anilist.token != null && media.id > 0) {
+        } else if (Anilist.token != null && media.anilistId != null) {
             Anilist.mutation.editList(
-                mediaID = media.id,
+                mediaID = media.anilistId!!,
                 progress = progress,
                 progressVolumes = progressVolumes,
                 score = score,
@@ -363,14 +372,6 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             startD,
             endD
         )
-        if (media.anime == null) {
-            val scoreOutOfTen = score?.div(10.0)
-            if (MangaBaka.token != null) {
-                MangaBaka.query.editList(media, status, progress, scoreOutOfTen)
-            }
-            if (Comick.token != null) {
-                Comick.query.editList(media, status, progress, scoreOutOfTen)
-            }
-        }
+        ServiceWrites.mirrorSave(media, status, progress, score)
     }
 }

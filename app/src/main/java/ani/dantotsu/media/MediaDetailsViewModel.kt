@@ -128,9 +128,13 @@ class MediaDetailsViewModel : ViewModel() {
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
                 if (m.id == 0 && m.format?.startsWith("LOCAL") == true) {
                     loadLocalMedia(m)
-                } else if (m.anime == null && activeService == MediaServiceType.MANGABAKA) {
+                } else if (m.origin == MediaServiceType.MANGABAKA.id ||
+                    (m.origin == null && m.anime == null && activeService == MediaServiceType.MANGABAKA)
+                ) {
                     media.postValue(MangaBaka.query.mediaDetails(m))
-                } else if (m.anime == null && activeService == MediaServiceType.COMICK) {
+                } else if (m.origin == MediaServiceType.COMICK.id ||
+                    (m.origin == null && activeService == MediaServiceType.COMICK)
+                ) {
                     media.postValue(Comick.query.mediaDetails(m))
                 } else if (m.id <= 0) {
                     m.folderName = m.folderName ?: m.name
@@ -255,11 +259,8 @@ class MediaDetailsViewModel : ViewModel() {
     private suspend fun resolveImdbId(m: Media) {
         try {
             if (m.idIMDB == null) {
-                m.idIMDB = if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
-                    m.idMAL?.let { ani.dantotsu.others.IdMappers.getImdbIdFromMal(it) }
-                } else {
-                    ani.dantotsu.others.IdMappers.getImdbId(m.id)
-                }
+                m.idIMDB = m.anilistId?.let { ani.dantotsu.others.IdMappers.getImdbId(it) }
+                    ?: m.idMAL?.let { ani.dantotsu.others.IdMappers.getImdbIdFromMal(it) }
             }
         } catch (e: Exception) {
             ani.dantotsu.util.Logger.log(e)
@@ -397,6 +398,7 @@ class MediaDetailsViewModel : ViewModel() {
                 Media(
                     id = it.malId,
                     idMAL = it.malId,
+                    origin = "mal",
                     name = it.title,
                     nameRomaji = it.title ?: "",
                     userPreferredName = it.title ?: "",
@@ -691,11 +693,8 @@ class MediaDetailsViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 if (m.idIMDB == null) {
-                    m.idIMDB = if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
-                        m.idMAL?.let { ani.dantotsu.others.IdMappers.getImdbIdFromMal(it) }
-                    } else {
-                        ani.dantotsu.others.IdMappers.getImdbId(m.id)
-                    }
+                    m.idIMDB = m.anilistId?.let { ani.dantotsu.others.IdMappers.getImdbId(it) }
+                        ?: m.idMAL?.let { ani.dantotsu.others.IdMappers.getImdbIdFromMal(it) }
                 }
             } catch (e: Exception) {
                 ani.dantotsu.util.Logger.log(e)
@@ -1591,12 +1590,13 @@ class MediaDetailsViewModel : ViewModel() {
 
     private suspend fun resolveAnimeMalId(media: Media): Int? {
         var malId = media.idMAL
-        if (malId == null || malId == 0) {
-            malId = ani.dantotsu.others.IdMappers.getMalId(media.id)
+        val alId = media.anilistId
+        if ((malId == null || malId == 0) && alId != null) {
+            malId = ani.dantotsu.others.IdMappers.getMalId(alId)
         }
-        if (malId == null || malId == 0) {
+        if ((malId == null || malId == 0) && alId != null) {
             malId = runCatching {
-                Anilist.query.getMedia(media.id)?.idMAL
+                Anilist.query.getMedia(alId)?.idMAL
             }.getOrNull()
             if (malId != null && malId != 0) {
                 media.idMAL = malId

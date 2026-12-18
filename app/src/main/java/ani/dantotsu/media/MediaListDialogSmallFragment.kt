@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.connections.ServiceWrites
+import ani.dantotsu.connections.MediaServiceType
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -118,7 +120,7 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                 // no gap between the score and the first switch
                 Column {
                     ScoreField(score) { score = it }
-                    if (!rescue) {
+                    if (!rescue && MediaServiceType.anilistFeatures()) {
                         EditorSwitch(stringResource(R.string.list_private), private) { private = it; media.isListPrivate = it }
                     }
                 }
@@ -159,7 +161,9 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
             val status = statuses[statusStrings.indexOf(statusText).coerceAtLeast(0)]
             val startD = media.userStartedAt
             val endD = media.userCompletedAt
+            if (ServiceWrites.saveIsolated(media, status, progress, score) != null) return@withContext
             val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
+            val alId = media.anilistId
             if (rescueMode) {
                 val pending = PendingProgressUpdate(
                     mediaId = media.id,
@@ -174,9 +178,9 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                     PrefManager.getVal(PrefName.PendingProgressUpdates, listOf())
                 val updated = existing.filterNot { it.mediaId == media.id } + pending
                 PrefManager.setVal(PrefName.PendingProgressUpdates, updated)
-            } else {
+            } else if (alId != null) {
                 Anilist.mutation.editList(
-                    mediaID = media.id,
+                    mediaID = alId,
                     progress = progress,
                     progressVolumes = progressVolumes,
                     score = score,
@@ -193,19 +197,6 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                 start = startD,
                 end = endD
             )
-            if (media.anime == null) {
-                MangaBaka.query.editList(
-                    media,
-                    status,
-                    progress,
-                    score?.toDouble()
-                )
-                Comick.query.editList(
-                    media,
-                    status,
-                    progress,
-                    score?.toDouble()
-                )
-            }
+            ServiceWrites.mirrorSave(media, status, progress, score)
         }
 }

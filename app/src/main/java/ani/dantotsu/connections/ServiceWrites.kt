@@ -1,0 +1,107 @@
+package ani.dantotsu.connections
+
+import ani.dantotsu.connections.anilist.Anilist
+import ani.dantotsu.connections.comick.Comick
+import ani.dantotsu.connections.mal.MAL
+import ani.dantotsu.connections.mangabaka.MangaBaka
+import ani.dantotsu.media.Media
+
+/**
+ * Where list writes go.
+ *
+ * What the app *shows* comes from the active service only. What the user *changes* is synced
+ * everywhere: a save, a progress update or a removal goes to the active service first, then to
+ * every other service the user is signed in to that the title maps to (AniList through
+ * [Media.anilistId], MAL through [Media.idMAL], MangaBaka and Comick through their own id lookups).
+ *
+ * AniList and MAL keep their own write paths (rescue-mode queueing, custom lists, dates and so on),
+ * so for them this object only adds the MangaBaka / Comick copies. When Comick or MangaBaka is
+ * active, this object does the whole fan-out.
+ */
+object ServiceWrites {
+
+    /** The active service when it is Comick or MangaBaka, else null. */
+    fun isolatedService(): MediaServiceType? =
+        MediaServiceType.current().takeIf { it == MediaServiceType.MANGABAKA || it == MediaServiceType.COMICK }
+
+    private fun alId(media: Media): Int? = media.anilistId?.takeIf { Anilist.token != null }
+
+    /**
+     * Comick / MangaBaka active: saves there, then copies the change to AniList, MAL and the other
+     * one. Returns null when AniList or MAL is active (the caller does its own write), otherwise
+     * whether the save on the active service worked. [score] is out of 100.
+     */
+    suspend fun saveIsolated(media: Media, status: String?, progress: Int?, score: Int?): Boolean? {
+        val active = isolatedService() ?: return null
+        val ok = when (active) {
+            MediaServiceType.MANGABAKA -> MangaBaka.query.editList(media, status, progress, score)
+            else -> Comick.query.editList(media, status, progress, score)
+        }
+        alId(media)?.let { id ->
+            runCatching { Anilist.mutation.editList(id, progress = progress, score = score, status = status) }
+        }
+        runCatching { MAL.query.editList(media.idMAL, media.anime != null, progress, score, status ?: "CURRENT") }
+        mirrorSave(media, status, progress, score, skip = active)
+        return ok
+    }
+
+    /** Progress counterpart of [saveIsolated]. */
+    suspend fun progressIsolated(media: Media, progress: Int): Boolean? {
+        val active = isolatedService() ?: return null
+        val ok = when (active) {
+            MediaServiceType.MANGABAKA -> MangaBaka.query.updateProgress(media, progress)
+            else -> Comick.query.updateProgress(media, progress)
+        }
+        val status = if (media.userStatus == "REPEATING") "REPEATING" else "CURRENT"
+        alId(media)?.let { id -> runCatching { Anilist.mutation.editList(id, progress, status = status) } }
+        runCatching { MAL.query.editList(media.idMAL, media.anime != null, progress, null, status) }
+        mirrorProgress(media, progress, skip = active)
+        return ok
+    }
+
+    /** Removal counterpart of [saveIsolated]. */
+    suspend fun deleteIsolated(media: Media): Boolean? {
+        val active = isolatedService() ?: return null
+        val ok = when (active) {
+            MediaServiceType.MANGABAKA -> MangaBaka.query.deleteList(media)
+            else -> Comick.query.deleteList(media)
+        }
+        alId(media)?.let { id ->
+            runCatching {
+                val listId = Anilist.query.userMediaDetails(media.copy(id = id)).userListId
+                if (listId != null) Anilist.mutation.deleteList(listId)
+            }
+        }
+        runCatching { MAL.query.deleteList(media.anime != null, media.idMAL) }
+        mirrorDelete(media, skip = active)
+        return ok
+    }
+
+    /** Copies a save to MangaBaka (manga only) and Comick when signed in, except [skip]. */
+    suspend fun mirrorSave(media: Media, status: String?, progress: Int?, score: Int?, skip: MediaServiceType? = null) {
+        if (skip != MediaServiceType.MANGABAKA && media.anime == null && MangaBaka.token != null) {
+            runCatching { MangaBaka.query.editList(media, status, progress, score) }
+        }
+        if (skip != MediaServiceType.COMICK && Comick.token != null) {
+            runCatching { Comick.query.editList(media, status, progress, score) }
+        }
+    }
+
+    suspend fun mirrorProgress(media: Media, progress: Int, skip: MediaServiceType? = null) {
+        if (skip != MediaServiceType.MANGABAKA && media.anime == null && MangaBaka.token != null) {
+            runCatching { MangaBaka.query.updateProgress(media, progress) }
+        }
+        if (skip != MediaServiceType.COMICK && Comick.token != null) {
+            runCatching { Comick.query.updateProgress(media, progress) }
+        }
+    }
+
+    suspend fun mirrorDelete(media: Media, skip: MediaServiceType? = null) {
+        if (skip != MediaServiceType.MANGABAKA && media.anime == null && MangaBaka.token != null) {
+            runCatching { MangaBaka.query.deleteList(media) }
+        }
+        if (skip != MediaServiceType.COMICK && Comick.token != null) {
+            runCatching { Comick.query.deleteList(media) }
+        }
+    }
+}

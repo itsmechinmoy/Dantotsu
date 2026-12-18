@@ -1,6 +1,7 @@
 package ani.dantotsu.connections.mangabaka
 
 import ani.dantotsu.client
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.mapping.IdMapper
 import ani.dantotsu.connections.anilist.AniMangaSearchResults
 import ani.dantotsu.media.Author
@@ -83,20 +84,26 @@ class MangaBakaQueries {
         } ?: false
     }
 
+    /** The MangaBaka series id for [media], looked up by AniList / MAL id when it came from elsewhere. */
     suspend fun findMangaBakaId(media: Media): Long? {
-        val cached = PrefManager.getCustomVal<Long?>("mb_id_${media.id}", null)
+        if (media.origin == MediaServiceType.MANGABAKA.id) return -media.id.toLong()
+        val alId = media.anilistId
+        val cacheKey = when {
+            alId != null -> "mb_id_$alId"
+            media.idMAL != null -> "mb_id_mal_${media.idMAL}"
+            else -> return null
+        }
+        val cached = PrefManager.getCustomVal<Long?>(cacheKey, null)
         if (cached != null && cached > 0) return cached
 
         return tryWithSuspend {
             var seriesId: Long? = null
-            if (media.id > 0) {
+            if (alId != null) {
                 val res = runCatching {
-                    client.get("${MangaBaka.apiHost}/source/anilist/${media.id}")
+                    client.get("${MangaBaka.apiHost}/source/anilist/$alId")
                         .parsed<MangaBakaSourceResponse>()
                 }.getOrNull()
                 seriesId = res?.data?.series?.firstOrNull()?.id
-            } else if (media.shareLink?.contains("mangabaka.org/") == true) {
-                seriesId = media.shareLink?.substringAfterLast("/")?.toLongOrNull()
             }
 
             if (seriesId == null && media.idMAL != null && media.idMAL!! > 0) {
@@ -108,7 +115,7 @@ class MangaBakaQueries {
             }
 
             if (seriesId != null && seriesId > 0) {
-                PrefManager.setCustomVal("mb_id_${media.id}", seriesId)
+                PrefManager.setCustomVal(cacheKey, seriesId)
             }
             seriesId
         }
@@ -241,8 +248,8 @@ class MangaBakaQueries {
                         userProgress = entry["progress_chapter"]?.jsonPrimitive?.let {
                             it.intOrNull ?: it.doubleOrNull?.roundToInt()
                         }
-                        val rawRating = entry["rating"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-                        userScore = if (rawRating > 10.0) rawRating.roundToInt() else (rawRating * 10.0).roundToInt()
+                        // MangaBaka ratings are already 0..100, the app's own scale.
+                        userScore = entry["rating"]?.jsonPrimitive?.doubleOrNull?.roundToInt() ?: 0
                         cameFromContinue = userStatus == "CURRENT"
                     }
                     result.getOrPut(label) { arrayListOf() }.add(media)
@@ -298,11 +305,8 @@ class MangaBakaQueries {
         val englishTitle = extractEnglishTitle(titles)
             ?: obj["title"]?.jsonPrimitive?.contentOrNull()
             ?: primaryTitle
-        val score = obj["score"]?.jsonPrimitive?.doubleOrNull
-            ?: obj["rating"]?.jsonPrimitive?.doubleOrNull
-        val normalizedScore = score?.let {
-            if (it <= 10.0) (it * 10.0).roundToInt() else it.roundToInt()
-        }
+        // `rating` is the 0..100 average across sources.
+        val normalizedScore = obj["rating"]?.jsonPrimitive?.doubleOrNull?.roundToInt()
         val contentRating = obj["content_rating"]?.jsonPrimitive?.contentOrNull()?.lowercase()
         val isAdult = contentRating in ADULT_RATINGS
         val coverUrl = resolveRecommendationCover(obj["cover_image"] ?: obj["cover"])
@@ -343,8 +347,10 @@ class MangaBakaQueries {
             ?: IdMapper.getCachedChaptersByMangaBaka(mbId.toInt())
 
         return Media(
-            id = resolvedAlId ?: -mbId.toInt().coerceAtLeast(1),
+            id = mediaIdFor(mbId),
             idMAL = sourceMalId,
+            idAnilist = resolvedAlId,
+            origin = MediaServiceType.MANGABAKA.id,
             name = englishTitle,
             nameRomaji = primaryTitle,
             userPreferredName = englishTitle,
@@ -357,9 +363,7 @@ class MangaBakaQueries {
             format = mediaType,
             shareLink = canonicalUrl,
             manga = Manga(totalChapters = totalChapters, author = authorList.firstOrNull()),
-        ).also {
-            PrefManager.setCustomVal("mb_id_${it.id}", mbId)
-        }
+        )
     }
 
     private fun extractPrimaryTitle(titles: JsonArray?): String? {
@@ -435,7 +439,7 @@ class MangaBakaQueries {
         media: Media,
         status: String?,
         progress: Int?,
-        score: Double?
+        score: Int?
     ): Boolean {
         if (MangaBaka.token == null) return false
         val seriesId = findMangaBakaId(media) ?: return false
@@ -454,7 +458,8 @@ class MangaBakaQueries {
                 body["progress_chapter"] = progress
             }
             if (score != null && score > 0) {
-                body["rating"] = score
+                // The app scores out of 100, which is MangaBaka's own scale.
+                body["rating"] = score.coerceIn(1, 100)
             }
             writeLibraryEntry(seriesId, body)
         } ?: false
@@ -502,10 +507,7 @@ class MangaBakaQueries {
         runCatching { Json.parseToJsonElement(raw) as? JsonObject }.getOrNull()
 
     suspend fun mediaDetails(media: Media): Media {
-        val mbId = PrefManager.getCustomVal<Long?>("mb_id_${media.id}", null)
-            ?: (if (media.id < 0) -media.id.toLong() else null)
-            ?: findMangaBakaId(media)
-            ?: return media
+        val mbId = findMangaBakaId(media) ?: return media
 
         val allowAdult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
         val target = fetchSeriesDetailFields(mbId, media)
@@ -558,10 +560,7 @@ class MangaBakaQueries {
                 target.userProgress = entry["progress_chapter"]?.jsonPrimitive?.let {
                     it.intOrNull ?: it.doubleOrNull?.roundToInt()
                 } ?: target.userProgress
-                val rawRating = entry["rating"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-                if (rawRating > 0) {
-                    target.userScore = if (rawRating > 10.0) rawRating.roundToInt() else (rawRating * 10.0).roundToInt()
-                }
+                target.userScore = entry["rating"]?.jsonPrimitive?.doubleOrNull?.roundToInt() ?: 0
             }
         }
     }
@@ -613,5 +612,8 @@ class MangaBakaQueries {
 
     companion object {
         private val ADULT_RATINGS = setOf("erotica", "pornographic")
+
+        /** MangaBaka titles use the negated series id, so they never reach AniList calls. */
+        fun mediaIdFor(seriesId: Long): Int = -seriesId.toInt()
     }
 }

@@ -19,7 +19,9 @@ object HomeLayoutPrefs {
     fun supported(service: MediaServiceType = MediaServiceType.current()): List<Int> = when (service) {
         MediaServiceType.ANILIST -> (0 until SECTION_COUNT).toList()
         MediaServiceType.MAL -> listOf(0, 1, 2, 3, 4, 5, 6, 8)
-        MediaServiceType.MANGABAKA, MediaServiceType.COMICK -> listOf(3, 4, 5, 6)
+        // Neither MangaBaka nor Comick has favourites; Comick also has anime.
+        MediaServiceType.MANGABAKA -> listOf(3, 5, 6)
+        MediaServiceType.COMICK -> listOf(0, 2, 3, 5, 6)
     }
 
     fun hasFixedFirst(service: MediaServiceType = MediaServiceType.current()) =

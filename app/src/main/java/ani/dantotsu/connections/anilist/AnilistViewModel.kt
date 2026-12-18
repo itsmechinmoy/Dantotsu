@@ -11,6 +11,7 @@ import ani.dantotsu.BuildConfig
 import ani.dantotsu.R
 import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.comick.Comick
+import ani.dantotsu.connections.comick.ComickQueries
 import ani.dantotsu.connections.discord.Discord
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.connections.mangabaka.MangaBaka
@@ -314,6 +315,7 @@ class AnilistHomeViewModel : ViewModel() {
                         Media(
                             id = fav.malId,
                             idMAL = fav.malId,
+                            origin = "mal",
                             name = fav.title,
                             nameRomaji = fav.title ?: "",
                             userPreferredName = fav.title ?: "",
@@ -328,6 +330,7 @@ class AnilistHomeViewModel : ViewModel() {
                         Media(
                             id = fav.malId,
                             idMAL = fav.malId,
+                            origin = "mal",
                             name = fav.title,
                             nameRomaji = fav.title ?: "",
                             userPreferredName = fav.title ?: "",
@@ -371,6 +374,7 @@ class AnilistHomeViewModel : ViewModel() {
                     Media(
                         id = node.id,
                         idMAL = node.id,
+                        origin = "mal",
                         name = node.alternativeTitles?.en ?: node.title,
                         nameRomaji = node.title,
                         userPreferredName = node.alternativeTitles?.en ?: node.title,
@@ -437,17 +441,22 @@ class AnilistHomeViewModel : ViewModel() {
         missingSequels.postValue(arrayListOf())
 
         if (Comick.token != null) {
-            val lib = Comick.query.getUserLibrary()
+            val lib = Comick.query.getUserLibrary(ComickQueries.MANGA)
+            val animeLib = Comick.query.getUserLibrary(ComickQueries.ANIME)
             val allEntries = lib.values.flatten()
+            val allAnime = animeLib.values.flatten()
             Comick.chaptersRead = allEntries.sumOf { it.userProgress ?: 0 }
-            val randomCover = allEntries.mapNotNull { it.cover }.randomOrNull()
-            if (randomCover != null) {
-                listImages.postValue(arrayListOf(null, randomCover))
-            }
+            Comick.episodesWatched = allAnime.sumOf { it.userProgress ?: 0 }
+            listImages.postValue(
+                arrayListOf(allAnime.mapNotNull { it.cover }.randomOrNull(), allEntries.mapNotNull { it.cover }.randomOrNull())
+            )
+            animeContinue.postValue(animeLib["Reading"] ?: arrayListOf())
+            animePlanned.postValue(animeLib["Planned"] ?: arrayListOf())
             mangaContinue.postValue(lib["Reading"] ?: arrayListOf())
             mangaPlanned.postValue(lib["Planned"] ?: arrayListOf())
         } else {
             Comick.chaptersRead = null
+            Comick.episodesWatched = null
             mangaContinue.postValue(arrayListOf())
             mangaPlanned.postValue(arrayListOf())
         }
@@ -510,6 +519,11 @@ class AnilistAnimeViewModel : ViewModel() {
 
     fun getTrending(): LiveData<MutableList<Media>> = trending
     suspend fun loadTrending(i: Int) {
+        if (MediaServiceType.current() == MediaServiceType.COMICK) {
+            val (season, year) = Anilist.currentSeasons[i]
+            trending.postValue(Comick.query.getSeasonalAnime(year, season).take(12).toMutableList())
+            return
+        }
         val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
         if (rescueMode) {
             val res = when (i) {
@@ -548,6 +562,14 @@ class AnilistAnimeViewModel : ViewModel() {
         sort: String = Anilist.sortBy[1],
         onList: Boolean = true,
     ) {
+        if (MediaServiceType.current() == MediaServiceType.COMICK) {
+            val res = Comick.query.searchAnime(
+                query = searchVal,
+                sort = if (sort == Anilist.sortBy[0]) "rating" else "follow",
+            )
+            animePopular.postValue(res.apply { this.onList = onList })
+            return
+        }
         val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
         if (rescueMode) {
             if (searchVal.isNullOrBlank()) {
@@ -587,6 +609,12 @@ class AnilistAnimeViewModel : ViewModel() {
 
 
     suspend fun loadNextPage(r: AniMangaSearchResults) {
+        if (MediaServiceType.current() == MediaServiceType.COMICK) {
+            animePopular.postValue(
+                Comick.query.searchAnime(query = r.search, page = r.page + 1).apply { onList = r.onList }
+            )
+            return
+        }
         val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
         if (rescueMode) {
             val searchTerm = r.search
@@ -683,6 +711,10 @@ class AnilistAnimeViewModel : ViewModel() {
         onList: Boolean = PrefManager.getVal(PrefName.PopularAnimeList),
         forceRefresh: Boolean = false,
     ): Boolean {
+        if (MediaServiceType.current() == MediaServiceType.COMICK) {
+            loadAllFromComick(onList)
+            return true
+        }
         val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
         if (rescueMode) {
             loadAllFromMAL()
@@ -713,6 +745,16 @@ class AnilistAnimeViewModel : ViewModel() {
             return true
         }
         return updated.value != null || trending.value != null
+    }
+
+    /** The Anime tab for Comick: everything comes from Comick's own anime catalog. */
+    private suspend fun loadAllFromComick(onList: Boolean) {
+        tryWithSuspend { loadTrending(1) }
+        tryWithSuspend { updated.postValue(Comick.query.getTrendingAnime().toMutableList()) }
+        tryWithSuspend {
+            topRatedAnime.postValue(Comick.query.searchAnime(limit = 15, sort = "rating").results.toMutableList())
+        }
+        tryWithSuspend { loadPopular("ANIME", onList = onList) }
     }
 
     private suspend fun loadAllFromMAL() {
@@ -1248,6 +1290,24 @@ class AnilistSearch : ViewModel() {
                 return
             }
         }
+        if (r.type == "ANIME" && activeService == MediaServiceType.COMICK) {
+            aniMangaResult.postValue(
+                Comick.query.searchAnime(
+                    query = r.search,
+                    page = r.page,
+                    sort = if (r.sort == Anilist.sortBy[0]) "rating" else "follow",
+                    includeAdult = r.isAdult
+                )
+            )
+            return
+        }
+        if (r.type == "ANIME" && activeService == MediaServiceType.MANGABAKA) {
+            // MangaBaka has no anime.
+            aniMangaResult.postValue(
+                AniMangaSearchResults("ANIME", isAdult = r.isAdult, search = r.search, results = mutableListOf(), hasNextPage = false)
+            )
+            return
+        }
         val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
         if (rescueMode) {
             val isAnime = r.type == "ANIME"
@@ -1485,6 +1545,24 @@ class AnilistSearch : ViewModel() {
                 )
                 return
             }
+        }
+        if (r.type == "ANIME" && activeService == MediaServiceType.COMICK) {
+            aniMangaResult.postValue(
+                Comick.query.searchAnime(
+                    query = r.search,
+                    page = r.page + 1,
+                    sort = if (r.sort == Anilist.sortBy[0]) "rating" else "follow",
+                    includeAdult = r.isAdult
+                )
+            )
+            return
+        }
+        if (r.type == "ANIME" && activeService == MediaServiceType.MANGABAKA) {
+            // MangaBaka has no anime.
+            aniMangaResult.postValue(
+                AniMangaSearchResults("ANIME", isAdult = r.isAdult, search = r.search, results = mutableListOf(), hasNextPage = false)
+            )
+            return
         }
         val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
         if (rescueMode) {
