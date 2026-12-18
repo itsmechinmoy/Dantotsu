@@ -17,6 +17,8 @@ import com.github.aachartmodel.aainfographics.aaoptionsmodel.AAItemStyle
 import com.github.aachartmodel.aainfographics.aaoptionsmodel.AAScrollablePlotArea
 import com.github.aachartmodel.aainfographics.aaoptionsmodel.AAStyle
 import com.github.aachartmodel.aainfographics.aaoptionsmodel.AAYAxis
+import com.github.aachartmodel.aainfographics.aaoptionsmodel.AALabels
+import com.github.aachartmodel.aainfographics.aaoptionsmodel.AATitle
 import com.github.aachartmodel.aainfographics.aatools.AAColor
 
 class ChartBuilder {
@@ -230,7 +232,10 @@ class ChartBuilder {
                 aaOptions, context, chartType, xAxisName, statType, mediaType, chartPackets, polar, scrollPos, namesMax
             )
             val allStatData = chartPackets.flatMap { it.statData }
-            aaOptions.yAxis(calculateYAxis(allStatData))
+            // the new axis drops the model's title and labels, which then fall back to the library's grey "Values"
+            val yTitle = aaOptions.yAxis?.title?.text
+            aaOptions.yAxis(calculateYAxis(allStatData).title(AATitle().text(yTitle ?: "")).labels(AALabels()))
+            if (aaOptions.xAxis != null && aaOptions.xAxis?.labels == null) aaOptions.xAxis?.labels(AALabels())
             setColors(aaOptions, context)
 
             return aaOptions
@@ -342,6 +347,7 @@ class ChartBuilder {
             aaOptions.credits?.style(onBackgroundStyle)
             aaOptions.xAxis?.labels?.style(onBackgroundStyle)
             aaOptions.yAxis?.labels?.style(onBackgroundStyle)
+            aaOptions.yAxis?.title?.style(onBackgroundStyle)
             aaOptions.plotOptions?.series?.dataLabels?.style(onBackgroundStyle)
             aaOptions.plotOptions?.series?.dataLabels?.backgroundColor(backgroundStyle.color)
             aaOptions.legend?.itemStyle(AAItemStyle().color(onBackgroundStyle.color))
