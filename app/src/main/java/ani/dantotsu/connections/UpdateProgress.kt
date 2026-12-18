@@ -44,8 +44,8 @@ fun updateProgress(media: Media, number: String) {
         else toast(if (isolated == MediaServiceType.MANGABAKA) "Please login to MangaBaka" else "Please login to Comick")
     } else if (rescueMode) {
         queueRescueModeProgress(media, progressInt)
-    } else if (Anilist.userid != null || (media.anime == null && MangaBaka.token != null) || Comick.token != null) {
-        // AniList mode also syncs for users signed in only to MangaBaka or Comick, as it did before.
+    } else if (Anilist.userid != null || MAL.token != null || (media.anime == null && MangaBaka.token != null) || Comick.token != null) {
+        // Also syncs for users signed in only to MAL, MangaBaka or Comick (each write checks its own login).
         syncOnlineProgress(media, progressInt)
     } else {
         toast(currContext()?.getString(R.string.login_anilist_account))
