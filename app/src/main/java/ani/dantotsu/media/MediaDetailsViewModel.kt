@@ -156,36 +156,17 @@ class MediaDetailsViewModel : ViewModel() {
     fun loadMedia(m: Media) {
         if (!loading) {
             loading = true
-            val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-            val activeService = MediaServiceType.current()
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                if (m.id == 0 && m.format?.startsWith("LOCAL") == true) {
-                    loadLocalMedia(m)
-                } else if (m.origin == MediaServiceType.MANGABAKA.id ||
-                    (m.origin == null && m.anime == null && activeService == MediaServiceType.MANGABAKA)
-                ) {
-                    val details = MangaBaka.query.mediaDetails(m)
-                    carryOverLocalData(details)
-                    media.postValue(details)
-                } else if (m.origin == MediaServiceType.COMICK.id ||
-                    (m.origin == null && activeService == MediaServiceType.COMICK)
-                ) {
-                    val details = Comick.query.mediaDetails(m)
-                    carryOverLocalData(details)
-                    media.postValue(details)
-                } else if (m.id <= 0) {
-                    m.folderName = m.folderName ?: m.name
-                    if (rescueMode && m.idMAL != null) {
-                        loadRescueMedia(m)
-                    } else {
-                        media.postValue(m)
+                val service = detailsService(m)
+                when {
+                    m.id == 0 && m.format?.startsWith("LOCAL") == true -> loadLocalMedia(m)
+                    service != null -> {
+                        val details = if (service == MediaServiceType.MANGABAKA) MangaBaka.query.mediaDetails(m)
+                        else Comick.query.mediaDetails(m)
+                        carryOverLocalData(details)
+                        media.postValue(details)
                     }
-                } else if (rescueMode && m.idMAL != null) {
-                    loadRescueMedia(m)
-                } else if (rescueMode) {
-                    media.postValue(m)
-                } else {
-                    media.postValue(Anilist.query.mediaDetails(m))
+                    else -> loadAnilistOrRescue(m)
                 }
                 loading = false
             }
@@ -193,6 +174,32 @@ class MediaDetailsViewModel : ViewModel() {
 
         viewModelScope.launch(Dispatchers.IO) {
             resolveImdbId(m)
+        }
+    }
+
+    /**
+     * MangaBaka or Comick when the title is theirs, or is an AniList title opened while that
+     * service is active (MangaBaka only for manga); null for AniList and MAL.
+     */
+    private fun detailsService(m: Media): MediaServiceType? {
+        val active = MediaServiceType.current()
+        return when {
+            m.origin == MediaServiceType.MANGABAKA.id -> MediaServiceType.MANGABAKA
+            m.origin == null && m.anime == null && active == MediaServiceType.MANGABAKA -> MediaServiceType.MANGABAKA
+            m.origin == MediaServiceType.COMICK.id -> MediaServiceType.COMICK
+            m.origin == null && active == MediaServiceType.COMICK -> MediaServiceType.COMICK
+            else -> null
+        }
+    }
+
+    /** AniList details, or MAL's in rescue mode; a title without an id is shown as it is. */
+    private suspend fun loadAnilistOrRescue(m: Media) {
+        val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
+        if (m.id <= 0) m.folderName = m.folderName ?: m.name
+        when {
+            rescueMode && m.idMAL != null -> loadRescueMedia(m)
+            rescueMode || m.id <= 0 -> media.postValue(m)
+            else -> media.postValue(Anilist.query.mediaDetails(m))
         }
     }
 

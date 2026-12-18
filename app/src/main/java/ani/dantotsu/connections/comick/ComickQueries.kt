@@ -546,31 +546,33 @@ class ComickQueries {
         }
         val cached = PrefManager.getCustomVal<String?>(cacheKey, null)
         if (!cached.isNullOrBlank()) return cached
+        val title = media.userPreferredName.ifBlank { null } ?: media.name ?: media.nameRomaji
+        if (title.isNullOrBlank()) return null
+        val matched = tryWithSuspend { searchHidByIds(title, if (media.anime != null) ANIME else MANGA, alId, malId) }
+        if (!matched.isNullOrBlank()) PrefManager.setCustomVal(cacheKey, matched)
+        return matched
+    }
 
-        return tryWithSuspend {
-            val title = media.userPreferredName.ifBlank { null } ?: media.name ?: media.nameRomaji
-            if (title.isNullOrBlank()) return@tryWithSuspend null
-            val mediaType = if (media.anime != null) ANIME else MANGA
-
-            val res = client.get(
-                "${Comick.apiHost}/v1.0/search/?q=${URLEncoder.encode(title, "UTF-8")}&limit=10&media_type=$mediaType"
-            )
-            val arr = parse(res.text) as? JsonArray ?: return@tryWithSuspend null
-            // Only an id match is trusted: writing progress to a title picked by name alone could
-            // update the wrong series.
-            val matched = arr.mapNotNull { it as? JsonObject }.firstNotNullOfOrNull { item ->
-                val slug = item.str("slug") ?: item.str("hid") ?: return@firstNotNullOfOrNull null
-                val detail = runCatching {
-                    client.get("${Comick.apiHost}/v1.0/comic/$slug/?media_type=$mediaType").text
-                }.getOrNull()?.let { parse(it) as? JsonObject }
-                val comic = detail?.get("comic") as? JsonObject ?: return@firstNotNullOfOrNull null
-                val links = comic["links"] as? JsonObject
-                val sameAl = alId != null && links?.str("al") == alId.toString()
-                val sameMal = malId != null && links?.str("mal") == malId.toString()
-                if (sameAl || sameMal) comic.str("hid") ?: item.str("hid") else null
-            }
-            if (!matched.isNullOrBlank()) PrefManager.setCustomVal(cacheKey, matched)
-            matched
+    /**
+     * Searches Comick for [title] and returns the hid of the result whose links carry [alId] or
+     * [malId]. Only an id match is trusted: writing progress to a title picked by name alone could
+     * update the wrong series.
+     */
+    private suspend fun searchHidByIds(title: String, mediaType: String, alId: Int?, malId: Int?): String? {
+        val res = client.get(
+            "${Comick.apiHost}/v1.0/search/?q=${URLEncoder.encode(title, "UTF-8")}&limit=10&media_type=$mediaType"
+        )
+        val arr = parse(res.text) as? JsonArray ?: return null
+        return arr.mapNotNull { it as? JsonObject }.firstNotNullOfOrNull { item ->
+            val slug = item.str("slug") ?: item.str("hid") ?: return@firstNotNullOfOrNull null
+            val detail = runCatching {
+                client.get("${Comick.apiHost}/v1.0/comic/$slug/?media_type=$mediaType").text
+            }.getOrNull()?.let { parse(it) as? JsonObject }
+            val comic = detail?.get("comic") as? JsonObject ?: return@firstNotNullOfOrNull null
+            val links = comic["links"] as? JsonObject
+            val sameAl = alId != null && links?.str("al") == alId.toString()
+            val sameMal = malId != null && links?.str("mal") == malId.toString()
+            if (sameAl || sameMal) comic.str("hid") ?: item.str("hid") else null
         }
     }
 
@@ -659,95 +661,106 @@ class ComickQueries {
         val mediaType = if (media.anime != null) ANIME else MANGA
 
         var target = media
-        val allowAdult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
         tryWithSuspend {
             val res = client.get("${Comick.apiHost}/v1.0/comic/$hid/?media_type=$mediaType")
             if (res.code !in 200..299) return@tryWithSuspend
             val root = parse(res.text) as? JsonObject ?: return@tryWithSuspend
             val comic = root["comic"] as? JsonObject ?: return@tryWithSuspend
-            val mapped = mapTitle(comic, hid, fallbackType = mediaType)
-            target = target.copy(
-                name = mapped.name ?: target.name,
-                nameRomaji = mapped.nameRomaji.ifBlank { target.nameRomaji },
-                userPreferredName = mapped.userPreferredName,
-                idAnilist = mapped.idAnilist ?: target.idAnilist,
-                idMAL = mapped.idMAL ?: target.idMAL,
-            )
-            target.cover = mapped.cover ?: target.cover
-            target.status = mapped.status ?: target.status
-            target.meanScore = mapped.meanScore ?: target.meanScore
-            target.description = mapped.description ?: target.description
-            target.format = mapped.format ?: target.format
-            target.countryOfOrigin = mapped.countryOfOrigin ?: target.countryOfOrigin
-            target.shareLink = mapped.shareLink ?: target.shareLink
-            if (mapped.synonyms.isNotEmpty()) target.synonyms = mapped.synonyms
-            target.manga?.totalChapters = mapped.manga?.totalChapters ?: target.manga?.totalChapters
-            target.anime?.totalEpisodes = mapped.anime?.totalEpisodes ?: target.anime?.totalEpisodes
-
+            target = withComicBasics(target, mapTitle(comic, hid, fallbackType = mediaType))
             val genres = (comic["md_comic_md_genres"] as? JsonArray)?.mapNotNull { g ->
                 ((g as? JsonObject)?.get("md_genres") as? JsonObject)?.str("name")
             }
             if (!genres.isNullOrEmpty()) target.genres = ArrayList(genres.distinct())
-
-            val firstAuthor = (root["authors"] as? JsonArray)?.firstOrNull() as? JsonObject
-            val authorName = firstAuthor?.str("name")
-            if (!authorName.isNullOrBlank()) {
-                val author = Author(id = 0, name = authorName, image = null, role = "Author", slug = firstAuthor.str("slug"))
-                target.manga?.author = author
-                target.anime?.author = author
-            }
-            // Authors and artists, shown as staff; each opens its Comick page by slug.
-            val staff = arrayListOf<Author>()
-            for ((key, role) in listOf("authors" to "Story", "artists" to "Art")) {
-                (root[key] as? JsonArray)?.forEach { elem ->
-                    val name = (elem as? JsonObject)?.str("name") ?: return@forEach
-                    val existing = staff.firstOrNull { it.name == name }
-                    if (existing != null) existing.role = "Story & Art"
-                    else staff.add(Author(id = 0, name = name, image = null, role = role, slug = (elem as JsonObject).str("slug")))
-                }
-            }
-            if (staff.isNotEmpty()) target.staff = staff
-
-            // Related titles (adaptations, spin-offs, alternate versions), manga and anime alike.
-            val relations = (comic["relate_from"] as? JsonArray)?.mapNotNull { elem ->
-                val rel = elem as? JsonObject ?: return@mapNotNull null
-                val obj = rel["relate_to"] as? JsonObject ?: return@mapNotNull null
-                val relHid = obj.str("hid") ?: return@mapNotNull null
-                val relType = obj.str("media_type") ?: MANGA
-                mapTitle(obj, relHid, fallbackType = relType).apply {
-                    relation = (rel["md_relates"] as? JsonObject)?.str("name")
-                }
-            }?.filter { allowAdult || !it.isAdult }
-            if (!relations.isNullOrEmpty()) {
-                target.relations = ArrayList(relations)
-                relations.firstOrNull { it.relation.equals("Prequel", true) }?.let { target.prequel = it }
-                relations.firstOrNull { it.relation.equals("Sequel", true) }?.let { target.sequel = it }
-            }
-
+            applyPeople(target, root)
+            applyRelated(target, comic, mediaType)
             val links = externalLinks(comic["links"] as? JsonObject, mediaType, comic.str("slug") ?: hid)
             if (links.isNotEmpty()) target.externalLinks = links
-            val recs = (comic["recommendations"] as? JsonArray)?.mapNotNull { elem ->
-                val obj = (elem as? JsonObject)?.get("relates") as? JsonObject ?: return@mapNotNull null
-                val recHid = obj.str("hid") ?: return@mapNotNull null
-                mapTitle(obj, recHid, fallbackType = mediaType)
-            }
-            if (!recs.isNullOrEmpty()) target.recommendations = ArrayList(recs)
         }
-
-        if (Comick.token != null) {
-            tryWithSuspend {
-                val res = authedGet("${Comick.resource}/me/library/$hid")
-                if (res.code in 200..299) {
-                    val entry = (parse(res.text) as? JsonObject)?.get("data") as? JsonObject
-                    if (entry != null) applyLibraryFields(target, entry)
-                } else if (res.code == 404) {
-                    target.userStatus = null
-                    target.userProgress = null
-                    target.userScore = 0
-                }
-            }
-        }
+        if (Comick.token != null) applyLibraryState(target, hid)
         return target
+    }
+
+    /** [target] with the title, ids, cover, status, score, description and counts Comick has. */
+    private fun withComicBasics(target: Media, mapped: Media): Media {
+        val out = target.copy(
+            name = mapped.name ?: target.name,
+            nameRomaji = mapped.nameRomaji.ifBlank { target.nameRomaji },
+            userPreferredName = mapped.userPreferredName,
+            idAnilist = mapped.idAnilist ?: target.idAnilist,
+            idMAL = mapped.idMAL ?: target.idMAL,
+        )
+        out.cover = mapped.cover ?: out.cover
+        out.status = mapped.status ?: out.status
+        out.meanScore = mapped.meanScore ?: out.meanScore
+        out.description = mapped.description ?: out.description
+        out.format = mapped.format ?: out.format
+        out.countryOfOrigin = mapped.countryOfOrigin ?: out.countryOfOrigin
+        out.shareLink = mapped.shareLink ?: out.shareLink
+        if (mapped.synonyms.isNotEmpty()) out.synonyms = mapped.synonyms
+        out.manga?.totalChapters = mapped.manga?.totalChapters ?: out.manga?.totalChapters
+        out.anime?.totalEpisodes = mapped.anime?.totalEpisodes ?: out.anime?.totalEpisodes
+        return out
+    }
+
+    /** The first author, and every author and artist as staff; each opens its Comick page by slug. */
+    private fun applyPeople(target: Media, root: JsonObject) {
+        val firstAuthor = (root["authors"] as? JsonArray)?.firstOrNull() as? JsonObject
+        val authorName = firstAuthor?.str("name")
+        if (!authorName.isNullOrBlank()) {
+            val author = Author(id = 0, name = authorName, image = null, role = "Author", slug = firstAuthor.str("slug"))
+            target.manga?.author = author
+            target.anime?.author = author
+        }
+        val staff = arrayListOf<Author>()
+        for ((key, role) in listOf("authors" to "Story", "artists" to "Art")) {
+            (root[key] as? JsonArray)?.forEach { elem ->
+                val obj = elem as? JsonObject ?: return@forEach
+                val name = obj.str("name") ?: return@forEach
+                val existing = staff.firstOrNull { it.name == name }
+                if (existing != null) existing.role = "Story & Art"
+                else staff.add(Author(id = 0, name = name, image = null, role = role, slug = obj.str("slug")))
+            }
+        }
+        if (staff.isNotEmpty()) target.staff = staff
+    }
+
+    /** Related titles (adaptations, spin-offs, alternate versions) and recommendations. */
+    private fun applyRelated(target: Media, comic: JsonObject, mediaType: String) {
+        val allowAdult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
+        val relations = (comic["relate_from"] as? JsonArray)?.mapNotNull { elem ->
+            val rel = elem as? JsonObject ?: return@mapNotNull null
+            val obj = rel["relate_to"] as? JsonObject ?: return@mapNotNull null
+            val relHid = obj.str("hid") ?: return@mapNotNull null
+            mapTitle(obj, relHid, fallbackType = obj.str("media_type") ?: MANGA).apply {
+                relation = (rel["md_relates"] as? JsonObject)?.str("name")
+            }
+        }?.filter { allowAdult || !it.isAdult }
+        if (!relations.isNullOrEmpty()) {
+            target.relations = ArrayList(relations)
+            relations.firstOrNull { it.relation.equals("Prequel", true) }?.let { target.prequel = it }
+            relations.firstOrNull { it.relation.equals("Sequel", true) }?.let { target.sequel = it }
+        }
+        val recs = (comic["recommendations"] as? JsonArray)?.mapNotNull { elem ->
+            val obj = (elem as? JsonObject)?.get("relates") as? JsonObject ?: return@mapNotNull null
+            val recHid = obj.str("hid") ?: return@mapNotNull null
+            mapTitle(obj, recHid, fallbackType = mediaType)
+        }
+        if (!recs.isNullOrEmpty()) target.recommendations = ArrayList(recs)
+    }
+
+    /** The signed-in user's library entry; a 404 means the title is not on their list. */
+    private suspend fun applyLibraryState(target: Media, hid: String) {
+        tryWithSuspend {
+            val res = authedGet("${Comick.resource}/me/library/$hid")
+            if (res.code in 200..299) {
+                val entry = (parse(res.text) as? JsonObject)?.get("data") as? JsonObject
+                if (entry != null) applyLibraryFields(target, entry)
+            } else if (res.code == 404) {
+                target.userStatus = null
+                target.userProgress = null
+                target.userScore = 0
+            }
+        }
     }
 
     /**

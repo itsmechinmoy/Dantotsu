@@ -459,28 +459,22 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         updateBigScreenHeader()
     }
 
+    /** What to sign in to before the list editor opens (the service whose list it edits), or null. */
+    private fun listSignInMessage(rescueMode: Boolean): String? = when {
+        rescueMode -> "Please login to MAL".takeIf { MAL.token == null }
+        MediaServiceType.current() == MediaServiceType.MANGABAKA -> "Please login to MangaBaka".takeIf { MangaBaka.token == null }
+        MediaServiceType.current() == MediaServiceType.COMICK -> "Please login to Comick".takeIf { Comick.token == null }
+        else -> getString(R.string.please_login_anilist).takeIf { Anilist.userid == null }
+    }
+
     private fun setupAddToListButton(rescueMode: Boolean) {
         updateMediaProgressUi(rescueMode)
         binding.mediaAddToList.setOnClickListener {
-            val service = MediaServiceType.current()
-            if (rescueMode) {
-                if (MAL.token != null) {
-                    if (supportFragmentManager.findFragmentByTag("dialog") == null) {
-                        MediaListDialogFragment().show(supportFragmentManager, "dialog")
-                    }
-                } else snackString("Please login to MAL")
-            } else if (service == MediaServiceType.MANGABAKA || service == MediaServiceType.COMICK) {
-                val loggedIn = if (service == MediaServiceType.MANGABAKA) MangaBaka.token != null else Comick.token != null
-                if (loggedIn) {
-                    if (supportFragmentManager.findFragmentByTag("dialog") == null) {
-                        MediaListDialogFragment().show(supportFragmentManager, "dialog")
-                    }
-                } else snackString(if (service == MediaServiceType.MANGABAKA) "Please login to MangaBaka" else "Please login to Comick")
-            } else if (Anilist.userid != null) {
-                if (supportFragmentManager.findFragmentByTag("dialog") == null) {
-                    MediaListDialogFragment().show(supportFragmentManager, "dialog")
-                }
-            } else snackString(getString(R.string.please_login_anilist))
+            val signIn = listSignInMessage(rescueMode)
+            if (signIn != null) snackString(signIn)
+            else if (supportFragmentManager.findFragmentByTag("dialog") == null) {
+                MediaListDialogFragment().show(supportFragmentManager, "dialog")
+            }
         }
         binding.mediaAddToList.setOnLongClickListener {
             PrefManager.setCustomVal("${media.id}_progressDialog", true)

@@ -109,38 +109,42 @@ class MangaBakaFeeds {
         val pagination = root["pagination"] as? JsonObject
         val more = (pagination?.get("more") as? JsonPrimitive)?.booleanOrNull == true
         val allowAdult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
-        val items = (root["data"] as? JsonArray)?.mapNotNull { elem ->
-            val o = elem as? JsonObject ?: return@mapNotNull null
-            val id = o.str("id") ?: return@mapNotNull null
-            when (o.str("kind")) {
-                "series" -> {
-                    val media = (o["series"] as? JsonObject)?.let { q.mapProfileSeries(it) } ?: return@mapNotNull null
-                    if (!allowAdult && media.isAdult) return@mapNotNull null
-                    val progress = o["progress"] as? JsonObject
-                    MangaBakaActivity.Series(
-                        id = id,
-                        endedAt = o.str("ended_at") ?: o.str("started_at"),
-                        media = media,
-                        state = (o["state"] as? JsonObject)?.let { Change(it.str("from"), it.str("to")) },
-                        rating = (o["rating"] as? JsonObject)?.let { Change(it.num("from"), it.num("to")) },
-                        chapter = (progress?.get("chapter") as? JsonObject)?.let { Change(it.num("from"), it.num("to")) },
-                        volume = (progress?.get("volume") as? JsonObject)?.let { Change(it.num("from"), it.num("to")) },
-                        isPrivate = (o["is_private"] as? JsonPrimitive)?.booleanOrNull == true,
-                    )
-                }
-                "bulk" -> MangaBakaActivity.Bulk(
-                    id = id,
-                    endedAt = o.str("ended_at") ?: o.str("started_at"),
-                    action = o.str("action") ?: "updated",
-                    seriesCount = (o["series_count"] as? JsonPrimitive)?.intOrNull ?: 0,
-                )
-                // The API asks clients to skip kinds they don't know.
-                else -> null
-            }
-        }.orEmpty()
+        val items = (root["data"] as? JsonArray)?.mapNotNull { parseActivity(it as? JsonObject, allowAdult) }.orEmpty()
         MangaBakaActivityPage(items, (pagination?.get("cursor") as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { more })
     } ?: MangaBakaActivityPage(emptyList(), null)
 
+    /** One activity card; null for adult titles when hidden, and for kinds the app doesn't know. */
+    private suspend fun parseActivity(o: JsonObject?, allowAdult: Boolean): MangaBakaActivity? {
+        val id = o?.str("id") ?: return null
+        val endedAt = o.str("ended_at") ?: o.str("started_at")
+        return when (o.str("kind")) {
+            "series" -> {
+                val media = (o["series"] as? JsonObject)?.let { q.mapProfileSeries(it) } ?: return null
+                if (!allowAdult && media.isAdult) return null
+                val progress = o["progress"] as? JsonObject
+                MangaBakaActivity.Series(
+                    id = id,
+                    endedAt = endedAt,
+                    media = media,
+                    state = (o["state"] as? JsonObject)?.let { Change(it.str("from"), it.str("to")) },
+                    rating = (o["rating"] as? JsonObject)?.numChange(),
+                    chapter = (progress?.get("chapter") as? JsonObject)?.numChange(),
+                    volume = (progress?.get("volume") as? JsonObject)?.numChange(),
+                    isPrivate = (o["is_private"] as? JsonPrimitive)?.booleanOrNull == true,
+                )
+            }
+            "bulk" -> MangaBakaActivity.Bulk(
+                id = id,
+                endedAt = endedAt,
+                action = o.str("action") ?: "updated",
+                seriesCount = (o["series_count"] as? JsonPrimitive)?.intOrNull ?: 0,
+            )
+            // The API asks clients to skip kinds they don't know.
+            else -> null
+        }
+    }
+
+    private fun JsonObject.numChange() = Change(num("from"), num("to"))
     private fun JsonObject.str(key: String) = (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
     private fun JsonObject.long(key: String) = (this[key] as? JsonPrimitive)?.content?.toLongOrNull()
     private fun JsonObject.num(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull

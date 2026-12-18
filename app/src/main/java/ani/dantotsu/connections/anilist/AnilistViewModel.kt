@@ -571,29 +571,8 @@ class AnilistAnimeViewModel : ViewModel() {
             animePopular.postValue(res.apply { this.onList = onList })
             return
         }
-        val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-        if (rescueMode) {
-            if (searchVal.isNullOrBlank()) {
-                val limit = 50
-                val malRes = MAL.query.getAnimeRanking("bypopularity", limit = limit)
-                val mapped = malRes?.data?.map { Media(it.node, true) } ?: emptyList()
-                val filtered = if (!onList) mapped.filter { it.userStatus == null } else mapped
-                animePopular.postValue(AniMangaSearchResults(
-                    type = "ANIME", isAdult = false, search = null, onList = onList,
-                    results = filtered.toMutableList(),
-                    hasNextPage = malRes?.paging?.next != null,
-                ))
-            } else {
-                val limit = if (onList) 25 else 50
-                val malRes = MAL.query.searchAnime(searchVal, limit = limit)
-                val mapped = malRes?.data?.map { Media(it.node, true) } ?: emptyList()
-                val filtered = if (!onList) mapped.filter { it.userStatus == null } else mapped
-                animePopular.postValue(AniMangaSearchResults(
-                    type = "ANIME", isAdult = false, search = searchVal, onList = if (onList) null else false,
-                    results = filtered.toMutableList(),
-                    hasNextPage = malRes?.paging?.next != null,
-                ))
-            }
+        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+            animePopular.postValue(rescuePopularAnime(searchVal, onList))
             return
         }
         animePopular.postValue(
@@ -605,6 +584,21 @@ class AnilistAnimeViewModel : ViewModel() {
                 genres = genres,
                 adultOnly = PrefManager.getVal(PrefName.AdultOnly)
             )
+        )
+    }
+
+    /** Rescue mode: MAL's most popular anime, or a MAL search; [onList] false hides listed ones. */
+    private suspend fun rescuePopularAnime(searchVal: String?, onList: Boolean): AniMangaSearchResults {
+        val malRes = if (searchVal.isNullOrBlank()) MAL.query.getAnimeRanking("bypopularity", limit = 50)
+        else MAL.query.searchAnime(searchVal, limit = if (onList) 25 else 50)
+        val mapped = malRes?.data?.map { Media(it.node, true) } ?: emptyList()
+        val filtered = if (!onList) mapped.filter { it.userStatus == null } else mapped
+        return AniMangaSearchResults(
+            type = "ANIME", isAdult = false,
+            search = searchVal?.takeIf { it.isNotBlank() },
+            onList = if (searchVal.isNullOrBlank()) onList else if (onList) null else false,
+            results = filtered.toMutableList(),
+            hasNextPage = malRes?.paging?.next != null,
         )
     }
 
@@ -1248,156 +1242,138 @@ class AnilistSearch : ViewModel() {
     }
 
     private suspend fun loadAniMangaSearch(r: AniMangaSearchResults) {
-        val activeService = MediaServiceType.current()
-        if (r.type != "ANIME") {
-            if (activeService == MediaServiceType.MANGABAKA) {
-                val mbSort = when (r.sort) {
-                    Anilist.sortBy[0] -> "score_desc"
-                    Anilist.sortBy[2] -> "latest"
-                    else -> "popularity_asc"
-                }
-                val mbFormat = r.format?.lowercase()?.let {
-                    if (it == "novel" || it == "light_novel") "novel" else it
-                }
-                aniMangaResult.postValue(
-                    MangaBaka.query.searchSeries(
-                        query = r.search,
-                        page = r.page,
-                        limit = 24,
-                        sortBy = mbSort,
-                        type = mbFormat,
-                        includeAdult = r.isAdult,
-                        filter = r,
-                    )
-                )
-                return
-            }
-            if (activeService == MediaServiceType.COMICK) {
-                val comickSort = when (r.sort) {
-                    Anilist.sortBy[0] -> "rating"
-                    Anilist.sortBy[2] -> "uploaded"
-                    else -> "follow"
-                }
-                aniMangaResult.postValue(
-                    Comick.query.searchManga(
-                        query = r.search,
-                        page = r.page,
-                        limit = 24,
-                        sort = comickSort,
-                        country = r.countryOfOrigin?.lowercase(),
-                        includeAdult = r.isAdult,
-                        filter = r.toComickFilter(),
-                    )
-                )
-                return
-            }
-        }
-        if (r.type == "ANIME" && activeService == MediaServiceType.COMICK) {
-            aniMangaResult.postValue(
+        aniMangaResult.postValue(searchAniMangaPage(r, r.page, firstPage = true))
+    }
+
+    /**
+     * One page of an anime or manga search on the active service. Rescue mode searches MAL by
+     * text on the first page (Jikan otherwise, and for later pages), as before.
+     */
+    private suspend fun searchAniMangaPage(r: AniMangaSearchResults, page: Int, firstPage: Boolean): AniMangaSearchResults? {
+        serviceSearch(r, page)?.let { return it }
+        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) return rescueSearch(r, page, firstPage)
+        return Anilist.query.searchAniManga(
+            r.type,
+            page,
+            r.perPage,
+            r.search,
+            r.sort,
+            r.genres,
+            r.tags,
+            r.status,
+            r.source,
+            r.format,
+            r.countryOfOrigin,
+            r.isAdult,
+            r.onList,
+            r.excludedGenres,
+            r.excludedTags,
+            r.startYear,
+            r.seasonYear,
+            r.season,
+        )
+    }
+
+    /** The search on MangaBaka or Comick when one is active, else null. */
+    private suspend fun serviceSearch(r: AniMangaSearchResults, page: Int): AniMangaSearchResults? {
+        val anime = r.type == "ANIME"
+        return when (MediaServiceType.current()) {
+            // MangaBaka has no anime.
+            MediaServiceType.MANGABAKA -> if (anime) {
+                AniMangaSearchResults("ANIME", isAdult = r.isAdult, search = r.search, results = mutableListOf(), hasNextPage = false)
+            } else mangaBakaSearch(r, page)
+            MediaServiceType.COMICK -> if (anime) {
                 Comick.query.searchAnime(
                     query = r.search,
-                    page = r.page,
+                    page = page,
                     sort = if (r.sort == Anilist.sortBy[0]) "rating" else "follow",
                     includeAdult = r.isAdult,
                     filter = r.toComickFilter(),
                 )
-            )
-            return
+            } else comickMangaSearch(r, page)
+            else -> null
         }
-        if (r.type == "ANIME" && activeService == MediaServiceType.MANGABAKA) {
-            // MangaBaka has no anime.
-            aniMangaResult.postValue(
-                AniMangaSearchResults("ANIME", isAdult = r.isAdult, search = r.search, results = mutableListOf(), hasNextPage = false)
-            )
-            return
-        }
-        val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-        if (rescueMode) {
-            val isAnime = r.type == "ANIME"
+    }
 
-            if (!r.search.isNullOrBlank() && MAL.token != null) {
-                val malRes = tryWithSuspend {
-                    if (isAnime) MAL.query.searchAnime(r.search!!, limit = 25)
-                    else MAL.query.searchManga(r.search!!, limit = 25)
-                }
-                aniMangaResult.postValue(AniMangaSearchResults(
-                    type = r.type,
-                    isAdult = r.isAdult,
-                    search = r.search,
-                    sort = r.sort,
-                    genres = r.genres,
-                    status = r.status,
-                    format = r.format,
-                    seasonYear = r.seasonYear,
-                    startYear = r.startYear,
-                    page = r.page,
-                    results = (malRes?.data?.map { Media(it.node, isAnime) } ?: emptyList()).toMutableList(),
-                    hasNextPage = malRes?.paging?.next != null,
-                ))
-                return
-            }
-
-            val jikanType = if (isAnime) "anime" else "manga"
-            val p = mapAnilistToJikanParams(r, isAnime)
-            val jikanStatus = p.status
-            val orderBy = p.orderBy
-            val sortDir = p.sortDir
-            val genresParam = p.genresParam
-            val jikanFormat = p.format
-            val startDate = p.startDate
-            val endDate = p.endDate
-            val res = MAL.jikan.search(
-                query = r.search ?: "",
-                endpoint = jikanType,
-                type = jikanFormat,
-                page = r.page,
-                status = jikanStatus,
-                orderBy = orderBy,
-                sort = sortDir,
-                genres = genresParam,
-                startDate = startDate,
-                endDate = endDate,
-                sfw = !r.isAdult,
-            )
-            aniMangaResult.postValue(AniMangaSearchResults(
-                type = r.type,
-                isAdult = r.isAdult,
-                search = r.search,
-                sort = r.sort,
-                genres = r.genres,
-                status = r.status,
-                format = r.format,
-                seasonYear = r.seasonYear,
-                startYear = r.startYear,
-                page = r.page,
-                results = (res?.data?.map { Media(it, isAnime) } ?: emptyList()).toMutableList(),
-                hasNextPage = res?.pagination?.hasNextPage ?: false,
-            ))
-            return
+    private suspend fun mangaBakaSearch(r: AniMangaSearchResults, page: Int): AniMangaSearchResults {
+        val mbSort = when (r.sort) {
+            Anilist.sortBy[0] -> "score_desc"
+            Anilist.sortBy[2] -> "latest"
+            else -> "popularity_asc"
         }
-        aniMangaResult.postValue(
-            Anilist.query.searchAniManga(
-                r.type,
-                r.page,
-                r.perPage,
-                r.search,
-                r.sort,
-                r.genres,
-                r.tags,
-                r.status,
-                r.source,
-                r.format,
-                r.countryOfOrigin,
-                r.isAdult,
-                r.onList,
-                r.excludedGenres,
-                r.excludedTags,
-                r.startYear,
-                r.seasonYear,
-                r.season,
-            )
+        val mbFormat = r.format?.lowercase()?.let {
+            if (it == "novel" || it == "light_novel") "novel" else it
+        }
+        return MangaBaka.query.searchSeries(
+            query = r.search,
+            page = page,
+            limit = 24,
+            sortBy = mbSort,
+            type = mbFormat,
+            includeAdult = r.isAdult,
+            filter = r,
         )
     }
+
+    private suspend fun comickMangaSearch(r: AniMangaSearchResults, page: Int): AniMangaSearchResults {
+        val comickSort = when (r.sort) {
+            Anilist.sortBy[0] -> "rating"
+            Anilist.sortBy[2] -> "uploaded"
+            else -> "follow"
+        }
+        return Comick.query.searchManga(
+            query = r.search,
+            page = page,
+            limit = 24,
+            sort = comickSort,
+            country = r.countryOfOrigin?.lowercase(),
+            includeAdult = r.isAdult,
+            filter = r.toComickFilter(),
+        )
+    }
+
+    /** Rescue mode: MAL text search on the first page when signed in to MAL, Jikan otherwise. */
+    private suspend fun rescueSearch(r: AniMangaSearchResults, page: Int, firstPage: Boolean): AniMangaSearchResults {
+        val isAnime = r.type == "ANIME"
+        val search = r.search
+        if (firstPage && !search.isNullOrBlank() && MAL.token != null) {
+            val malRes = tryWithSuspend {
+                if (isAnime) MAL.query.searchAnime(search, limit = 25)
+                else MAL.query.searchManga(search, limit = 25)
+            }
+            return rescueResults(r, page, malRes?.data?.map { Media(it.node, isAnime) }, malRes?.paging?.next != null)
+        }
+        val p = mapAnilistToJikanParams(r, isAnime)
+        val res = MAL.jikan.search(
+            query = search ?: "",
+            endpoint = if (isAnime) "anime" else "manga",
+            type = p.format,
+            page = page,
+            status = p.status,
+            orderBy = p.orderBy,
+            sort = p.sortDir,
+            genres = p.genresParam,
+            startDate = p.startDate,
+            endDate = p.endDate,
+            sfw = !r.isAdult,
+        )
+        return rescueResults(r, page, res?.data?.map { Media(it, isAnime) }, res?.pagination?.hasNextPage ?: false)
+    }
+
+    private fun rescueResults(r: AniMangaSearchResults, page: Int, items: List<Media>?, hasNext: Boolean) = AniMangaSearchResults(
+        type = r.type,
+        isAdult = r.isAdult,
+        search = r.search,
+        sort = r.sort,
+        genres = r.genres,
+        status = r.status,
+        format = r.format,
+        seasonYear = r.seasonYear,
+        startYear = r.startYear,
+        page = page,
+        results = items.orEmpty().toMutableList(),
+        hasNextPage = hasNext,
+    )
 
     private suspend fun loadCharacterSearch(r: CharacterSearchResults) {
         if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
@@ -1511,132 +1487,7 @@ class AnilistSearch : ViewModel() {
     }
 
     private suspend fun loadNextAniMangaPage(r: AniMangaSearchResults) {
-        val activeService = MediaServiceType.current()
-        if (r.type != "ANIME") {
-            if (activeService == MediaServiceType.MANGABAKA) {
-                val mbSort = when (r.sort) {
-                    Anilist.sortBy[0] -> "score_desc"
-                    Anilist.sortBy[2] -> "latest"
-                    else -> "popularity_asc"
-                }
-                val mbFormat = r.format?.lowercase()?.let {
-                    if (it == "novel" || it == "light_novel") "novel" else it
-                }
-                aniMangaResult.postValue(
-                    MangaBaka.query.searchSeries(
-                        query = r.search,
-                        page = r.page + 1,
-                        limit = 24,
-                        sortBy = mbSort,
-                        type = mbFormat,
-                        includeAdult = r.isAdult,
-                        filter = r,
-                    )
-                )
-                return
-            }
-            if (activeService == MediaServiceType.COMICK) {
-                val comickSort = when (r.sort) {
-                    Anilist.sortBy[0] -> "rating"
-                    Anilist.sortBy[2] -> "uploaded"
-                    else -> "follow"
-                }
-                aniMangaResult.postValue(
-                    Comick.query.searchManga(
-                        query = r.search,
-                        page = r.page + 1,
-                        limit = 24,
-                        sort = comickSort,
-                        country = r.countryOfOrigin?.lowercase(),
-                        includeAdult = r.isAdult,
-                        filter = r.toComickFilter(),
-                    )
-                )
-                return
-            }
-        }
-        if (r.type == "ANIME" && activeService == MediaServiceType.COMICK) {
-            aniMangaResult.postValue(
-                Comick.query.searchAnime(
-                    query = r.search,
-                    page = r.page + 1,
-                    sort = if (r.sort == Anilist.sortBy[0]) "rating" else "follow",
-                    includeAdult = r.isAdult,
-                    filter = r.toComickFilter(),
-                )
-            )
-            return
-        }
-        if (r.type == "ANIME" && activeService == MediaServiceType.MANGABAKA) {
-            // MangaBaka has no anime.
-            aniMangaResult.postValue(
-                AniMangaSearchResults("ANIME", isAdult = r.isAdult, search = r.search, results = mutableListOf(), hasNextPage = false)
-            )
-            return
-        }
-        val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-        if (rescueMode) {
-            val isAnime = r.type == "ANIME"
-            val jikanEndpoint = if (isAnime) "anime" else "manga"
-            val p = mapAnilistToJikanParams(r, isAnime)
-            val jikanStatus = p.status
-            val orderBy = p.orderBy
-            val sortDir = p.sortDir
-            val genresParam = p.genresParam
-            val jikanFormat = p.format
-            val startDate = p.startDate
-            val endDate = p.endDate
-            val res = MAL.jikan.search(
-                query = r.search ?: "",
-                endpoint = jikanEndpoint,
-                type = jikanFormat,
-                page = r.page + 1,
-                status = jikanStatus,
-                orderBy = orderBy,
-                sort = sortDir,
-                genres = genresParam,
-                startDate = startDate,
-                endDate = endDate,
-                sfw = !r.isAdult,
-            )
-            aniMangaResult.postValue(AniMangaSearchResults(
-                type = r.type,
-                isAdult = r.isAdult,
-                search = r.search,
-                sort = r.sort,
-                genres = r.genres,
-                status = r.status,
-                format = r.format,
-                seasonYear = r.seasonYear,
-                startYear = r.startYear,
-                page = r.page + 1,
-                results = (res?.data?.map { Media(it, isAnime) } ?: emptyList()).toMutableList(),
-                hasNextPage = res?.pagination?.hasNextPage ?: false,
-            ))
-            return
-        }
-        aniMangaResult.postValue(
-            Anilist.query.searchAniManga(
-                r.type,
-                r.page + 1,
-                r.perPage,
-                r.search,
-                r.sort,
-                r.genres,
-                r.tags,
-                r.status,
-                r.source,
-                r.format,
-                r.countryOfOrigin,
-                r.isAdult,
-                r.onList,
-                r.excludedGenres,
-                r.excludedTags,
-                r.startYear,
-                r.seasonYear,
-                r.season
-            )
-        )
+        aniMangaResult.postValue(searchAniMangaPage(r, r.page + 1, firstPage = false))
     }
 
     private suspend fun loadNextCharacterPage(r: CharacterSearchResults) {

@@ -200,85 +200,14 @@ object ServiceProfiles {
         if (data == null && !isSelf) return null
         val user = data?.obj("user")
         val profile = data?.obj("profile")
-        val allowAdult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
 
         // The user's own library gives the status split, which the profile blocks do not.
         val all = if (isSelf) MangaBaka.query.getUserLibrary().values.flatten() else emptyList()
-        val texts = mutableListOf<Pair<String, String>>()
 
-        val groups = mutableListOf<ProfileStatGroup>()
-        val rows = mutableListOf<ProfileRow>()
-        val heatmap = mutableMapOf<LocalDate, Int>()
-        var overview: JsonObject? = null
-
-        suspend fun readBlock(block: JsonObject) {
-            val blockData = block.obj("data") ?: return
-            when (block.str("key")) {
-                // A split lays two blocks side by side; read each column as its own block.
-                "split" -> (blockData["columns"] as? JsonArray)?.forEach { (it as? JsonObject)?.let { c -> readBlock(c) } }
-                "stats_overview" -> overview = blockData
-                "activity_heatmap" -> (blockData["days"] as? JsonArray)?.forEach { day ->
-                    val o = day as? JsonObject ?: return@forEach
-                    val date = runCatching { LocalDate.parse(o.str("date")) }.getOrNull() ?: return@forEach
-                    heatmap[date] = o.int("count") ?: 0
-                }
-                "library_row" -> {
-                    val config = block.obj("config")
-                    val title = config?.str("title") ?: when (config?.str("sort_by")) {
-                        "my_rating_desc" -> "Top Rated"
-                        "updated_at_desc" -> "Recently Updated"
-                        "created_at_desc" -> "Recently Added"
-                        else -> "Library"
-                    }
-                    val media = (blockData["entries"] as? JsonArray)?.mapNotNull { e ->
-                        val o = e as? JsonObject ?: return@mapNotNull null
-                        val series = o.obj("series") ?: return@mapNotNull null
-                        MangaBaka.query.mapProfileSeries(series, o.obj("entry"))
-                    }.orEmpty().filter { allowAdult || !it.isAdult }
-                    if (media.isNotEmpty()) rows += ProfileRow(title, media)
-                }
-                // A stack the user features on their profile.
-                "stack" -> {
-                    val stack = blockData.obj("stack")
-                    val media = (blockData["entries"] as? JsonArray)?.mapNotNull { e ->
-                        val series = (e as? JsonObject)?.obj("series") ?: return@mapNotNull null
-                        MangaBaka.query.mapProfileSeries(series)
-                    }.orEmpty().filter { allowAdult || !it.isAdult }
-                    val title = block.obj("config")?.str("title")?.takeIf { it.isNotBlank() } ?: stack?.str("title") ?: "Stack"
-                    if (media.isNotEmpty()) rows += ProfileRow(title, media, stackId = stack?.long("id"))
-                }
-                "text" -> {
-                    val config = block.obj("config")
-                    val body = config?.str("body")?.takeIf { it.isNotBlank() }
-                    if (body != null) texts += (config.str("title") ?: "") to body
-                }
-                "activity_feed" -> {
-                    val media = (blockData["cards"] as? JsonArray)?.mapNotNull { c ->
-                        val series = (c as? JsonObject)?.obj("series") ?: return@mapNotNull null
-                        MangaBaka.query.mapProfileSeries(series)
-                    }.orEmpty().filter { allowAdult || !it.isAdult }.distinctBy { it.id }
-                    if (media.isNotEmpty()) rows += ProfileRow("Recent Activity", media)
-                }
-            }
-        }
-        (data?.get("blocks") as? JsonArray)?.forEach { (it as? JsonObject)?.let { b -> readBlock(b) } }
-
-        val ov = overview
-        groups += ProfileStatGroup(
-            "Manga",
-            listOfNotNull(
-                stat("Total", ov?.int("total_series") ?: all.size),
-                // Chapters and volumes read are decimals in the API (half chapters count).
-                stat("Chapters read", ov?.num("total_chapters_read")?.toInt() ?: all.sumOf { it.userProgress ?: 0 }),
-                stat("Volumes read", ov?.num("total_volumes_read")?.toInt()),
-                stat("Rereads", ov?.int("total_rereads")),
-                (ov?.num("mean_score") ?: meanScore(all))?.takeIf { it > 0 }
-                    ?.let { ProfileStat("Mean score", oneDecimal(it / 10.0)) },
-                ov?.num("completion_rate")?.let { ProfileStat("Completion rate", "${it.toInt()}%") },
-                stat("Days on MangaBaka", ov?.int("library_age_days")),
-            ),
-            if (isSelf) statusSlices(all) else emptyList(),
-        )
+        val blocks = MangaBakaBlocks(PrefManager.getVal(PrefName.AdultOnly))
+        (data?.get("blocks") as? JsonArray)?.forEach { (it as? JsonObject)?.let { b -> blocks.read(b) } }
+        val ov = blocks.overview
+        val groups = listOf(mangaBakaStats(ov, all, isSelf))
 
         val name = user?.str("display_name") ?: user?.str("username") ?: username
         val avatar = user?.str("avatar_url") ?: MangaBaka.avatar.takeIf { isSelf }
@@ -297,14 +226,97 @@ object ServiceProfiles {
                 ProfileCounter("Completed", all.count { it.userStatus == "COMPLETED" }, null).takeIf { isSelf },
             ),
             groups = groups,
-            heatmap = heatmap,
-            rows = rows,
+            heatmap = blocks.heatmap,
+            rows = blocks.rows,
             stacks = MangaBaka.stacks.forUser(username).stacks,
             stacksUser = username,
-            texts = texts,
+            texts = blocks.texts,
             isSelf = isSelf,
             activityUser = username,
         )
+    }
+
+    private fun mangaBakaStats(ov: JsonObject?, all: List<Media>, isSelf: Boolean) = ProfileStatGroup(
+        "Manga",
+        listOfNotNull(
+            stat("Total", ov?.int("total_series") ?: all.size),
+            // Chapters and volumes read are decimals in the API (half chapters count).
+            stat("Chapters read", ov?.num("total_chapters_read")?.toInt() ?: all.sumOf { it.userProgress ?: 0 }),
+            stat("Volumes read", ov?.num("total_volumes_read")?.toInt()),
+            stat("Rereads", ov?.int("total_rereads")),
+            (ov?.num("mean_score") ?: meanScore(all))?.takeIf { it > 0 }
+                ?.let { ProfileStat("Mean score", oneDecimal(it / 10.0)) },
+            ov?.num("completion_rate")?.let { ProfileStat("Completion rate", "${it.toInt()}%") },
+            stat("Days on MangaBaka", ov?.int("library_age_days")),
+        ),
+        if (isSelf) statusSlices(all) else emptyList(),
+    )
+
+    /** What a MangaBaka profile's blocks hold, read block by block. */
+    private class MangaBakaBlocks(private val allowAdult: Boolean) {
+        val texts = mutableListOf<Pair<String, String>>()
+        val rows = mutableListOf<ProfileRow>()
+        val heatmap = mutableMapOf<LocalDate, Int>()
+        var overview: JsonObject? = null
+
+        suspend fun read(block: JsonObject) {
+            val blockData = block.obj("data") ?: return
+            when (block.str("key")) {
+                // A split lays two blocks side by side; read each column as its own block.
+                "split" -> (blockData["columns"] as? JsonArray)?.forEach { (it as? JsonObject)?.let { c -> read(c) } }
+                "stats_overview" -> overview = blockData
+                "activity_heatmap" -> readHeatmap(blockData)
+                "library_row" -> readLibraryRow(block, blockData)
+                // A stack the user features on their profile.
+                "stack" -> readStack(block, blockData)
+                "text" -> {
+                    val config = block.obj("config")
+                    val body = config?.str("body")?.takeIf { it.isNotBlank() }
+                    if (body != null) texts += (config.str("title") ?: "") to body
+                }
+                "activity_feed" -> {
+                    val media = seriesIn(blockData["cards"] as? JsonArray).distinctBy { it.id }
+                    if (media.isNotEmpty()) rows += ProfileRow("Recent Activity", media)
+                }
+            }
+        }
+
+        private fun readHeatmap(blockData: JsonObject) {
+            (blockData["days"] as? JsonArray)?.forEach { day ->
+                val o = day as? JsonObject ?: return@forEach
+                val date = runCatching { LocalDate.parse(o.str("date")) }.getOrNull() ?: return@forEach
+                heatmap[date] = o.int("count") ?: 0
+            }
+        }
+
+        private suspend fun readLibraryRow(block: JsonObject, blockData: JsonObject) {
+            val config = block.obj("config")
+            val title = config?.str("title") ?: when (config?.str("sort_by")) {
+                "my_rating_desc" -> "Top Rated"
+                "updated_at_desc" -> "Recently Updated"
+                "created_at_desc" -> "Recently Added"
+                else -> "Library"
+            }
+            val media = (blockData["entries"] as? JsonArray)?.mapNotNull { e ->
+                val o = e as? JsonObject ?: return@mapNotNull null
+                val series = o.obj("series") ?: return@mapNotNull null
+                MangaBaka.query.mapProfileSeries(series, o.obj("entry"))
+            }.orEmpty().filter { allowAdult || !it.isAdult }
+            if (media.isNotEmpty()) rows += ProfileRow(title, media)
+        }
+
+        private suspend fun readStack(block: JsonObject, blockData: JsonObject) {
+            val stack = blockData.obj("stack")
+            val media = seriesIn(blockData["entries"] as? JsonArray)
+            val title = block.obj("config")?.str("title")?.takeIf { it.isNotBlank() } ?: stack?.str("title") ?: "Stack"
+            if (media.isNotEmpty()) rows += ProfileRow(title, media, stackId = stack?.long("id"))
+        }
+
+        /** The `series` of each item, adult ones dropped when hidden. */
+        private suspend fun seriesIn(items: JsonArray?): List<Media> = items?.mapNotNull { e ->
+            val series = (e as? JsonObject)?.obj("series") ?: return@mapNotNull null
+            MangaBaka.query.mapProfileSeries(series)
+        }.orEmpty().filter { allowAdult || !it.isAdult }
     }
 
     // ---- Comick ----

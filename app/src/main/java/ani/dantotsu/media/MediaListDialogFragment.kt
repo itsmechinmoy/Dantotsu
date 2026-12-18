@@ -137,19 +137,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         var otherOpen by rememberSaveable { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
 
-        // MangaBaka: which of the user's lists the title is on (loads the library once if needed).
-        if (mangaBaka) androidx.compose.runtime.LaunchedEffect(media.id) {
-            val lists = withContext(Dispatchers.IO) {
-                MangaBaka.query.findMangaBakaId(media)?.let { MangaBaka.lists.forSeries(it) }
-                    ?: if (MangaBaka.lists.all().isEmpty()) LinkedHashMap() else null
-            }
-            if (lists != null) {
-                ed.custom.clear()
-                ed.custom.putAll(lists)
-                media.inCustomListsOf = LinkedHashMap(lists)
-                ed.listsInitial = lists.toMap()
-            }
-        }
+        if (mangaBaka) MangaBakaListsEffect(media, ed)
 
         DisposableEffect(Unit) {
             start.dialog.setOnDismissListener { ed.startText = start.date.toStringOrEmpty() }
@@ -163,49 +151,24 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             EditorDropdown(stringResource(R.string.status), R.drawable.ic_round_playlist_play_24, statusStrings.toList(), ed.status) { ed.pickStatus(it) }
             Box(Modifier.height(16.dp))
             ProgressRow(ed.progress, total, { ed.progress = it }, onPlus = { ed.plus() }, onMinus = { ed.minus() })
-            if (media.manga != null) {
-                Box(Modifier.height(16.dp))
-                EditorField(
-                    value = ed.volumes,
-                    onValueChange = { v -> if (acceptsCount(v, volumeTotal)) ed.volumes = v },
-                    label = stringResource(R.string.volume_progress),
-                    icon = R.drawable.ic_round_add_circle_outline_24,
-                    keyboardType = KeyboardType.Number,
-                    suffix = "/ ${volumeTotal ?: '?'}",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            if (media.manga != null) VolumesField(ed, volumeTotal)
             Box(Modifier.height(16.dp))
             ScoreField(ed.score) { ed.score = it }
-            if (mangaBaka) {
-                Box(Modifier.height(16.dp))
-                val labels = listOf(stringResource(R.string.priority_low), stringResource(R.string.priority_normal), stringResource(R.string.priority_high))
-                val values = listOf(10, 20, 30)
-                EditorDropdown(
-                    stringResource(R.string.priority), R.drawable.ic_round_playlist_add_24, labels,
-                    labels[values.indexOf(ed.priority ?: 20).coerceAtLeast(0)],
-                ) { ed.priority = values[labels.indexOf(it).coerceAtLeast(0)] }
-            }
-            if (!isolated) Box(Modifier.height(16.dp))
-            if (!isolated) Row {
-                EditorPickerField(stringResource(R.string.started_at), ed.startText, R.drawable.ic_round_date_range_24, Modifier.weight(1f)) {
-                    tryWith(false) { if (!start.dialog.isShowing) start.dialog.show() }
-                }
-                Box(Modifier.width(16.dp))
-                EditorPickerField(stringResource(R.string.completed_at), ed.endText, null, Modifier.weight(1f)) {
-                    tryWith(false) { if (!end.dialog.isShowing) end.dialog.show() }
-                }
-            }
+            if (mangaBaka) PriorityDropdown(ed)
+            if (!isolated) DateRow(ed, start, end)
             Box(Modifier.height(16.dp))
             OtherHeader(otherOpen) { otherOpen = !otherOpen }
+            // AniList's own extras (custom lists, privacy) show only while AniList is active.
+            val anilistExtras = !rescue && !nonAnilist
+            val mbLists = mangaBaka && ed.listsInitial != null
             if (otherOpen) {
                 OtherSection(
                     media, ed.rewatch, { ed.rewatch = it }, ed.notes, { ed.notes = it }, ed.private, { ed.private = it },
-                    ed.hide, { ed.hide = it; ed.hideChanged = true }, ed.custom, !rescue && !nonAnilist,
+                    ed.hide, { ed.hide = it; ed.hideChanged = true }, ed.custom, anilistExtras,
                     entryDetails = !isolated,
-                    privateSwitch = (!rescue && !nonAnilist) || mangaBaka,
-                    customLists = (!rescue && !nonAnilist) || (mangaBaka && ed.listsInitial != null),
-                    listActions = if (mangaBaka && ed.listsInitial != null) {
+                    privateSwitch = anilistExtras || mangaBaka,
+                    customLists = anilistExtras || mbLists,
+                    listActions = if (mbLists) {
                         { MangaBakaListActions(ed) }
                     } else null,
                 )
@@ -213,28 +176,90 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             Box(Modifier.height(16.dp))
             DeleteSaveRow(
                 onDelete = { scope.launch { deleteListEntry(media, scope) { dismissAllowingStateLoss() } } },
-                onSave = {
-                    scope.launch {
-                        val listIds = ed.listsInitial?.takeIf { it != ed.custom.toMap() }
-                            ?.let { MangaBaka.lists.idsFor(ed.custom.filterValues { on -> on }.keys) }
-                        executeSaveMedia(
-                            media, statuses, statusStrings,
-                            Form(ed.status, ed.progress, ed.volumes, ed.score, ed.rewatch, ed.notes,
-                                priority = ed.priority.takeIf { mangaBaka }, lists = listIds),
-                            start.date, end.date,
-                        )
-                        if (ed.hideChanged) {
-                            PrefManager.setCustomVal(
-                                "removeList",
-                                if (ed.hide) removeList.plus(media.id.toString()) else removeList.minus(media.id.toString())
-                            )
-                        }
-                        Refresh.all()
-                        snackString(getString(R.string.list_updated))
-                        dismissAllowingStateLoss()
-                    }
-                },
+                onSave = { scope.launch { save(media, statuses, statusStrings, ed, start, end, mangaBaka, removeList) } },
             )
+        }
+    }
+
+    /** Saves what the editor holds, then closes it. */
+    private suspend fun save(
+        media: Media, statuses: Array<String>, statusStrings: Array<String>, ed: EditorState,
+        start: DatePickerFragment, end: DatePickerFragment, mangaBaka: Boolean, removeList: Set<String>,
+    ) {
+        // MangaBaka lists are sent only when the switches changed.
+        val listIds = ed.listsInitial?.takeIf { it != ed.custom.toMap() }
+            ?.let { MangaBaka.lists.idsFor(ed.custom.filterValues { on -> on }.keys) }
+        executeSaveMedia(
+            media, statuses, statusStrings,
+            Form(ed.status, ed.progress, ed.volumes, ed.score, ed.rewatch, ed.notes,
+                priority = ed.priority.takeIf { mangaBaka }, lists = listIds),
+            start.date, end.date,
+        )
+        if (ed.hideChanged) {
+            PrefManager.setCustomVal(
+                "removeList",
+                if (ed.hide) removeList.plus(media.id.toString()) else removeList.minus(media.id.toString())
+            )
+        }
+        Refresh.all()
+        snackString(getString(R.string.list_updated))
+        dismissAllowingStateLoss()
+    }
+
+    /** MangaBaka: which of the user's lists the title is on (loads the library once if needed). */
+    @Composable
+    private fun MangaBakaListsEffect(media: Media, ed: EditorState) {
+        androidx.compose.runtime.LaunchedEffect(media.id) {
+            val lists = withContext(Dispatchers.IO) {
+                MangaBaka.query.findMangaBakaId(media)?.let { MangaBaka.lists.forSeries(it) }
+                    ?: if (MangaBaka.lists.all().isEmpty()) LinkedHashMap() else null
+            }
+            if (lists != null) {
+                ed.custom.clear()
+                ed.custom.putAll(lists)
+                media.inCustomListsOf = LinkedHashMap(lists)
+                ed.listsInitial = lists.toMap()
+            }
+        }
+    }
+
+    @Composable
+    private fun VolumesField(ed: EditorState, volumeTotal: Int?) {
+        Box(Modifier.height(16.dp))
+        EditorField(
+            value = ed.volumes,
+            onValueChange = { v -> if (acceptsCount(v, volumeTotal)) ed.volumes = v },
+            label = stringResource(R.string.volume_progress),
+            icon = R.drawable.ic_round_add_circle_outline_24,
+            keyboardType = KeyboardType.Number,
+            suffix = "/ ${volumeTotal ?: '?'}",
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+
+    /** MangaBaka's priority: Low, Normal or High (10, 20, 30). */
+    @Composable
+    private fun PriorityDropdown(ed: EditorState) {
+        Box(Modifier.height(16.dp))
+        val labels = listOf(stringResource(R.string.priority_low), stringResource(R.string.priority_normal), stringResource(R.string.priority_high))
+        val values = listOf(10, 20, 30)
+        EditorDropdown(
+            stringResource(R.string.priority), R.drawable.ic_round_playlist_add_24, labels,
+            labels[values.indexOf(ed.priority ?: 20).coerceAtLeast(0)],
+        ) { ed.priority = values[labels.indexOf(it).coerceAtLeast(0)] }
+    }
+
+    @Composable
+    private fun DateRow(ed: EditorState, start: DatePickerFragment, end: DatePickerFragment) {
+        Box(Modifier.height(16.dp))
+        Row {
+            EditorPickerField(stringResource(R.string.started_at), ed.startText, R.drawable.ic_round_date_range_24, Modifier.weight(1f)) {
+                tryWith(false) { if (!start.dialog.isShowing) start.dialog.show() }
+            }
+            Box(Modifier.width(16.dp))
+            EditorPickerField(stringResource(R.string.completed_at), ed.endText, null, Modifier.weight(1f)) {
+                tryWith(false) { if (!end.dialog.isShowing) end.dialog.show() }
+            }
         }
     }
 
@@ -460,65 +485,16 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         val progress = f.progress.toIntOrNull()
         val score = f.score.toDoubleOrNull()?.times(10)?.toInt()
         val progressVolumes = f.volumes.toIntOrNull()
-        val statusText = f.status
-        val status = statuses[statusStrings.indexOf(statusText).coerceAtLeast(0)]
+        val status = statuses[statusStrings.indexOf(f.status).coerceAtLeast(0)]
         val rewatch = f.rewatch.toIntOrNull()
         val notes = f.notes
-        val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-        // "Considering" goes to MangaBaka as is; the app and the other services see Planning.
-        media.userStatus = if (status == CONSIDERING) "PLANNING" else status
-        if (media.listState != null || status == CONSIDERING) {
-            media.listState = if (status == CONSIDERING) "considering" else null
-        }
-        media.userProgress = progress
-        if (score != null) media.userScore = score
-
-        media.userProgressVolumes = progressVolumes ?: media.userProgressVolumes
-        // Only what the editor showed: Comick's editor hides dates, rereads, notes and privacy, and
-        // their empty values would otherwise clear them on AniList and MangaBaka. Privacy is shown
-        // only where it is saved (AniList, MangaBaka).
-        val comick = ServiceWrites.isolatedService() == MediaServiceType.COMICK
-        // MAL: clear only the dates the user cleared, and copy the notes only when they changed,
-        // since the editor shows the active service's values, not MAL's.
-        val malClears = if (comick) MALQueries.MalClears() else MALQueries.MalClears(
-            start = startD.isEmpty() && media.userStartedAt.isEmpty().not(),
-            end = endD.isEmpty() && media.userCompletedAt.isEmpty().not(),
-        )
-        val changedNotes = notes.takeIf { !comick && it != (media.notes ?: "") }
-        val privacyShown = MediaServiceType.anilistFeatures() || ServiceWrites.isolatedService() == MediaServiceType.MANGABAKA
-        val extras = ServiceWrites.ListExtras(
-            volumes = progressVolumes.takeIf { media.manga != null },
-            rereads = if (comick) null else rewatch ?: 0,
-            notes = if (comick) null else notes,
-            isPrivate = media.isListPrivate.takeIf { privacyShown },
-            start = if (comick) null else startD,
-            end = if (comick) null else endD,
-            priority = f.priority,
-            lists = f.lists,
-            malClears = malClears,
-            changedNotes = changedNotes,
-        )
+        // Worked out before the entry changes below: they compare with what it held.
+        val extras = editorExtras(media, f, progressVolumes, rewatch, startD, endD)
+        applyToMedia(media, status, progress, score, progressVolumes)
         if (ServiceWrites.saveIsolated(media, status, progress, score, extras) != null) return@withContext
 
-        if (rescueMode && media.id > 0) {
-            val pending = PendingProgressUpdate(
-                mediaId = media.id,
-                idMAL = media.idMAL,
-                isAnime = media.anime != null,
-                progress = progress ?: 0,
-                status = status,
-                score = score,
-                rewatch = rewatch,
-                notes = notes,
-                isPrivate = media.isListPrivate,
-                startDate = startD,
-                endDate = endD,
-                customLists = media.inCustomListsOf?.mapNotNull { if (it.value) it.key else null },
-            )
-            val existing: List<PendingProgressUpdate> =
-                PrefManager.getVal(PrefName.PendingProgressUpdates, listOf())
-            val updated = existing.filterNot { it.mediaId == media.id } + pending
-            PrefManager.setVal(PrefName.PendingProgressUpdates, updated)
+        if (PrefManager.getVal<Boolean>(PrefName.RescueMode) && media.id > 0) {
+            queueRescueUpdate(media, status, progress, score, rewatch, notes, startD, endD)
         } else if (Anilist.token != null && media.anilistId != null) {
             Anilist.mutation.editList(
                 mediaID = media.anilistId!!,
@@ -534,6 +510,8 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                 customList = media.inCustomListsOf?.mapNotNull { if (it.value) it.key else null }
             )
         }
+        val malClears = extras.malClears
+        val changedNotes = extras.changedNotes
         MAL.query.editList(
             media.idMAL,
             media.anime != null,
@@ -548,5 +526,68 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             comments = changedNotes,
         )
         ServiceWrites.mirrorSave(media, status, progress, score, extras = extras)
+    }
+
+    /** The entry as the editor left it. "Considering" (MangaBaka) is Planning for the rest of the app. */
+    private fun applyToMedia(media: Media, status: String, progress: Int?, score: Int?, progressVolumes: Int?) {
+        media.userStatus = if (status == CONSIDERING) "PLANNING" else status
+        if (media.listState != null || status == CONSIDERING) {
+            media.listState = if (status == CONSIDERING) "considering" else null
+        }
+        media.userProgress = progress
+        if (score != null) media.userScore = score
+        media.userProgressVolumes = progressVolumes ?: media.userProgressVolumes
+    }
+
+    /**
+     * Only what the editor showed: Comick's editor hides dates, rereads, notes and privacy, and
+     * their empty values would otherwise clear them on AniList and MangaBaka. Privacy is shown only
+     * where it is saved (AniList, MangaBaka). MAL clears only the dates the user cleared, and gets
+     * the notes only when they changed, since the editor shows the active service's values.
+     */
+    private fun editorExtras(
+        media: Media, f: Form, progressVolumes: Int?, rewatch: Int?, startD: FuzzyDate, endD: FuzzyDate,
+    ): ServiceWrites.ListExtras {
+        val comick = ServiceWrites.isolatedService() == MediaServiceType.COMICK
+        val privacyShown = MediaServiceType.anilistFeatures() || ServiceWrites.isolatedService() == MediaServiceType.MANGABAKA
+        return ServiceWrites.ListExtras(
+            volumes = progressVolumes.takeIf { media.manga != null },
+            rereads = if (comick) null else rewatch ?: 0,
+            notes = if (comick) null else f.notes,
+            isPrivate = media.isListPrivate.takeIf { privacyShown },
+            start = if (comick) null else startD,
+            end = if (comick) null else endD,
+            priority = f.priority,
+            lists = f.lists,
+            malClears = if (comick) MALQueries.MalClears() else MALQueries.MalClears(
+                start = startD.isEmpty() && !media.userStartedAt.isEmpty(),
+                end = endD.isEmpty() && !media.userCompletedAt.isEmpty(),
+            ),
+            changedNotes = f.notes.takeIf { !comick && it != (media.notes ?: "") },
+        )
+    }
+
+    /** Rescue mode: keeps the change to send to AniList once it is back. */
+    private fun queueRescueUpdate(
+        media: Media, status: String, progress: Int?, score: Int?, rewatch: Int?, notes: String,
+        startD: FuzzyDate, endD: FuzzyDate,
+    ) {
+        val pending = PendingProgressUpdate(
+            mediaId = media.id,
+            idMAL = media.idMAL,
+            isAnime = media.anime != null,
+            progress = progress ?: 0,
+            status = status,
+            score = score,
+            rewatch = rewatch,
+            notes = notes,
+            isPrivate = media.isListPrivate,
+            startDate = startD,
+            endDate = endD,
+            customLists = media.inCustomListsOf?.mapNotNull { if (it.value) it.key else null },
+        )
+        val existing: List<PendingProgressUpdate> =
+            PrefManager.getVal(PrefName.PendingProgressUpdates, listOf())
+        PrefManager.setVal(PrefName.PendingProgressUpdates, existing.filterNot { it.mediaId == media.id } + pending)
     }
 }
