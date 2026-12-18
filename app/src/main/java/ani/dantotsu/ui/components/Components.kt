@@ -38,6 +38,8 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.alpha
 import ani.dantotsu.R
+import ani.dantotsu.ui.tv.rememberTvEditState
+import ani.dantotsu.ui.tv.tvClickToEdit
 import ani.dantotsu.ui.theme.PoppinsFamily
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -164,10 +166,14 @@ fun LabeledField(
     onImeAction: (() -> Unit)? = null,
 ) {
     var revealed by rememberSaveable { mutableStateOf(false) }
+    // on TV the field stays read-only while focus passes it, so the keyboard opens only on OK or a click
+    val tvEdit = rememberTvEditState()
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         enabled = enabled,
+        readOnly = tvEdit.readOnly,
         singleLine = true,
         label = { Text(label, style = TextStyle(fontFamily = PoppinsFamily)) },
         leadingIcon = icon?.let { { Icon(painterResource(it), contentDescription = null) } },
@@ -187,7 +193,14 @@ fun LabeledField(
             keyboardType = if (password) KeyboardType.Password else keyboardType,
             imeAction = imeAction,
         ),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onAny = { onImeAction?.invoke() }),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onAny = {
+            // a TV keyboard covers the screen: close it so the buttons under the field can be reached
+            if (tvEdit.isTv) {
+                tvEdit.deactivate()
+                keyboard?.hide()
+            }
+            onImeAction?.invoke()
+        }),
         textStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
         shape = RoundedCornerShape(16.dp),
         colors = OutlinedTextFieldDefaults.colors(
@@ -195,7 +208,7 @@ fun LabeledField(
             unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
             disabledBorderColor = MaterialTheme.colorScheme.primaryContainer,
         ),
-        modifier = modifier.heightIn(min = 56.dp).alpha(if (enabled) 1f else 0.5f),
+        modifier = modifier.heightIn(min = 56.dp).alpha(if (enabled) 1f else 0.5f).tvClickToEdit(tvEdit),
     )
 }
 
