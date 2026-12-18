@@ -6,6 +6,7 @@ import ani.dantotsu.connections.ServiceWrites
 import ani.dantotsu.connections.mapping.IdMapper
 import ani.dantotsu.connections.anilist.AniMangaSearchResults
 import ani.dantotsu.connections.anilist.api.FuzzyDate
+import ani.dantotsu.connections.anilist.api.MediaExternalLink
 import ani.dantotsu.media.Author
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.manga.Manga
@@ -342,6 +343,29 @@ class MangaBakaQueries {
             }
             ?.let { ArrayList(it) } ?: arrayListOf()
 
+        // Authors and artists as staff; MangaBaka sends plain names.
+        val staff = arrayListOf<Author>()
+        for ((key, role) in listOf("authors" to "Story", "artists" to "Art")) {
+            (obj[key] as? JsonArray)?.forEach { a ->
+                val name = (a as? JsonPrimitive)?.contentOrNull() ?: return@forEach
+                val existing = staff.firstOrNull { it.name == name }
+                if (existing != null) existing.role = "Story & Art"
+                else staff.add(Author(id = staff.size, name = name, image = null, role = role))
+            }
+        }
+
+        // Every other title, in any language, as synonyms.
+        val synonyms = (titles ?: JsonArray(emptyList())).mapNotNull {
+            (it as? JsonObject)?.get("title")?.jsonPrimitive?.contentOrNull()
+        }.plus(listOfNotNull(obj["native_title"]?.jsonPrimitive?.contentOrNull()))
+            .filter { it != primaryTitle && it != englishTitle }
+            .distinct()
+
+        val published = obj["published"] as? JsonObject
+        val startDate = parseDate(published?.get("start_date")?.jsonPrimitive?.contentOrNull()).takeUnless { it.isEmpty() }
+        val endDate = parseDate(published?.get("end_date")?.jsonPrimitive?.contentOrNull()).takeUnless { it.isEmpty() }
+        val totalVolumes = obj["final_volume"]?.jsonPrimitive?.contentOrNull()?.toDoubleOrNull()?.toInt()
+
         val totalChapters = obj["total_chapters"]?.jsonPrimitive?.let {
             it.intOrNull ?: it.doubleOrNull?.toInt() ?: it.contentOrNull()?.toDoubleOrNull()?.toInt()
         } ?: resolvedAlId?.let { IdMapper.getCachedChapters(it) }
@@ -365,7 +389,12 @@ class MangaBakaQueries {
             tagsIsSpoiler = tagSpoilers,
             format = mediaType,
             shareLink = canonicalUrl,
-            manga = Manga(totalChapters = totalChapters, author = authorList.firstOrNull()),
+            synonyms = ArrayList(synonyms),
+            startDate = startDate,
+            endDate = endDate,
+            staff = staff.takeIf { it.isNotEmpty() },
+            externalLinks = externalLinks(obj, canonicalUrl).takeIf { it.isNotEmpty() },
+            manga = Manga(totalChapters = totalChapters, totalVolumes = totalVolumes, author = authorList.firstOrNull()),
         )
     }
 
@@ -526,7 +555,11 @@ class MangaBakaQueries {
         val target = fetchSeriesDetailFields(mbId, media)
         applySeriesLibraryOverlay(mbId, target)
         fetchRelatedSeries(mbId, target, allowAdult)
-        fetchSimilarSeries(mbId, allowAdult)?.let { target.recommendations = it }
+        // "Readers also like" (from shared libraries) first, then similar series not already listed.
+        val alsoLike = fetchReadersAlsoLike(mbId, allowAdult).orEmpty()
+        val similar = fetchSimilarSeries(mbId, allowAdult).orEmpty()
+        val recs = (alsoLike + similar).distinctBy { it.id }
+        if (recs.isNotEmpty()) target.recommendations = ArrayList(recs)
         return target
     }
 
@@ -548,6 +581,12 @@ class MangaBakaQueries {
                     target.tags = mapped.tags
                     target.tagsIsSpoiler = mapped.tagsIsSpoiler
                 }
+                if (mapped.synonyms.isNotEmpty()) target.synonyms = mapped.synonyms
+                target.startDate = mapped.startDate ?: target.startDate
+                target.endDate = mapped.endDate ?: target.endDate
+                target.staff = mapped.staff ?: target.staff
+                target.externalLinks = mapped.externalLinks ?: target.externalLinks
+                target.manga?.totalVolumes = mapped.manga?.totalVolumes ?: target.manga?.totalVolumes
                 target.cover = mapped.cover ?: target.cover
                 target.status = mapped.status ?: target.status
                 target.meanScore = mapped.meanScore ?: target.meanScore
@@ -641,6 +680,51 @@ class MangaBakaQueries {
             if (relations.isNotEmpty()) target.relations = relations
         }
     }
+
+    private suspend fun fetchReadersAlsoLike(mbId: Long, allowAdult: Boolean): List<Media>? = tryWithSuspend {
+        val res = getWithRefresh("${MangaBaka.apiHost}/series/$mbId/readers-also-like", fallbackPublic = true)
+        if (res.code !in 200..299) return@tryWithSuspend null
+        val root = runCatching { Json.parseToJsonElement(res.text) }.getOrNull() ?: return@tryWithSuspend null
+        // The endpoint answers with a bare array; accept a {data: [...]} wrapper too.
+        val arr = root as? JsonArray ?: (root as? JsonObject)?.get("data") as? JsonArray ?: return@tryWithSuspend null
+        arr.mapNotNull { elem ->
+            val seriesObj = (elem as? JsonObject)?.get("series") as? JsonObject ?: return@mapNotNull null
+            val id = seriesObj["id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+            mapSeriesObject(id, seriesObj).takeIf { allowAdult || !it.isAdult }
+        }
+    }
+
+    /** MangaBaka's store and reading links, then the tracker pages it knows the ids of. */
+    private fun externalLinks(obj: JsonObject, canonicalUrl: String): ArrayList<MediaExternalLink> {
+        val out = arrayListOf(link("MangaBaka", canonicalUrl))
+        (obj["links_v2"] as? JsonArray)?.forEach { elem ->
+            val l = elem as? JsonObject ?: return@forEach
+            val url = l["url"]?.jsonPrimitive?.contentOrNull()?.takeIf { it.startsWith("http") } ?: return@forEach
+            val name = l["name_display"]?.jsonPrimitive?.contentOrNull()
+                ?: l["name"]?.jsonPrimitive?.contentOrNull() ?: return@forEach
+            val lang = l["language"]?.jsonPrimitive?.contentOrNull()
+            out.add(link(if (lang.isNullOrBlank()) name else "$name (${lang.uppercase()})", url))
+        }
+        val source = obj["source"] as? JsonObject
+        val trackers = listOf(
+            Triple("anilist", "AniList") { id: String -> "https://anilist.co/manga/$id" },
+            Triple("my_anime_list", "MyAnimeList") { id: String -> "https://myanimelist.net/manga/$id" },
+            Triple("manga_updates", "MangaUpdates") { id: String -> "https://www.mangaupdates.com/series/$id" },
+            Triple("kitsu", "Kitsu") { id: String -> "https://kitsu.app/manga/$id" },
+            Triple("anime_planet", "Anime-Planet") { id: String -> "https://www.anime-planet.com/manga/$id" },
+        )
+        for ((key, site, url) in trackers) {
+            val id = ((source?.get(key) as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull()
+                ?.takeIf { it.isNotBlank() && it != "null" } ?: continue
+            out.add(link(site, url(id)))
+        }
+        return ArrayList(out.distinctBy { it.url })
+    }
+
+    private fun link(site: String, url: String) = MediaExternalLink(
+        id = null, url = url, site = site, siteId = null, type = null,
+        language = null, color = null, icon = null, notes = null,
+    )
 
     private suspend fun fetchSimilarSeries(mbId: Long, allowAdult: Boolean): ArrayList<Media>? {
         var result: ArrayList<Media>? = null
