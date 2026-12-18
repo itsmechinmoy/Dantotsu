@@ -792,10 +792,15 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
             val res = try {
                 source.getSearchManga(1, query, source.getFilterList())
             } catch (e: Throwable) {
-                if (source is CatalogueSource) {
+                if (e is CancellationException) throw e
+                Logger.log("getSearchManga failed for ${source.name}: ${e.stackTraceToString()}")
+                if (source !is CatalogueSource) throw e
+                // Older Rx sources only; on a suspend-API source this hits a stub, so keep the real error
+                try {
                     source.fetchSearchManga(1, query, source.getFilterList()).awaitSingle()
-                } else {
-                    throw e
+                } catch (fallback: Throwable) {
+                    if (fallback is CancellationException) throw fallback
+                    throw e.apply { addSuppressed(fallback) }
                 }
             }
             Logger.log("res observable: $res")
