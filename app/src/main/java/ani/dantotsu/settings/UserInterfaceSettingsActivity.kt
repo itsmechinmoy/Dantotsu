@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -78,6 +81,8 @@ private fun InterfaceSettingsPage(activity: AppCompatActivity) {
     ) {
         val restart = { _: Boolean -> activity.restartApp() }
         SectionTitle(stringResource(R.string.app))
+        LayoutModeChoice(activity)
+        Spacer(Modifier.height(8.dp))
         Toggle(PrefName.ImmersiveMode, R.string.immersive_mode, R.drawable.ic_round_fullscreen_24, restart)
         Spacer(Modifier.height(8.dp))
         var hideDot by remember { mutableStateOf(!PrefManager.getVal<Boolean>(PrefName.ShowNotificationRedDot)) }
@@ -130,6 +135,43 @@ private fun InterfaceSettingsPage(activity: AppCompatActivity) {
     }
 }
 
+/**
+ * The layout is read once when a screen opens, so the home screen under Settings would keep the old one.
+ * Start the app again from its home screen instead of reopening only this page.
+ */
+private fun relaunchForLayout(activity: AppCompatActivity) {
+    val launch = activity.packageManager.getLaunchIntentForPackage(activity.packageName) ?: return activity.restartApp()
+    activity.startActivity(android.content.Intent.makeRestartActivityTask(launch.component))
+    activity.finishAffinity()
+}
+
+/** Auto / Phone / Tablet / TV: a tablet can go back to the phone layouts. The app restarts to apply it. */
+@Composable
+private fun LayoutModeChoice(activity: AppCompatActivity) {
+    val options = listOf(R.string.layout_mode_auto, R.string.layout_mode_phone, R.string.layout_mode_tablet, R.string.layout_mode_tv)
+    var selected by remember { mutableStateOf(PrefManager.getVal<Int>(PrefName.LayoutMode)) }
+    IconLabel(stringResource(R.string.layout_mode), R.drawable.ic_round_view_list_24)
+    SingleChoiceSegmentedButtonRow(
+        Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 8.dp),
+    ) {
+        options.forEachIndexed { i, label ->
+            SegmentedButton(
+                selected = i == selected,
+                onClick = {
+                    if (i != selected) {
+                        selected = i
+                        PrefManager.setVal(PrefName.LayoutMode, i)
+                        relaunchForLayout(activity)
+                    }
+                },
+                shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                icon = { SegmentedButtonDefaults.Icon(i == selected) },
+                label = { Text(stringResource(label), maxLines = 1) },
+            )
+        }
+    }
+}
+
 @Composable
 private fun Toggle(key: PrefName, title: Int, icon: Int, onChange: (Boolean) -> Unit = {}) {
     var checked by remember { mutableStateOf(PrefManager.getVal<Boolean>(key)) }
@@ -176,7 +218,7 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
                     Segment(null, R.string.layout_mode_tablet),
                     Segment(null, R.string.layout_mode_tv),
                 ),
-                onChange = { host, _ -> host.activity.restartApp() }),
+                onChange = { host, _ -> relaunchForLayout(host.activity) }),
             switchRow(PrefName.ImmersiveMode, R.string.immersive_mode, R.string.immersive_mode_info,
                 R.drawable.ic_round_fullscreen_24, onChange = { host, _ -> host.activity.restartApp() }),
             Row(
