@@ -1262,8 +1262,8 @@ class AnilistSearch : ViewModel() {
      * text on the first page (Jikan otherwise, and for later pages), as before.
      */
     private suspend fun searchAniMangaPage(r: AniMangaSearchResults, page: Int, firstPage: Boolean): AniMangaSearchResults? {
-        serviceSearch(r, page)?.let { return it }
-        if (malData()) return rescueSearch(r, page, firstPage)
+        serviceSearch(r, page)?.let { return it.withFiltersOf(r) }
+        if (malData()) return rescueSearch(r, page, firstPage).withFiltersOf(r)
         return Anilist.query.searchAniManga(
             r.type,
             page,
@@ -1284,6 +1284,28 @@ class AnilistSearch : ViewModel() {
             r.seasonYear,
             r.season,
         )
+    }
+
+    /**
+     * The search screen copies its filters back from each page's results, so a page from a service
+     * that doesn't echo them (MangaBaka, Comick, MAL) carries the ones it was searched with;
+     * otherwise the next page would drop every filter.
+     */
+    private fun AniMangaSearchResults.withFiltersOf(r: AniMangaSearchResults) = apply {
+        sort = r.sort
+        genres = r.genres
+        excludedGenres = r.excludedGenres
+        tags = r.tags
+        excludedTags = r.excludedTags
+        season = r.season
+        startYear = r.startYear
+        seasonYear = r.seasonYear
+        status = r.status
+        source = r.source
+        format = r.format
+        countryOfOrigin = r.countryOfOrigin
+        onList = r.onList
+        isAdult = r.isAdult
     }
 
     /** The search on MangaBaka or Comick when one is active, else null. */
