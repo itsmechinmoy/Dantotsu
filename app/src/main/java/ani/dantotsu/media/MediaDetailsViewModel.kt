@@ -163,8 +163,12 @@ class MediaDetailsViewModel : ViewModel() {
                     service != null -> {
                         val details = if (service == MediaServiceType.MANGABAKA) MangaBaka.query.mediaDetails(m)
                         else Comick.query.mediaDetails(m)
-                        carryOverLocalData(details)
-                        media.postValue(details)
+                        // An AniList title the service has no match for keeps its AniList details.
+                        if (details === m && m.origin == null) loadAnilistOrRescue(m)
+                        else {
+                            carryOverLocalData(details)
+                            media.postValue(details)
+                        }
                     }
                     else -> loadAnilistOrRescue(m)
                 }
