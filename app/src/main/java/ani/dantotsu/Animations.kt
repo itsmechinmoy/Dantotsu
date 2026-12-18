@@ -171,11 +171,13 @@ fun Modifier.slideEntrance(fromSide: Boolean = false, order: Int = 0): Modifier 
             done = true
         }
     }
+    // Once done the layer is dropped in composition, not in the draw block: a ComposeView in a list stops
+    // watching draw-block reads while it is detached (as when the tabs are rebuilt after a service change),
+    // so a layer could keep the faded, shifted values it last drew.
+    if (done) return this
     return graphicsLayer {
-        // once done, drawn in place whatever the animations last reached
-        this.alpha = if (done) 1f else alpha.value
-        val offset = if (done) 0f else shift.value
-        if (fromSide) translationX = offset * size.width else translationY = offset * size.height
+        this.alpha = alpha.value
+        if (fromSide) translationX = shift.value * size.width else translationY = shift.value * size.height
     }
 }
 
