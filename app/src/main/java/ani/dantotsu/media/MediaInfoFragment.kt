@@ -761,7 +761,10 @@ class MediaInfoFragment : Fragment() {
         run {
             if (!m.relations.isNullOrEmpty()) TitledRecycler(stringResource(R.string.relations), m.relations) { MediaAdaptor(0, m.relations!!, requireActivity()) }
             if (!m.characters.isNullOrEmpty()) TitledRecycler(stringResource(R.string.characters), m.characters) { CharacterAdapter(m.characters!!) }
-            if (!m.staff.isNullOrEmpty()) TitledRecycler(stringResource(R.string.staff), m.staff) { AuthorAdapter(m.staff!!) }
+            if (!m.staff.isNullOrEmpty()) TitledRecycler(stringResource(R.string.staff), m.staff) {
+                // Comick and MangaBaka staff have no AniList page to open.
+                AuthorAdapter(m.staff!!, clickEnabled = m.origin == null || m.origin == "mal")
+            }
             if (!m.recommendations.isNullOrEmpty()) TitledRecycler(stringResource(R.string.recommended), m.recommendations) { MediaAdaptor(0, m.recommendations!!, requireActivity()) }
         }
     }

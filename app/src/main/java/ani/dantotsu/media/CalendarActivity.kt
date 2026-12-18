@@ -32,6 +32,7 @@ class CalendarActivity : AppCompatActivity() {
     private var selectedTabIdx by mutableIntStateOf(1)
     private var showOnlyLibrary by mutableStateOf(false)
     private var showOnlyDubbed by mutableStateOf(false)
+    private val comick = ani.dantotsu.connections.MediaServiceType.current() == ani.dantotsu.connections.MediaServiceType.COMICK
     private var tabTitles by mutableStateOf<List<String>>(emptyList())
     private var pagerAdapter by mutableStateOf<ListViewPagerAdapter?>(null)
     private var loading by mutableStateOf(true)
@@ -57,7 +58,7 @@ class CalendarActivity : AppCompatActivity() {
             DantotsuTheme {
                 ListShell(
                     title = getString(R.string.release_calendar),
-                    actions = listOf(
+                    actions = listOfNotNull(
                         ListAction(
                             if (showOnlyLibrary) R.drawable.ic_round_collections_bookmark_24 else R.drawable.ic_round_library_books_24,
                             getString(R.string.listed_in_library),
@@ -65,7 +66,8 @@ class CalendarActivity : AppCompatActivity() {
                             showOnlyLibrary = !showOnlyLibrary
                             scope.launch { model.loadCalendar(showOnlyLibrary, showOnlyDubbed) }
                         },
-                        ListAction(
+                        // The dub schedule is keyed by AniList and MAL ids, which Comick's schedule lacks.
+                        if (comick) null else ListAction(
                             R.drawable.ic_round_mic_24, getString(R.string.filter_dubbed), if (showOnlyDubbed) 1f else 0.6f
                         ) {
                             showOnlyDubbed = !showOnlyDubbed

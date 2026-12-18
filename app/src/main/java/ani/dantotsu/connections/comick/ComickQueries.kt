@@ -3,6 +3,7 @@ package ani.dantotsu.connections.comick
 import ani.dantotsu.client
 import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.AniMangaSearchResults
+import ani.dantotsu.connections.anilist.api.MediaExternalLink
 import ani.dantotsu.media.Author
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.anime.Anime
@@ -484,6 +485,7 @@ class ComickQueries {
         val mediaType = if (media.anime != null) ANIME else MANGA
 
         var target = media
+        val allowAdult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
         tryWithSuspend {
             val res = client.get("${Comick.apiHost}/v1.0/comic/$hid/?media_type=$mediaType")
             if (res.code !in 200..299) return@tryWithSuspend
@@ -519,6 +521,36 @@ class ComickQueries {
                 target.manga?.author = author
                 target.anime?.author = author
             }
+            // Authors and artists, shown as staff. They have no AniList id, so they open nothing.
+            val staff = arrayListOf<Author>()
+            for ((key, role) in listOf("authors" to "Story", "artists" to "Art")) {
+                (root[key] as? JsonArray)?.forEach { elem ->
+                    val name = (elem as? JsonObject)?.str("name") ?: return@forEach
+                    val existing = staff.firstOrNull { it.name == name }
+                    if (existing != null) existing.role = "Story & Art"
+                    else staff.add(Author(id = 0, name = name, image = null, role = role))
+                }
+            }
+            if (staff.isNotEmpty()) target.staff = staff
+
+            // Related titles (adaptations, spin-offs, alternate versions), manga and anime alike.
+            val relations = (comic["relate_from"] as? JsonArray)?.mapNotNull { elem ->
+                val rel = elem as? JsonObject ?: return@mapNotNull null
+                val obj = rel["relate_to"] as? JsonObject ?: return@mapNotNull null
+                val relHid = obj.str("hid") ?: return@mapNotNull null
+                val relType = obj.str("media_type") ?: MANGA
+                mapTitle(obj, relHid, fallbackType = relType).apply {
+                    relation = (rel["md_relates"] as? JsonObject)?.str("name")
+                }
+            }?.filter { allowAdult || !it.isAdult }
+            if (!relations.isNullOrEmpty()) {
+                target.relations = ArrayList(relations)
+                relations.firstOrNull { it.relation.equals("Prequel", true) }?.let { target.prequel = it }
+                relations.firstOrNull { it.relation.equals("Sequel", true) }?.let { target.sequel = it }
+            }
+
+            val links = externalLinks(comic["links"] as? JsonObject, mediaType, comic.str("slug") ?: hid)
+            if (links.isNotEmpty()) target.externalLinks = links
             val recs = (comic["recommendations"] as? JsonArray)?.mapNotNull { elem ->
                 val obj = (elem as? JsonObject)?.get("relates") as? JsonObject ?: return@mapNotNull null
                 val recHid = obj.str("hid") ?: return@mapNotNull null
@@ -543,6 +575,93 @@ class ComickQueries {
         return target
     }
 
+    /**
+     * Comick's `links` object: tracker ids under short keys, plus store and raw links. Turns the ones
+     * with a known address into external links, Comick's own page first.
+     */
+    private fun externalLinks(links: JsonObject?, mediaType: String, slug: String): ArrayList<MediaExternalLink> {
+        val out = arrayListOf(link("Comick", "https://comick.dev/${if (mediaType == ANIME) "anime" else "comic"}/$slug"))
+        if (links == null) return out
+        val path = if (mediaType == ANIME) "anime" else "manga"
+        val known = listOf(
+            Triple("al", "AniList") { id: String -> "https://anilist.co/$path/$id" },
+            Triple("mal", "MyAnimeList") { id: String -> "https://myanimelist.net/$path/$id" },
+            Triple("mb", "MangaBaka") { id: String -> "https://mangabaka.org/$id" },
+            Triple("mu", "MangaUpdates") { id: String -> "https://www.mangaupdates.com/series/$id" },
+            Triple("kt", "Kitsu") { id: String -> "https://kitsu.app/$path/$id" },
+            Triple("ap", "Anime-Planet") { id: String -> "https://www.anime-planet.com/$path/$id" },
+            Triple("nu", "Novel Updates") { id: String -> "https://www.novelupdates.com/series/$id" },
+            Triple("bw", "BookWalker") { id: String -> if (id.startsWith("http")) id else "https://bookwalker.jp/$id" },
+            Triple("amz", "Amazon") { id: String -> id },
+            Triple("ebj", "eBookJapan") { id: String -> id },
+            Triple("cdj", "CDJapan") { id: String -> id },
+            Triple("raw", "Raw") { id: String -> id },
+            Triple("engtl", "Official English") { id: String -> id },
+        )
+        for ((key, site, url) in known) {
+            val value = links.str(key)?.takeIf { it.isNotBlank() } ?: continue
+            val address = url(value)
+            if (address.startsWith("http")) out.add(link(site, address))
+        }
+        return out
+    }
+
+    private fun link(site: String, url: String) = MediaExternalLink(
+        id = null, url = url, site = site, siteId = null, type = null,
+        language = null, color = null, icon = null, notes = null,
+    )
+
+    /**
+     * Comick's airing schedule for the current season, as (air time in ms, anime) pairs from a day
+     * ago to a week ahead. Each show airs weekly from its last known broadcast; the episode number
+     * comes from its last aired episode when Comick has one.
+     */
+    suspend fun getAnimeSchedule(): List<Pair<Long, Media>> = tryWithSuspend {
+        val res = client.get("${Comick.apiHost}/anime/schedule")
+        if (res.code !in 200..299) return@tryWithSuspend null
+        val entries = (parse(res.text) as? JsonObject)?.get("entries") as? JsonArray ?: return@tryWithSuspend null
+        val allowAdult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
+        val now = System.currentTimeMillis()
+        val from = now - DAY_MS
+        val to = now + 7 * DAY_MS
+        val out = mutableListOf<Pair<Long, Media>>()
+        for (elem in entries) {
+            val obj = elem as? JsonObject ?: continue
+            val hid = obj.str("hid") ?: continue
+            val schedule = obj["schedule"] as? JsonObject ?: continue
+            val base = parseInstant(schedule.str("occurrenceAt")) ?: continue
+            val media = mapTitle(obj, hid, fallbackType = ANIME)
+            if (!allowAdult && media.isAdult) continue
+            val total = (obj["anime_profiles"] as? JsonObject)?.get("episodes")?.jsonPrimitive?.intOrNull
+            val lastAired = (obj["schedule_episodes"] as? JsonArray)
+                ?.mapNotNull { e ->
+                    val o = e as? JsonObject ?: return@mapNotNull null
+                    val n = o["episode_number"]?.jsonPrimitive?.intOrNull ?: return@mapNotNull null
+                    val at = parseInstant(o.str("aired_at")) ?: return@mapNotNull null
+                    n to at
+                }
+                ?.maxByOrNull { it.first }
+            // Every weekly slot that falls in the window.
+            var t = base + Math.floorDiv(from - base, WEEK_MS) * WEEK_MS
+            while (t < to) {
+                if (t >= from) {
+                    val episode = lastAired?.let { (n, at) ->
+                        (n + ((t - at).toDouble() / WEEK_MS).roundToInt()).coerceAtLeast(1)
+                    }
+                    if (episode == null || total == null || episode <= total) {
+                        val copy = media.copy().apply { relation = episode?.toString() }
+                        out.add(t to copy)
+                    }
+                }
+                t += WEEK_MS
+            }
+        }
+        out
+    } ?: emptyList()
+
+    private fun parseInstant(raw: String?): Long? =
+        raw?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+
     private fun JsonObject.str(key: String): String? =
         (this[key] as? JsonPrimitive)?.takeIf { it.isString || it.contentOrNull != null }?.contentOrNull
 
@@ -558,6 +677,8 @@ class ComickQueries {
     companion object {
         const val MANGA = "manga"
         const val ANIME = "anime"
+        private const val DAY_MS = 24 * 60 * 60 * 1000L
+        private const val WEEK_MS = 7 * DAY_MS
 
         /**
          * A stable negative id for a Comick HID, kept below -2^30 so it can never clash with a

@@ -105,8 +105,9 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
                         }
                     }
                 }
-                if (!comick) BannerPair {
-                    BannerCard(
+                BannerPair {
+                    // Comick has an airing schedule but no genre browser.
+                    if (!comick) BannerCard(
                         stringResource(R.string.genres),
                         "https://s4.anilist.co/file/anilistcdn/media/anime/banner/16498-8jpFCOcDmneX.jpg",
                         0.75f, order = 0,
@@ -161,9 +162,9 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
                     BrowsePill(stringResource(R.string.genres)) {
                         ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "ANIME"), null)
                     }
-                    BrowsePill(stringResource(R.string.release_calendar)) {
-                        ContextCompat.startActivity(context, Intent(context, CalendarActivity::class.java), null)
-                    }
+                }
+                BrowsePill(stringResource(R.string.release_calendar)) {
+                    ContextCompat.startActivity(context, Intent(context, CalendarActivity::class.java), null)
                 }
             },
             popular = {
