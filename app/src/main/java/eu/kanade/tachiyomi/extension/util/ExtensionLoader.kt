@@ -1,5 +1,6 @@
 package eu.kanade.tachiyomi.extension.util
 
+import eu.kanade.tachiyomi.source.legacyLang
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -853,8 +854,8 @@ internal object ExtensionLoader {
     }
 
     private fun resolveMangaLanguage(sources: List<MangaSource>): String {
-        val langs = sources.filterIsInstance<CatalogueSource>()
-            .map { it.lang }
+        val langs = sources.map { it.legacyLang }
+            .filter { it.isNotEmpty() }
             .toSet()
         return when (langs.size) {
             0 -> ""

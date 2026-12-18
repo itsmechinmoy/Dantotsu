@@ -12,6 +12,9 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+import kotlinx.coroutines.InternalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -393,9 +396,13 @@ abstract class HttpSource : CatalogueSource {
      * @since extensions-lib 1.5
      * @param page the page whose source image has to be downloaded.
      */
+    @OptIn(InternalCoroutinesApi::class)
     open suspend fun getImage(page: Page, existingSize: Long = 0L): Response {
-        return client.newCachelessCallWithProgress(imageRequest(page), page, existingSize)
-            .awaitSuccess()
+        val call = client.newCachelessCallWithProgress(imageRequest(page), page, existingSize)
+        // The body is read after this returns, where cancelling the caller no longer reaches the call. Cancelling it
+        // fails a read stalled on the connection, which otherwise only ends at the read timeout.
+        currentCoroutineContext()[Job]?.invokeOnCompletion(onCancelling = true) { if (it != null) call.cancel() }
+        return call.awaitSuccess()
     }
 
     /**
@@ -406,6 +413,18 @@ abstract class HttpSource : CatalogueSource {
      */
     protected open fun imageRequest(page: Page): Request {
         return GET(page.imageUrl!!, headers)
+    }
+
+    /**
+     * Returns the request for getting the music of [Page.musicKey], called right before it's played or
+     * downloaded. Defaults to a GET of [Page.musicKey] as a url, with [headers]. Override when the key isn't
+     * a url, or when the music needs another request first, like a short-lived signed url.
+     *
+     * @since tachiyomix 1.7
+     * @param page the page whose music has to be fetched.
+     */
+    protected open suspend fun musicRequest(page: Page): Request {
+        return GET(page.musicKey!!, headers)
     }
 
     /**

@@ -14,7 +14,10 @@ import ani.dantotsu.util.Logger
 import io.github.exttracker.AnimeTrackerSearchSource
 import io.github.exttracker.TrackerSearchSource
 import io.github.exttracker.Trackers
+import eu.kanade.tachiyomi.source.ResolvableSource
+import eu.kanade.tachiyomi.source.online.UriType
 import kotlinx.coroutines.CancellationException
+import eu.kanade.tachiyomi.source.online.ResolvableSource as LegacyResolvableSource
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
@@ -659,8 +662,16 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
         return try {
             val (networkManga, res) = try {
                 val update = runCatching { source.getMangaUpdate(sManga, emptyList(), fetchDetails = true, fetchChapters = true) }.getOrNull()
-                if (update != null && (update.chapters.isNotEmpty() || update.manga.title.isNotBlank())) {
-                    Pair(update.manga, update.chapters)
+                // tachiyomix 1.7 updates are lazy: fetch details and chapters together, each on its own
+                val (updatedManga, updatedChapters) = update?.let {
+                    coroutineScope {
+                        val details = async { runCatching { it.manga() }.getOrNull() }
+                        val chapters = async { runCatching { it.chapters() }.getOrNull() }
+                        details.await() to chapters.await()
+                    }
+                } ?: (null to null)
+                if (!updatedChapters.isNullOrEmpty() || updatedManga?.title?.isNotBlank() == true) {
+                    Pair(updatedManga, updatedChapters.orEmpty())
                 } else {
                     val details = runCatching { source.getMangaDetails(sManga) }.getOrNull()
                     val chapters = runCatching { source.getChapterList(sManga) }.getOrDefault(emptyList())
@@ -692,7 +703,7 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
                 Logger.log("source.name " + source.name)
                 val res = source.getPageList(sChapter)
                 val reIndexedPages =
-                    res.mapIndexed { index, page -> Page(index, page.url, page.imageUrl, page.uri) }
+                    res.mapIndexed { index, page -> page.withIndex(index) }
 
                 val semaphore = Semaphore(5)
                 val deferreds = reIndexedPages.map { page ->
@@ -704,7 +715,7 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
                                 page.imageUrl
                             }
                             val resolvedPage = if (imageUrl != page.imageUrl) {
-                                Page(page.index, page.url, imageUrl, page.uri)
+                                page.withIndex(page.index, imageUrl)
                             } else {
                                 page
                             }
@@ -736,7 +747,7 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
                 Logger.log("source.name " + source.name)
                 val res = source.getPageList(sChapter)
                 val reIndexedPages =
-                    res.mapIndexed { index, page -> Page(index, page.url, page.imageUrl, page.uri) }
+                    res.mapIndexed { index, page -> page.withIndex(index) }
 
                 val semaphore = Semaphore(5)
                 val deferreds = reIndexedPages.map { page ->
@@ -748,7 +759,7 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
                                 page.imageUrl
                             }
                             val resolvedPage = if (imageUrl != page.imageUrl) {
-                                Page(page.index, page.url, imageUrl, page.uri)
+                                page.withIndex(page.index, imageUrl)
                             } else {
                                 page
                             }
@@ -788,6 +799,8 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
         val source = (extension.sources.getOrNull(sourceLanguage)
             ?: extension.sources.firstOrNull()) as? MangaSource ?: return emptyList()
 
+        resolveUrl(source, query)?.let { return listOf(it) }
+
         return try {
             val res = try {
                 source.getSearchManga(1, query, source.getFilterList())
@@ -817,6 +830,26 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
         }
     }
 
+
+    /** The manga a url from the source's own site points to, when the source can resolve it. */
+    private suspend fun resolveUrl(source: MangaSource, query: String): ShowResponse? {
+        val url = query.trim().takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return null
+        val manga = try {
+            when {
+                source is ResolvableSource && source.isResolvable(url) ->
+                    (source.resolve(url) as? ResolvableSource.Resource.Manga)?.manga
+                source is LegacyResolvableSource && source.getUriType(url) == UriType.Manga ->
+                    source.getManga(url)
+                else -> return null
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.log("Resolving $url on ${source.name} failed: $e")
+            null
+        } ?: return null
+        return ShowResponse(manga.title, manga.url, manga.thumbnail_url.orEmpty(), manga)
+    }
 
     private fun convertMangasPageToShowResponse(mangasPage: MangasPage): List<ShowResponse> {
         return mangasPage.mangas.map { sManga ->
@@ -1237,3 +1270,8 @@ private suspend fun searchByTrackers(
     }
     return null
 }
+
+/** A copy of [this] page at [index], keeping its music key and uri. */
+@Suppress("DEPRECATION")
+private fun Page.withIndex(index: Int, imageUrl: String? = this.imageUrl): Page =
+    Page(index, url, imageUrl, musicKey).also { it.uri = uri }
