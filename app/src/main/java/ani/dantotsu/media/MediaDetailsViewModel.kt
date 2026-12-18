@@ -70,6 +70,9 @@ class MediaDetailsViewModel : ViewModel() {
     val stacks = kotlinx.coroutines.flow.MutableStateFlow<List<ani.dantotsu.connections.mangabaka.MangaBakaStack>?>(null)
     private var stacksFor: Int? = null
 
+    /** MangaBaka news about this title and its series id; null until loaded. */
+    val news = kotlinx.coroutines.flow.MutableStateFlow<Pair<Long, List<ani.dantotsu.connections.mangabaka.MangaBakaNews>>?>(null)
+
     /** Loads the stacks holding [media] once per title, while MangaBaka is the active service. */
     fun loadStacks(media: Media) {
         if (media.manga == null || stacksFor == media.id) return
@@ -78,6 +81,7 @@ class MediaDetailsViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             val seriesId = ani.dantotsu.connections.mangabaka.MangaBaka.query.findMangaBakaId(media)
             stacks.value = seriesId?.let { ani.dantotsu.connections.mangabaka.MangaBaka.stacks.forSeries(it).stacks }.orEmpty()
+            news.value = seriesId?.let { it to ani.dantotsu.connections.mangabaka.MangaBaka.feeds.newsFor(it) }
         }
     }
 

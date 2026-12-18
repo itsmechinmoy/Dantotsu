@@ -161,6 +161,22 @@ class ServiceProfileActivity : AppCompatActivity() {
                     }
                 }
             }
+            p.activityUser?.let { user ->
+                item {
+                    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)) {
+                        androidx.compose.material3.FilterChip(
+                            false,
+                            {
+                                // The user's own feed includes private entries and removals.
+                                ani.dantotsu.media.mangabaka.MangaBakaActivityFeedActivity.open(
+                                    this@ServiceProfileActivity, username = user.takeUnless { p.isSelf }, title = getString(R.string.activity),
+                                )
+                            },
+                            label = { Text(getString(R.string.activity)) },
+                        )
+                    }
+                }
+            }
             p.groups.forEach { group -> item(key = "g:${group.title}") { StatCard(group) } }
             if (p.heatmap.isNotEmpty()) item { Heatmap(p.heatmap) }
             if (p.stacks.isNotEmpty()) item {

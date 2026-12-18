@@ -279,6 +279,13 @@
             android:windowSoftInputMode="adjustResize|stateHidden" />
         <activity
             android:name=".media.stacks.StackActivity"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name=".media.mangabaka.MangaBakaNewsActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".media.mangabaka.MangaBakaActivityFeedActivity"
             android:parentActivityName=".MainActivity" />
         <activity
             android:name=".profile.service.ServiceProfileActivity"

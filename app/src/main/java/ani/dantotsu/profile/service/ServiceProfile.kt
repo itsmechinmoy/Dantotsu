@@ -58,6 +58,8 @@ data class ServiceProfile(
     val texts: List<Pair<String, String>> = emptyList(),
     /** Whether this is the signed-in user's own profile (their lists open from the counters). */
     val isSelf: Boolean = true,
+    /** MangaBaka: the handle whose reading activity the Activity link opens. */
+    val activityUser: String? = null,
 )
 
 object ServiceProfiles {
@@ -301,6 +303,7 @@ object ServiceProfiles {
             stacksUser = username,
             texts = texts,
             isSelf = isSelf,
+            activityUser = username,
         )
     }
 

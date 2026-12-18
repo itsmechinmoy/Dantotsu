@@ -19,6 +19,7 @@ object MangaBaka {
     val query: MangaBakaQueries = MangaBakaQueries()
     val stacks: MangaBakaStacks = MangaBakaStacks()
     val lists: MangaBakaLibraryLists = MangaBakaLibraryLists()
+    val feeds: MangaBakaFeeds = MangaBakaFeeds()
     const val clientId = "NdZDwxSEMCdPvWmGOkOXbviYOyJjqZpd"
     const val redirectUri = "dantotsu://mangabaka"
     const val apiHost = "https://api.mangabaka.org/v1"

@@ -74,9 +74,14 @@ class MangaPageAdapter(
             stacksRequested = true
             stacks = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MangaBaka.stacks.browse().stacks }
         }
-        if (stacks.isEmpty()) return
         val context = LocalContext.current
-        StackRow(stringResource(R.string.stacks), stacks, onMore = { StacksActivity.open(context) }) { openStack(context, it) }
+        if (stacks.isNotEmpty()) {
+            StackRow(stringResource(R.string.stacks), stacks, onMore = { StacksActivity.open(context) }) { openStack(context, it) }
+        }
+        // MangaBaka's news feed; the big layout has it among the browse shortcuts instead.
+        androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+            BrowsePill(stringResource(R.string.news)) { ani.dantotsu.media.mangabaka.MangaBakaNewsActivity.open(context) }
+        }
     }
 
     val trendingViewPager: ViewPager2? get() = header.viewPager
@@ -177,6 +182,7 @@ class MangaPageAdapter(
                     )
                 }
                 if (showStacks) BrowsePill(stringResource(R.string.stacks)) { StacksActivity.open(context) }
+                if (showStacks) BrowsePill(stringResource(R.string.news)) { ani.dantotsu.media.mangabaka.MangaBakaNewsActivity.open(context) }
             },
             popular = {
                 PopularHeader(

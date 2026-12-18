@@ -15,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import ani.dantotsu.openLinkInBrowser
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -649,6 +650,29 @@ class MediaInfoFragment : Fragment() {
                         ani.dantotsu.media.stacks.StacksActivity.open(context, seriesId = id, title = getString(R.string.in_stacks))
                     }
                 }) { ani.dantotsu.media.stacks.openStack(context, it) }
+            }
+            // MangaBaka lists Anime News Network articles about the title; the newest three, then "more".
+            val news by model.news.collectAsState()
+            news?.takeIf { it.second.isNotEmpty() }?.let { (seriesId, items) ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 32.dp, end = 16.dp, top = 8.dp)) {
+                    Text(
+                        stringResource(R.string.news), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                    )
+                    if (items.size > 3) Text(
+                        stringResource(R.string.more), color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable {
+                            ani.dantotsu.media.mangabaka.MangaBakaNewsActivity.open(context, seriesId, getString(R.string.news))
+                        }.padding(8.dp),
+                    )
+                }
+                items.take(3).forEach { n ->
+                    Text(
+                        n.title, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp,
+                        modifier = Modifier.fillMaxWidth().clickable { openLinkInBrowser(n.url) }
+                            .padding(horizontal = 32.dp, vertical = 6.dp),
+                    )
+                }
             }
             if (ani.dantotsu.connections.mangabaka.MangaBaka.token != null) {
                 Text(
