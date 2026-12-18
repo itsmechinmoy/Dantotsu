@@ -34,9 +34,16 @@ class OtherDetailsViewModel : ViewModel() {
 
     private val character: MutableLiveData<Character> = MutableLiveData(null)
     fun getCharacter(): LiveData<Character> = character
+    /**
+     * Rescue mode, or MAL active: characters, studios and people then carry MAL ids, so they load
+     * from Jikan and AniList is not asked.
+     */
+    private fun fromJikan(): Boolean =
+        PrefManager.getVal<Boolean>(PrefName.RescueMode) || MediaServiceType.current() == MediaServiceType.MAL
+
     suspend fun loadCharacter(m: Character) {
         if (character.value != null) return
-        if (PrefManager.getVal(PrefName.RescueMode)) {
+        if (fromJikan()) {
             tryWithSuspend {
                 val jikanData = MAL.jikan.getCharacterFull(m.id)
                 if (jikanData != null) {
@@ -149,7 +156,7 @@ class OtherDetailsViewModel : ViewModel() {
     fun getStudio(): LiveData<Studio> = studio
     suspend fun loadStudio(m: Studio) {
         if (studio.value != null) return
-        if (PrefManager.getVal(PrefName.RescueMode)) {
+        if (fromJikan()) {
             tryWithSuspend {
                 val yearMedia = mutableMapOf<String, ArrayList<Media>>()
                 val seenIds = mutableSetOf<Int>()
@@ -338,7 +345,7 @@ class OtherDetailsViewModel : ViewModel() {
 
     suspend fun loadAuthor(m: Author) {
         if (author.value != null) return
-        if (PrefManager.getVal(PrefName.RescueMode)) {
+        if (fromJikan()) {
             loadAuthorFromJikan(m)
             return
         }
@@ -358,7 +365,8 @@ class OtherDetailsViewModel : ViewModel() {
         val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
         if (MediaServiceType.current() == MediaServiceType.COMICK) {
             loadCalendarFromComick(showOnlyLibrary)
-        } else if (rescueMode) {
+        } else if (rescueMode || MediaServiceType.current() == MediaServiceType.MAL) {
+            // MAL's schedule (from Jikan), and the MAL watching list for "in library".
             loadCalendarFromJikan(showOnlyLibrary, showOnlyDubbed)
         } else {
             loadCalendarFromAnilist(showOnlyLibrary, showOnlyDubbed)
