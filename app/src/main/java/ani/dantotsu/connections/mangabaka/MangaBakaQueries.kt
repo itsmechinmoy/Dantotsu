@@ -440,7 +440,23 @@ class MangaBakaQueries {
             staff = staff.takeIf { it.isNotEmpty() },
             externalLinks = externalLinks(obj, canonicalUrl).takeIf { it.isNotEmpty() },
             manga = Manga(totalChapters = totalChapters, totalVolumes = totalVolumes, author = authorList.firstOrNull()),
-        )
+        ).apply { rankings = popularityRanks(obj, mediaType) }
+    }
+
+    /**
+     * MangaBaka's popularity ranks (1 = most popular) as the details page's ranking chips:
+     * across all series, and among series of the same type.
+     */
+    private fun popularityRanks(obj: JsonObject, type: String?): List<ani.dantotsu.connections.anilist.api.MediaRank>? {
+        val pop = obj["popularity"] as? JsonObject ?: return null
+        fun rank(scope: String) = ((pop[scope] as? JsonObject)?.get("current") as? JsonPrimitive)?.intOrNull?.takeIf { it > 0 }
+        val typeName = type?.lowercase()?.takeIf { it.isNotBlank() }
+        return listOfNotNull(
+            rank("global")?.let { ani.dantotsu.connections.anilist.api.MediaRank(rank = it, type = "POPULAR", allTime = true, context = "most popular") },
+            rank("type")?.takeIf { typeName != null }?.let {
+                ani.dantotsu.connections.anilist.api.MediaRank(rank = it, type = "POPULAR", allTime = true, context = "most popular $typeName")
+            },
+        ).takeIf { it.isNotEmpty() }
     }
 
     private fun extractPrimaryTitle(titles: JsonArray?): String? {
@@ -642,6 +658,7 @@ class MangaBakaQueries {
                 target.endDate = mapped.endDate ?: target.endDate
                 target.staff = mapped.staff ?: target.staff
                 target.externalLinks = mapped.externalLinks ?: target.externalLinks
+                target.rankings = mapped.rankings ?: target.rankings
                 target.manga?.totalVolumes = mapped.manga?.totalVolumes ?: target.manga?.totalVolumes
                 target.cover = mapped.cover ?: target.cover
                 target.status = mapped.status ?: target.status

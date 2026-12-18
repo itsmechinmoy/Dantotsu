@@ -514,8 +514,9 @@ class MediaInfoFragment : Fragment() {
             m.anime?.let { InfoRow(stringResource(R.string.season), "${it.season ?: "??"} ${it.seasonYear ?: "??"}") }
             InfoRow(stringResource(R.string.start_date), m.startDate?.toString() ?: "??")
             InfoRow(stringResource(R.string.end_date), m.endDate?.toString() ?: "??")
-            InfoRow(stringResource(R.string.popularity), m.popularity.toString())
-            InfoRow(stringResource(R.string.favourites), m.favourites.toString())
+            // Services without these counts (MangaBaka, Comick) would show "null".
+            m.popularity?.let { InfoRow(stringResource(R.string.popularity), it.toString()) }
+            m.favourites?.let { InfoRow(stringResource(R.string.favourites), it.toString()) }
             NameRows(m)
         }
         LateDetail(stringResource(R.string.next_chapter_prediction), prediction.value)
