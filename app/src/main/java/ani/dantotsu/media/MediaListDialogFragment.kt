@@ -16,6 +16,7 @@ import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.DatePickerFragment
 import ani.dantotsu.R
+import ani.dantotsu.util.customAlertDialog
 import ani.dantotsu.Refresh
 import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.PendingProgressUpdate
@@ -78,6 +79,8 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
     private class Form(
         val status: String, val progress: String, val volumes: String, val score: String,
         val rewatch: String, val notes: String,
+        /** MangaBaka only: priority, and the list ids when the user changed the list switches. */
+        val priority: Int? = null, val lists: List<Long>? = null,
     )
 
     @Composable
@@ -124,6 +127,20 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         var otherOpen by rememberSaveable { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
 
+        // MangaBaka: which of the user's lists the title is on (loads the library once if needed).
+        if (mangaBaka) androidx.compose.runtime.LaunchedEffect(media.id) {
+            val lists = withContext(Dispatchers.IO) {
+                MangaBaka.query.findMangaBakaId(media)?.let { MangaBaka.lists.forSeries(it) }
+                    ?: if (MangaBaka.lists.all().isEmpty()) LinkedHashMap() else null
+            }
+            if (lists != null) {
+                ed.custom.clear()
+                ed.custom.putAll(lists)
+                media.inCustomListsOf = LinkedHashMap(lists)
+                ed.listsInitial = lists.toMap()
+            }
+        }
+
         DisposableEffect(Unit) {
             start.dialog.setOnDismissListener { ed.startText = start.date.toStringOrEmpty() }
             end.dialog.setOnDismissListener { ed.endText = end.date.toStringOrEmpty() }
@@ -150,6 +167,15 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             }
             Box(Modifier.height(16.dp))
             ScoreField(ed.score) { ed.score = it }
+            if (mangaBaka) {
+                Box(Modifier.height(16.dp))
+                val labels = listOf(stringResource(R.string.priority_low), stringResource(R.string.priority_normal), stringResource(R.string.priority_high))
+                val values = listOf(10, 20, 30)
+                EditorDropdown(
+                    stringResource(R.string.priority), R.drawable.ic_round_playlist_add_24, labels,
+                    labels[values.indexOf(ed.priority ?: 20).coerceAtLeast(0)],
+                ) { ed.priority = values[labels.indexOf(it).coerceAtLeast(0)] }
+            }
             if (!isolated) Box(Modifier.height(16.dp))
             if (!isolated) Row {
                 EditorPickerField(stringResource(R.string.started_at), ed.startText, R.drawable.ic_round_date_range_24, Modifier.weight(1f)) {
@@ -168,6 +194,10 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                     ed.hide, { ed.hide = it; ed.hideChanged = true }, ed.custom, !rescue && !nonAnilist,
                     entryDetails = !isolated,
                     privateSwitch = (!rescue && !nonAnilist) || mangaBaka,
+                    customLists = (!rescue && !nonAnilist) || (mangaBaka && ed.listsInitial != null),
+                    listActions = if (mangaBaka && ed.listsInitial != null) {
+                        { MangaBakaListActions(ed) }
+                    } else null,
                 )
             }
             Box(Modifier.height(16.dp))
@@ -175,7 +205,14 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                 onDelete = { scope.launch { deleteListEntry(media, scope) { dismissAllowingStateLoss() } } },
                 onSave = {
                     scope.launch {
-                        executeSaveMedia(media, statuses, statusStrings, Form(ed.status, ed.progress, ed.volumes, ed.score, ed.rewatch, ed.notes), start.date, end.date)
+                        val listIds = ed.listsInitial?.takeIf { it != ed.custom.toMap() }
+                            ?.let { MangaBaka.lists.idsFor(ed.custom.filterValues { on -> on }.keys) }
+                        executeSaveMedia(
+                            media, statuses, statusStrings,
+                            Form(ed.status, ed.progress, ed.volumes, ed.score, ed.rewatch, ed.notes,
+                                priority = ed.priority.takeIf { mangaBaka }, lists = listIds),
+                            start.date, end.date,
+                        )
                         if (ed.hideChanged) {
                             PrefManager.setCustomVal(
                                 "removeList",
@@ -213,6 +250,9 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         var hide by mutableStateOf(media.id.toString() in removeList)
         var hideChanged by mutableStateOf(false)
         val custom = mutableStateMapOf<String, Boolean>().apply { media.inCustomListsOf?.let { putAll(it) } }
+        var priority by mutableStateOf(media.listPriority)
+        /** MangaBaka: the list switches as loaded, so a save sends `lists` only when they changed. */
+        var listsInitial by mutableStateOf<Map<String, Boolean>?>(null)
         private val maxLimit = total ?: 5000
         private var startBackupDate: FuzzyDate? = null
         private var endBackupDate: FuzzyDate? = null
@@ -275,6 +315,8 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         anilistFeatures: Boolean,
         entryDetails: Boolean = true,
         privateSwitch: Boolean = anilistFeatures,
+        customLists: Boolean = anilistFeatures,
+        listActions: (@Composable () -> Unit)? = null,
     ) {
         if (entryDetails) {
             EditorField(
@@ -294,7 +336,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         if (privateSwitch) { Box(Modifier.height(16.dp)); EditorSwitch(stringResource(R.string.list_private), private) { onPrivate(it); media.isListPrivate = it } }
         Box(Modifier.height(16.dp))
         EditorSwitch(stringResource(R.string.hide_in_home_screen), hide) { onHide(it) }
-        if (anilistFeatures && custom.isNotEmpty()) {
+        if (customLists && (custom.isNotEmpty() || listActions != null)) {
             Text(
                 stringResource(R.string.custom_lists),
                 color = MaterialTheme.colorScheme.primary,
@@ -307,6 +349,90 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                     media.inCustomListsOf?.put(key, it)
                 }
             }
+            listActions?.invoke()
+        }
+    }
+
+    /** MangaBaka: make a new list (switched on for this title) or rename / delete one. */
+    @Composable
+    private fun MangaBakaListActions(ed: EditorState) {
+        val scope = rememberCoroutineScope()
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            androidx.compose.material3.TextButton({
+                askListName(getString(R.string.new_list), "") { name ->
+                    scope.launch {
+                        val list = withContext(Dispatchers.IO) { MangaBaka.lists.create(name, isPrivate = false) }
+                        if (list == null) snackString(getString(R.string.list_change_failed))
+                        else {
+                            ed.custom[list.name] = true
+                            ed.listsInitial = ed.listsInitial.orEmpty() + (list.name to false)
+                        }
+                    }
+                }
+            }) { Text(stringResource(R.string.new_list)) }
+            if (ed.custom.isNotEmpty()) androidx.compose.material3.TextButton({ manageLists(ed, scope) }) {
+                Text(stringResource(R.string.manage_lists))
+            }
+        }
+    }
+
+    private fun askListName(title: String, initial: String, onName: (String) -> Unit) {
+        val ctx = requireContext()
+        val input = android.widget.EditText(ctx).apply { setText(initial); setSingleLine(); hint = getString(R.string.list_name) }
+        val box = android.widget.FrameLayout(ctx).apply {
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        ctx.customAlertDialog().apply {
+            setTitle(title)
+            setCustomView(box)
+            setPosButton(R.string.ok) { input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(onName) }
+            setNegButton(R.string.cancel)
+            show()
+        }
+    }
+
+    private fun manageLists(ed: EditorState, scope: kotlinx.coroutines.CoroutineScope) {
+        val names = ed.custom.keys.toList()
+        val ctx = requireContext()
+        ctx.customAlertDialog().apply {
+            setTitle(getString(R.string.manage_lists))
+            singleChoiceItems(names.toTypedArray(), -1) { i ->
+                val name = names[i]
+                ctx.customAlertDialog().apply {
+                    setTitle(name)
+                    setPosButton(R.string.rename) {
+                        askListName(getString(R.string.rename), name) { newName ->
+                            scope.launch {
+                                val id = MangaBaka.lists.idsFor(listOf(name))?.firstOrNull()
+                                val ok = id != null && withContext(Dispatchers.IO) { MangaBaka.lists.rename(id, newName) }
+                                if (!ok) snackString(getString(R.string.list_change_failed))
+                                else {
+                                    val on = ed.custom.remove(name) ?: false
+                                    ed.custom[newName] = on
+                                    ed.listsInitial = ed.listsInitial?.let { it - name + (newName to (it[name] ?: false)) }
+                                }
+                            }
+                        }
+                    }
+                    setNeutralButton(R.string.delete) {
+                        scope.launch {
+                            val id = MangaBaka.lists.idsFor(listOf(name))?.firstOrNull()
+                            val ok = id != null && withContext(Dispatchers.IO) { MangaBaka.lists.delete(id) }
+                            if (!ok) snackString(getString(R.string.list_change_failed))
+                            else {
+                                ed.custom.remove(name)
+                                ed.listsInitial = ed.listsInitial?.minus(name)
+                            }
+                        }
+                    }
+                    setNegButton(R.string.cancel)
+                    show()
+                }
+            }
+            setNegButton(R.string.cancel)
+            show()
         }
     }
 
@@ -343,6 +469,8 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             isPrivate = media.isListPrivate.takeIf { privacyShown },
             start = if (comick) null else startD,
             end = if (comick) null else endD,
+            priority = f.priority,
+            lists = f.lists,
         )
         if (ServiceWrites.saveIsolated(media, status, progress, score, extras) != null) return@withContext
 

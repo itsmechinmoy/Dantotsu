@@ -61,6 +61,8 @@ data class Media(
 
     var userListId: Int? = null,
     var isListPrivate: Boolean = false,
+    /** MangaBaka list priority: 10 low, 20 normal, 30 high; null when unknown. */
+    var listPriority: Int? = null,
     var notes: String? = null,
     var userProgress: Int? = null,
     var userProgressVolumes: Int? = null,

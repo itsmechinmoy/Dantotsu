@@ -18,6 +18,7 @@ import java.security.SecureRandom
 object MangaBaka {
     val query: MangaBakaQueries = MangaBakaQueries()
     val stacks: MangaBakaStacks = MangaBakaStacks()
+    val lists: MangaBakaLibraryLists = MangaBakaLibraryLists()
     const val clientId = "NdZDwxSEMCdPvWmGOkOXbviYOyJjqZpd"
     const val redirectUri = "dantotsu://mangabaka"
     const val apiHost = "https://api.mangabaka.org/v1"
@@ -148,6 +149,7 @@ object MangaBaka {
         avatar = null
         userId = null
         chaptersRead = null
+        lists.clear()
         PrefManager.removeVal(PrefName.MangaBakaToken)
         PrefManager.removeVal(PrefName.MangaBakaUserName)
         PrefManager.removeVal(PrefName.MangaBakaAvatar)

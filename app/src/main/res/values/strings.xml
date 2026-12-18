@@ -984,6 +984,15 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="stack_withheld_entry">Hidden title (MangaBaka #%1$d)</string>
     <string name="move_up">Move up</string>
     <string name="move_down">Move down</string>
+    <string name="priority">Priority</string>
+    <string name="priority_low">Low</string>
+    <string name="priority_normal">Normal</string>
+    <string name="priority_high">High</string>
+    <string name="new_list">New list</string>
+    <string name="manage_lists">Manage lists</string>
+    <string name="list_name">List name</string>
+    <string name="rename">Rename</string>
+    <string name="list_change_failed">Could not change the list</string>
     <string name="add_to_stack">Add to stack</string>
     <string name="added_to_stack">Added to %1$s</string>
     <string name="stack_update_failed">Couldn\'t update %1$s</string>

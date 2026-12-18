@@ -38,6 +38,10 @@ object ServiceWrites {
         val isPrivate: Boolean? = null,
         val start: FuzzyDate? = null,
         val end: FuzzyDate? = null,
+        /** MangaBaka only: list priority (10, 20, 30). */
+        val priority: Int? = null,
+        /** MangaBaka only: the ids of the user's lists the entry is on; null leaves its lists alone. */
+        val lists: List<Long>? = null,
     )
 
     /**

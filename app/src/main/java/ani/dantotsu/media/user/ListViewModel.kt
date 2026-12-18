@@ -38,7 +38,7 @@ class ListViewModel : ViewModel() {
                 return
             } else {
                 tryWithSuspend {
-                    val raw = MangaBaka.query.getUserLibrary()
+                    val raw = MangaBaka.query.getUserLibrary(withLists = true)
                     val filtered = if (isNovel != null) {
                         raw.mapValuesTo(mutableMapOf()) { (_, items) ->
                             items.filter {

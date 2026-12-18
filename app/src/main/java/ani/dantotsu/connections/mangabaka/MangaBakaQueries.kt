@@ -231,11 +231,22 @@ class MangaBakaQueries {
         ArrayList(searchSeries(limit = 15, sortBy = "latest", type = type).results)
 
 
-    suspend fun getUserLibrary(): MutableMap<String, ArrayList<Media>> {
+    /**
+     * The user's library by reading state. With [withLists] each of the user's library lists is
+     * added as a group of its own (the list screen shows them as tabs, like AniList custom lists);
+     * leave it off where the groups are counted, so no title counts twice.
+     * Uses `/v2/my/library`, whose items carry the lists each entry is on.
+     */
+    suspend fun getUserLibrary(withLists: Boolean = false): MutableMap<String, ArrayList<Media>> {
         val result = mutableMapOf<String, ArrayList<Media>>()
         if (MangaBaka.token == null) return result
+        val v2 = MangaBaka.apiHost.removeSuffix("/v1") + "/v2"
+        val listNames = if (withLists) MangaBaka.lists.all().associate { it.id to it.name } else emptyMap()
+        val byList = linkedMapOf<String, ArrayList<Media>>()
+        var complete = false
+        MangaBaka.lists.startRecording()
         tryWithSuspend {
-            var nextUrl: String? = "${MangaBaka.apiHost}/my/library?page=1&limit=100&sort_by=updated_at_desc"
+            var nextUrl: String? = "$v2/my/library?page=1&limit=100&sort_by=updated_at_desc"
             var safety = 0
             while (nextUrl != null && safety < 100) {
                 safety++
@@ -244,11 +255,14 @@ class MangaBakaQueries {
                 val root = runCatching { Json.parseToJsonElement(res.text) as? JsonObject }.getOrNull() ?: break
                 val arr = root["data"] as? JsonArray ?: break
                 for (elem in arr) {
-                    val entry = elem as? JsonObject ?: continue
-                    val seriesObj = entry["Series"] as? JsonObject ?: entry["series"] as? JsonObject ?: continue
+                    val item = elem as? JsonObject ?: continue
+                    val entry = item["entry"] as? JsonObject ?: continue
+                    val seriesObj = item["series"] as? JsonObject ?: continue
                     val mbId = seriesObj["id"]?.jsonPrimitive?.longOrNull
                         ?: entry["series_id"]?.jsonPrimitive?.longOrNull
                         ?: continue
+                    val onLists = item["lists"] as? JsonArray
+                    MangaBaka.lists.record(mbId, onLists)
                     val rawState = entry["state"]?.jsonPrimitive?.contentOrNull()
                     val label = when (rawState) {
                         "reading" -> "Reading"
@@ -264,11 +278,20 @@ class MangaBakaQueries {
                         cameFromContinue = userStatus == "CURRENT"
                     }
                     result.getOrPut(label) { arrayListOf() }.add(media)
+                    onLists?.forEach { l ->
+                        val id = ((l as? JsonObject)?.get("id") as? JsonPrimitive)?.longOrNull ?: return@forEach
+                        listNames[id]?.let { name -> byList.getOrPut(name) { arrayListOf() }.add(media) }
+                    }
                 }
                 val next = (root["pagination"] as? JsonObject)?.get("next")?.jsonPrimitive?.contentOrNull()
                 nextUrl = next?.takeIf { it.startsWith("http") }
+                if (nextUrl == null) complete = true
             }
         }
+        // Membership counts as known only when every page loaded.
+        if (complete) MangaBaka.lists.finishRecording()
+        // A list named like a reading state gets a suffix rather than merging into it.
+        byList.forEach { (name, items) -> result[if (name in result) "$name (list)" else name] = items }
         return result
     }
 
@@ -527,8 +550,12 @@ class MangaBakaQueries {
                 extras.isPrivate?.let { body["is_private"] = it }
                 if (extras.start != null) body["start_date"] = formatDate(extras.start)
                 if (extras.end != null) body["finish_date"] = formatDate(extras.end)
+                extras.priority?.let { body["priority"] = it.coerceIn(10, 30) }
+                extras.lists?.let { body["lists"] = it }
             }
-            writeLibraryEntry(seriesId, body)
+            writeLibraryEntry(seriesId, body).also { ok ->
+                if (ok) extras?.lists?.let { MangaBaka.lists.remember(seriesId, it) }
+            }
         } ?: false
     }
 
@@ -661,6 +688,7 @@ class MangaBakaQueries {
         media.userRepeat = entry["number_of_rereads"]?.jsonPrimitive?.intOrNull ?: 0
         media.notes = entry["note"]?.jsonPrimitive?.contentOrNull()
         media.isListPrivate = entry["is_private"]?.jsonPrimitive?.booleanOrNull == true
+        media.listPriority = entry["priority"]?.jsonPrimitive?.intOrNull
         media.userStartedAt = parseDate(entry["start_date"]?.jsonPrimitive?.contentOrNull())
         media.userCompletedAt = parseDate(entry["finish_date"]?.jsonPrimitive?.contentOrNull())
     }
