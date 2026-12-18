@@ -71,10 +71,10 @@ import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.components.SheetSurface
 import ani.dantotsu.ui.theme.PoppinsFamily
 
-/** Full list editor: status, progress, volumes, score, dates, repeats, notes, privacy and custom lists. */
 /** MangaBaka's "considering" state, an editor status only MangaBaka saves. */
 private const val CONSIDERING = ServiceWrites.CONSIDERING
 
+/** Full list editor: status, progress, volumes, score, dates, repeats, notes, privacy and custom lists. */
 class MediaListDialogFragment : ComposeBottomSheetFragment() {
 
     private val model: MediaDetailsViewModel by activityViewModels()
@@ -189,7 +189,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         // MangaBaka lists are sent only when the switches changed.
         val listIds = ed.listsInitial?.takeIf { it != ed.custom.toMap() }
             ?.let { MangaBaka.lists.idsFor(ed.custom.filterValues { on -> on }.keys) }
-        executeSaveMedia(
+        val saved = executeSaveMedia(
             media, statuses, statusStrings,
             Form(ed.status, ed.progress, ed.volumes, ed.score, ed.rewatch, ed.notes,
                 priority = ed.priority.takeIf { mangaBaka }, lists = listIds),
@@ -202,7 +202,8 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             )
         }
         Refresh.all()
-        snackString(getString(R.string.list_updated))
+        // A failed MangaBaka or Comick write says so instead of claiming the list was updated.
+        snackString(getString(if (saved) R.string.list_updated else R.string.list_change_failed))
         dismissAllowingStateLoss()
     }
 
@@ -481,7 +482,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         f: Form,
         startD: FuzzyDate,
         endD: FuzzyDate
-    ) = withContext(Dispatchers.IO) {
+    ): Boolean = withContext(Dispatchers.IO) {
         val progress = f.progress.toIntOrNull()
         val score = f.score.toDoubleOrNull()?.times(10)?.toInt()
         val progressVolumes = f.volumes.toIntOrNull()
@@ -491,7 +492,12 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         // Worked out before the entry changes below: they compare with what it held.
         val extras = editorExtras(media, f, progressVolumes, rewatch, startD, endD)
         applyToMedia(media, status, progress, score, progressVolumes)
-        if (ServiceWrites.saveIsolated(media, status, progress, score, extras) != null) return@withContext
+        // The rest of what the editor showed, so reopening it before a reload shows the saved values.
+        if (extras.start != null) media.userStartedAt = startD
+        if (extras.end != null) media.userCompletedAt = endD
+        extras.notes?.let { media.notes = it }
+        extras.rereads?.let { media.userRepeat = it }
+        ServiceWrites.saveIsolated(media, status, progress, score, extras)?.let { return@withContext it }
 
         if (PrefManager.getVal<Boolean>(PrefName.RescueMode) && media.id > 0) {
             queueRescueUpdate(media, status, progress, score, rewatch, notes, startD, endD)
@@ -526,6 +532,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             comments = changedNotes,
         )
         ServiceWrites.mirrorSave(media, status, progress, score, extras = extras)
+        true
     }
 
     /** The entry as the editor left it. "Considering" (MangaBaka) is Planning for the rest of the app. */
