@@ -51,6 +51,14 @@ suspend fun getUserId(context: Context? = null, block: () -> Unit) {
     block.invoke()
 }
 
+
+/**
+ * Rescue mode, or MAL active: lists, search and tabs come from MAL (and Jikan), whose ids AniList
+ * can't read, so AniList is not asked.
+ */
+internal fun malData(): Boolean =
+    PrefManager.getVal<Boolean>(PrefName.RescueMode) || MediaServiceType.current() == MediaServiceType.MAL
+
 class AnilistHomeViewModel : ViewModel() {
     private val listImages: MutableLiveData<ArrayList<String?>> =
         MutableLiveData<ArrayList<String?>>(arrayListOf())
@@ -98,7 +106,7 @@ class AnilistHomeViewModel : ViewModel() {
     var recommendationLoading: Boolean = false
 
     suspend fun loadMoreRecommendations(): ArrayList<Media>? {
-        val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
+        val rescueMode: Boolean = malData()
         if (rescueMode) return null
         if (!recommendationHasNextPage || recommendationLoading) return null
         recommendationLoading = true
@@ -525,7 +533,7 @@ class AnilistAnimeViewModel : ViewModel() {
             trending.postValue(Comick.query.getSeasonalAnime(year, season).take(12).toMutableList())
             return
         }
-        val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
+        val rescueMode: Boolean = malData()
         if (rescueMode) {
             val res = when (i) {
                 0 -> {
@@ -572,7 +580,7 @@ class AnilistAnimeViewModel : ViewModel() {
             animePopular.postValue(res.apply { this.onList = onList; this.sort = sort })
             return
         }
-        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+        if (malData()) {
             animePopular.postValue(rescuePopularAnime(searchVal, onList))
             return
         }
@@ -614,7 +622,7 @@ class AnilistAnimeViewModel : ViewModel() {
             )
             return
         }
-        val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
+        val rescueMode: Boolean = malData()
         if (rescueMode) {
             val searchTerm = r.search
             if (searchTerm.isNullOrBlank()) {
@@ -714,7 +722,7 @@ class AnilistAnimeViewModel : ViewModel() {
             loadAllFromComick(onList)
             return true
         }
-        val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
+        val rescueMode: Boolean = malData()
         if (rescueMode) {
             loadAllFromMAL()
             return true
@@ -1255,7 +1263,7 @@ class AnilistSearch : ViewModel() {
      */
     private suspend fun searchAniMangaPage(r: AniMangaSearchResults, page: Int, firstPage: Boolean): AniMangaSearchResults? {
         serviceSearch(r, page)?.let { return it }
-        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) return rescueSearch(r, page, firstPage)
+        if (malData()) return rescueSearch(r, page, firstPage)
         return Anilist.query.searchAniManga(
             r.type,
             page,
@@ -1380,7 +1388,7 @@ class AnilistSearch : ViewModel() {
     )
 
     private suspend fun loadCharacterSearch(r: CharacterSearchResults) {
-        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+        if (malData()) {
             val search = r.search
             if (!search.isNullOrBlank()) {
                 val res = MAL.jikan.searchCharacters(search, r.page)
@@ -1402,7 +1410,7 @@ class AnilistSearch : ViewModel() {
     }
 
     private suspend fun loadStudiosSearch(r: StudioSearchResults) {
-        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+        if (malData()) {
             val search = r.search
             if (!search.isNullOrBlank()) {
                 val res = MAL.jikan.searchStudios(search, r.page)
@@ -1424,7 +1432,7 @@ class AnilistSearch : ViewModel() {
     }
 
     private suspend fun loadStaffSearch(r: StaffSearchResults) {
-        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+        if (malData()) {
             val search = r.search
             if (!search.isNullOrBlank()) {
                 val res = MAL.jikan.searchStaff(search, r.page)
@@ -1446,7 +1454,7 @@ class AnilistSearch : ViewModel() {
     }
 
     private suspend fun loadUserSearch(r: UserSearchResults) {
-        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+        if (malData()) {
             val search = r.search
             if (!search.isNullOrBlank()) {
                 val res = MAL.jikan.searchUsers(search, r.page)
@@ -1495,7 +1503,7 @@ class AnilistSearch : ViewModel() {
     }
 
     private suspend fun loadNextCharacterPage(r: CharacterSearchResults) {
-        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+        if (malData()) {
             val search = r.search
             if (!search.isNullOrBlank()) {
                 val res = MAL.jikan.searchCharacters(search, r.page + 1)
@@ -1517,7 +1525,7 @@ class AnilistSearch : ViewModel() {
     }
 
     private suspend fun loadNextStudiosPage(r: StudioSearchResults) {
-        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+        if (malData()) {
             val search = r.search
             if (!search.isNullOrBlank()) {
                 val res = MAL.jikan.searchStudios(search, r.page + 1)
@@ -1539,7 +1547,7 @@ class AnilistSearch : ViewModel() {
     }
 
     private suspend fun loadNextStaffPage(r: StaffSearchResults) {
-        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+        if (malData()) {
             val search = r.search
             if (!search.isNullOrBlank()) {
                 val res = MAL.jikan.searchStaff(search, r.page + 1)
@@ -1561,7 +1569,7 @@ class AnilistSearch : ViewModel() {
     }
 
     private suspend fun loadNextUserPage(r: UserSearchResults) {
-        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+        if (malData()) {
             val search = r.search
             if (!search.isNullOrBlank()) {
                 val res = MAL.jikan.searchUsers(search, r.page + 1)
