@@ -586,9 +586,11 @@ class ComickQueries {
         return tryWithSuspend(false) {
             val isDone = media.userStatus == "COMPLETED"
             val statusVal = if (isDone) 2 else 1
+            // Comick replaces the whole progress object, so the volume goes along to keep it.
+            val volume = media.userProgressVolumes?.takeIf { it >= 0 }?.let { mapOf("volume" to "$it") }.orEmpty()
             val body = mapOf(
                 "status" to statusVal,
-                "progress" to mapOf("number" to "$progress")
+                "progress" to mapOf("number" to "$progress") + volume
             )
             writeLibraryEntry(hid, body)
         } ?: false
