@@ -67,6 +67,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -461,14 +463,17 @@ class HomeFragment : Fragment() {
     private fun setupRateLimitBanner() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                Anilist.rateLimitState.collect { state ->
-                    if (!viewCreated) return@collect
+                // collectLatest: a new state stops the previous countdown
+                Anilist.rateLimitState.collectLatest { state ->
+                    if (!viewCreated) return@collectLatest
                     val inRescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
                     val showBanner = !inRescueMode && (state.waiting || state.exhausted)
                     ui.rateLimitVisible = showBanner
-                    if (showBanner) {
+                    if (!showBanner) return@collectLatest
+                    ui.rateLimitProgress = state.waiting
+                    // redrawn every second, so the seconds count down while AniList is waited on
+                    while (true) {
                         val remainingSec = ((state.retryAtEpochMs - System.currentTimeMillis() + 999L) / 1000L).coerceAtLeast(0L)
-                        ui.rateLimitProgress = state.waiting
                         ui.rateLimitText = when {
                             state.waiting && remainingSec > 0L ->
                                 getString(R.string.anilist_rate_limit_waiting, remainingSec)
@@ -477,6 +482,8 @@ class HomeFragment : Fragment() {
                             else ->
                                 getString(R.string.anilist_rate_limit_exhausted)
                         }
+                        if (!state.waiting || remainingSec <= 0L) break
+                        delay(1000L - System.currentTimeMillis() % 1000L)
                     }
                 }
             }
