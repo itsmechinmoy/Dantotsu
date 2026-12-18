@@ -18,11 +18,14 @@ object Kitsu {
             tryWithSuspend {
                 // 1. Try GraphQL Method (Primary Priority)
                 var returnedEpisodes: Map<String, Episode>? = null
-                try {
+                // The title's AniList id, else its MAL id; a Comick title's own id is neither.
+                val externalId = media.anilistId ?: media.idMAL
+                val externalSite = if (media.anilistId != null) "ANILIST_ANIME" else "MYANIMELIST_ANIME"
+                if (externalId != null) try {
                     val query =
                         """
                         query {
-                          lookupMapping(externalId: ${media.id}, externalSite: ANILIST_ANIME) {
+                          lookupMapping(externalId: ${externalId}, externalSite: ${externalSite}) {
                             __typename
                             ... on Anime {
                               id

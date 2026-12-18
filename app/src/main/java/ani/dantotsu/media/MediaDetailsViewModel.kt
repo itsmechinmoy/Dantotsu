@@ -769,12 +769,13 @@ class MediaDetailsViewModel : ViewModel() {
     suspend fun loadAnifyEpisodes(s: Media, force: Boolean = false) {
         tryWithSuspend {
             if (anifyEpisodes.value == null || force) {
-                val anilistId = s.id.takeIf { it != 0 }
+                // The title's AniList id only: a MAL or Comick title's own id would name another show.
+                val anilistId = s.anilistId
                 val malId = s.idMAL
                 var episodes = Anify.fetchAndParseMetadata(anilistId = anilistId, malId = malId)
                 if (episodes.isEmpty()) {
                     val tmdbId = s.idTMDB?.toIntOrNull()
-                        ?: runCatching { IdMappers.getIds(s.id)?.tmdbId }.getOrNull()
+                        ?: anilistId?.let { runCatching { IdMappers.getIds(it)?.tmdbId }.getOrNull() }
                     if (tmdbId != null && tmdbId > 0) {
                         val tmdbEpisodes = TmdbService.getEpisodeDetails(tmdbId)
                         if (!tmdbEpisodes.isNullOrEmpty()) {
@@ -799,7 +800,7 @@ class MediaDetailsViewModel : ViewModel() {
     suspend fun loadFillerEpisodes(s: Media, force: Boolean = false) {
         tryWithSuspend {
             if (fillerEpisodes.value.isNullOrEmpty() || force) {
-                val malId = s.idMAL ?: IdMappers.getMalId(s.id) ?: return@tryWithSuspend
+                val malId = s.idMAL ?: s.anilistId?.let { IdMappers.getMalId(it) } ?: return@tryWithSuspend
                 val result = Jikan.getEpisodes(malId) { partial ->
                     if (partial.isNotEmpty()) fillerEpisodes.postValue(partial)
                 }
