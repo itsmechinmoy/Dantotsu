@@ -92,7 +92,17 @@ class NewsViewModel : PagedFeedViewModel<MangaBakaNews, Int>({ page ->
     val p = page ?: 1
     val (items, hasNext) = MangaBaka.feeds.news(p)
     items to (p + 1).takeIf { hasNext }
-})
+}) {
+    /** One series' news, a single unpaged list; null until loaded. */
+    val seriesNews = MutableStateFlow<List<MangaBakaNews>?>(null)
+    private var seriesStarted = false
+
+    fun loadSeries(seriesId: Long) {
+        if (seriesStarted) return
+        seriesStarted = true
+        viewModelScope.launch(Dispatchers.IO) { seriesNews.value = MangaBaka.feeds.newsFor(seriesId) }
+    }
+}
 
 /** MangaBaka's news feed (Anime News Network articles); one series' news when [EXTRA_SERIES] is set. */
 class MangaBakaNewsActivity : AppCompatActivity() {
@@ -104,17 +114,13 @@ class MangaBakaNewsActivity : AppCompatActivity() {
         initActivity(this)
         val seriesId = intent.getLongExtra(EXTRA_SERIES, 0L)
         val title = intent.getStringExtra(EXTRA_TITLE) ?: getString(R.string.news)
-        // One series' news is a single unpaged list.
-        val seriesNews = if (seriesId > 0) MutableStateFlow<List<MangaBakaNews>?>(null) else null
+        if (seriesId > 0) model.loadSeries(seriesId)
         setContent {
             DantotsuTheme {
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     ScreenTopBar(title, onBack = { onBackPressedDispatcher.onBackPressed() })
-                    if (seriesNews != null) {
-                        val list by seriesNews.collectAsState()
-                        LaunchedEffect(Unit) {
-                            seriesNews.value = kotlinx.coroutines.withContext(Dispatchers.IO) { MangaBaka.feeds.newsFor(seriesId) }
-                        }
+                    if (seriesId > 0) {
+                        val list by model.seriesNews.collectAsState()
                         FeedList(list.orEmpty(), loading = list == null, loaded = list != null, onEnd = {}) { NewsRow(it) }
                     } else {
                         val state by model.state.collectAsState()
