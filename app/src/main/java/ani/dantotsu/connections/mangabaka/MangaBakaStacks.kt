@@ -50,6 +50,27 @@ data class MangaBakaStackStatus(val voted: Boolean, val saved: Boolean, val foll
 /** One of the user's own stacks, with whether [Media] can still be added to it. */
 data class MangaBakaOwnStack(val id: Long, val title: String, val entryCount: Int, val canAdd: Boolean)
 
+/**
+ * One entry of a stack being edited. [media] is null when the API withheld the series (for
+ * example over the content filter): it is still saved back, so editing never drops it.
+ */
+data class MangaBakaStackEditEntry(val seriesId: Long, val note: String?, val media: Media?)
+
+/** Everything `PUT /my/stacks/{id}` replaces, plus the [token] that guards against a stale edit. */
+data class MangaBakaStackDraft(
+    val title: String,
+    val description: String?,
+    val contentRating: String,
+    val isSpoiler: Boolean,
+    val commentsEnabled: Boolean,
+    val visibility: String,
+    val token: String,
+    val entries: List<MangaBakaStackEditEntry>,
+)
+
+/** What saving an edited stack did. */
+enum class StackSaveResult { SAVED, STALE, FAILED }
+
 /** A page of stacks and whether another follows. */
 data class MangaBakaStackPage(val stacks: List<MangaBakaStack>, val hasNext: Boolean)
 
@@ -173,6 +194,57 @@ class MangaBakaStacks {
         ((Json.parseToJsonElement(res.text) as? JsonObject)?.get("data") as? JsonObject)?.long("id")
     }
 
+    /** The user's stack with every entry (withheld ones included) and its edit token. */
+    suspend fun forEditing(id: Long): MangaBakaStackDraft? = tryWithSuspend {
+        if (!MangaBaka.hasScope("stack.read")) return@tryWithSuspend null
+        val res = q.getWithRefresh("$host/my/stacks/$id")
+        if (res.code !in 200..299) return@tryWithSuspend null
+        val d = (Json.parseToJsonElement(res.text) as? JsonObject)?.get("data") as? JsonObject
+            ?: return@tryWithSuspend null
+        val entries = (d["entries"] as? JsonArray)?.mapNotNull { elem ->
+            val e = elem as? JsonObject ?: return@mapNotNull null
+            val seriesId = e.long("series_id") ?: return@mapNotNull null
+            Triple(e.int("rank") ?: 0, seriesId, e)
+        }.orEmpty().sortedBy { it.first }.map { (_, seriesId, e) ->
+            MangaBakaStackEditEntry(seriesId, e.str("note"), (e["series"] as? JsonObject)?.let { q.mapProfileSeries(it) })
+        }
+        MangaBakaStackDraft(
+            title = d.str("title") ?: "",
+            description = d.str("description"),
+            contentRating = d.str("content_rating") ?: "safe",
+            isSpoiler = d.bool("is_spoiler"),
+            commentsEnabled = d.bool("is_comments_enabled"),
+            visibility = d.str("visibility") ?: "draft",
+            token = d.str("token") ?: return@tryWithSuspend null,
+            entries = entries,
+        )
+    }
+
+    /**
+     * Saves the details and the whole entry list in the draft's order. [StackSaveResult.STALE]
+     * means the stack changed elsewhere since it was loaded (MangaBaka answers 409).
+     */
+    suspend fun save(id: Long, draft: MangaBakaStackDraft): StackSaveResult = tryWithSuspend {
+        if (!MangaBaka.hasScope("stack.write")) return@tryWithSuspend StackSaveResult.FAILED
+        val body = mapOf(
+            "title" to draft.title.trim(),
+            "description" to draft.description?.trim()?.takeIf { it.isNotEmpty() },
+            "content_rating" to draft.contentRating,
+            "is_spoiler" to draft.isSpoiler,
+            "is_comments_enabled" to draft.commentsEnabled,
+            "token" to draft.token,
+            "visibility" to draft.visibility,
+            "entries" to draft.entries.map { mapOf("series_id" to it.seriesId, "note" to it.note?.trim()?.takeIf { n -> n.isNotEmpty() }) },
+        )
+        val res = send("PUT", "$host/my/stacks/$id", body)
+        when {
+            res == null -> StackSaveResult.FAILED
+            res.code == 409 -> StackSaveResult.STALE
+            res.code in 200..299 -> StackSaveResult.SAVED
+            else -> StackSaveResult.FAILED
+        }
+    } ?: StackSaveResult.FAILED
+
     /** Publishes, unlists or returns a stack to draft. */
     suspend fun setVisibility(id: Long, visibility: String): Boolean =
         write("PUT", "$host/my/stacks/$id/visibility", mapOf("visibility" to visibility))
@@ -188,9 +260,11 @@ class MangaBakaStacks {
     private suspend fun send(method: String, url: String, body: Map<String, Any?>?): com.lagradost.nicehttp.NiceResponse? {
         suspend fun once(): com.lagradost.nicehttp.NiceResponse {
             val headers = q.getAuthHeaders() + ("Content-Type" to "application/json")
+            // A JSON string keeps null values (a cleared description or note) in the request.
+            val json = body?.let { ani.dantotsu.connections.ServiceWrites.jsonBody(it) }
             return when (method) {
-                "PUT" -> if (body != null) client.put(url, headers = headers, json = body) else client.put(url, headers = headers)
-                "POST" -> if (body != null) client.post(url, headers = headers, json = body) else client.post(url, headers = headers)
+                "PUT" -> if (json != null) client.put(url, headers = headers, json = json) else client.put(url, headers = headers)
+                "POST" -> if (json != null) client.post(url, headers = headers, json = json) else client.post(url, headers = headers)
                 else -> client.delete(url, headers = headers)
             }
         }

@@ -977,6 +977,13 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="new_stack">New stack…</string>
     <string name="new_stack_desc">The stack starts as a draft with this title in it. Publish it from the stack\'s page.</string>
     <string name="stack_title_hint">Stack title</string>
+    <string name="stack_description_hint">Description</string>
+    <string name="stack_note_hint">Note</string>
+    <string name="stack_saved">Stack saved</string>
+    <string name="stack_changed_elsewhere">The stack changed somewhere else. Reloaded it; make your changes again.</string>
+    <string name="stack_withheld_entry">Hidden title (MangaBaka #%1$d)</string>
+    <string name="move_up">Move up</string>
+    <string name="move_down">Move down</string>
     <string name="add_to_stack">Add to stack</string>
     <string name="added_to_stack">Added to %1$s</string>
     <string name="stack_update_failed">Couldn\'t update %1$s</string>

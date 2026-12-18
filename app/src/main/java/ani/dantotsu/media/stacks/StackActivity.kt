@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -45,8 +46,16 @@ import androidx.lifecycle.viewModelScope
 import ani.dantotsu.R
 import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.connections.mangabaka.MangaBakaStackDetail
+import ani.dantotsu.connections.mangabaka.MangaBakaStackDraft
+import ani.dantotsu.connections.mangabaka.MangaBakaStackEditEntry
 import ani.dantotsu.connections.mangabaka.MangaBakaStackEntry
 import ani.dantotsu.connections.mangabaka.MangaBakaStackStatus
+import ani.dantotsu.connections.mangabaka.StackSaveResult
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.rotate
 import ani.dantotsu.home.openMedia
 import ani.dantotsu.initActivity
 import ani.dantotsu.openLinkInBrowser
@@ -69,6 +78,9 @@ class StackViewModel : ViewModel() {
         val detail: MangaBakaStackDetail? = null,
         val status: MangaBakaStackStatus? = null,
         val failed: Boolean = false,
+        /** The user's own stack being edited; null outside edit mode. */
+        val draft: MangaBakaStackDraft? = null,
+        val busy: Boolean = false,
     )
 
     private val _state = MutableStateFlow(State())
@@ -87,6 +99,38 @@ class StackViewModel : ViewModel() {
 
     fun setStatus(status: MangaBakaStackStatus) {
         _state.value = _state.value.copy(status = status)
+    }
+
+    /** Loads the stack with its edit token and every entry; [onFail] runs when that fails. */
+    fun startEdit(id: Long, onFail: () -> Unit) {
+        if (_state.value.busy) return
+        _state.value = _state.value.copy(busy = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            val draft = MangaBaka.stacks.forEditing(id)
+            _state.value = _state.value.copy(draft = draft, busy = false)
+            if (draft == null) withContext(Dispatchers.Main) { onFail() }
+        }
+    }
+
+    fun edit(change: (MangaBakaStackDraft) -> MangaBakaStackDraft) {
+        _state.value.draft?.let { _state.value = _state.value.copy(draft = change(it)) }
+    }
+
+    fun cancelEdit() {
+        _state.value = _state.value.copy(draft = null)
+    }
+
+    /** Saves the draft; on success leaves edit mode and reloads the stack. */
+    fun saveEdit(id: Long, own: Boolean, onResult: (StackSaveResult) -> Unit) {
+        val draft = _state.value.draft ?: return
+        if (_state.value.busy) return
+        _state.value = _state.value.copy(busy = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = MangaBaka.stacks.save(id, draft)
+            _state.value = _state.value.copy(busy = false, draft = if (result == StackSaveResult.SAVED) null else draft)
+            if (result == StackSaveResult.SAVED) load(id, own, force = true)
+            withContext(Dispatchers.Main) { onResult(result) }
+        }
     }
 }
 
@@ -107,11 +151,15 @@ class StackActivity : AppCompatActivity() {
         setContent {
             DantotsuTheme {
                 val state by model.state.collectAsState()
+                // Back leaves edit mode first, dropping the unsaved edits.
+                androidx.activity.compose.BackHandler(enabled = state.draft != null) { model.cancelEdit() }
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     ScreenTopBar(state.detail?.stack?.title ?: title, onBack = { onBackPressedDispatcher.onBackPressed() })
                     Box(Modifier.fillMaxSize()) {
                         val detail = state.detail
+                        val draft = state.draft
                         when {
+                            draft != null -> EditBody(draft, state.busy)
                             detail != null -> Body(detail, state.status)
                             state.failed -> Text(
                                 getString(R.string.stack_load_failed), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -175,6 +223,7 @@ class StackActivity : AppCompatActivity() {
                         label = { Text(getString(R.string.follow)) })
                 }
                 if (own) {
+                    FilterChip(false, { beginEdit() }, label = { Text(getString(R.string.edit)) })
                     FilterChip(false, { pickVisibility(s.visibility) }, label = { Text(getString(R.string.stack_visibility)) })
                     FilterChip(false, { confirmDelete(s.title) }, label = { Text(getString(R.string.delete)) })
                 }
@@ -211,6 +260,101 @@ class StackActivity : AppCompatActivity() {
                 }
                 e.note?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 4, overflow = TextOverflow.Ellipsis) }
             }
+        }
+    }
+
+    private fun beginEdit() {
+        if (!MangaBaka.hasScope("stack.write")) {
+            snackString(getString(R.string.mangabaka_relogin_stacks))
+            return
+        }
+        model.startEdit(stackId) { snackString(getString(R.string.stack_load_failed)) }
+    }
+
+    /** Edit mode: title, description, and each entry's place, note and removal; saved in one write. */
+    @Composable
+    private fun EditBody(d: MangaBakaStackDraft, busy: Boolean) {
+        LazyColumn(
+            Modifier.fillMaxSize().navigationBarsPadding(),
+            contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = d.title, onValueChange = { v -> model.edit { it.copy(title = v.take(200)) } },
+                        label = { Text(getString(R.string.stack_title_hint)) }, singleLine = true,
+                        isError = d.title.isBlank(), modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = d.description ?: "", onValueChange = { v -> model.edit { it.copy(description = v) } },
+                        label = { Text(getString(R.string.stack_description_hint)) }, minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton({ model.cancelEdit() }, enabled = !busy) { Text(getString(R.string.cancel)) }
+                        TextButton(
+                            {
+                                model.saveEdit(stackId, own) { result ->
+                                    snackString(
+                                        when (result) {
+                                            StackSaveResult.SAVED -> getString(R.string.stack_saved)
+                                            StackSaveResult.STALE -> getString(R.string.stack_changed_elsewhere)
+                                            StackSaveResult.FAILED -> getString(R.string.stack_update_failed, d.title)
+                                        }
+                                    )
+                                    if (result == StackSaveResult.STALE) model.startEdit(stackId) {}
+                                }
+                            },
+                            enabled = !busy && d.title.isNotBlank(),
+                        ) { Text(getString(R.string.save)) }
+                    }
+                }
+            }
+            itemsIndexed(d.entries, key = { _, e -> e.seriesId }) { i, e -> EditRow(i, d.entries.size, e) }
+        }
+    }
+
+    @Composable
+    private fun EditRow(index: Int, count: Int, e: MangaBakaStackEditEntry) {
+        fun move(to: Int) = model.edit { d ->
+            val list = d.entries.toMutableList()
+            list.add(to, list.removeAt(index))
+            d.copy(entries = list)
+        }
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant).padding(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "#${index + 1}", color = MaterialTheme.colorScheme.primary, modifier = Modifier.width(40.dp),
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 15.sp),
+                )
+                Box(Modifier.width(40.dp).height(56.dp).clip(RoundedCornerShape(6.dp))) { NetworkImage(e.media?.cover, Modifier.fillMaxSize()) }
+                Text(
+                    e.media?.userPreferredName ?: getString(R.string.stack_withheld_entry, e.seriesId),
+                    color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                    modifier = Modifier.padding(start = 12.dp).weight(1f),
+                )
+                IconButton({ move(index - 1) }, enabled = index > 0) {
+                    Icon(painterResource(R.drawable.ic_round_expand_more_24), getString(R.string.move_up), Modifier.rotate(180f))
+                }
+                IconButton({ move(index + 1) }, enabled = index < count - 1) {
+                    Icon(painterResource(R.drawable.ic_round_expand_more_24), getString(R.string.move_down))
+                }
+                IconButton({ model.edit { d -> d.copy(entries = d.entries.filterIndexed { j, _ -> j != index }) } }) {
+                    Icon(painterResource(R.drawable.ic_round_delete_24), getString(R.string.remove), Modifier.size(22.dp))
+                }
+            }
+            OutlinedTextField(
+                value = e.note ?: "",
+                onValueChange = { v ->
+                    model.edit { d -> d.copy(entries = d.entries.mapIndexed { j, x -> if (j == index) x.copy(note = v) else x }) }
+                },
+                label = { Text(getString(R.string.stack_note_hint)) },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            )
         }
     }
 
