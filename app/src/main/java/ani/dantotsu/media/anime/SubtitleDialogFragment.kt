@@ -207,7 +207,7 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
             viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
                 if (media.idIMDB == null) {
                     try {
-                        val imdb = (media.anilistId?.let { IdMappers.getImdbId(it) } ?: media.idMAL?.let { IdMappers.getImdbIdFromMal(it) })
+                        val imdb = media.anilistId?.let { IdMappers.getImdbId(it) } ?: media.idMAL?.let { IdMappers.getImdbIdFromMal(it) }
                         if (imdb != null) {
                             media.idIMDB = imdb
                         }
@@ -474,7 +474,7 @@ class SubtitleDialogFragment : ComposeBottomSheetFragment() {
 
         searchJob = viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val imdbId = media.idIMDB ?: (media.anilistId?.let { IdMappers.getImdbId(it) } ?: media.idMAL?.let { IdMappers.getImdbIdFromMal(it) })
+                val imdbId = media.idIMDB ?: media.anilistId?.let { IdMappers.getImdbId(it) } ?: media.idMAL?.let { IdMappers.getImdbIdFromMal(it) }
                 if (imdbId != null) {
                     media.idIMDB = imdbId
                 }

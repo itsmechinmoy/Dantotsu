@@ -143,7 +143,7 @@ object EpisodeMapper {
         val apiMapping = getApiMapping(media, episodeNumber)
         if (apiMapping != null) return apiMapping
 
-        val imdbId = (media.anilistId?.let { IdMappers.getImdbId(it) } ?: media.idMAL?.let { IdMappers.getImdbIdFromMal(it) }) ?: return SeasonEpisode(1, episodeNumber)
+        val imdbId = media.anilistId?.let { IdMappers.getImdbId(it) } ?: media.idMAL?.let { IdMappers.getImdbIdFromMal(it) } ?: return SeasonEpisode(1, episodeNumber)
 
         // SPECIAL FIX FOR ONE PIECE:
         // ImdbApi.dev often fails for One Piece. We trust TVMaze (Hardcoded 1505) more.
