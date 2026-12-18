@@ -1,5 +1,7 @@
 package ani.dantotsu.connections.mangabaka
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
@@ -69,22 +71,40 @@ object MangaBaka {
         }
     }
 
+    private val refreshLock = Mutex()
+
+    /**
+     * Refreshes the access token. Refresh tokens rotate and a reused one revokes the whole grant,
+     * so only one refresh runs at a time; a caller that waited gets the token the first one saved.
+     */
     suspend fun refreshToken(): MangaBakaToken? {
-        return tryWithSuspend {
-            val savedToken = PrefManager.getNullableVal<MangaBakaToken>(PrefName.MangaBakaToken, null)
-                ?: return@tryWithSuspend null
-            val refreshTok = savedToken.refreshToken ?: return@tryWithSuspend null
-            val res = client.post(
-                "$oauthHost/token",
-                data = mapOf(
-                    "client_id" to clientId,
-                    "grant_type" to "refresh_token",
-                    "refresh_token" to refreshTok
+        val staleAccess = token
+        return refreshLock.withLock {
+            tryWithSuspend {
+                val savedToken = PrefManager.getNullableVal<MangaBakaToken>(PrefName.MangaBakaToken, null)
+                    ?: return@tryWithSuspend null
+                if (savedToken.accessToken != staleAccess && System.currentTimeMillis() < savedToken.expiresIn) {
+                    token = savedToken.accessToken
+                    return@tryWithSuspend savedToken
+                }
+                val refreshTok = savedToken.refreshToken ?: return@tryWithSuspend null
+                val response = client.post(
+                    "$oauthHost/token",
+                    data = mapOf(
+                        "client_id" to clientId,
+                        "grant_type" to "refresh_token",
+                        "refresh_token" to refreshTok
+                    ),
+                    headers = mapOf("Accept" to "application/json")
                 )
-            ).parsed<MangaBakaToken>()
-            saveResponse(res)
-            token = res.accessToken
-            return@tryWithSuspend res
+                if (response.code !in 200..299) return@tryWithSuspend null
+                val parsed = response.parsed<MangaBakaToken>()
+                // Keep the old refresh token only if the server sent none back.
+                val res = if (parsed.refreshToken == null) parsed.copy(refreshToken = refreshTok) else parsed
+                saveResponse(res)
+                token = res.accessToken
+                res
+            }
         }
     }
 
