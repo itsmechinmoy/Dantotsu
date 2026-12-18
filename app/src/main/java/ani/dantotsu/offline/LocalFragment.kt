@@ -650,6 +650,9 @@ class LocalFragment : Fragment(), OfflineAnimeSearchListener {
                 SManga.COMPLETED -> "FINISHED"
                 SManga.CANCELLED -> "CANCELLED"
                 SManga.ON_HIATUS -> "HIATUS"
+                SManga.PUBLISHING_FINISHED -> "FINISHED"
+                SManga.DROPPED -> "CANCELLED"
+                SManga.UPCOMING -> "NOT_YET_RELEASED"
                 else -> "UNKNOWN"
             },
             author = details.author ?: details.artist

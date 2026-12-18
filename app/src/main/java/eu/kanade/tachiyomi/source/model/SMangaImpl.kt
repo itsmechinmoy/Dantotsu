@@ -48,7 +48,28 @@ class SMangaImpl : SManga {
 
     override var contentRating: SManga.ContentRating? = null
 
-    override var score: Int? = null
+    // 1.7 members: transient (their classes are not java.io.Serializable) and not saved, since a
+    // manga is only ever saved by its url and title
+    @Transient
+    override var originalLanguage: String? = null
+
+    @Transient
+    override var rating: SManga.Rating? = null
+
+    override var score: Int?
+        get() = rating?.score
+        set(value) {
+            rating = value?.let { SManga.Rating(it, rating?.votes) }
+        }
+
+    @Transient
+    override var externalLinks: List<SManga.ExternalLink> = emptyList()
+
+    @Transient
+    override var extraInfo: List<SManga.ExtraInfo> = emptyList()
+
+    @Transient
+    override var stats: SManga.Stats = SManga.Stats()
 
     override var readingMode: SManga.ReadingMode? = null
 
