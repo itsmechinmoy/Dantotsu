@@ -15,6 +15,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.longOrNull
 import java.time.LocalDate
 import java.util.Locale
 
@@ -28,7 +29,8 @@ data class StatusSlice(val label: String, val count: Int, val color: Long)
 data class ProfileStatGroup(val title: String, val stats: List<ProfileStat>, val statuses: List<StatusSlice>)
 
 /** A titled row of media cards. */
-data class ProfileRow(val title: String, val media: List<Media>)
+/** A media row; [stackId] makes its title open that MangaBaka stack (a profile's featured stack). */
+data class ProfileRow(val title: String, val media: List<Media>, val stackId: Long? = null)
 
 /** One counter under the header. [anime] says which list it opens; null opens nothing. */
 data class ProfileCounter(val label: String, val count: Int, val anime: Boolean?)
@@ -52,6 +54,10 @@ data class ServiceProfile(
     /** MangaBaka: the user's public stacks, and the handle that lists all of them. */
     val stacks: List<ani.dantotsu.connections.mangabaka.MangaBakaStack> = emptyList(),
     val stacksUser: String? = null,
+    /** MangaBaka: the profile's text blocks, as title and body. */
+    val texts: List<Pair<String, String>> = emptyList(),
+    /** Whether this is the signed-in user's own profile (their lists open from the counters). */
+    val isSelf: Boolean = true,
 )
 
 object ServiceProfiles {
@@ -64,23 +70,27 @@ object ServiceProfiles {
     private const val DROPPED = 0xFFE85D75
     private const val REPEATING = 0xFFE8B34E
 
-    suspend fun load(service: MediaServiceType): ServiceProfile? = when (service) {
-        MediaServiceType.MAL -> loadMal()
-        MediaServiceType.MANGABAKA -> loadMangaBaka()
+    /** The profile of [username], or of the signed-in user when it is null. */
+    suspend fun load(service: MediaServiceType, username: String? = null): ServiceProfile? = when (service) {
+        MediaServiceType.MAL -> loadMal(username)
+        MediaServiceType.MANGABAKA -> loadMangaBaka(username)
         MediaServiceType.COMICK -> loadComick()
         MediaServiceType.ANILIST -> null
     }
 
     // ---- MyAnimeList ----
 
-    private suspend fun loadMal(): ServiceProfile? {
-        val name = MAL.username ?: return null
+    private suspend fun loadMal(username: String?): ServiceProfile? {
+        val isSelf = username == null || username.equals(MAL.username, ignoreCase = true)
+        val name = username ?: MAL.username ?: return null
         val full = MAL.jikan.getUserFull(name)
+        // Another user's profile has nothing to show without Jikan.
+        if (full == null && !isSelf) return null
         val stats = full?.obj("statistics")
         val anime = stats?.obj("anime")
         val manga = stats?.obj("manga")
-        // MAL's own API only has anime statistics; it fills in when Jikan is down.
-        val official = if (anime == null) MAL.query.getAnimeStatistics() else null
+        // MAL's own API only has the signed-in user's anime statistics; it fills in when Jikan is down.
+        val official = if (anime == null && isSelf) MAL.query.getAnimeStatistics() else null
 
         val groups = mutableListOf<ProfileStatGroup>()
         if (anime != null) {
@@ -140,10 +150,11 @@ object ServiceProfiles {
             malFavourites("Favourite Anime", favourites?.get("anime") as? JsonArray, anime = true),
             malFavourites("Favourite Manga", favourites?.get("manga") as? JsonArray, anime = false),
         )
-        val avatar = full?.obj("images")?.obj("jpg")?.str("image_url") ?: MAL.avatar
+        val avatar = full?.obj("images")?.obj("jpg")?.str("image_url") ?: MAL.avatar.takeIf { isSelf }
         return ServiceProfile(
             service = MediaServiceType.MAL,
-            name = name,
+            isSelf = isSelf,
+            name = full?.str("username") ?: name,
             avatar = avatar,
             banner = rows.firstOrNull()?.media?.firstOrNull()?.cover ?: avatar,
             bio = full?.str("about")?.let(::stripHtml)?.takeIf { it.isNotBlank() },
@@ -179,17 +190,19 @@ object ServiceProfiles {
 
     // ---- MangaBaka ----
 
-    private suspend fun loadMangaBaka(): ServiceProfile? {
-        if (MangaBaka.token == null) return null
-        val username = MangaBaka.query.getMyUsername() ?: MangaBaka.username ?: return null
+    private suspend fun loadMangaBaka(other: String?): ServiceProfile? {
+        val me = if (MangaBaka.token != null) MangaBaka.query.getMyUsername() ?: MangaBaka.username else null
+        val isSelf = other == null || other.equals(me, ignoreCase = true)
+        val username = other ?: me ?: return null
         val data = MangaBaka.query.getPublicProfile(username)
+        if (data == null && !isSelf) return null
         val user = data?.obj("user")
         val profile = data?.obj("profile")
         val allowAdult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
 
-        // The library gives the status split, which the profile blocks do not.
-        val library = MangaBaka.query.getUserLibrary()
-        val all = library.values.flatten()
+        // The user's own library gives the status split, which the profile blocks do not.
+        val all = if (isSelf) MangaBaka.query.getUserLibrary().values.flatten() else emptyList()
+        val texts = mutableListOf<Pair<String, String>>()
 
         val groups = mutableListOf<ProfileStatGroup>()
         val rows = mutableListOf<ProfileRow>()
@@ -222,6 +235,21 @@ object ServiceProfiles {
                     }.orEmpty().filter { allowAdult || !it.isAdult }
                     if (media.isNotEmpty()) rows += ProfileRow(title, media)
                 }
+                // A stack the user features on their profile.
+                "stack" -> {
+                    val stack = blockData.obj("stack")
+                    val media = (blockData["entries"] as? JsonArray)?.mapNotNull { e ->
+                        val series = (e as? JsonObject)?.obj("series") ?: return@mapNotNull null
+                        MangaBaka.query.mapProfileSeries(series)
+                    }.orEmpty().filter { allowAdult || !it.isAdult }
+                    val title = block.obj("config")?.str("title")?.takeIf { it.isNotBlank() } ?: stack?.str("title") ?: "Stack"
+                    if (media.isNotEmpty()) rows += ProfileRow(title, media, stackId = stack?.long("id"))
+                }
+                "text" -> {
+                    val config = block.obj("config")
+                    val body = config?.str("body")?.takeIf { it.isNotBlank() }
+                    if (body != null) texts += (config.str("title") ?: "") to body
+                }
                 "activity_feed" -> {
                     val media = (blockData["cards"] as? JsonArray)?.mapNotNull { c ->
                         val series = (c as? JsonObject)?.obj("series") ?: return@mapNotNull null
@@ -238,19 +266,20 @@ object ServiceProfiles {
             "Manga",
             listOfNotNull(
                 stat("Total", ov?.int("total_series") ?: all.size),
-                stat("Chapters read", ov?.int("total_chapters_read") ?: all.sumOf { it.userProgress ?: 0 }),
-                stat("Volumes read", ov?.int("total_volumes_read")),
+                // Chapters and volumes read are decimals in the API (half chapters count).
+                stat("Chapters read", ov?.num("total_chapters_read")?.toInt() ?: all.sumOf { it.userProgress ?: 0 }),
+                stat("Volumes read", ov?.num("total_volumes_read")?.toInt()),
                 stat("Rereads", ov?.int("total_rereads")),
                 (ov?.num("mean_score") ?: meanScore(all))?.takeIf { it > 0 }
                     ?.let { ProfileStat("Mean score", oneDecimal(it / 10.0)) },
                 ov?.num("completion_rate")?.let { ProfileStat("Completion rate", "${it.toInt()}%") },
                 stat("Days on MangaBaka", ov?.int("library_age_days")),
             ),
-            statusSlices(all),
+            if (isSelf) statusSlices(all) else emptyList(),
         )
 
         val name = user?.str("display_name") ?: user?.str("username") ?: username
-        val avatar = user?.str("avatar_url") ?: MangaBaka.avatar
+        val avatar = user?.str("avatar_url") ?: MangaBaka.avatar.takeIf { isSelf }
         val banner = profile?.obj("banner")?.let { it.str("cropped_url") ?: it.str("url") }
         return ServiceProfile(
             service = MediaServiceType.MANGABAKA,
@@ -261,14 +290,17 @@ object ServiceProfiles {
             webUrl = "https://mangabaka.org/u/$username",
             counters = listOf(
                 ProfileCounter("Manga", ov?.int("total_series") ?: all.size, false),
-                ProfileCounter("Chapters", ov?.int("total_chapters_read") ?: all.sumOf { it.userProgress ?: 0 }, null),
-                ProfileCounter("Completed", all.count { it.userStatus == "COMPLETED" }, null),
+                ProfileCounter("Chapters", ov?.num("total_chapters_read")?.toInt() ?: all.sumOf { it.userProgress ?: 0 }, null),
+            ) + listOfNotNull(
+                ProfileCounter("Completed", all.count { it.userStatus == "COMPLETED" }, null).takeIf { isSelf },
             ),
             groups = groups,
             heatmap = heatmap,
             rows = rows,
             stacks = MangaBaka.stacks.forUser(username).stacks,
             stacksUser = username,
+            texts = texts,
+            isSelf = isSelf,
         )
     }
 
@@ -361,5 +393,6 @@ object ServiceProfiles {
         (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
     private fun JsonObject.int(key: String) =
         (this[key] as? JsonPrimitive)?.let { it.intOrNull ?: it.doubleOrNull?.toInt() }
+    private fun JsonObject.long(key: String) = (this[key] as? JsonPrimitive)?.longOrNull
     private fun JsonObject.num(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull
 }

@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.openLinkInCustomTab
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
@@ -104,7 +103,7 @@ internal fun UserCard(user: User) {
             .clip(RoundedCornerShape(24.dp))
             .clickable {
                 if (rescueMode) {
-                    openLinkInCustomTab(user.banner ?: "https://myanimelist.net/profile/${user.name}")
+                    ani.dantotsu.profile.service.ServiceProfileActivity.open(context, ani.dantotsu.connections.MediaServiceType.MAL, user.name)
                 } else {
                     context.startActivity(Intent(context, ProfileActivity::class.java).putExtra("userId", user.id))
                 }

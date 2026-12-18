@@ -14,7 +14,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.openLinkInCustomTab
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
@@ -38,7 +37,7 @@ class UsersAdapter(private val user: MutableList<User>, private val grid: Boolea
             val context = LocalContext.current
             val open = {
                 if (rescueMode) {
-                    openLinkInCustomTab(u.banner ?: "https://myanimelist.net/profile/${u.name}")
+                    ani.dantotsu.profile.service.ServiceProfileActivity.open(context, ani.dantotsu.connections.MediaServiceType.MAL, u.name)
                 } else {
                     ContextCompat.startActivity(context, Intent(context, ProfileActivity::class.java).putExtra("userId", u.id), null)
                 }

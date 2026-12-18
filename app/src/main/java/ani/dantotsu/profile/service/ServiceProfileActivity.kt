@@ -95,11 +95,11 @@ class ServiceProfileViewModel : ViewModel() {
     val state: StateFlow<State> = _state
     private var started = false
 
-    fun load(service: MediaServiceType) {
+    fun load(service: MediaServiceType, username: String?) {
         if (started) return
         started = true
         viewModelScope.launch(Dispatchers.IO) {
-            val profile = runCatching { ServiceProfiles.load(service) }.getOrNull()
+            val profile = runCatching { ServiceProfiles.load(service, username) }.getOrNull()
             _state.value = State(profile, failed = profile == null)
         }
     }
@@ -118,7 +118,7 @@ class ServiceProfileActivity : AppCompatActivity() {
         initActivity(this)
         val service = intent.getStringExtra(EXTRA_SERVICE)?.let { MediaServiceType.fromId(it) }
             ?: MediaServiceType.current()
-        model.load(service)
+        model.load(service, intent.getStringExtra(EXTRA_USERNAME))
         setContent {
             DantotsuTheme {
                 val state by model.state.collectAsState()
@@ -150,6 +150,17 @@ class ServiceProfileActivity : AppCompatActivity() {
                     )
                 }
             }
+            p.texts.forEachIndexed { i, (title, body) ->
+                item(key = "t:$i") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 8.dp)) {
+                        if (title.isNotBlank()) Text(
+                            title, color = MaterialTheme.colorScheme.onSurface,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                        )
+                        Text(body, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
+                    }
+                }
+            }
             p.groups.forEach { group -> item(key = "g:${group.title}") { StatCard(group) } }
             if (p.heatmap.isNotEmpty()) item { Heatmap(p.heatmap) }
             if (p.stacks.isNotEmpty()) item {
@@ -157,13 +168,24 @@ class ServiceProfileActivity : AppCompatActivity() {
                     ani.dantotsu.media.stacks.StackRow(
                         getString(R.string.stacks), p.stacks,
                         onMore = { ani.dantotsu.media.stacks.StacksActivity.open(this@ServiceProfileActivity, username = p.stacksUser, title = getString(R.string.stacks_by, p.name)) },
-                    ) { ani.dantotsu.media.stacks.openStack(this@ServiceProfileActivity, it, own = true) }
+                    ) { ani.dantotsu.media.stacks.openStack(this@ServiceProfileActivity, it, own = p.isSelf) }
                 }
             }
             p.rows.forEachIndexed { i, row ->
                 item(key = "r:$i") {
                     Box(Modifier.padding(top = 16.dp)) {
-                        TitledRecycler(row.title, row) { MediaAdaptor(0, ArrayList(row.media), this@ServiceProfileActivity) }
+                        val stackId = row.stackId
+                        val openStack: (() -> Unit)? = stackId?.let {
+                            {
+                                startActivity(
+                                    Intent(this@ServiceProfileActivity, ani.dantotsu.media.stacks.StackActivity::class.java)
+                                        .putExtra(ani.dantotsu.media.stacks.StackActivity.EXTRA_ID, it)
+                                        .putExtra(ani.dantotsu.media.stacks.StackActivity.EXTRA_TITLE, row.title)
+                                        .putExtra(ani.dantotsu.media.stacks.StackActivity.EXTRA_OWN, p.isSelf)
+                                )
+                            }
+                        }
+                        TitledRecycler(row.title, row, onMore = openStack) { MediaAdaptor(0, ArrayList(row.media), this@ServiceProfileActivity) }
                     }
                 }
             }
@@ -249,7 +271,8 @@ class ServiceProfileActivity : AppCompatActivity() {
                 p.counters.forEachIndexed { i, c ->
                     if (i > 0) Box(Modifier.width(3.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
                     val style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    val click = c.anime?.let { anime ->
+                    // Lists open only for the user's own profile (the list screen shows the signed-in user's).
+                    val click = c.anime?.takeIf { p.isSelf }?.let { anime ->
                         Modifier.clickable {
                             startActivity(
                                 Intent(this@ServiceProfileActivity, ListActivity::class.java)
@@ -354,9 +377,14 @@ class ServiceProfileActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_SERVICE = "service"
+        const val EXTRA_USERNAME = "username"
 
-        fun open(context: android.content.Context, service: MediaServiceType) {
-            context.startActivity(Intent(context, ServiceProfileActivity::class.java).putExtra(EXTRA_SERVICE, service.id))
+        /** Opens [username]'s profile on [service], or the signed-in user's when it is null. */
+        fun open(context: android.content.Context, service: MediaServiceType, username: String? = null) {
+            context.startActivity(
+                Intent(context, ServiceProfileActivity::class.java)
+                    .putExtra(EXTRA_SERVICE, service.id).putExtra(EXTRA_USERNAME, username)
+            )
         }
     }
 }
