@@ -4,6 +4,7 @@ package eu.kanade.tachiyomi.source.model
 
 import kotlinx.serialization.json.JsonObject
 import java.io.Serializable
+import kotlin.time.Instant
 
 interface SChapter : Serializable {
 
@@ -67,6 +68,35 @@ interface SChapter : Serializable {
         set(_) {}
 
     /**
+     * Whether the chapter can be read: open, unlocked by the user, locked, or locked until a time.
+     *
+     * @since tachiyomix 1.7
+     */
+    var contentAccess: ContentAccess
+        get() = if (locked) ContentAccess.Locked else ContentAccess.Open
+        set(value) {
+            locked = value is ContentAccess.Locked || value is ContentAccess.Scheduled
+        }
+
+    /**
+     * View and like counts on the source.
+     *
+     * @since tachiyomix 1.7
+     */
+    var stats: Stats
+        get() = Stats()
+        set(_) {}
+
+    /**
+     * Whether some pages of the chapter have music, given by [Page.musicKey].
+     *
+     * @since tachiyomix 1.7
+     */
+    var hasMusic: Boolean
+        get() = false
+        set(_) {}
+
+    /**
      * Optional note associated with the chapter.
      *
      * @since tachiyomix 1.7
@@ -97,6 +127,25 @@ interface SChapter : Serializable {
      */
     class Thumbnail(val url: String, val aspectRatio: Double = 1.0) : Serializable
 
+    data class Stats(
+        val views: Long? = null,
+        val likes: Long? = null,
+    )
+
+    sealed interface ContentAccess {
+        /** Free to read. */
+        data object Open : ContentAccess
+
+        /** Paid or earned content the user has unlocked. */
+        data object Unlocked : ContentAccess
+
+        /** Not readable without unlocking it on the source. */
+        data object Locked : ContentAccess
+
+        /** Locked until [unlockAt], when it becomes free. */
+        data class Scheduled(val unlockAt: Instant) : ContentAccess
+    }
+
     fun copyFrom(other: SChapter) {
         name = other.name
         url = other.url
@@ -108,7 +157,10 @@ interface SChapter : Serializable {
         scanlators = other.scanlators
         language = other.language
         locked = other.locked
+        contentAccess = other.contentAccess
         note = other.note
+        stats = other.stats
+        hasMusic = other.hasMusic
         memo = other.memo
         thumbnail = other.thumbnail
     }

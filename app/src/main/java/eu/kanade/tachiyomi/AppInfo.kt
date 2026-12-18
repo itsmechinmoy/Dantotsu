@@ -1,5 +1,8 @@
 package eu.kanade.tachiyomi
 
+import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.settings.saving.PrefName
+import eu.kanade.tachiyomi.source.model.SManga
 import tachiyomi.core.util.system.ImageUtil
 
 /**
@@ -30,4 +33,13 @@ object AppInfo {
      * @since extension-lib 1.5
      */
     fun getSupportedImageMimeTypes(): List<String> = ImageUtil.ImageType.values().map { it.mime }
+
+    /**
+     * Highest [SManga.ContentRating] the user allows: adults when NSFW extensions are shown,
+     * otherwise teen.
+     *
+     * @since tachiyomix 1.7
+     */
+    fun getMaxContentRating(): SManga.ContentRating =
+        if (PrefManager.getVal<Boolean>(PrefName.NSFWExtension)) SManga.ContentRating.Adults else SManga.ContentRating.Teen
 }

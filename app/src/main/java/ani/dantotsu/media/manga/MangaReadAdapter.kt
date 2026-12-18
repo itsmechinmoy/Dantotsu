@@ -1,5 +1,6 @@
 package ani.dantotsu.media.manga
 
+import eu.kanade.tachiyomi.source.legacyLang
 import android.content.Intent
 import android.util.Log
 import android.view.LayoutInflater
@@ -467,7 +468,7 @@ class MangaReadAdapter(
                 } catch (e: IndexOutOfBoundsException) {
                     parser.extension.sources.firstOrNull()?.lang ?: "Unknown"
                 }
-                val names = parser.extension.sources.map { LanguageMapper.getLanguageName(it.lang) }
+                val names = parser.extension.sources.map { LanguageMapper.getLanguageName(it.legacyLang) }
                 ui.languageNames = names
                 ui.languageVisible = names.size > 1
             }

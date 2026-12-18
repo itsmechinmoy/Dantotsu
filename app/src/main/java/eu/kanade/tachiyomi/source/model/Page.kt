@@ -4,18 +4,50 @@ import android.net.Uri
 import eu.kanade.tachiyomi.network.ProgressListener
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient as KotlinxTransient
 
 @Serializable
 open class Page(
-    val index: Int,
     val url: String = "",
     var imageUrl: String? = null,
+    /**
+     * Key of the music that plays on this page, passed to the source's music request.
+     *
+     * @since tachiyomix 1.7
+     */
+    var musicKey: String? = null,
+) : ProgressListener {
+
+    @SerialName("index")
+    private var legacyIndex: Int? = null
+
+    /**
+     * Position of the page in its chapter. Sources built on tachiyomix 1.7 no longer set it; the
+     * app numbers pages by their order in the list, so those read as 0 until it does.
+     */
+    open val index: Int
+        get() = legacyIndex ?: 0
+
     @kotlin.jvm.Transient
     @KotlinxTransient
-    var uri: Uri? = null, // Deprecated but can't be deleted due to extensions
-) : ProgressListener {
+    var uri: Uri? = null // Deprecated but can't be deleted due to extensions
+
+    constructor(index: Int, url: String, imageUrl: String?, musicKey: String?) : this(url, imageUrl, musicKey) {
+        legacyIndex = index
+    }
+
+    @Deprecated("The app doesn't utilize the index and uri fields", ReplaceWith("Page(url, imageUrl)"))
+    constructor(
+        index: Int,
+        url: String = "",
+        imageUrl: String? = null,
+        uri: Uri? = null,
+    ) : this(url, imageUrl) {
+        legacyIndex = index
+        this.uri = uri
+    }
 
     val number: Int
         get() = index + 1

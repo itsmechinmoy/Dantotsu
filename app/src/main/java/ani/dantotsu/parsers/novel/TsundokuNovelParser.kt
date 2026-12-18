@@ -45,8 +45,8 @@ class TsundokuNovelParser(private val source: Source) : HtmlNovelParser() {
         return try {
             val manga = SManga.create().apply { url = link; title = extra?.get("title").orEmpty() }
             val update = source.getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = true)
-            val details = update.manga
-            val links = update.chapters.sortedByDescending { it.chapter_number }.let { chapters ->
+            val details = update.manga()
+            val links = update.chapters().sortedByDescending { it.chapter_number }.let { chapters ->
                 // novels list oldest first in the reader
                 chapters.reversed()
             }.map { ch ->

@@ -33,7 +33,11 @@ interface Source {
      * @since tachiyomix 1.7
      */
     val language: String
-        get() = lang
+        get() = when (lang) {
+            "all" -> "mul"
+            "", "other" -> "und"
+            else -> lang
+        }
 
     /**
      * Whether the source has support for latest updates.
@@ -111,7 +115,7 @@ interface Source {
      */
     @Deprecated("Use the combined suspend API instead", ReplaceWith("getMangaUpdate"))
     suspend fun getMangaDetails(manga: SManga): SManga {
-        return getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false).manga
+        return getMangaUpdate(manga, emptyList(), fetchDetails = true, fetchChapters = false).manga()
     }
 
     /**
@@ -123,7 +127,7 @@ interface Source {
      */
     @Deprecated("Use the combined suspend API instead", ReplaceWith("getMangaUpdate"))
     suspend fun getChapterList(manga: SManga): List<SChapter> {
-        return getMangaUpdate(manga, emptyList(), fetchDetails = false, fetchChapters = true).chapters
+        return getMangaUpdate(manga, emptyList(), fetchDetails = false, fetchChapters = true).chapters()
     }
 
     @Deprecated(
@@ -149,3 +153,16 @@ interface Source {
 }
 
 typealias MangaSource = Source
+
+/**
+ * The source's language as a pre-1.7 code ("en", "all", "other"), which the app's language names,
+ * settings and filters use. Sources built on tachiyomix 1.7 only give [Source.language].
+ */
+val Source.legacyLang: String
+    get() = lang.ifEmpty {
+        when (language) {
+            "mul" -> "all"
+            "und" -> "other"
+            else -> language
+        }
+    }
