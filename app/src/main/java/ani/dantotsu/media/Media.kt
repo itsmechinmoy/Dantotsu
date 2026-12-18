@@ -857,10 +857,18 @@ fun Media?.deleteFromList(
                         onNotFound()
                     }
                 } else {
-                    val _id = id ?: Anilist.query.userMediaDetails(media).userListId
-                    _id?.let { listId ->
+                    // AniList is looked up by the title's AniList id only: a MAL title's own id is a
+                    // MAL id, which AniList would read as a different title.
+                    val alId = media.anilistId
+                    val listId = if (Anilist.token != null && alId != null) {
+                        id.takeIf { media.origin == null } ?: Anilist.query.userMediaDetails(media.copy(id = alId)).userListId
+                    } else null
+                    val onMal = MAL.token != null && media.idMAL != null
+                    if (listId == null && !onMal) {
+                        onNotFound()
+                    } else {
                         try {
-                            Anilist.mutation.deleteList(listId)
+                            listId?.let { Anilist.mutation.deleteList(it) }
                             MAL.query.deleteList(media.anime != null, media.idMAL)
                             ServiceWrites.mirrorDelete(media)
 
@@ -873,7 +881,7 @@ fun Media?.deleteFromList(
                         } catch (e: Exception) {
                             onError(e)
                         }
-                    } ?: onNotFound()
+                    }
                 }
             }
         }
