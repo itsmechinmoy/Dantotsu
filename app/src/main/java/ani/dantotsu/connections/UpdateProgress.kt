@@ -37,7 +37,7 @@ fun updateProgress(media: Media, number: String) {
         return
     }
 
-    val isolated = ServiceWrites.isolatedService()
+    val isolated = ServiceWrites.isolatedFor(media)
     if (isolated != null) {
         val loggedIn = if (isolated == MediaServiceType.MANGABAKA) MangaBaka.token != null else Comick.token != null
         if (loggedIn) syncIsolatedProgress(media, progressInt)

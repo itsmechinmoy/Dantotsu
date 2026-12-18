@@ -841,7 +841,7 @@ fun Media?.deleteFromList(
                         ServiceWrites.mirrorDelete(media)
                     } catch (_: Exception) { /* Non-AniList delete failed; AniList sync still queued */ }
                     onSuccess()
-                } else if (ServiceWrites.isolatedService() != null) {
+                } else if (ServiceWrites.isolatedFor(media) != null) {
                     // Comick / MangaBaka active: remove there, and from every other signed-in service it maps to.
                     if (ServiceWrites.deleteIsolated(media) == true) {
                         media.userStatus = null

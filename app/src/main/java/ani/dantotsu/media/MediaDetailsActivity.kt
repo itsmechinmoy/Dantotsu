@@ -462,7 +462,9 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     /** What to sign in to before the list editor opens (the service whose list it edits), or null. */
     private fun listSignInMessage(rescueMode: Boolean): String? = when {
         rescueMode -> "Please login to MAL".takeIf { MAL.token == null }
-        MediaServiceType.current() == MediaServiceType.MANGABAKA -> "Please login to MangaBaka".takeIf { MangaBaka.token == null }
+        // MangaBaka has no anime; those are edited the AniList way.
+        MediaServiceType.current() == MediaServiceType.MANGABAKA && media.anime == null ->
+            "Please login to MangaBaka".takeIf { MangaBaka.token == null }
         MediaServiceType.current() == MediaServiceType.COMICK -> "Please login to Comick".takeIf { Comick.token == null }
         else -> getString(R.string.please_login_anilist).takeIf { Anilist.userid == null }
     }

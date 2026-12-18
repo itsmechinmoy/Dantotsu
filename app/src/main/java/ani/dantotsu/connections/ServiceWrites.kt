@@ -72,6 +72,13 @@ object ServiceWrites {
     fun isolatedService(): MediaServiceType? =
         MediaServiceType.current().takeIf { it == MediaServiceType.MANGABAKA || it == MediaServiceType.COMICK }
 
+    /**
+     * [isolatedService] for this title: MangaBaka has no anime, so an anime opened while MangaBaka
+     * is active is written the AniList way.
+     */
+    fun isolatedFor(media: Media): MediaServiceType? =
+        isolatedService()?.takeUnless { it == MediaServiceType.MANGABAKA && media.anime != null }
+
     private fun alId(media: Media): Int? = media.anilistId?.takeIf { Anilist.token != null }
 
     /**
@@ -82,7 +89,7 @@ object ServiceWrites {
     suspend fun saveIsolated(
         media: Media, editorStatus: String?, progress: Int?, score: Int?, extras: ListExtras? = null,
     ): Boolean? {
-        val active = isolatedService() ?: return null
+        val active = isolatedFor(media) ?: return null
         val ok = when (active) {
             MediaServiceType.MANGABAKA -> MangaBaka.query.editList(media, editorStatus, progress, score, extras)
             else -> Comick.query.editList(media, editorStatus, progress, score, extras?.volumes)
@@ -112,7 +119,7 @@ object ServiceWrites {
 
     /** Progress counterpart of [saveIsolated]. */
     suspend fun progressIsolated(media: Media, progress: Int): Boolean? {
-        val active = isolatedService() ?: return null
+        val active = isolatedFor(media) ?: return null
         val ok = when (active) {
             MediaServiceType.MANGABAKA -> MangaBaka.query.updateProgress(media, progress)
             else -> Comick.query.updateProgress(media, progress)
@@ -126,7 +133,7 @@ object ServiceWrites {
 
     /** Removal counterpart of [saveIsolated]. */
     suspend fun deleteIsolated(media: Media): Boolean? {
-        val active = isolatedService() ?: return null
+        val active = isolatedFor(media) ?: return null
         val ok = when (active) {
             MediaServiceType.MANGABAKA -> MangaBaka.query.deleteList(media)
             else -> Comick.query.deleteList(media)

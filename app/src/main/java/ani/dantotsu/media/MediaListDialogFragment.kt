@@ -115,7 +115,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
     @Composable
     private fun Editor(media: Media) {
         // MangaBaka also has "Considering", saved only there (as Planning everywhere else).
-        val considering = remember { ServiceWrites.isolatedService() == MediaServiceType.MANGABAKA }
+        val considering = remember { ServiceWrites.isolatedFor(media) == MediaServiceType.MANGABAKA }
         val statuses = remember {
             resources.getStringArray(R.array.status).let { if (considering) it + CONSIDERING else it }
         }
@@ -128,8 +128,8 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         val nonAnilist = remember { MediaServiceType.current() != MediaServiceType.ANILIST }
         // Comick saves status, progress, the volume and score, so its editor hides the rest.
         // MangaBaka also saves dates, rereads, notes and the private flag.
-        val isolated = remember { ServiceWrites.isolatedService() == MediaServiceType.COMICK }
-        val mangaBaka = remember { ServiceWrites.isolatedService() == MediaServiceType.MANGABAKA }
+        val isolated = remember { ServiceWrites.isolatedFor(media) == MediaServiceType.COMICK }
+        val mangaBaka = remember { ServiceWrites.isolatedFor(media) == MediaServiceType.MANGABAKA }
         val removeList = remember { PrefManager.getCustomVal<Set<String>>("removeList", emptySet()) }
         val start = remember { DatePickerFragment(requireActivity(), media.userStartedAt) }
         val end = remember { DatePickerFragment(requireActivity(), media.userCompletedAt) }
@@ -548,8 +548,8 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
     private fun editorExtras(
         media: Media, f: Form, progressVolumes: Int?, rewatch: Int?, startD: FuzzyDate, endD: FuzzyDate,
     ): ServiceWrites.ListExtras {
-        val comick = ServiceWrites.isolatedService() == MediaServiceType.COMICK
-        val privacyShown = MediaServiceType.anilistFeatures() || ServiceWrites.isolatedService() == MediaServiceType.MANGABAKA
+        val comick = ServiceWrites.isolatedFor(media) == MediaServiceType.COMICK
+        val privacyShown = MediaServiceType.anilistFeatures() || ServiceWrites.isolatedFor(media) == MediaServiceType.MANGABAKA
         return ServiceWrites.ListExtras(
             volumes = progressVolumes.takeIf { media.manga != null },
             rereads = if (comick) null else rewatch ?: 0,
