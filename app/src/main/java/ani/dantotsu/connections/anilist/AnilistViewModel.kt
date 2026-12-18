@@ -11,6 +11,7 @@ import ani.dantotsu.BuildConfig
 import ani.dantotsu.R
 import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.comick.Comick
+import ani.dantotsu.connections.comick.toComickFilter
 import ani.dantotsu.connections.comick.ComickQueries
 import ani.dantotsu.connections.discord.Discord
 import ani.dantotsu.connections.mal.MAL
@@ -1283,7 +1284,8 @@ class AnilistSearch : ViewModel() {
                         limit = 24,
                         sort = comickSort,
                         country = r.countryOfOrigin?.lowercase(),
-                        includeAdult = r.isAdult
+                        includeAdult = r.isAdult,
+                        filter = r.toComickFilter(),
                     )
                 )
                 return
@@ -1295,7 +1297,8 @@ class AnilistSearch : ViewModel() {
                     query = r.search,
                     page = r.page,
                     sort = if (r.sort == Anilist.sortBy[0]) "rating" else "follow",
-                    includeAdult = r.isAdult
+                    includeAdult = r.isAdult,
+                    filter = r.toComickFilter(),
                 )
             )
             return
@@ -1539,7 +1542,8 @@ class AnilistSearch : ViewModel() {
                         limit = 24,
                         sort = comickSort,
                         country = r.countryOfOrigin?.lowercase(),
-                        includeAdult = r.isAdult
+                        includeAdult = r.isAdult,
+                        filter = r.toComickFilter(),
                     )
                 )
                 return
@@ -1551,7 +1555,8 @@ class AnilistSearch : ViewModel() {
                     query = r.search,
                     page = r.page + 1,
                     sort = if (r.sort == Anilist.sortBy[0]) "rating" else "follow",
-                    includeAdult = r.isAdult
+                    includeAdult = r.isAdult,
+                    filter = r.toComickFilter(),
                 )
             )
             return

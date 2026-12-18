@@ -996,6 +996,17 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="volumes">Volumes</string>
     <string name="activity_chapters">Chapters</string>
     <string name="more">More</string>
+    <string name="comick_open_failed">Could not open this on Comick</string>
+    <string name="works">Works</string>
+    <string name="categories">Categories</string>
+    <string name="latest_chapters">Latest chapters</string>
+    <string name="volume_short">Vol. %1$s</string>
+    <string name="chapter_short">Ch. %1$s</string>
+    <string name="episode_short">Ep. %1$s</string>
+    <string name="episode_activity">Episode activity</string>
+    <string name="recently_added">Recently added</string>
+    <string name="recently_rated">Recently rated</string>
+    <string name="rated_by">%1$d/10 by %2$s</string>
     <string name="planning">Planning</string>
     <string name="considering">Considering</string>
     <string name="rereading">Rereading</string>

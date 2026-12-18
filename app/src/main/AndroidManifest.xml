@@ -288,6 +288,18 @@
             android:name=".media.mangabaka.MangaBakaActivityFeedActivity"
             android:parentActivityName=".MainActivity" />
         <activity
+            android:name=".media.comick.ComickPersonActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".media.comick.ComickBrowseActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".media.comick.ComickChaptersActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".media.comick.ComickEpisodesActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
             android:name=".profile.service.ServiceProfileActivity"
             android:parentActivityName=".MainActivity" />
         <activity

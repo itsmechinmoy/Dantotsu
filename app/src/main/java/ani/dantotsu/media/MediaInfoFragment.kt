@@ -545,10 +545,14 @@ class MediaInfoFragment : Fragment() {
             })
         }
         val author = m.anime?.author ?: m.manga?.author ?: return
-        // The author page reads AniList or MAL; Comick and MangaBaka authors are only names.
+        // The author page reads AniList or MAL; Comick authors open their Comick page.
+        // MangaBaka authors are only names.
+        val slug = author.slug
         val hasAuthorPage = m.origin == null || m.origin == MediaServiceType.MAL.id
-        val open = hasAuthorPage && (m.anime != null || !offlineMode)
-        val onClick: (() -> Unit)? = if (open) { { openAuthor(author) } } else null
+        val open = (hasAuthorPage || slug != null) && (m.anime != null || !offlineMode)
+        val onClick: (() -> Unit)? = if (!open) null
+        else if (slug != null) { { ani.dantotsu.media.comick.ComickPersonActivity.open(requireContext(), slug, author.name) } }
+        else { { openAuthor(author) } }
         InfoRow(stringResource(R.string.author), author.name ?: "", onClick = onClick, accent = true)
     }
 

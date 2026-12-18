@@ -84,6 +84,12 @@ class MangaPageAdapter(
         }
     }
 
+    /** Comick's own genres and categories under Comick; AniList's genre page otherwise. */
+    private fun openGenres(context: android.content.Context) {
+        if (service == MediaServiceType.COMICK) ani.dantotsu.media.comick.ComickBrowseActivity.open(context, "MANGA")
+        else ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "MANGA"), null)
+    }
+
     val trendingViewPager: ViewPager2? get() = header.viewPager
 
     lateinit var onIncludeListClick: ((Boolean) -> Unit)
@@ -111,9 +117,7 @@ class MangaPageAdapter(
                         stringResource(R.string.genres),
                         "https://s4.anilist.co/file/anilistcdn/media/manga/banner/105778-wk5qQ7zAaTGl.jpg",
                         0.75f, order = 0,
-                    ) {
-                        ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "MANGA"), null)
-                    }
+                    ) { openGenres(context) }
                     BannerCard(
                         stringResource(R.string.top_score),
                         "https://s4.anilist.co/file/anilistcdn/media/manga/banner/30002-3TuoSMl20fUX.jpg",
@@ -129,6 +133,9 @@ class MangaPageAdapter(
                             null
                         )
                     }
+                }
+                if (service == MediaServiceType.COMICK) androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+                    BrowsePill(stringResource(R.string.latest_chapters)) { ani.dantotsu.media.comick.ComickChaptersActivity.open(context) }
                 }
                 HomeRowSection(trendingManga)
                 StacksSection()
@@ -167,8 +174,9 @@ class MangaPageAdapter(
             reason = stringResource(if (isNovel) R.string.trending_novel else R.string.trending_manga),
             rows = listOf(trendingManga, trendingManhwa, novel, topRated, mostFav),
             shortcuts = {
-                BrowsePill(stringResource(R.string.genres)) {
-                    ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "MANGA"), null)
+                BrowsePill(stringResource(R.string.genres)) { openGenres(context) }
+                if (service == MediaServiceType.COMICK) BrowsePill(stringResource(R.string.latest_chapters)) {
+                    ani.dantotsu.media.comick.ComickChaptersActivity.open(context)
                 }
                 BrowsePill(stringResource(R.string.top_score)) {
                     ContextCompat.startActivity(

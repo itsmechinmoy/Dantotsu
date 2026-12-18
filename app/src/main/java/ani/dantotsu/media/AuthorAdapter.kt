@@ -28,7 +28,9 @@ class AuthorAdapter(
                 onImage = { cover = it },
                 image = author.image, title = author.name, subtitle = author.role,
                 onClick = {
-                    if (clickEnabled) startWithSharedImage(
+                    val slug = author.slug
+                    if (slug != null) ani.dantotsu.media.comick.ComickPersonActivity.open(context, slug, author.name)
+                    else if (clickEnabled) startWithSharedImage(
                         context, Intent(context, AuthorActivity::class.java).putExtra("author", author as Serializable), cover
                     )
                 },

@@ -85,7 +85,8 @@ class ComickQueries {
         sort: String = "follow",
         country: String? = null,
         mediaType: String = MANGA,
-        includeAdult: Boolean = PrefManager.getVal(PrefName.AdultOnly)
+        includeAdult: Boolean = PrefManager.getVal(PrefName.AdultOnly),
+        filter: ComickFilter? = null,
     ): AniMangaSearchResults {
         val list = arrayListOf<Media>()
         var hasNext = false
@@ -103,6 +104,7 @@ class ComickQueries {
             if (!country.isNullOrBlank()) {
                 params.add("country=${URLEncoder.encode(country, "UTF-8")}")
             }
+            if (filter != null) params.addAll(filterParams(filter))
             val res = client.get("${Comick.apiHost}/v1.0/search/?${params.joinToString("&")}")
             if (res.code !in 200..299) return@tryWithSuspend
             val arr = parse(res.text) as? JsonArray ?: return@tryWithSuspend
@@ -126,16 +128,186 @@ class ComickQueries {
         limit: Int = 24,
         sort: String = "follow",
         country: String? = null,
-        includeAdult: Boolean = PrefManager.getVal(PrefName.AdultOnly)
-    ): AniMangaSearchResults = searchCatalog(query, page, limit, sort, country, MANGA, includeAdult)
+        includeAdult: Boolean = PrefManager.getVal(PrefName.AdultOnly),
+        filter: ComickFilter? = null,
+    ): AniMangaSearchResults = searchCatalog(query, page, limit, sort, country, MANGA, includeAdult, filter)
 
     suspend fun searchAnime(
         query: String? = null,
         page: Int = 1,
         limit: Int = 24,
         sort: String = "follow",
-        includeAdult: Boolean = PrefManager.getVal(PrefName.AdultOnly)
-    ): AniMangaSearchResults = searchCatalog(query, page, limit, sort, null, ANIME, includeAdult)
+        includeAdult: Boolean = PrefManager.getVal(PrefName.AdultOnly),
+        filter: ComickFilter? = null,
+    ): AniMangaSearchResults = searchCatalog(query, page, limit, sort, null, ANIME, includeAdult, filter)
+
+    // ---- Genres, categories and the search filter ----
+
+    @Volatile private var genreCache: List<ComickGenre>? = null
+    @Volatile private var categoryCache: List<ComickGenre>? = null
+
+    /** Comick's genres (`/genre/`), grouped as Genre, Theme, Format, Content and Demographic. */
+    suspend fun genres(): List<ComickGenre> = genreCache ?: tryWithSuspend {
+        val arr = parse(client.get("${Comick.apiHost}/genre/").text) as? JsonArray ?: return@tryWithSuspend null
+        arr.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            ComickGenre(
+                name = o.str("name") ?: return@mapNotNull null,
+                slug = o.str("slug") ?: return@mapNotNull null,
+                // Comick mixes "genre" and "Genre" and so on; show one group per name.
+                group = o.str("group")?.replaceFirstChar(Char::titlecase) ?: "Genre",
+                count = o.int("comic_count") ?: 0,
+            )
+        }.takeIf { it.isNotEmpty() }
+    }?.also { genreCache = it }.orEmpty()
+
+    /** The most used categories (tags), at most 300, most used first. */
+    suspend fun categories(): List<ComickGenre> = categoryCache ?: tryWithSuspend {
+        val arr = parse(client.get("${Comick.apiHost}/category/popular").text) as? JsonArray ?: return@tryWithSuspend null
+        arr.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            ComickGenre(
+                name = o.str("title") ?: return@mapNotNull null,
+                slug = o.str("slug") ?: return@mapNotNull null,
+                group = "Category",
+                count = o.int("comic_count") ?: 0,
+            )
+        }.takeIf { it.isNotEmpty() }
+    }?.also { categoryCache = it }.orEmpty()
+
+    /**
+     * Search parameters for [filter]. The search screen speaks AniList's genre and tag names;
+     * each is matched to a Comick genre by name, else a tag to a Comick category. Names Comick
+     * has no match for are left out rather than sent as unknown slugs.
+     */
+    private suspend fun filterParams(filter: ComickFilter): List<String> {
+        val genres = genres()
+        fun genreSlug(name: String) = genres.firstOrNull { it.name.equals(name, true) || it.slug.equals(name, true) }?.slug
+        suspend fun tagSlug(name: String) = genreSlug(name)?.let { "genre" to it }
+            ?: categories().firstOrNull { it.name.equals(name, true) || it.slug.equals(name, true) }?.let { "tag" to it.slug }
+        fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
+        val out = mutableListOf<String>()
+        val include = filter.genres.mapNotNull { genreSlug(it) }.toMutableList()
+        val exclude = filter.excludedGenres.mapNotNull { genreSlug(it) }.toMutableList()
+        val tags = mutableListOf<String>()
+        val excludedTags = mutableListOf<String>()
+        filter.tags.forEach { t -> tagSlug(t)?.let { (kind, slug) -> if (kind == "genre") include += slug else tags += slug } }
+        filter.excludedTags.forEach { t -> tagSlug(t)?.let { (kind, slug) -> if (kind == "genre") exclude += slug else excludedTags += slug } }
+        include.distinct().take(10).forEach { out += "genres=${enc(it)}" }
+        exclude.distinct().take(40).forEach { out += "excludes=${enc(it)}" }
+        tags.distinct().take(10).forEach { out += "tags=${enc(it)}" }
+        excludedTags.distinct().take(30).forEach { out += "excluded-tags=${enc(it)}" }
+        filter.status?.let { out += "status=$it" }
+        filter.fromYear?.let { out += "from=$it" }
+        filter.toYear?.let { out += "to=$it" }
+        return out
+    }
+
+    // ---- People ----
+
+    /** An author or artist and every work they are credited on, from `/people/{slug}/`. */
+    suspend fun person(slug: String): ComickPerson? = tryWithSuspend {
+        val res = client.get("${Comick.apiHost}/people/${URLEncoder.encode(slug, "UTF-8")}/")
+        if (res.code !in 200..299) return@tryWithSuspend null
+        val root = parse(res.text) as? JsonObject ?: return@tryWithSuspend null
+        val p = root["people"] as? JsonObject ?: return@tryWithSuspend null
+        val allowAdult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
+        val works = linkedMapOf<String, ComickWork>()
+        for ((key, role) in listOf("artistAuthors" to "Story & Art", "authors" to "Story", "artists" to "Art")) {
+            (root[key] as? JsonArray)?.forEach { e ->
+                val o = e as? JsonObject ?: return@forEach
+                val workSlug = o.str("slug") ?: return@forEach
+                val rating = o.str("content_rating")
+                if (!allowAdult && (rating == "erotica" || rating == "pornographic")) return@forEach
+                if (workSlug in works) return@forEach
+                val b2 = ((o["md_covers"] as? JsonArray)?.firstOrNull() as? JsonObject)?.str("b2key")
+                works[workSlug] = ComickWork(
+                    slug = workSlug,
+                    title = o.str("title") ?: workSlug,
+                    cover = b2?.let { "https://meo.comick.pictures/$it" },
+                    year = o.int("year"),
+                    role = role,
+                    followers = o.int("user_follow_count") ?: 0,
+                )
+            }
+        }
+        val bio = (p["biography"] as? JsonObject)?.let { b -> b.str("en") ?: b.values.firstNotNullOfOrNull { (it as? JsonPrimitive)?.contentOrNull } }
+        ComickPerson(
+            name = p.str("name") ?: slug,
+            slug = slug,
+            image = p.str("imageurl"),
+            biographyHtml = bio,
+            alternateNames = (p["alternate_names"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(),
+            works = works.values.sortedByDescending { it.followers },
+        )
+    }
+
+    /**
+     * A title Comick gave only by slug (author pages, episode activity). The details call takes
+     * a slug and returns the hid the rest of the app keys Comick titles by.
+     */
+    suspend fun titleBySlug(slug: String, mediaType: String = MANGA): Media? = tryWithSuspend {
+        val res = client.get("${Comick.apiHost}/v1.0/comic/${URLEncoder.encode(slug, "UTF-8")}/?media_type=$mediaType")
+        if (res.code !in 200..299) return@tryWithSuspend null
+        val comic = (parse(res.text) as? JsonObject)?.get("comic") as? JsonObject ?: return@tryWithSuspend null
+        val hid = comic.str("hid") ?: return@tryWithSuspend null
+        mapTitle(comic, hid, fallbackType = comic.str("media_type") ?: mediaType)
+    }
+
+    // ---- Feeds ----
+
+    /**
+     * Newest chapter uploads (`/chapter/`), one row per title: the 90-chapter batches repeat a
+     * title for each group or language. [langs] filters by upload language.
+     */
+    suspend fun latestChapters(page: Int, langs: List<String>, novels: Boolean = false): Pair<List<ComickChapterUpdate>, Boolean> = tryWithSuspend {
+        val params = mutableListOf("page=$page", "order=new", "media_type=${if (novels) "novel" else "manga"}")
+        langs.forEach { params += "lang=${URLEncoder.encode(it, "UTF-8")}" }
+        if (!PrefManager.getVal<Boolean>(PrefName.AdultOnly)) {
+            params += "content_rating=safe"; params += "content_rating=suggestive"
+        }
+        val arr = parse(client.get("${Comick.apiHost}/chapter/?${params.joinToString("&")}").text) as? JsonArray
+            ?: return@tryWithSuspend null
+        val updates = arr.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val comic = o["md_comics"] as? JsonObject ?: return@mapNotNull null
+            val hid = comic.str("hid") ?: return@mapNotNull null
+            ComickChapterUpdate(
+                media = mapTitle(comic, hid, fallbackType = MANGA),
+                chapter = o.str("chap"),
+                volume = o.str("vol"),
+                title = o.str("title"),
+                lang = o.str("lang"),
+                group = (o["group_name"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }?.joinToString(", "),
+                at = parseInstant(o.str("publish_at") ?: o.str("created_at")),
+            )
+        }.distinctBy { it.media.id to it.chapter }
+        // Pages past 100 are empty, and an empty page ends the feed.
+        updates to (arr.isNotEmpty() && page < 100)
+    } ?: (emptyList<ComickChapterUpdate>() to false)
+
+    /** Recently added and recently rated anime episodes (`/anime/episode-activity`). */
+    suspend fun episodeActivity(): Pair<List<ComickEpisodeActivity>, List<ComickEpisodeActivity>> = tryWithSuspend {
+        val ratings = if (PrefManager.getVal<Boolean>(PrefName.AdultOnly)) "" else "?content_ratings=safe&content_ratings=suggestive"
+        val root = parse(client.get("${Comick.apiHost}/anime/episode-activity$ratings").text) as? JsonObject
+            ?: return@tryWithSuspend null
+        fun list(key: String) = (root[key] as? JsonArray)?.mapNotNull { e ->
+            val o = e as? JsonObject ?: return@mapNotNull null
+            val comic = o["md_comics"] as? JsonObject ?: return@mapNotNull null
+            val b2 = ((comic["md_covers"] as? JsonArray)?.firstOrNull() as? JsonObject)?.str("b2key")
+            ComickEpisodeActivity(
+                slug = comic.str("slug") ?: return@mapNotNull null,
+                showTitle = comic.str("title") ?: return@mapNotNull null,
+                cover = b2?.let { "https://meo.comick.pictures/$it" },
+                episode = o.str("chap"),
+                episodeTitle = o.str("title"),
+                at = parseInstant(o.str("rated_at") ?: o.str("created_at")),
+                rating = o.int("rating"),
+                user = (o["activity_user"] as? JsonObject)?.str("username"),
+            )
+        }.orEmpty()
+        list("recentlyAdded") to list("recentlyRated")
+    } ?: (emptyList<ComickEpisodeActivity>() to emptyList())
 
     /** One season of anime from `/anime/seasonal`; [season] is winter, spring, summer or fall. */
     suspend fun getSeasonalAnime(year: Int, season: String): ArrayList<Media> {
@@ -517,20 +689,21 @@ class ComickQueries {
             }
             if (!genres.isNullOrEmpty()) target.genres = ArrayList(genres.distinct())
 
-            val authorName = ((root["authors"] as? JsonArray)?.firstOrNull() as? JsonObject)?.str("name")
+            val firstAuthor = (root["authors"] as? JsonArray)?.firstOrNull() as? JsonObject
+            val authorName = firstAuthor?.str("name")
             if (!authorName.isNullOrBlank()) {
-                val author = Author(id = 0, name = authorName, image = null, role = "Author")
+                val author = Author(id = 0, name = authorName, image = null, role = "Author", slug = firstAuthor.str("slug"))
                 target.manga?.author = author
                 target.anime?.author = author
             }
-            // Authors and artists, shown as staff. They have no AniList id, so they open nothing.
+            // Authors and artists, shown as staff; each opens its Comick page by slug.
             val staff = arrayListOf<Author>()
             for ((key, role) in listOf("authors" to "Story", "artists" to "Art")) {
                 (root[key] as? JsonArray)?.forEach { elem ->
                     val name = (elem as? JsonObject)?.str("name") ?: return@forEach
                     val existing = staff.firstOrNull { it.name == name }
                     if (existing != null) existing.role = "Story & Art"
-                    else staff.add(Author(id = 0, name = name, image = null, role = role))
+                    else staff.add(Author(id = 0, name = name, image = null, role = role, slug = (elem as JsonObject).str("slug")))
                 }
             }
             if (staff.isNotEmpty()) target.staff = staff
@@ -669,6 +842,8 @@ class ComickQueries {
 
     private fun JsonObject.bool(key: String): Boolean =
         (this[key] as? JsonPrimitive)?.booleanOrNull == true
+
+    private fun JsonObject.int(key: String): Int? = (this[key] as? JsonPrimitive)?.let { it.intOrNull ?: it.contentOrNull?.toIntOrNull() }
 
     /** Comick sends some numbers as strings ("8.25"). */
     private fun JsonObject.num(key: String): Double? {

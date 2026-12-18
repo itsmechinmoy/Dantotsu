@@ -16,5 +16,7 @@ data class Author(
     var yearMedia: MutableMap<String, ArrayList<Media>>? = null,
     var character: ArrayList<Character>? = null,
     var isFav: Boolean = false,
-    var height: String? = null
+    var height: String? = null,
+    /** Comick only: the person's slug, which opens their Comick page. */
+    var slug: String? = null,
 ) : Serializable
