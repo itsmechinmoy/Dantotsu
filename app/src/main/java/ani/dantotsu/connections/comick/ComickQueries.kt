@@ -282,8 +282,8 @@ class ComickQueries {
                 at = parseInstant(o.str("publish_at") ?: o.str("created_at")),
             )
         }.distinctBy { it.media.id to it.chapter }
-        // Pages past 100 are empty, and an empty page ends the feed.
-        updates to (arr.isNotEmpty() && page < 100)
+        // The API serves at most 200 pages, and an empty page ends the feed.
+        updates to (arr.isNotEmpty() && page < 200)
     } ?: (emptyList<ComickChapterUpdate>() to false)
 
     /** Recently added and recently rated anime episodes (`/anime/episode-activity`). */
