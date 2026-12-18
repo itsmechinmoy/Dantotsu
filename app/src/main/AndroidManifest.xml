@@ -274,6 +274,9 @@
             android:parentActivityName=".MainActivity"
             android:windowSoftInputMode="adjustResize|stateHidden" />
         <activity
+            android:name=".profile.service.ServiceProfileActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
             android:name=".profile.FollowActivity"
             android:parentActivityName=".MainActivity"
             android:windowSoftInputMode="adjustResize|stateHidden" />

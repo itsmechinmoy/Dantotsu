@@ -57,6 +57,20 @@ class MALQueries {
         return lastResponse ?: throw lastException ?: Exception("Request failed after $maxAttempts attempts")
     }
 
+    /**
+     * The user's anime statistics as MAL sends them (num_items_watching, num_days, mean_score...).
+     * MAL's API has no manga statistics; the profile gets those from Jikan.
+     */
+    suspend fun getAnimeStatistics(): kotlinx.serialization.json.JsonObject? {
+        val headers = authHeader ?: return null
+        return tryWithSuspend {
+            val res = executeRequest { client.get("$apiUrl/users/@me?fields=anime_statistics", headers) }
+            if (res.code !in 200..299) return@tryWithSuspend null
+            (kotlinx.serialization.json.Json.parseToJsonElement(res.text) as? kotlinx.serialization.json.JsonObject)
+                ?.get("anime_statistics") as? kotlinx.serialization.json.JsonObject
+        }
+    }
+
     suspend fun getUserData(): Boolean {
         val headers = authHeader ?: return false
         val res = tryWithSuspend {

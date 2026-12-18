@@ -56,6 +56,25 @@ class JikanQueries {
         return null
     }
 
+    /**
+     * `/users/{username}/full` as raw JSON (statistics, favourites, about). Only the v4 mirrors
+     * serve it; the edge mirror has no user endpoints.
+     */
+    suspend fun getUserFull(username: String): kotlinx.serialization.json.JsonObject? {
+        val path = "/users/${URLEncoder.encode(username, "UTF-8")}/full"
+        for (baseUrl in apiUrls) {
+            if (baseUrl == JikanEdge.BASE) continue
+            val res = runCatching { rateLimitedGet("$baseUrl$path") }.getOrNull() ?: continue
+            if (res.code !in 200..299) continue
+            val data = runCatching {
+                (kotlinx.serialization.json.Json.parseToJsonElement(res.text) as? kotlinx.serialization.json.JsonObject)
+                    ?.get("data") as? kotlinx.serialization.json.JsonObject
+            }.getOrNull()
+            if (data != null) return data
+        }
+        return null
+    }
+
     suspend fun search(
         query: String,
         endpoint: String = "anime",

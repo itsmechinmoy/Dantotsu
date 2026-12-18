@@ -131,26 +131,21 @@ object HomePageAdapterHelper {
                     toast(context.getString(R.string.login))
                 }
             }
-            MediaServiceType.MAL -> {
-                val malUsername = MAL.username
-                if (!malUsername.isNullOrBlank()) {
-                    openLinkInCustomTab("https://myanimelist.net/profile/$malUsername")
-                } else {
-                    toast(context.getString(R.string.login))
+            // MAL, MangaBaka and Comick open the native profile built from their own data.
+            MediaServiceType.MAL, MediaServiceType.MANGABAKA, MediaServiceType.COMICK -> {
+                val service = MediaServiceType.current()
+                val loggedIn = when (service) {
+                    MediaServiceType.MAL -> !MAL.username.isNullOrBlank()
+                    MediaServiceType.MANGABAKA -> MangaBaka.token != null
+                    else -> Comick.token != null
                 }
-            }
-            MediaServiceType.MANGABAKA -> {
-                val uid = MangaBaka.userId
-                if (!uid.isNullOrBlank()) {
-                    openLinkInCustomTab("https://mangabaka.org/u/$uid")
-                } else {
-                    toast(context.getString(R.string.login))
-                }
-            }
-            MediaServiceType.COMICK -> {
-                val username = Comick.username
-                if (!username.isNullOrBlank()) {
-                    openLinkInCustomTab(context.getString(R.string.comick_link, username))
+                if (loggedIn) {
+                    ContextCompat.startActivity(
+                        context,
+                        Intent(context, ani.dantotsu.profile.service.ServiceProfileActivity::class.java)
+                            .putExtra(ani.dantotsu.profile.service.ServiceProfileActivity.EXTRA_SERVICE, service.id),
+                        null
+                    )
                 } else {
                     toast(context.getString(R.string.login))
                 }

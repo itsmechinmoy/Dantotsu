@@ -1,0 +1,360 @@
+package ani.dantotsu.profile.service
+
+import ani.dantotsu.connections.MediaServiceType
+import ani.dantotsu.connections.comick.Comick
+import ani.dantotsu.connections.comick.ComickQueries
+import ani.dantotsu.connections.mal.MAL
+import ani.dantotsu.connections.mangabaka.MangaBaka
+import ani.dantotsu.media.Media
+import ani.dantotsu.media.anime.Anime
+import ani.dantotsu.media.manga.Manga
+import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.settings.saving.PrefName
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
+import java.time.LocalDate
+import java.util.Locale
+
+/** One figure on a stats card, such as "Chapters read" / "1,535". */
+data class ProfileStat(val label: String, val value: String)
+
+/** One slice of the status bar on a stats card. [color] is ARGB. */
+data class StatusSlice(val label: String, val count: Int, val color: Long)
+
+/** A stats card: a title, its figures and how the list splits by status. */
+data class ProfileStatGroup(val title: String, val stats: List<ProfileStat>, val statuses: List<StatusSlice>)
+
+/** A titled row of media cards. */
+data class ProfileRow(val title: String, val media: List<Media>)
+
+/** One counter under the header. [anime] says which list it opens; null opens nothing. */
+data class ProfileCounter(val label: String, val count: Int, val anime: Boolean?)
+
+/**
+ * A profile for a service that is not AniList, built from what that service offers:
+ * MAL through its API and Jikan, MangaBaka through its public profile and blocks, and Comick
+ * from the user's library (Comick has no profile endpoint).
+ */
+data class ServiceProfile(
+    val service: MediaServiceType,
+    val name: String,
+    val avatar: String?,
+    val banner: String?,
+    val bio: String?,
+    val webUrl: String?,
+    val counters: List<ProfileCounter>,
+    val groups: List<ProfileStatGroup>,
+    val heatmap: Map<LocalDate, Int>,
+    val rows: List<ProfileRow>,
+)
+
+object ServiceProfiles {
+
+    // The colours AniList's stats use for each status, so every profile reads the same way.
+    private const val CURRENT = 0xFF68D639
+    private const val PLANNING = 0xFF02A9FF
+    private const val COMPLETED = 0xFF9256F3
+    private const val PAUSED = 0xFFF779A4
+    private const val DROPPED = 0xFFE85D75
+    private const val REPEATING = 0xFFE8B34E
+
+    suspend fun load(service: MediaServiceType): ServiceProfile? = when (service) {
+        MediaServiceType.MAL -> loadMal()
+        MediaServiceType.MANGABAKA -> loadMangaBaka()
+        MediaServiceType.COMICK -> loadComick()
+        MediaServiceType.ANILIST -> null
+    }
+
+    // ---- MyAnimeList ----
+
+    private suspend fun loadMal(): ServiceProfile? {
+        val name = MAL.username ?: return null
+        val full = MAL.jikan.getUserFull(name)
+        val stats = full?.obj("statistics")
+        val anime = stats?.obj("anime")
+        val manga = stats?.obj("manga")
+        // MAL's own API only has anime statistics; it fills in when Jikan is down.
+        val official = if (anime == null) MAL.query.getAnimeStatistics() else null
+
+        val groups = mutableListOf<ProfileStatGroup>()
+        if (anime != null) {
+            groups += ProfileStatGroup(
+                "Anime",
+                listOfNotNull(
+                    stat("Total", anime.int("total_entries")),
+                    stat("Episodes watched", anime.int("episodes_watched")),
+                    anime.num("days_watched")?.let { ProfileStat("Days watched", oneDecimal(it)) },
+                    anime.num("mean_score")?.takeIf { it > 0 }?.let { ProfileStat("Mean score", oneDecimal(it)) },
+                    stat("Rewatched", anime.int("rewatched")),
+                ),
+                slices(
+                    "Watching" to anime.int("watching"), "Completed" to anime.int("completed"),
+                    "On hold" to anime.int("on_hold"), "Dropped" to anime.int("dropped"),
+                    "Plan to watch" to anime.int("plan_to_watch"),
+                ),
+            )
+        } else if (official != null) {
+            groups += ProfileStatGroup(
+                "Anime",
+                listOfNotNull(
+                    stat("Total", official.int("num_items")),
+                    stat("Episodes watched", official.int("num_episodes")),
+                    official.num("num_days")?.let { ProfileStat("Days watched", oneDecimal(it)) },
+                    official.num("mean_score")?.takeIf { it > 0 }?.let { ProfileStat("Mean score", oneDecimal(it)) },
+                    stat("Rewatched", official.int("num_times_rewatched")),
+                ),
+                slices(
+                    "Watching" to official.int("num_items_watching"), "Completed" to official.int("num_items_completed"),
+                    "On hold" to official.int("num_items_on_hold"), "Dropped" to official.int("num_items_dropped"),
+                    "Plan to watch" to official.int("num_items_plan_to_watch"),
+                ),
+            )
+        }
+        if (manga != null) {
+            groups += ProfileStatGroup(
+                "Manga",
+                listOfNotNull(
+                    stat("Total", manga.int("total_entries")),
+                    stat("Chapters read", manga.int("chapters_read")),
+                    stat("Volumes read", manga.int("volumes_read")),
+                    manga.num("days_read")?.let { ProfileStat("Days read", oneDecimal(it)) },
+                    manga.num("mean_score")?.takeIf { it > 0 }?.let { ProfileStat("Mean score", oneDecimal(it)) },
+                    stat("Reread", manga.int("reread")),
+                ),
+                slices(
+                    "Reading" to manga.int("reading"), "Completed" to manga.int("completed"),
+                    "On hold" to manga.int("on_hold"), "Dropped" to manga.int("dropped"),
+                    "Plan to read" to manga.int("plan_to_read"),
+                ),
+            )
+        }
+
+        val favourites = full?.obj("favorites")
+        val rows = listOfNotNull(
+            malFavourites("Favourite Anime", favourites?.get("anime") as? JsonArray, anime = true),
+            malFavourites("Favourite Manga", favourites?.get("manga") as? JsonArray, anime = false),
+        )
+        val avatar = full?.obj("images")?.obj("jpg")?.str("image_url") ?: MAL.avatar
+        return ServiceProfile(
+            service = MediaServiceType.MAL,
+            name = name,
+            avatar = avatar,
+            banner = rows.firstOrNull()?.media?.firstOrNull()?.cover ?: avatar,
+            bio = full?.str("about")?.let(::stripHtml)?.takeIf { it.isNotBlank() },
+            webUrl = "https://myanimelist.net/profile/$name",
+            counters = listOf(
+                ProfileCounter("Anime", anime?.int("total_entries") ?: official?.int("num_items") ?: 0, true),
+                ProfileCounter("Manga", manga?.int("total_entries") ?: 0, false),
+                ProfileCounter("Episodes", anime?.int("episodes_watched") ?: official?.int("num_episodes") ?: 0, null),
+                ProfileCounter("Chapters", manga?.int("chapters_read") ?: 0, null),
+            ),
+            groups = groups,
+            heatmap = emptyMap(),
+            rows = rows,
+        )
+    }
+
+    private fun malFavourites(title: String, arr: JsonArray?, anime: Boolean): ProfileRow? {
+        val media = arr?.mapNotNull { elem ->
+            val o = elem as? JsonObject ?: return@mapNotNull null
+            val id = o.int("mal_id") ?: return@mapNotNull null
+            val name = o.str("title") ?: return@mapNotNull null
+            Media(
+                id = id, idMAL = id, origin = MediaServiceType.MAL.id,
+                name = name, nameRomaji = name, userPreferredName = name,
+                cover = o.obj("images")?.obj("jpg")?.let { it.str("large_image_url") ?: it.str("image_url") },
+                isAdult = false,
+                anime = if (anime) Anime() else null,
+                manga = if (anime) null else Manga(),
+            )
+        }.orEmpty()
+        return if (media.isEmpty()) null else ProfileRow(title, media)
+    }
+
+    // ---- MangaBaka ----
+
+    private suspend fun loadMangaBaka(): ServiceProfile? {
+        if (MangaBaka.token == null) return null
+        val username = MangaBaka.query.getMyUsername() ?: MangaBaka.username ?: return null
+        val data = MangaBaka.query.getPublicProfile(username)
+        val user = data?.obj("user")
+        val profile = data?.obj("profile")
+        val allowAdult = PrefManager.getVal<Boolean>(PrefName.AdultOnly)
+
+        // The library gives the status split, which the profile blocks do not.
+        val library = MangaBaka.query.getUserLibrary()
+        val all = library.values.flatten()
+
+        val groups = mutableListOf<ProfileStatGroup>()
+        val rows = mutableListOf<ProfileRow>()
+        val heatmap = mutableMapOf<LocalDate, Int>()
+        var overview: JsonObject? = null
+
+        suspend fun readBlock(block: JsonObject) {
+            val blockData = block.obj("data") ?: return
+            when (block.str("key")) {
+                // A split lays two blocks side by side; read each column as its own block.
+                "split" -> (blockData["columns"] as? JsonArray)?.forEach { (it as? JsonObject)?.let { c -> readBlock(c) } }
+                "stats_overview" -> overview = blockData
+                "activity_heatmap" -> (blockData["days"] as? JsonArray)?.forEach { day ->
+                    val o = day as? JsonObject ?: return@forEach
+                    val date = runCatching { LocalDate.parse(o.str("date")) }.getOrNull() ?: return@forEach
+                    heatmap[date] = o.int("count") ?: 0
+                }
+                "library_row" -> {
+                    val config = block.obj("config")
+                    val title = config?.str("title") ?: when (config?.str("sort_by")) {
+                        "my_rating_desc" -> "Top Rated"
+                        "updated_at_desc" -> "Recently Updated"
+                        "created_at_desc" -> "Recently Added"
+                        else -> "Library"
+                    }
+                    val media = (blockData["entries"] as? JsonArray)?.mapNotNull { e ->
+                        val o = e as? JsonObject ?: return@mapNotNull null
+                        val series = o.obj("series") ?: return@mapNotNull null
+                        MangaBaka.query.mapProfileSeries(series, o.obj("entry"))
+                    }.orEmpty().filter { allowAdult || !it.isAdult }
+                    if (media.isNotEmpty()) rows += ProfileRow(title, media)
+                }
+                "activity_feed" -> {
+                    val media = (blockData["cards"] as? JsonArray)?.mapNotNull { c ->
+                        val series = (c as? JsonObject)?.obj("series") ?: return@mapNotNull null
+                        MangaBaka.query.mapProfileSeries(series)
+                    }.orEmpty().filter { allowAdult || !it.isAdult }.distinctBy { it.id }
+                    if (media.isNotEmpty()) rows += ProfileRow("Recent Activity", media)
+                }
+            }
+        }
+        (data?.get("blocks") as? JsonArray)?.forEach { (it as? JsonObject)?.let { b -> readBlock(b) } }
+
+        val ov = overview
+        groups += ProfileStatGroup(
+            "Manga",
+            listOfNotNull(
+                stat("Total", ov?.int("total_series") ?: all.size),
+                stat("Chapters read", ov?.int("total_chapters_read") ?: all.sumOf { it.userProgress ?: 0 }),
+                stat("Volumes read", ov?.int("total_volumes_read")),
+                stat("Rereads", ov?.int("total_rereads")),
+                (ov?.num("mean_score") ?: meanScore(all))?.takeIf { it > 0 }
+                    ?.let { ProfileStat("Mean score", oneDecimal(it / 10.0)) },
+                ov?.num("completion_rate")?.let { ProfileStat("Completion rate", "${it.toInt()}%") },
+                stat("Days on MangaBaka", ov?.int("library_age_days")),
+            ),
+            statusSlices(all),
+        )
+
+        val name = user?.str("display_name") ?: user?.str("username") ?: username
+        val avatar = user?.str("avatar_url") ?: MangaBaka.avatar
+        val banner = profile?.obj("banner")?.let { it.str("cropped_url") ?: it.str("url") }
+        return ServiceProfile(
+            service = MediaServiceType.MANGABAKA,
+            name = name,
+            avatar = avatar,
+            banner = banner ?: avatar,
+            bio = profile?.str("bio")?.takeIf { it.isNotBlank() },
+            webUrl = "https://mangabaka.org/u/$username",
+            counters = listOf(
+                ProfileCounter("Manga", ov?.int("total_series") ?: all.size, false),
+                ProfileCounter("Chapters", ov?.int("total_chapters_read") ?: all.sumOf { it.userProgress ?: 0 }, null),
+                ProfileCounter("Completed", all.count { it.userStatus == "COMPLETED" }, null),
+            ),
+            groups = groups,
+            heatmap = heatmap,
+            rows = rows,
+        )
+    }
+
+    // ---- Comick ----
+
+    /** Comick has no profile endpoint: everything here comes from the user's own library. */
+    private suspend fun loadComick(): ServiceProfile? {
+        if (Comick.token == null) return null
+        val manga = Comick.query.getUserLibrary(ComickQueries.MANGA).values.flatten().distinctBy { it.id }
+        val anime = Comick.query.getUserLibrary(ComickQueries.ANIME).values.flatten().distinctBy { it.id }
+
+        val groups = mutableListOf<ProfileStatGroup>()
+        if (manga.isNotEmpty()) groups += ProfileStatGroup(
+            "Manga",
+            listOfNotNull(
+                stat("Total", manga.size),
+                stat("Chapters read", manga.sumOf { it.userProgress ?: 0 }),
+                meanScore(manga)?.let { ProfileStat("Mean score", oneDecimal(it / 10.0)) },
+            ),
+            statusSlices(manga),
+        )
+        if (anime.isNotEmpty()) groups += ProfileStatGroup(
+            "Anime",
+            listOfNotNull(
+                stat("Total", anime.size),
+                stat("Episodes watched", anime.sumOf { it.userProgress ?: 0 }),
+                meanScore(anime)?.let { ProfileStat("Mean score", oneDecimal(it / 10.0)) },
+            ),
+            statusSlices(anime),
+        )
+
+        val rows = listOf(
+            ProfileRow("Reading", manga.filter { it.userStatus == "CURRENT" }.take(30)),
+            ProfileRow("Watching", anime.filter { it.userStatus == "CURRENT" }.take(30)),
+            ProfileRow("Top Rated", (manga + anime).filter { it.userScore > 0 }.sortedByDescending { it.userScore }.take(30)),
+        ).filter { it.media.isNotEmpty() }
+
+        val name = Comick.username ?: return null
+        return ServiceProfile(
+            service = MediaServiceType.COMICK,
+            name = name,
+            avatar = Comick.avatar,
+            banner = rows.firstOrNull()?.media?.firstOrNull()?.cover ?: Comick.avatar,
+            bio = null,
+            webUrl = null,
+            counters = listOf(
+                ProfileCounter("Manga", manga.size, false),
+                ProfileCounter("Anime", anime.size, true),
+                ProfileCounter("Chapters", manga.sumOf { it.userProgress ?: 0 }, null),
+                ProfileCounter("Episodes", anime.sumOf { it.userProgress ?: 0 }, null),
+            ),
+            groups = groups,
+            heatmap = emptyMap(),
+            rows = rows,
+        )
+    }
+
+    // ---- helpers ----
+
+    private fun statusSlices(list: List<Media>): List<StatusSlice> = listOf(
+        StatusSlice("Current", list.count { it.userStatus == "CURRENT" }, CURRENT),
+        StatusSlice("Repeating", list.count { it.userStatus == "REPEATING" }, REPEATING),
+        StatusSlice("Completed", list.count { it.userStatus == "COMPLETED" }, COMPLETED),
+        StatusSlice("Paused", list.count { it.userStatus == "PAUSED" }, PAUSED),
+        StatusSlice("Dropped", list.count { it.userStatus == "DROPPED" }, DROPPED),
+        StatusSlice("Planning", list.count { it.userStatus == "PLANNING" }, PLANNING),
+    ).filter { it.count > 0 }
+
+    private fun slices(vararg pairs: Pair<String, Int?>): List<StatusSlice> {
+        val colours = listOf(CURRENT, COMPLETED, PAUSED, DROPPED, PLANNING)
+        return pairs.mapIndexedNotNull { i, (label, count) ->
+            count?.takeIf { it > 0 }?.let { StatusSlice(label, it, colours[i % colours.size]) }
+        }
+    }
+
+    /** Mean of the scores the user gave, on the app's 0..100 scale, or null when none. */
+    private fun meanScore(list: List<Media>): Double? =
+        list.map { it.userScore }.filter { it > 0 }.takeIf { it.isNotEmpty() }?.average()
+
+    private fun stat(label: String, value: Int?): ProfileStat? =
+        value?.let { ProfileStat(label, String.format(Locale.getDefault(), "%,d", it)) }
+
+    private fun oneDecimal(v: Double) = String.format(Locale.getDefault(), "%.1f", v)
+
+    private fun stripHtml(html: String): String =
+        androidx.core.text.HtmlCompat.fromHtml(html, androidx.core.text.HtmlCompat.FROM_HTML_MODE_COMPACT).toString().trim()
+
+    private fun JsonObject.obj(key: String) = this[key] as? JsonObject
+    private fun JsonObject.str(key: String) =
+        (this[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+    private fun JsonObject.int(key: String) =
+        (this[key] as? JsonPrimitive)?.let { it.intOrNull ?: it.doubleOrNull?.toInt() }
+    private fun JsonObject.num(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull
+}

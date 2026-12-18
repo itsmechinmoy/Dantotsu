@@ -87,6 +87,28 @@ class MangaBakaQueries {
         } ?: false
     }
 
+    /** The signed-in user's public handle (`preferred_username`), which profile URLs use. */
+    suspend fun getMyUsername(): String? = tryWithSuspend {
+        val res = getWithRefresh("${MangaBaka.apiHost}/my/profile")
+        if (res.code !in 200..299) return@tryWithSuspend null
+        (parseJsonObject(res.text)?.get("data") as? JsonObject)
+            ?.get("preferred_username")?.jsonPrimitive?.contentOrNull()
+    }
+
+    /** `/v2/users/{username}/profile`: the user, their profile and its blocks, as sent. */
+    suspend fun getPublicProfile(username: String): JsonObject? = tryWithSuspend {
+        val host = MangaBaka.apiHost.removeSuffix("/v1")
+        val res = client.get("$host/v2/users/${URLEncoder.encode(username, "UTF-8")}/profile")
+        if (res.code !in 200..299) return@tryWithSuspend null
+        parseJsonObject(res.text)?.get("data") as? JsonObject
+    }
+
+    /** A series object from a profile block as a [Media], with the user's entry when [entry] is given. */
+    suspend fun mapProfileSeries(series: JsonObject, entry: JsonObject? = null): Media? {
+        val id = series["id"]?.jsonPrimitive?.longOrNull ?: return null
+        return mapSeriesObject(id, series).also { if (entry != null) applyLibraryEntry(it, entry) }
+    }
+
     /** The MangaBaka series id for [media], looked up by AniList / MAL id when it came from elsewhere. */
     suspend fun findMangaBakaId(media: Media): Long? {
         if (media.origin == MediaServiceType.MANGABAKA.id) return resolveMerged(-media.id.toLong())
