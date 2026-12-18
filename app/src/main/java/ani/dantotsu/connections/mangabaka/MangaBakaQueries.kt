@@ -158,10 +158,10 @@ class MangaBakaQueries {
     /**
      * The search screen's genres, tags, status and year as MangaBaka parameters. AniList genre
      * names map to MangaBaka's ("Slice of Life" to slice_of_life, "Mahou Shoujo" to mahou_shoujo);
-     * a tag that is also a genre goes as the genre, other tags go by name. Excluded tags are left
-     * out: MangaBaka excludes tags by numeric id only.
+     * a tag that is also a genre goes as the genre, other tags go by name. MangaBaka excludes tags
+     * by id only, so excluded tags are looked up by name first; one it does not have is left out.
      */
-    private fun filterParams(r: AniMangaSearchResults): List<String> {
+    private suspend fun filterParams(r: AniMangaSearchResults): List<String> {
         fun genre(name: String) = name.trim().lowercase().replace(' ', '_').replace("sci_fi", "sci-fi").takeIf { it in searchGenres }
         fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
         val out = mutableListOf<String>()
@@ -169,6 +169,8 @@ class MangaBakaQueries {
         (r.genres.orEmpty().mapNotNull { genre(it) } + tagsAsGenres).distinct().forEach { out += "genre=${enc(it)}" }
         r.excludedGenres.orEmpty().mapNotNull { genre(it) }.distinct().forEach { out += "genre_not=${enc(it)}" }
         r.tags.orEmpty().filter { genre(it) == null }.distinct().take(100).forEach { out += "tag=${enc(it)}" }
+        r.excludedTags.orEmpty().filter { genre(it) == null }.distinct().take(100)
+            .mapNotNull { tagId(it) }.distinct().forEach { out += "tag_not=$it" }
         when (r.status) {
             "RELEASING" -> "releasing"
             "FINISHED" -> "completed"
@@ -182,6 +184,25 @@ class MangaBakaQueries {
             out += "published_start_date_upper=$it"
         }
         return out
+    }
+
+    private val tagIds = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    /** A tag's id by its exact name (`/v1/tags?q=`), following merges; null when MangaBaka has none. */
+    private suspend fun tagId(name: String): Long? {
+        val key = name.trim().lowercase()
+        tagIds[key]?.let { return it.takeIf { id -> id > 0 } }
+        val id = tryWithSuspend {
+            val res = client.get("${MangaBaka.apiHost}/tags?q=${URLEncoder.encode(name.trim(), "UTF-8")}&limit=10")
+            if (res.code !in 200..299) return@tryWithSuspend null
+            val arr = (Json.parseToJsonElement(res.text) as? JsonObject)?.get("data") as? JsonArray ?: return@tryWithSuspend -1L
+            val tag = arr.firstOrNull {
+                ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull().equals(key, ignoreCase = true)
+            } as? JsonObject ?: return@tryWithSuspend -1L
+            (tag["merged_with"] as? JsonPrimitive)?.longOrNull ?: (tag["id"] as? JsonPrimitive)?.longOrNull ?: -1L
+        } ?: return null // A failed lookup is tried again next time.
+        tagIds[key] = id
+        return id.takeIf { it > 0 }
     }
 
     suspend fun searchSeries(
