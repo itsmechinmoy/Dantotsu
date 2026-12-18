@@ -346,7 +346,8 @@ class MangaBakaQueries {
                     }
                 }
                 val next = (root["pagination"] as? JsonObject)?.get("next")?.jsonPrimitive?.contentOrNull()
-                nextUrl = next?.takeIf { it.startsWith("http") }
+                // The API calls `next` a URL; a relative one is resolved against the API host.
+                nextUrl = next?.takeIf { it.isNotBlank() }?.let { runCatching { java.net.URI(v2).resolve(it).toString() }.getOrNull() }
                 if (nextUrl == null) complete = true
             }
         }
