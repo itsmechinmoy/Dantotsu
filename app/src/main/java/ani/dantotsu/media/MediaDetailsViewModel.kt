@@ -1443,7 +1443,7 @@ class MediaDetailsViewModel : ViewModel() {
         media: Media,
         headers: Map<String, String>
     ): String? {
-        val malId = media.idMAL ?: ani.dantotsu.others.IdMappers.getMalId(media.id)
+        val malId = media.idMAL ?: media.anilistId?.let { ani.dantotsu.others.IdMappers.getMalId(it) }
         if (media.idMAL == null && malId != null) {
             media.idMAL = malId
         }
