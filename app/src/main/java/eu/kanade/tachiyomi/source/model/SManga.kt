@@ -48,9 +48,11 @@ interface SManga : Serializable {
     var language: String?
 
     /**
-     * Age or content rating for the manga.
+     * Age-based content rating of the manga, or null when the source does not say.
+     *
+     * @since tachiyomix 1.7
      */
-    var contentRating: ContentRating
+    var contentRating: ContentRating?
 
     /**
      * Source-provided rating score for the manga.
@@ -98,15 +100,46 @@ interface SManga : Serializable {
         it.memo = memo
     }
 
+    /**
+     * Extensions convert by constant name, so these must match tachiyomix 1.7. The older
+     * constants stay only so manga saved by earlier versions of the app still load.
+     */
     enum class ContentRating {
+        /** Suitable for all ages. */
+        Everyone,
+
+        /** Suitable for teens. */
+        Teen,
+
+        /** Suitable for mature readers. */
+        Mature,
+
+        /** Suitable for adults only. */
+        Adults,
+
+        @Deprecated("Not part of tachiyomix 1.7", ReplaceWith("Everyone"))
         SAFE,
+
+        @Deprecated("Not part of tachiyomix 1.7", ReplaceWith("Teen"))
         SUGGESTIVE,
+
+        @Deprecated("Not part of tachiyomix 1.7", ReplaceWith("Adults"))
         ADULT,
     }
 
+    /** Same constant names as tachiyomix 1.7; the older ones stay for saved manga. */
     enum class ReadingMode {
+        RightToLeft,
+        LeftToRight,
+        LongStrip,
+
+        @Deprecated("Not part of tachiyomix 1.7", ReplaceWith("RightToLeft"))
         RIGHT_TO_LEFT,
+
+        @Deprecated("Not part of tachiyomix 1.7", ReplaceWith("LeftToRight"))
         LEFT_TO_RIGHT,
+
+        @Deprecated("Not part of tachiyomix 1.7", ReplaceWith("LongStrip"))
         LONG_STRIP,
     }
 
