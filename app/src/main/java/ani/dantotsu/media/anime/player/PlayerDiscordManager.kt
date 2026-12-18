@@ -53,7 +53,10 @@ class PlayerDiscordManager(
         isPlaying: Boolean
     ): RPC.Companion.RPCData {
         val buttons = mutableListOf<RPC.Link>()
-        buttons.add(RPC.Link("View Anime", "https://anilist.co/anime/${media.id}/"))
+        // The AniList page when the title maps to one; Comick / MangaBaka titles otherwise link their own page.
+        (media.anilistId?.let { "https://anilist.co/anime/$it/" }
+            ?: media.shareLink.takeIf { media.origin == "comick" || media.origin == "mangabaka" })
+            ?.let { buttons.add(RPC.Link("View Anime", it)) }
         media.idMAL?.let {
             buttons.add(RPC.Link("View on MyAnimeList", "https://myanimelist.net/anime/$it"))
         }
