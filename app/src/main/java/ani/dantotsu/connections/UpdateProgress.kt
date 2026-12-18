@@ -85,6 +85,8 @@ private fun syncIsolatedProgress(media: Media, progress: Int) {
             if (ServiceWrites.progressIsolated(media, progress) == true) {
                 toast(currContext()?.getString(R.string.setting_progress, progress))
                 media.userProgress = progress
+            } else {
+                toast(currContext()?.getString(R.string.list_change_failed))
             }
         }
         Refresh.all()

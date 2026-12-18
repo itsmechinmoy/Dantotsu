@@ -129,7 +129,7 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                     onDelete = { scope.launch { deleteListEntry(media, scope) { dismissAllowingStateLoss() } } },
                     onSave = {
                         scope.launch {
-                            executeSave(statuses, statusStrings, progress, score, status)
+                            val saved = executeSave(statuses, statusStrings, progress, score, status)
                             if (hideChanged) {
                                 PrefManager.setCustomVal(
                                     "removeList",
@@ -137,7 +137,8 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                                 )
                             }
                             Refresh.all()
-                            snackString(getString(R.string.list_updated))
+                            // A failed MangaBaka or Comick write says so instead of claiming the list was updated.
+                            snackString(getString(if (saved) R.string.list_updated else R.string.list_change_failed))
                             dismissAllowingStateLoss()
                         }
                     },
@@ -152,7 +153,7 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
         }
     }
 
-    private suspend fun executeSave(statuses: Array<String>, statusStrings: Array<String>, p: String, sc: String, st: String) =
+    private suspend fun executeSave(statuses: Array<String>, statusStrings: Array<String>, p: String, sc: String, st: String): Boolean =
         withContext(Dispatchers.IO) {
             val progress = p.toIntOrNull()
             val progressVolumes = media.userProgressVolumes
@@ -161,7 +162,7 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
             val status = statuses[statusStrings.indexOf(statusText).coerceAtLeast(0)]
             val startD = media.userStartedAt
             val endD = media.userCompletedAt
-            if (ServiceWrites.saveIsolated(media, status, progress, score) != null) return@withContext
+            ServiceWrites.saveIsolated(media, status, progress, score)?.let { return@withContext it }
             val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
             val alId = media.anilistId
             if (rescueMode) {
@@ -198,5 +199,6 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                 end = endD
             )
             ServiceWrites.mirrorSave(media, status, progress, score)
+            true
         }
 }
