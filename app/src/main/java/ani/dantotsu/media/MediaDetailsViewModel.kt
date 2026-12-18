@@ -66,6 +66,21 @@ import kotlinx.serialization.json.contentOrNull
 
 class MediaDetailsViewModel : ViewModel() {
 
+    /** MangaBaka stacks that hold this title; null until loaded. */
+    val stacks = kotlinx.coroutines.flow.MutableStateFlow<List<ani.dantotsu.connections.mangabaka.MangaBakaStack>?>(null)
+    private var stacksFor: Int? = null
+
+    /** Loads the stacks holding [media] once per title, while MangaBaka is the active service. */
+    fun loadStacks(media: Media) {
+        if (media.manga == null || stacksFor == media.id) return
+        if (ani.dantotsu.connections.MediaServiceType.current() != ani.dantotsu.connections.MediaServiceType.MANGABAKA) return
+        stacksFor = media.id
+        viewModelScope.launch(Dispatchers.IO) {
+            val seriesId = ani.dantotsu.connections.mangabaka.MangaBaka.query.findMangaBakaId(media)
+            stacks.value = seriesId?.let { ani.dantotsu.connections.mangabaka.MangaBaka.stacks.forSeries(it).stacks }.orEmpty()
+        }
+    }
+
     /** Whether the signed-in user has [media] in their AniList favourites. */
     suspend fun isUserFavourite(media: Media): Boolean {
         val favType = if (media.anime != null) {

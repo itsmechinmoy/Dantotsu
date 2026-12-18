@@ -49,6 +49,9 @@ data class ServiceProfile(
     val groups: List<ProfileStatGroup>,
     val heatmap: Map<LocalDate, Int>,
     val rows: List<ProfileRow>,
+    /** MangaBaka: the user's public stacks, and the handle that lists all of them. */
+    val stacks: List<ani.dantotsu.connections.mangabaka.MangaBakaStack> = emptyList(),
+    val stacksUser: String? = null,
 )
 
 object ServiceProfiles {
@@ -264,6 +267,8 @@ object ServiceProfiles {
             groups = groups,
             heatmap = heatmap,
             rows = rows,
+            stacks = MangaBaka.stacks.forUser(username).stacks,
+            stacksUser = username,
         )
     }
 

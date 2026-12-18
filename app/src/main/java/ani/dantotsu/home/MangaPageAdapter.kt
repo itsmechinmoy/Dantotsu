@@ -17,6 +17,11 @@ import androidx.lifecycle.MutableLiveData
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
+import ani.dantotsu.connections.mangabaka.MangaBaka
+import ani.dantotsu.connections.mangabaka.MangaBakaStack
+import ani.dantotsu.media.stacks.StackRow
+import ani.dantotsu.media.stacks.StacksActivity
+import ani.dantotsu.media.stacks.openStack
 import ani.dantotsu.ui.adaptive.screenLayout
 import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
@@ -55,6 +60,24 @@ class MangaPageAdapter(
         )
     )
     private var popularVisible by mutableStateOf(false)
+
+    // MangaBaka's community stacks, shown as their own row on the manga page.
+    private val showStacks = service == MediaServiceType.MANGABAKA && !isNovel
+    private var stacks by mutableStateOf<List<MangaBakaStack>>(emptyList())
+    private var stacksRequested = false
+
+    @androidx.compose.runtime.Composable
+    private fun StacksSection() {
+        if (!showStacks) return
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (stacksRequested) return@LaunchedEffect
+            stacksRequested = true
+            stacks = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MangaBaka.stacks.browse().stacks }
+        }
+        if (stacks.isEmpty()) return
+        val context = LocalContext.current
+        StackRow(stringResource(R.string.stacks), stacks, onMore = { StacksActivity.open(context) }) { openStack(context, it) }
+    }
 
     val trendingViewPager: ViewPager2? get() = header.viewPager
 
@@ -103,6 +126,7 @@ class MangaPageAdapter(
                     }
                 }
                 HomeRowSection(trendingManga)
+                StacksSection()
                 HomeRowSection(trendingManhwa)
                 HomeRowSection(novel)
                 HomeRowSection(topRated)
@@ -152,6 +176,7 @@ class MangaPageAdapter(
                         null
                     )
                 }
+                if (showStacks) BrowsePill(stringResource(R.string.stacks)) { StacksActivity.open(context) }
             },
             popular = {
                 PopularHeader(

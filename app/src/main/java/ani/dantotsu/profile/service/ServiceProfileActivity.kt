@@ -152,6 +152,14 @@ class ServiceProfileActivity : AppCompatActivity() {
             }
             p.groups.forEach { group -> item(key = "g:${group.title}") { StatCard(group) } }
             if (p.heatmap.isNotEmpty()) item { Heatmap(p.heatmap) }
+            if (p.stacks.isNotEmpty()) item {
+                Box(Modifier.padding(top = 16.dp)) {
+                    ani.dantotsu.media.stacks.StackRow(
+                        getString(R.string.stacks), p.stacks,
+                        onMore = { ani.dantotsu.media.stacks.StacksActivity.open(this@ServiceProfileActivity, username = p.stacksUser, title = getString(R.string.stacks_by, p.name)) },
+                    ) { ani.dantotsu.media.stacks.openStack(this@ServiceProfileActivity, it, own = true) }
+                }
+            }
             p.rows.forEachIndexed { i, row ->
                 item(key = "r:$i") {
                     Box(Modifier.padding(top = 16.dp)) {

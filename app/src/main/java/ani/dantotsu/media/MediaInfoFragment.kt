@@ -29,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -625,6 +626,39 @@ class MediaInfoFragment : Fragment() {
         if (!offline) QuelSections(m)
         ReviewsSection(m)
         if (!offline) RecyclerSections(m)
+        if (!offline) StacksSection(m)
+    }
+
+    /** MangaBaka only: the stacks that hold this title, and a way to add it to one of the user's. */
+    @Composable
+    private fun StacksSection(m: Media) {
+        if (m.manga == null || ani.dantotsu.connections.MediaServiceType.current() != ani.dantotsu.connections.MediaServiceType.MANGABAKA) return
+        androidx.compose.runtime.LaunchedEffect(m.id) { model.loadStacks(m) }
+        val stacks by model.stacks.collectAsState()
+        val context = LocalContext.current
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            val list = stacks.orEmpty()
+            if (list.isNotEmpty()) {
+                ani.dantotsu.media.stacks.StackRow(stringResource(R.string.in_stacks), list, onMore = {
+                    scope.launch {
+                        val id = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            ani.dantotsu.connections.mangabaka.MangaBaka.query.findMangaBakaId(m)
+                        } ?: return@launch
+                        ani.dantotsu.media.stacks.StacksActivity.open(context, seriesId = id, title = getString(R.string.in_stacks))
+                    }
+                }) { ani.dantotsu.media.stacks.openStack(context, it) }
+            }
+            if (ani.dantotsu.connections.mangabaka.MangaBaka.token != null) {
+                Text(
+                    stringResource(R.string.add_to_stack), color = MaterialTheme.colorScheme.primary,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+                        .clickable { ani.dantotsu.media.stacks.showAddToStack(requireActivity(), lifecycleScope, m) }
+                        .padding(8.dp),
+                )
+            }
+        }
     }
 
     @Composable

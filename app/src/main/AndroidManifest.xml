@@ -274,6 +274,13 @@
             android:parentActivityName=".MainActivity"
             android:windowSoftInputMode="adjustResize|stateHidden" />
         <activity
+            android:name=".media.stacks.StacksActivity"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name=".media.stacks.StackActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
             android:name=".profile.service.ServiceProfileActivity"
             android:parentActivityName=".MainActivity" />
         <activity
