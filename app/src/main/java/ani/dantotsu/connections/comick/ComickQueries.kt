@@ -596,13 +596,18 @@ class ComickQueries {
         } ?: false
     }
 
-    /** Saves status, progress and score; [score] is out of 100, like the rest of the app. */
+    /**
+     * Saves status, progress and score; [score] is out of 100, like the rest of the app.
+     * [volumeShown] says [volume] came from an editor's volume field, where empty clears it;
+     * otherwise the saved volume goes along, since Comick replaces the whole progress object.
+     */
     suspend fun editList(
         media: Media,
         status: String?,
         progress: Int?,
         score: Int?,
         volume: Int? = null,
+        volumeShown: Boolean = false,
     ): Boolean {
         if (Comick.token == null) return false
         val hid = findComickHid(media) ?: return false
@@ -619,8 +624,9 @@ class ComickQueries {
             val body = mutableMapOf<String, Any?>("status" to comickStatus)
             if (progress != null && progress >= 0) {
                 // Comick keeps the volume with the chapter; it needs a chapter number to send one.
+                val vol = if (volumeShown) volume else volume ?: media.userProgressVolumes
                 body["progress"] = mapOf("number" to "$progress") +
-                    (volume?.takeIf { it >= 0 }?.let { mapOf("volume" to "$it") } ?: emptyMap())
+                    (vol?.takeIf { it >= 0 }?.let { mapOf("volume" to "$it") } ?: emptyMap())
             }
             // Comick takes whole numbers 1..10; null clears the score, as 0 does in the app.
             if (score != null) body["rating"] = score.takeIf { it > 0 }?.let { (it / 10.0).roundToInt().coerceIn(1, 10) }

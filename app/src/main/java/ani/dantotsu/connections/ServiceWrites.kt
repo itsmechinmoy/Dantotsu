@@ -92,7 +92,7 @@ object ServiceWrites {
         val active = isolatedFor(media) ?: return null
         val ok = when (active) {
             MediaServiceType.MANGABAKA -> MangaBaka.query.editList(media, editorStatus, progress, score, extras)
-            else -> Comick.query.editList(media, editorStatus, progress, score, extras?.volumes)
+            else -> Comick.query.editList(media, editorStatus, progress, score, extras?.volumes, volumeShown = extras != null && media.manga != null)
         }
         // "Considering" is MangaBaka's own; every other service gets Planning.
         val status = if (editorStatus == CONSIDERING) "PLANNING" else editorStatus
@@ -158,7 +158,7 @@ object ServiceWrites {
             runCatching { MangaBaka.query.editList(media, status, progress, score, extras) }
         }
         if (skip != MediaServiceType.COMICK && Comick.token != null) {
-            runCatching { Comick.query.editList(media, status, progress, score, extras?.volumes) }
+            runCatching { Comick.query.editList(media, status, progress, score, extras?.volumes, volumeShown = extras != null && media.manga != null) }
         }
     }
 
