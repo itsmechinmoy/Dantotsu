@@ -1266,7 +1266,8 @@ class AnilistSearch : ViewModel() {
                         limit = 24,
                         sortBy = mbSort,
                         type = mbFormat,
-                        includeAdult = r.isAdult
+                        includeAdult = r.isAdult,
+                        filter = r,
                     )
                 )
                 return
@@ -1518,13 +1519,18 @@ class AnilistSearch : ViewModel() {
                     Anilist.sortBy[2] -> "latest"
                     else -> "popularity_asc"
                 }
+                val mbFormat = r.format?.lowercase()?.let {
+                    if (it == "novel" || it == "light_novel") "novel" else it
+                }
                 aniMangaResult.postValue(
                     MangaBaka.query.searchSeries(
                         query = r.search,
                         page = r.page + 1,
                         limit = 24,
                         sortBy = mbSort,
-                        includeAdult = r.isAdult
+                        type = mbFormat,
+                        includeAdult = r.isAdult,
+                        filter = r,
                     )
                 )
                 return

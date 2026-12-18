@@ -146,6 +146,44 @@ class MangaBakaQueries {
         }
     }
 
+    /** MangaBaka's genre values; other names are left out, since the search rejects them. */
+    private val searchGenres = setOf(
+        "action", "adult", "adventure", "avant_garde", "award_winning", "boys_love", "comedy", "doujinshi", "drama",
+        "ecchi", "erotica", "fantasy", "gender_bender", "girls_love", "gourmet", "harem", "hentai", "historical", "horror",
+        "josei", "lolicon", "mahou_shoujo", "martial_arts", "mature", "mecha", "music", "mystery", "psychological",
+        "romance", "school_life", "sci-fi", "seinen", "shotacon", "shoujo", "shoujo_ai", "shounen", "shounen_ai",
+        "slice_of_life", "smut", "sports", "supernatural", "suspense", "thriller", "tragedy", "yaoi", "yuri",
+    )
+
+    /**
+     * The search screen's genres, tags, status and year as MangaBaka parameters. AniList genre
+     * names map to MangaBaka's ("Slice of Life" to slice_of_life, "Mahou Shoujo" to mahou_shoujo);
+     * a tag that is also a genre goes as the genre, other tags go by name. Excluded tags are left
+     * out: MangaBaka excludes tags by numeric id only.
+     */
+    private fun filterParams(r: AniMangaSearchResults): List<String> {
+        fun genre(name: String) = name.trim().lowercase().replace(' ', '_').replace("sci_fi", "sci-fi").takeIf { it in searchGenres }
+        fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
+        val out = mutableListOf<String>()
+        val tagsAsGenres = r.tags.orEmpty().mapNotNull { genre(it) }
+        (r.genres.orEmpty().mapNotNull { genre(it) } + tagsAsGenres).distinct().forEach { out += "genre=${enc(it)}" }
+        r.excludedGenres.orEmpty().mapNotNull { genre(it) }.distinct().forEach { out += "genre_not=${enc(it)}" }
+        r.tags.orEmpty().filter { genre(it) == null }.distinct().take(100).forEach { out += "tag=${enc(it)}" }
+        when (r.status) {
+            "RELEASING" -> "releasing"
+            "FINISHED" -> "completed"
+            "CANCELLED" -> "cancelled"
+            "HIATUS" -> "hiatus"
+            "NOT_YET_RELEASED" -> "upcoming"
+            else -> null
+        }?.let { out += "status=$it" }
+        (r.seasonYear ?: r.startYear)?.let {
+            out += "published_start_date_lower=$it"
+            out += "published_start_date_upper=$it"
+        }
+        return out
+    }
+
     suspend fun searchSeries(
         query: String? = null,
         page: Int = 1,
@@ -153,7 +191,8 @@ class MangaBakaQueries {
         sortBy: String = "popularity_asc",
         type: String? = null,
         status: String? = null,
-        includeAdult: Boolean = PrefManager.getVal(PrefName.AdultOnly)
+        includeAdult: Boolean = PrefManager.getVal(PrefName.AdultOnly),
+        filter: AniMangaSearchResults? = null,
     ): AniMangaSearchResults {
         val list = arrayListOf<Media>()
         var hasNext = false
@@ -163,6 +202,7 @@ class MangaBakaQueries {
                 "page=$page",
                 "sort_by=${URLEncoder.encode(sortBy, "UTF-8")}"
             )
+            if (filter != null) params.addAll(filterParams(filter))
             if (!query.isNullOrBlank()) {
                 params.add("q=${URLEncoder.encode(query, "UTF-8")}")
             }
