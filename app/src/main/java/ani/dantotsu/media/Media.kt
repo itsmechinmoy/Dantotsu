@@ -63,6 +63,11 @@ data class Media(
     var isListPrivate: Boolean = false,
     /** MangaBaka list priority: 10 low, 20 normal, 30 high; null when unknown. */
     var listPriority: Int? = null,
+    /**
+     * MangaBaka only: its own list state ("considering" and so on). [userStatus] keeps the AniList
+     * value the rest of the app reads; "considering" there is PLANNING.
+     */
+    var listState: String? = null,
     var notes: String? = null,
     var userProgress: Int? = null,
     var userProgressVolumes: Int? = null,

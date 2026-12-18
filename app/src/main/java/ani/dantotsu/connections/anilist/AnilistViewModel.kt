@@ -421,7 +421,7 @@ class AnilistHomeViewModel : ViewModel() {
                 addAll(lib["Repeating"].orEmpty())
             }
             mangaContinue.postValue(continueReading)
-            mangaPlanned.postValue(lib["Planned"] ?: arrayListOf())
+            mangaPlanned.postValue(ArrayList(lib["Planned"].orEmpty() + lib["Considering"].orEmpty()))
             val recs = MangaBaka.query.getRecommendations(limit = 15)
             recommendation.postValue(if (recs.isNotEmpty()) recs else MangaBaka.query.getPopularManga())
         } else {

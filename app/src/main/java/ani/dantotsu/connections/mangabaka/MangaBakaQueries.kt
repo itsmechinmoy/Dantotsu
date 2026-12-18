@@ -307,7 +307,8 @@ class MangaBakaQueries {
                     val label = when (rawState) {
                         "reading" -> "Reading"
                         "completed" -> "Completed"
-                        "plan_to_read", "considering" -> "Planned"
+                        "plan_to_read" -> "Planned"
+                        "considering" -> "Considering"
                         "paused" -> "Paused"
                         "dropped" -> "Dropped"
                         "rereading" -> "Repeating"
@@ -588,7 +589,9 @@ class MangaBakaQueries {
                 "COMPLETED" -> "completed"
                 "DROPPED" -> "dropped"
                 "PAUSED" -> "paused"
-                "PLANNING" -> "plan_to_read"
+                "CONSIDERING" -> "considering"
+                // A save from another service's editor keeps "considering", which only MangaBaka has.
+                "PLANNING" -> if (media.listState == "considering") "considering" else "plan_to_read"
                 "REPEATING" -> "rereading"
                 else -> "reading"
             }
@@ -730,7 +733,9 @@ class MangaBakaQueries {
 
     /** Copies a MangaBaka library entry onto [media], every field the app has a place for. */
     private fun applyLibraryEntry(media: Media, entry: JsonObject) {
-        media.userStatus = when (entry["state"]?.jsonPrimitive?.contentOrNull()) {
+        val state = entry["state"]?.jsonPrimitive?.contentOrNull()
+        media.listState = state
+        media.userStatus = when (state) {
             "completed" -> "COMPLETED"
             "plan_to_read", "considering" -> "PLANNING"
             "paused" -> "PAUSED"

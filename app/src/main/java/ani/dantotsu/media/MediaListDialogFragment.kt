@@ -72,6 +72,9 @@ import ani.dantotsu.ui.components.SheetSurface
 import ani.dantotsu.ui.theme.PoppinsFamily
 
 /** Full list editor: status, progress, volumes, score, dates, repeats, notes, privacy and custom lists. */
+/** MangaBaka's "considering" state, an editor status only MangaBaka saves. */
+private const val CONSIDERING = ServiceWrites.CONSIDERING
+
 class MediaListDialogFragment : ComposeBottomSheetFragment() {
 
     private val model: MediaDetailsViewModel by activityViewModels()
@@ -111,8 +114,14 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
 
     @Composable
     private fun Editor(media: Media) {
-        val statuses = remember { resources.getStringArray(R.array.status) }
-        val statusStrings = remember { statusLabels(resources, media) }
+        // MangaBaka also has "Considering", saved only there (as Planning everywhere else).
+        val considering = remember { ServiceWrites.isolatedService() == MediaServiceType.MANGABAKA }
+        val statuses = remember {
+            resources.getStringArray(R.array.status).let { if (considering) it + CONSIDERING else it }
+        }
+        val statusStrings = remember {
+            statusLabels(resources, media).let { if (considering) it + getString(R.string.considering).uppercase() else it }
+        }
         val total = remember { listTotal(media) }
         val volumeTotal = remember { media.manga?.totalVolumes }
         val rescue = remember { PrefManager.getVal<Boolean>(PrefName.RescueMode) }
@@ -239,7 +248,10 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         private val end: DatePickerFragment,
         removeList: Set<String>,
     ) {
-        var status by mutableStateOf(initialStatus(media, statuses, statusStrings))
+        var status by mutableStateOf(
+            if (media.listState == "considering" && CONSIDERING in statuses) statusStrings[statuses.indexOf(CONSIDERING)]
+            else initialStatus(media, statuses, statusStrings)
+        )
         var progress by mutableStateOf(media.userProgress?.toString() ?: "")
         var volumes by mutableStateOf(media.userProgressVolumes?.toString() ?: "")
         var score by mutableStateOf(initialScore(media))
@@ -453,7 +465,11 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         val rewatch = f.rewatch.toIntOrNull()
         val notes = f.notes
         val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-        media.userStatus = status
+        // "Considering" goes to MangaBaka as is; the app and the other services see Planning.
+        media.userStatus = if (status == CONSIDERING) "PLANNING" else status
+        if (media.listState != null || status == CONSIDERING) {
+            media.listState = if (status == CONSIDERING) "considering" else null
+        }
         media.userProgress = progress
         if (score != null) media.userScore = score
 

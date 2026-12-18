@@ -65,6 +65,9 @@ object ServiceWrites {
         else -> JsonPrimitive(value.toString())
     }
 
+    /** MangaBaka's "considering" list state, as an editor status. */
+    const val CONSIDERING = "CONSIDERING"
+
     /** The active service when it is Comick or MangaBaka, else null. */
     fun isolatedService(): MediaServiceType? =
         MediaServiceType.current().takeIf { it == MediaServiceType.MANGABAKA || it == MediaServiceType.COMICK }
@@ -77,13 +80,15 @@ object ServiceWrites {
      * whether the save on the active service worked. [score] is out of 100.
      */
     suspend fun saveIsolated(
-        media: Media, status: String?, progress: Int?, score: Int?, extras: ListExtras? = null,
+        media: Media, editorStatus: String?, progress: Int?, score: Int?, extras: ListExtras? = null,
     ): Boolean? {
         val active = isolatedService() ?: return null
         val ok = when (active) {
-            MediaServiceType.MANGABAKA -> MangaBaka.query.editList(media, status, progress, score, extras)
-            else -> Comick.query.editList(media, status, progress, score, extras?.volumes)
+            MediaServiceType.MANGABAKA -> MangaBaka.query.editList(media, editorStatus, progress, score, extras)
+            else -> Comick.query.editList(media, editorStatus, progress, score, extras?.volumes)
         }
+        // "Considering" is MangaBaka's own; every other service gets Planning.
+        val status = if (editorStatus == CONSIDERING) "PLANNING" else editorStatus
         alId(media)?.let { id ->
             runCatching {
                 Anilist.mutation.editList(
