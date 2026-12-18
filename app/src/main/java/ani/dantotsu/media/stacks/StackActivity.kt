@@ -194,6 +194,8 @@ class StackActivity : AppCompatActivity() {
     @Composable
     private fun Header(d: MangaBakaStackDetail, status: MangaBakaStackStatus?) {
         val s = d.stack
+        // The user's own stack, wherever it was opened from (a profile, browse, a series page).
+        val mine = own || (MangaBaka.token != null && s.ownerUsername != null && s.ownerUsername.equals(MangaBaka.username, ignoreCase = true))
         Column(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CoverFan(s.covers, coverWidth = 72.dp)
@@ -214,7 +216,7 @@ class StackActivity : AppCompatActivity() {
                 Text(it, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, modifier = Modifier.padding(top = 12.dp))
             }
             FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (status != null && !own) {
+                if (status != null && !mine) {
                     FilterChip(status.voted, { toggle(status.copy(voted = !status.voted)) { MangaBaka.stacks.setVoted(s.id, !status.voted) } },
                         label = { Text(getString(R.string.vote)) })
                     FilterChip(status.saved, { toggle(status.copy(saved = !status.saved)) { MangaBaka.stacks.setSaved(s.id, !status.saved) } },
@@ -222,7 +224,7 @@ class StackActivity : AppCompatActivity() {
                     FilterChip(status.followed, { toggle(status.copy(followed = !status.followed)) { MangaBaka.stacks.setFollowed(s.id, !status.followed) } },
                         label = { Text(getString(R.string.follow)) })
                 }
-                if (own) {
+                if (mine) {
                     FilterChip(false, { beginEdit() }, label = { Text(getString(R.string.edit)) })
                     FilterChip(false, { pickVisibility(s.visibility) }, label = { Text(getString(R.string.stack_visibility)) })
                     FilterChip(false, { confirmDelete(s.title) }, label = { Text(getString(R.string.delete)) })
