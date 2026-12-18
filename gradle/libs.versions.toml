@@ -49,7 +49,7 @@ firebase-crashlytics = { module = "com.google.firebase:firebase-crashlytics" }
 # AndroidX Core
 androidx-core = "androidx.core:core-ktx:1.20.0"
 androidx-appcompat = "androidx.appcompat:appcompat:1.8.0"
-androidx-activity = "androidx.activity:activity-ktx:1.13.0"
+androidx-activity = "androidx.activity:activity-ktx:1.13.1"
 androidx-fragment = "androidx.fragment:fragment-ktx:1.9.2"
 androidx-browser = "androidx.browser:browser:1.10.0"
 androidx-swipe = "androidx.swiperefreshlayout:swiperefreshlayout:1.2.0"
