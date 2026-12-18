@@ -1305,10 +1305,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         if (!::binding.isInitialized) return
         if (binding.bigScreen) headerOpen = i == 0
         if (compactPlayerActive) {
-            binding.mediaCover.isVisible = false
-            binding.mediaBanner.isVisible = false
-            binding.mediaBannerNoKen.isVisible = false
-            binding.mediaTrailerControls.isVisible = false
+            hideHeaderForCompactPlayer()
             return
         }
         if (mMaxScrollSize == 0) mMaxScrollSize = appBar.totalScrollRange
@@ -1320,35 +1317,42 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         }
         val animSpeed: Float = PrefManager.getVal(PrefName.AnimationSpeed)
         val duration = (200 * animSpeed).toLong()
-        if (percentage >= percent && !isCollapsed) {
-            isCollapsed = true
-            showTrailerOverlayInterface()
-            ObjectAnimator.ofFloat(binding.mediaTitle, "translationX", 0f).setDuration(duration)
-                .start()
-            ObjectAnimator.ofFloat(binding.mediaAccessContainer, "translationX", screenWidth)
-                .setDuration(duration).start()
-            ObjectAnimator.ofFloat(binding.mediaCover, "translationX", screenWidth)
-                .setDuration(duration).start()
-            ObjectAnimator.ofFloat(binding.mediaCollapseContainer, "translationX", screenWidth)
-                .setDuration(duration).start()
-            binding.mediaBanner.pause()
+        if (percentage >= percent && !isCollapsed) collapseHeader(duration)
+        if (percentage <= percent && isCollapsed) expandHeader(duration)
+        updateScrolledToTop(percentage)
+    }
+
+    private fun hideHeaderForCompactPlayer() {
+        binding.mediaCover.isVisible = false
+        binding.mediaBanner.isVisible = false
+        binding.mediaBannerNoKen.isVisible = false
+        binding.mediaTrailerControls.isVisible = false
+    }
+
+    private fun collapseHeader(duration: Long) {
+        isCollapsed = true
+        showTrailerOverlayInterface()
+        slideHeader(titleX = 0f, contentX = screenWidth, duration = duration)
+        binding.mediaBanner.pause()
+    }
+
+    private fun expandHeader(duration: Long) {
+        isCollapsed = false
+        setInterfaceTimeout()
+        slideHeader(titleX = -screenWidth, contentX = 0f, duration = duration)
+        if (PrefManager.getVal(PrefName.BannerAnimations)) binding.mediaBanner.resume()
+    }
+
+    /** Slides the collapsed title to [titleX] and the cover, access and collapse rows to [contentX]. */
+    private fun slideHeader(titleX: Float, contentX: Float, duration: Long) {
+        ObjectAnimator.ofFloat(binding.mediaTitle, "translationX", titleX).setDuration(duration).start()
+        listOf(binding.mediaAccessContainer, binding.mediaCover, binding.mediaCollapseContainer).forEach {
+            ObjectAnimator.ofFloat(it, "translationX", contentX).setDuration(duration).start()
         }
-        if (percentage <= percent && isCollapsed) {
-            isCollapsed = false
-            setInterfaceTimeout()
-            ObjectAnimator.ofFloat(binding.mediaTitle, "translationX", -screenWidth)
-                .setDuration(duration).start()
-            ObjectAnimator.ofFloat(binding.mediaAccessContainer, "translationX", 0f)
-                .setDuration(duration).start()
-            ObjectAnimator.ofFloat(binding.mediaCover, "translationX", 0f).setDuration(duration)
-                .start()
-            ObjectAnimator.ofFloat(binding.mediaCollapseContainer, "translationX", 0f)
-                .setDuration(duration).start()
-            if (PrefManager.getVal(PrefName.BannerAnimations)) binding.mediaBanner.resume()
-        }
-        if (percentage == 1 && model.scrolledToTop.value != false) model.scrolledToTop.postValue(
-            false
-        )
+    }
+
+    private fun updateScrolledToTop(percentage: Int) {
+        if (percentage == 1 && model.scrolledToTop.value != false) model.scrolledToTop.postValue(false)
         if (percentage == 0 && model.scrolledToTop.value != true) model.scrolledToTop.postValue(true)
     }
 
