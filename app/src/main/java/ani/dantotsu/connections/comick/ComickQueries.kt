@@ -422,7 +422,8 @@ class ComickQueries {
         media: Media,
         status: String?,
         progress: Int?,
-        score: Int?
+        score: Int?,
+        volume: Int? = null,
     ): Boolean {
         if (Comick.token == null) return false
         val hid = findComickHid(media) ?: return false
@@ -436,20 +437,21 @@ class ComickQueries {
                 "PLANNING" -> 5
                 else -> 1
             }
-            val body = mutableMapOf<String, Any>("status" to comickStatus)
+            val body = mutableMapOf<String, Any?>("status" to comickStatus)
             if (progress != null && progress >= 0) {
-                body["progress"] = mapOf("number" to "$progress")
+                // Comick keeps the volume with the chapter; it needs a chapter number to send one.
+                body["progress"] = mapOf("number" to "$progress") +
+                    (volume?.takeIf { it >= 0 }?.let { mapOf("volume" to "$it") } ?: emptyMap())
             }
-            if (score != null && score > 0) {
-                // Comick takes whole numbers 1..10 only.
-                body["rating"] = (score / 10.0).roundToInt().coerceIn(1, 10)
-            }
+            // Comick takes whole numbers 1..10; null clears the score, as 0 does in the app.
+            if (score != null) body["rating"] = score.takeIf { it > 0 }?.let { (it / 10.0).roundToInt().coerceIn(1, 10) }
             writeLibraryEntry(hid, body)
         } ?: false
     }
 
     /** PATCH for an entry already followed; PUT adds it (status is required then). */
-    private suspend fun writeLibraryEntry(hid: String, body: Map<String, Any>): Boolean {
+    private suspend fun writeLibraryEntry(hid: String, fields: Map<String, Any?>): Boolean {
+        val body = ani.dantotsu.connections.ServiceWrites.jsonBody(fields)
         val path = "${Comick.resource}/me/library/$hid"
         suspend fun send(put: Boolean): NiceResponse {
             val headers = getAuthHeaders() + ("Content-Type" to "application/json")

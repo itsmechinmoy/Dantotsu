@@ -6,6 +6,11 @@ import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.media.Media
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * Where list writes go.
@@ -22,8 +27,9 @@ import ani.dantotsu.media.Media
 object ServiceWrites {
 
     /**
-     * List fields beyond status, progress and score, from the full list editor. MangaBaka saves
-     * them; Comick has no place for them.
+     * List fields beyond status, progress and score, from the full list editor. A null field was
+     * not shown in the editor and is left as it is everywhere; an empty one was cleared there.
+     * MangaBaka saves all of them, Comick only the volume.
      */
     data class ListExtras(
         val volumes: Int? = null,
@@ -33,6 +39,22 @@ object ServiceWrites {
         val start: FuzzyDate? = null,
         val end: FuzzyDate? = null,
     )
+
+    /**
+     * A request body as a JSON string. NiceHttp drops null values when it encodes a map itself, and
+     * a null is how MangaBaka and Comick clear a field, so their writes send this string instead.
+     */
+    fun jsonBody(fields: Map<String, Any?>): String = toJson(fields).toString()
+
+    private fun toJson(value: Any?): JsonElement = when (value) {
+        null -> JsonNull
+        is JsonElement -> value
+        is Number -> JsonPrimitive(value)
+        is Boolean -> JsonPrimitive(value)
+        is Map<*, *> -> JsonObject(value.entries.associate { (k, v) -> k.toString() to toJson(v) })
+        is Iterable<*> -> JsonArray(value.map { toJson(it) })
+        else -> JsonPrimitive(value.toString())
+    }
 
     /** The active service when it is Comick or MangaBaka, else null. */
     fun isolatedService(): MediaServiceType? =
@@ -51,7 +73,7 @@ object ServiceWrites {
         val active = isolatedService() ?: return null
         val ok = when (active) {
             MediaServiceType.MANGABAKA -> MangaBaka.query.editList(media, status, progress, score, extras)
-            else -> Comick.query.editList(media, status, progress, score)
+            else -> Comick.query.editList(media, status, progress, score, extras?.volumes)
         }
         alId(media)?.let { id ->
             runCatching {
@@ -113,7 +135,7 @@ object ServiceWrites {
             runCatching { MangaBaka.query.editList(media, status, progress, score, extras) }
         }
         if (skip != MediaServiceType.COMICK && Comick.token != null) {
-            runCatching { Comick.query.editList(media, status, progress, score) }
+            runCatching { Comick.query.editList(media, status, progress, score, extras?.volumes) }
         }
     }
 

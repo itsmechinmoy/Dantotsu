@@ -17,7 +17,6 @@ import ani.dantotsu.util.Logger
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -481,7 +480,12 @@ class MangaBakaQueries {
         val seriesId = findMangaBakaId(media) ?: return false
 
         return tryWithSuspend(false) {
-            val state = if (media.userStatus == "COMPLETED") "completed" else "reading"
+            // Like AniList: progress moves an entry to reading, except a reread or a finished one.
+            val state = when (media.userStatus) {
+                "COMPLETED" -> "completed"
+                "REPEATING" -> "rereading"
+                else -> "reading"
+            }
             val body = mapOf(
                 "state" to state,
                 "progress_chapter" to progress
@@ -513,19 +517,16 @@ class MangaBakaQueries {
             if (progress != null && progress >= 0) {
                 body["progress_chapter"] = progress
             }
-            if (score != null && score > 0) {
-                // The app scores out of 100, which is MangaBaka's own scale.
-                body["rating"] = score.coerceIn(1, 100)
-            }
+            // The app scores out of 100, which is MangaBaka's own scale; 0 clears the score.
+            if (score != null) body["rating"] = score.takeIf { it > 0 }?.coerceAtMost(100)
             if (extras != null) {
-                extras.volumes?.takeIf { it >= 0 }?.let { body["progress_volume"] = it }
-                extras.rereads?.takeIf { it >= 0 }?.let { body["number_of_rereads"] = it.coerceAtMost(1000) }
-                extras.notes?.let { body["note"] = it }
+                // An editor field left empty was cleared there, so it goes out as null.
+                body["progress_volume"] = extras.volumes?.takeIf { it >= 0 }
+                body["number_of_rereads"] = extras.rereads?.takeIf { it >= 0 }?.coerceAtMost(1000)
+                body["note"] = extras.notes?.takeIf { it.isNotBlank() }
                 extras.isPrivate?.let { body["is_private"] = it }
-                // The full editor always shows both dates, so an empty one was cleared there:
-                // send null, which MangaBaka takes as "no date". Only it passes extras.
-                body["start_date"] = formatDate(extras.start)
-                body["finish_date"] = formatDate(extras.end)
+                if (extras.start != null) body["start_date"] = formatDate(extras.start)
+                if (extras.end != null) body["finish_date"] = formatDate(extras.end)
             }
             writeLibraryEntry(seriesId, body)
         } ?: false
@@ -536,30 +537,22 @@ class MangaBakaQueries {
      * (a cleared date) instead of being dropped.
      */
     private suspend fun writeLibraryEntry(seriesId: Long, fields: Map<String, Any?>): Boolean {
-        val body = JsonObject(fields.mapValues { (_, v) ->
-            when (v) {
-                null -> JsonNull
-                is Number -> JsonPrimitive(v)
-                is Boolean -> JsonPrimitive(v)
-                else -> JsonPrimitive(v.toString())
-            }
-        }).toString()
+        val body = ServiceWrites.jsonBody(fields)
         var headers = getAuthHeaders() + ("Content-Type" to "application/json")
         if (headers.size <= 1) return false
 
         val path = "${MangaBaka.apiHost}/my/library/$seriesId"
         return try {
-            var putRes = client.put(path, headers = headers, json = body)
-            if (putRes.code == 401 && MangaBaka.refreshToken() != null) {
+            // PATCH is the write MangaBaka promises leaves unsent fields alone; a missing entry
+            // (404) is created with POST. Other errors are not retried as a create.
+            var res = client.patch(path, headers = headers, json = body)
+            if (res.code == 401 && MangaBaka.refreshToken() != null) {
                 headers = getAuthHeaders() + ("Content-Type" to "application/json")
-                putRes = client.put(path, headers = headers, json = body)
+                res = client.patch(path, headers = headers, json = body)
             }
-            if (putRes.code in 200..299) {
-                true
-            } else {
-                val postRes = client.post(path, headers = headers, json = body)
-                postRes.code in 200..299
-            }
+            if (res.code == 404) res = client.post(path, headers = headers, json = body)
+            if (res.code !in 200..299) Logger.log("MangaBaka write failed: ${res.code}")
+            res.code in 200..299
         } catch (e: Exception) {
             Logger.log("MangaBaka write error: ${e.message}")
             false
