@@ -124,7 +124,11 @@ object ServiceWrites {
             MediaServiceType.MANGABAKA -> MangaBaka.query.updateProgress(media, progress)
             else -> Comick.query.updateProgress(media, progress)
         }
-        val status = if (media.userStatus == "REPEATING") "REPEATING" else "CURRENT"
+        // As on MangaBaka and Comick: progress keeps a reread or a finished entry as it is.
+        val status = when (media.userStatus) {
+            "REPEATING", "COMPLETED" -> media.userStatus!!
+            else -> "CURRENT"
+        }
         alId(media)?.let { id -> runCatching { Anilist.mutation.editList(id, progress, status = status) } }
         runCatching { MAL.query.editList(media.idMAL, media.anime != null, progress, null, status) }
         mirrorProgress(media, progress, skip = active)
