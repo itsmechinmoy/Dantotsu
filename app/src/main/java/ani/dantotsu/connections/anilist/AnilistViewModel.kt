@@ -451,7 +451,7 @@ class AnilistHomeViewModel : ViewModel() {
             listImages.postValue(
                 arrayListOf(allAnime.mapNotNull { it.cover }.randomOrNull(), allEntries.mapNotNull { it.cover }.randomOrNull())
             )
-            animeContinue.postValue(animeLib["Reading"] ?: arrayListOf())
+            animeContinue.postValue(animeLib["Watching"] ?: arrayListOf())
             animePlanned.postValue(animeLib["Planned"] ?: arrayListOf())
             mangaContinue.postValue(lib["Reading"] ?: arrayListOf())
             mangaPlanned.postValue(lib["Planned"] ?: arrayListOf())

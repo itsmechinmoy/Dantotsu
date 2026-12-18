@@ -403,7 +403,7 @@ class ComickQueries {
                     val entry = elem as? JsonObject ?: continue
                     val hid = entry.str("hid") ?: continue
                     val media = mapLibraryEntry(entry, hid, mediaType)
-                    result.getOrPut(listLabel(entry["status"]?.jsonPrimitive?.intOrNull)) { arrayListOf() }
+                    result.getOrPut(listLabel(entry["status"]?.jsonPrimitive?.intOrNull, mediaType)) { arrayListOf() }
                         .add(media)
                 }
                 cursor = root.str("next_cursor")
@@ -413,12 +413,12 @@ class ComickQueries {
         return result
     }
 
-    private fun listLabel(status: Int?): String = when (status) {
+    private fun listLabel(status: Int?, mediaType: String): String = when (status) {
         2 -> "Completed"
         3 -> "Paused"
         4 -> "Dropped"
         5 -> "Planned"
-        else -> "Reading"
+        else -> if (mediaType == ANIME) "Watching" else "Reading"
     }
 
     private fun userStatusFor(status: Int?): String = when (status) {
