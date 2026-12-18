@@ -772,6 +772,9 @@ class MangaBakaQueries {
         media.notes = entry["note"]?.jsonPrimitive?.contentOrNull()
         media.isListPrivate = entry["is_private"]?.jsonPrimitive?.booleanOrNull == true
         media.listPriority = entry["priority"]?.jsonPrimitive?.intOrNull
+        // When the entry last changed, for the list's "last updated" sort.
+        media.userUpdatedAt = entry["updated_at"]?.jsonPrimitive?.contentOrNull()
+            ?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
         media.userStartedAt = parseDate(entry["start_date"]?.jsonPrimitive?.contentOrNull())
         media.userCompletedAt = parseDate(entry["finish_date"]?.jsonPrimitive?.contentOrNull())
     }

@@ -441,6 +441,9 @@ class ComickQueries {
         media.userStatus = userStatusFor(status)
         val progressObj = entry["progress"] as? JsonObject
         media.userProgress = progressObj?.str("number")?.toFloatOrNull()?.roundToInt()
+        media.userProgressVolumes = progressObj?.str("volume")?.toFloatOrNull()?.roundToInt()
+        // When the entry last changed, for the list's "last updated" sort.
+        media.userUpdatedAt = parseInstant(entry.str("updated_at") ?: entry.str("progressed_at") ?: entry.str("followed_at"))
         media.userScore = entry["rating"]?.jsonPrimitive?.doubleOrNull?.let { (it * 10.0).roundToInt() } ?: 0
         media.cameFromContinue = media.userStatus == "CURRENT"
     }
