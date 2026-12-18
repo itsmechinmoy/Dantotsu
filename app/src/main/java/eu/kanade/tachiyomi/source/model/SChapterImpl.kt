@@ -3,6 +3,8 @@
 package eu.kanade.tachiyomi.source.model
 
 import kotlinx.serialization.json.JsonObject
+import java.io.ObjectInputStream
+import java.io.ObjectOutputStream
 
 class SChapterImpl : SChapter {
 
@@ -49,4 +51,14 @@ class SChapterImpl : SChapter {
         set(value) {
             _memo = value
         }
+
+    private fun writeObject(out: ObjectOutputStream) {
+        out.defaultWriteObject()
+        out.writeMemo(_memo)
+    }
+
+    private fun readObject(input: ObjectInputStream) {
+        input.defaultReadObject()
+        _memo = input.readMemo() ?: JsonObject(emptyMap())
+    }
 }
