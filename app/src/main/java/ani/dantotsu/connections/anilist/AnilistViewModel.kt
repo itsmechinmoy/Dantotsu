@@ -568,7 +568,8 @@ class AnilistAnimeViewModel : ViewModel() {
                 query = searchVal,
                 sort = if (sort == Anilist.sortBy[0]) "rating" else "follow",
             )
-            animePopular.postValue(res.apply { this.onList = onList })
+            // Kept so later pages ask for the same order.
+            animePopular.postValue(res.apply { this.onList = onList; this.sort = sort })
             return
         }
         if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
@@ -606,7 +607,10 @@ class AnilistAnimeViewModel : ViewModel() {
     suspend fun loadNextPage(r: AniMangaSearchResults) {
         if (MediaServiceType.current() == MediaServiceType.COMICK) {
             animePopular.postValue(
-                Comick.query.searchAnime(query = r.search, page = r.page + 1).apply { onList = r.onList }
+                Comick.query.searchAnime(
+                    query = r.search, page = r.page + 1,
+                    sort = if (r.sort == Anilist.sortBy[0]) "rating" else "follow",
+                ).apply { onList = r.onList; sort = r.sort }
             )
             return
         }
