@@ -156,7 +156,7 @@ class HomeFragment : Fragment() {
 
     private fun bindUserStats() {
         val service = MediaServiceType.current()
-        ui.showEpisodes = service == MediaServiceType.ANILIST || service == MediaServiceType.MAL
+        ui.showEpisodes = service != MediaServiceType.MANGABAKA
         when (service) {
             MediaServiceType.ANILIST -> {
                 ui.episodes = Anilist.episodesWatched.toString()
@@ -167,7 +167,10 @@ class HomeFragment : Fragment() {
                 ui.chapters = MAL.chaptersRead?.toString() ?: "—"
             }
             MediaServiceType.MANGABAKA -> ui.chapters = MangaBaka.chaptersRead?.toString() ?: "—"
-            MediaServiceType.COMICK -> ui.chapters = Comick.chaptersRead?.toString() ?: "—"
+            MediaServiceType.COMICK -> {
+                ui.episodes = Comick.episodesWatched?.toString() ?: "—"
+                ui.chapters = Comick.chaptersRead?.toString() ?: "—"
+            }
         }
         updateNotificationDot()
     }
@@ -201,7 +204,7 @@ class HomeFragment : Fragment() {
         }
         val isMangaBaka = service == MediaServiceType.MANGABAKA
         ui.animeListLabel = if (isMangaBaka) R.string.novel_list else R.string.anime_list
-        ui.animeListVisible = service != MediaServiceType.COMICK
+        ui.animeListVisible = true
         ui.onAnimeList = {
             ContextCompat.startActivity(
                 requireActivity(), Intent(requireActivity(), ListActivity::class.java)

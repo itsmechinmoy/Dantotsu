@@ -1647,7 +1647,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         if (isStandaloneMode || !isOnline(this)) return
         lifecycleScope.launch(Dispatchers.IO) {
             try {
-                if (media.idIMDB == null) media.idIMDB = IdMappers.getImdbId(media.id)
+                if (media.idIMDB == null) media.idIMDB = media.anilistId?.let { IdMappers.getImdbId(it) } ?: media.idMAL?.let { IdMappers.getImdbIdFromMal(it) }
                 val selectedEpisodeStr = currentEpisodeNumber
                 val epObj = if (this@MpvPlayerActivity::episode.isInitialized) episode else media.anime?.episodes?.getEpisode(selectedEpisodeStr)
                 val episodeNum = MediaNameAdapter.findEpisodeNumber(epObj?.number ?: selectedEpisodeStr)?.toInt()

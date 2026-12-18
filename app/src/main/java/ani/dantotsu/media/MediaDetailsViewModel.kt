@@ -66,6 +66,25 @@ import kotlinx.serialization.json.contentOrNull
 
 class MediaDetailsViewModel : ViewModel() {
 
+    /** MangaBaka stacks that hold this title; null until loaded. */
+    val stacks = kotlinx.coroutines.flow.MutableStateFlow<List<ani.dantotsu.connections.mangabaka.MangaBakaStack>?>(null)
+    private var stacksFor: Int? = null
+
+    /** MangaBaka news about this title and its series id; null until loaded. */
+    val news = kotlinx.coroutines.flow.MutableStateFlow<Pair<Long, List<ani.dantotsu.connections.mangabaka.MangaBakaNews>>?>(null)
+
+    /** Loads the stacks holding [media] once per title, while MangaBaka is the active service. */
+    fun loadStacks(media: Media) {
+        if (media.manga == null || stacksFor == media.id) return
+        if (ani.dantotsu.connections.MediaServiceType.current() != ani.dantotsu.connections.MediaServiceType.MANGABAKA) return
+        stacksFor = media.id
+        viewModelScope.launch(Dispatchers.IO) {
+            val seriesId = ani.dantotsu.connections.mangabaka.MangaBaka.query.findMangaBakaId(media)
+            stacks.value = seriesId?.let { ani.dantotsu.connections.mangabaka.MangaBaka.stacks.forSeries(it).stacks }.orEmpty()
+            news.value = seriesId?.let { it to ani.dantotsu.connections.mangabaka.MangaBaka.feeds.newsFor(it) }
+        }
+    }
+
     /** Whether the signed-in user has [media] in their AniList favourites. */
     suspend fun isUserFavourite(media: Media): Boolean {
         val favType = if (media.anime != null) {
@@ -120,31 +139,34 @@ class MediaDetailsViewModel : ViewModel() {
 
     private val media: MutableLiveData<Media> = MutableLiveData<Media>(null)
     fun getMedia(): LiveData<Media> = media
+    /**
+     * Comick and MangaBaka titles used to carry their AniList id (or, unmapped on Comick, a hash of
+     * the Comick id). Copies what the app saved under that old id (chosen source, positions, read
+     * markers...) to the title's own id, so switching ids loses nothing.
+     */
+    private fun carryOverLocalData(media: Media) {
+        if (media.origin != MediaServiceType.COMICK.id && media.origin != MediaServiceType.MANGABAKA.id) return
+        media.idAnilist?.let { PrefManager.copyMediaKeys(it, media.id) }
+        if (media.origin == MediaServiceType.COMICK.id) {
+            PrefManager.getNullableCustomVal(ani.dantotsu.connections.comick.ComickQueries.hidKey(media.id), null, String::class.java)
+                ?.let { PrefManager.copyMediaKeys(ani.dantotsu.connections.comick.ComickQueries.legacyIdFor(it), media.id) }
+        }
+    }
+
     fun loadMedia(m: Media) {
         if (!loading) {
             loading = true
-            val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-            val activeService = MediaServiceType.current()
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-                if (m.id == 0 && m.format?.startsWith("LOCAL") == true) {
-                    loadLocalMedia(m)
-                } else if (m.anime == null && activeService == MediaServiceType.MANGABAKA) {
-                    media.postValue(MangaBaka.query.mediaDetails(m))
-                } else if (m.anime == null && activeService == MediaServiceType.COMICK) {
-                    media.postValue(Comick.query.mediaDetails(m))
-                } else if (m.id <= 0) {
-                    m.folderName = m.folderName ?: m.name
-                    if (rescueMode && m.idMAL != null) {
-                        loadRescueMedia(m)
-                    } else {
-                        media.postValue(m)
+                val service = detailsService(m)
+                when {
+                    m.id == 0 && m.format?.startsWith("LOCAL") == true -> loadLocalMedia(m)
+                    service != null -> {
+                        val details = if (service == MediaServiceType.MANGABAKA) MangaBaka.query.mediaDetails(m)
+                        else Comick.query.mediaDetails(m)
+                        carryOverLocalData(details)
+                        media.postValue(details)
                     }
-                } else if (rescueMode && m.idMAL != null) {
-                    loadRescueMedia(m)
-                } else if (rescueMode) {
-                    media.postValue(m)
-                } else {
-                    media.postValue(Anilist.query.mediaDetails(m))
+                    else -> loadAnilistOrRescue(m)
                 }
                 loading = false
             }
@@ -152,6 +174,34 @@ class MediaDetailsViewModel : ViewModel() {
 
         viewModelScope.launch(Dispatchers.IO) {
             resolveImdbId(m)
+        }
+    }
+
+    /**
+     * MangaBaka or Comick when the title is theirs, or is an AniList title opened while that
+     * service is active (MangaBaka only for manga); null for AniList and MAL.
+     */
+    private fun detailsService(m: Media): MediaServiceType? {
+        val active = MediaServiceType.current()
+        return when {
+            m.origin == MediaServiceType.MANGABAKA.id -> MediaServiceType.MANGABAKA
+            m.origin == null && m.anime == null && active == MediaServiceType.MANGABAKA -> MediaServiceType.MANGABAKA
+            m.origin == MediaServiceType.COMICK.id -> MediaServiceType.COMICK
+            m.origin == null && active == MediaServiceType.COMICK -> MediaServiceType.COMICK
+            else -> null
+        }
+    }
+
+    /** AniList details, or MAL's for a MAL title and in rescue mode; a title without an id is shown as it is. */
+    private suspend fun loadAnilistOrRescue(m: Media) {
+        val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
+        if (m.id <= 0) m.folderName = m.folderName ?: m.name
+        when {
+            // A MAL title's id is its MAL id, which AniList would read as another title, so its
+            // details come from MAL (and Jikan), as in rescue mode.
+            (rescueMode || m.origin == MediaServiceType.MAL.id) && m.idMAL != null -> loadRescueMedia(m)
+            rescueMode || m.id <= 0 -> media.postValue(m)
+            else -> media.postValue(Anilist.query.mediaDetails(m))
         }
     }
 
@@ -255,11 +305,8 @@ class MediaDetailsViewModel : ViewModel() {
     private suspend fun resolveImdbId(m: Media) {
         try {
             if (m.idIMDB == null) {
-                m.idIMDB = if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
-                    m.idMAL?.let { ani.dantotsu.others.IdMappers.getImdbIdFromMal(it) }
-                } else {
-                    ani.dantotsu.others.IdMappers.getImdbId(m.id)
-                }
+                m.idIMDB = m.anilistId?.let { ani.dantotsu.others.IdMappers.getImdbId(it) }
+                    ?: m.idMAL?.let { ani.dantotsu.others.IdMappers.getImdbIdFromMal(it) }
             }
         } catch (e: Exception) {
             ani.dantotsu.util.Logger.log(e)
@@ -397,6 +444,7 @@ class MediaDetailsViewModel : ViewModel() {
                 Media(
                     id = it.malId,
                     idMAL = it.malId,
+                    origin = "mal",
                     name = it.title,
                     nameRomaji = it.title ?: "",
                     userPreferredName = it.title ?: "",
@@ -691,11 +739,8 @@ class MediaDetailsViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 if (m.idIMDB == null) {
-                    m.idIMDB = if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
-                        m.idMAL?.let { ani.dantotsu.others.IdMappers.getImdbIdFromMal(it) }
-                    } else {
-                        ani.dantotsu.others.IdMappers.getImdbId(m.id)
-                    }
+                    m.idIMDB = m.anilistId?.let { ani.dantotsu.others.IdMappers.getImdbId(it) }
+                        ?: m.idMAL?.let { ani.dantotsu.others.IdMappers.getImdbIdFromMal(it) }
                 }
             } catch (e: Exception) {
                 ani.dantotsu.util.Logger.log(e)
@@ -724,12 +769,13 @@ class MediaDetailsViewModel : ViewModel() {
     suspend fun loadAnifyEpisodes(s: Media, force: Boolean = false) {
         tryWithSuspend {
             if (anifyEpisodes.value == null || force) {
-                val anilistId = s.id.takeIf { it != 0 }
+                // The title's AniList id only: a MAL or Comick title's own id would name another show.
+                val anilistId = s.anilistId
                 val malId = s.idMAL
                 var episodes = Anify.fetchAndParseMetadata(anilistId = anilistId, malId = malId)
                 if (episodes.isEmpty()) {
                     val tmdbId = s.idTMDB?.toIntOrNull()
-                        ?: runCatching { IdMappers.getIds(s.id)?.tmdbId }.getOrNull()
+                        ?: anilistId?.let { runCatching { IdMappers.getIds(it)?.tmdbId }.getOrNull() }
                     if (tmdbId != null && tmdbId > 0) {
                         val tmdbEpisodes = TmdbService.getEpisodeDetails(tmdbId)
                         if (!tmdbEpisodes.isNullOrEmpty()) {
@@ -754,7 +800,7 @@ class MediaDetailsViewModel : ViewModel() {
     suspend fun loadFillerEpisodes(s: Media, force: Boolean = false) {
         tryWithSuspend {
             if (fillerEpisodes.value.isNullOrEmpty() || force) {
-                val malId = s.idMAL ?: IdMappers.getMalId(s.id) ?: return@tryWithSuspend
+                val malId = s.idMAL ?: s.anilistId?.let { IdMappers.getMalId(it) } ?: return@tryWithSuspend
                 val result = Jikan.getEpisodes(malId) { partial ->
                     if (partial.isNotEmpty()) fillerEpisodes.postValue(partial)
                 }
@@ -1429,7 +1475,7 @@ class MediaDetailsViewModel : ViewModel() {
         media: Media,
         headers: Map<String, String>
     ): String? {
-        val malId = media.idMAL ?: ani.dantotsu.others.IdMappers.getMalId(media.id)
+        val malId = media.idMAL ?: media.anilistId?.let { ani.dantotsu.others.IdMappers.getMalId(it) }
         if (media.idMAL == null && malId != null) {
             media.idMAL = malId
         }
@@ -1591,12 +1637,13 @@ class MediaDetailsViewModel : ViewModel() {
 
     private suspend fun resolveAnimeMalId(media: Media): Int? {
         var malId = media.idMAL
-        if (malId == null || malId == 0) {
-            malId = ani.dantotsu.others.IdMappers.getMalId(media.id)
+        val alId = media.anilistId
+        if ((malId == null || malId == 0) && alId != null) {
+            malId = ani.dantotsu.others.IdMappers.getMalId(alId)
         }
-        if (malId == null || malId == 0) {
+        if ((malId == null || malId == 0) && alId != null) {
             malId = runCatching {
-                Anilist.query.getMedia(media.id)?.idMAL
+                Anilist.query.getMedia(alId)?.idMAL
             }.getOrNull()
             if (malId != null && malId != 0) {
                 media.idMAL = malId

@@ -16,7 +16,8 @@ class UrlMedia : Activity() {
             val extras = intent?.extras
             val mediaId = extras?.getInt("mediaId", 0)?.takeIf { it != 0 }
                 ?: extras?.getInt("media", 0)?.takeIf { it != 0 }
-            if (mediaId != null && mediaId > 0) {
+            // A negative id is a Comick or MangaBaka title's own (from its notifications).
+            if (mediaId != null) {
                 val mediaType = extras?.getString("mediaType") ?: "ANIME"
                 val isMAL = extras?.getBoolean("mal", false) ?: false
                 val continueMedia = extras?.getBoolean("continue", true) ?: true

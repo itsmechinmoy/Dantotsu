@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.connections.MediaServiceType
 import androidx.compose.runtime.key
 import androidx.compose.runtime.neverEqualPolicy
 import ani.dantotsu.ui.theme.PoppinsFamily
@@ -14,6 +15,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import ani.dantotsu.openLinkInBrowser
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -512,8 +515,9 @@ class MediaInfoFragment : Fragment() {
             m.anime?.let { InfoRow(stringResource(R.string.season), "${it.season ?: "??"} ${it.seasonYear ?: "??"}") }
             InfoRow(stringResource(R.string.start_date), m.startDate?.toString() ?: "??")
             InfoRow(stringResource(R.string.end_date), m.endDate?.toString() ?: "??")
-            InfoRow(stringResource(R.string.popularity), m.popularity.toString())
-            InfoRow(stringResource(R.string.favourites), m.favourites.toString())
+            // Services without these counts (MangaBaka, Comick) would show "null".
+            m.popularity?.let { InfoRow(stringResource(R.string.popularity), it.toString()) }
+            m.favourites?.let { InfoRow(stringResource(R.string.favourites), it.toString()) }
             NameRows(m)
         }
         LateDetail(stringResource(R.string.next_chapter_prediction), prediction.value)
@@ -541,8 +545,14 @@ class MediaInfoFragment : Fragment() {
             })
         }
         val author = m.anime?.author ?: m.manga?.author ?: return
-        val open = m.anime != null || !offlineMode
-        val onClick: (() -> Unit)? = if (open) { { openAuthor(author) } } else null
+        // The author page reads AniList or MAL; Comick authors open their Comick page.
+        // MangaBaka authors are only names.
+        val slug = author.slug
+        val hasAuthorPage = m.origin == null || m.origin == MediaServiceType.MAL.id
+        val open = (hasAuthorPage || slug != null) && (m.anime != null || !offlineMode)
+        val onClick: (() -> Unit)? = if (!open) null
+        else if (slug != null) { { ani.dantotsu.media.comick.ComickPersonActivity.open(requireContext(), slug, author.name) } }
+        else { { openAuthor(author) } }
         InfoRow(stringResource(R.string.author), author.name ?: "", onClick = onClick, accent = true)
     }
 
@@ -622,6 +632,62 @@ class MediaInfoFragment : Fragment() {
         if (!offline) QuelSections(m)
         ReviewsSection(m)
         if (!offline) RecyclerSections(m)
+        if (!offline) StacksSection(m)
+    }
+
+    /** MangaBaka only: the stacks that hold this title, and a way to add it to one of the user's. */
+    @Composable
+    private fun StacksSection(m: Media) {
+        if (m.manga == null || ani.dantotsu.connections.MediaServiceType.current() != ani.dantotsu.connections.MediaServiceType.MANGABAKA) return
+        androidx.compose.runtime.LaunchedEffect(m.id) { model.loadStacks(m) }
+        val stacks by model.stacks.collectAsState()
+        val context = LocalContext.current
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            val list = stacks.orEmpty()
+            if (list.isNotEmpty()) {
+                ani.dantotsu.media.stacks.StackRow(stringResource(R.string.in_stacks), list, onMore = {
+                    scope.launch {
+                        val id = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            ani.dantotsu.connections.mangabaka.MangaBaka.query.findMangaBakaId(m)
+                        } ?: return@launch
+                        ani.dantotsu.media.stacks.StacksActivity.open(context, seriesId = id, title = getString(R.string.in_stacks))
+                    }
+                }) { ani.dantotsu.media.stacks.openStack(context, it) }
+            }
+            // MangaBaka lists Anime News Network articles about the title; the newest three, then "more".
+            val news by model.news.collectAsState()
+            news?.takeIf { it.second.isNotEmpty() }?.let { (seriesId, items) ->
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 32.dp, end = 16.dp, top = 8.dp)) {
+                    Text(
+                        stringResource(R.string.news), color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                    )
+                    if (items.size > 3) Text(
+                        stringResource(R.string.more), color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.clickable {
+                            ani.dantotsu.media.mangabaka.MangaBakaNewsActivity.open(context, seriesId, getString(R.string.news))
+                        }.padding(8.dp),
+                    )
+                }
+                items.take(3).forEach { n ->
+                    Text(
+                        n.title, color = MaterialTheme.colorScheme.primary, fontSize = 14.sp,
+                        modifier = Modifier.fillMaxWidth().clickable { openLinkInBrowser(n.url) }
+                            .padding(horizontal = 32.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            if (ani.dantotsu.connections.mangabaka.MangaBaka.token != null) {
+                Text(
+                    stringResource(R.string.add_to_stack), color = MaterialTheme.colorScheme.primary,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
+                        .clickable { ani.dantotsu.media.stacks.showAddToStack(requireActivity(), lifecycleScope, m) }
+                        .padding(8.dp),
+                )
+            }
+        }
     }
 
     @Composable
@@ -758,7 +824,10 @@ class MediaInfoFragment : Fragment() {
         run {
             if (!m.relations.isNullOrEmpty()) TitledRecycler(stringResource(R.string.relations), m.relations) { MediaAdaptor(0, m.relations!!, requireActivity()) }
             if (!m.characters.isNullOrEmpty()) TitledRecycler(stringResource(R.string.characters), m.characters) { CharacterAdapter(m.characters!!) }
-            if (!m.staff.isNullOrEmpty()) TitledRecycler(stringResource(R.string.staff), m.staff) { AuthorAdapter(m.staff!!) }
+            if (!m.staff.isNullOrEmpty()) TitledRecycler(stringResource(R.string.staff), m.staff) {
+                // Comick and MangaBaka staff have no AniList page to open.
+                AuthorAdapter(m.staff!!, clickEnabled = m.origin == null || m.origin == "mal")
+            }
             if (!m.recommendations.isNullOrEmpty()) TitledRecycler(stringResource(R.string.recommended), m.recommendations) { MediaAdaptor(0, m.recommendations!!, requireActivity()) }
         }
     }

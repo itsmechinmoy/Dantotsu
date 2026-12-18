@@ -175,7 +175,7 @@ object CarouselLogoResolver {
         val effectiveIsMovie = aniZip?.isMovie ?: isMovieHint
         val tmdbId = media.idTMDB?.toIntOrNull()
             ?: aniZip?.tmdbId
-            ?: if (!isManga && media.id > 0) runCatching { IdMappers.getIds(media.id)?.tmdbId }.getOrNull() else null
+            ?: media.anilistId?.takeIf { !isManga }?.let { al -> runCatching { IdMappers.getIds(al)?.tmdbId }.getOrNull() }
 
         if (tmdbId != null && tmdbId > 0) {
             TmdbService.getClearLogo(tmdbId, effectiveIsMovie)?.let { return it }
@@ -196,7 +196,8 @@ object CarouselLogoResolver {
     }
 
     private suspend fun resolveViaRelations(media: Media, isManga: Boolean, onError: () -> Unit): String? {
-        if (media.id <= 0 || PrefManager.getVal<Boolean>(PrefName.RescueMode)) return null
+        // Relations carry AniList ids only for AniList titles.
+        if (media.origin != null || media.id <= 0 || PrefManager.getVal<Boolean>(PrefName.RescueMode)) return null
 
         val hints = mutableListOf<RelatedMediaHint>()
         media.prequel?.let {
@@ -292,7 +293,8 @@ object CarouselLogoResolver {
         rescueMode: Boolean,
         onError: () -> Unit
     ): AniZipResult? {
-        val malId = (media.idMAL ?: media.id).toString()
+        // Only a MAL title's own id is a MAL id.
+        val malId = (media.idMAL ?: media.id.takeIf { media.origin == null || media.origin == "mal" } ?: 0).toString()
         var merged = AniZipResult()
         if (malId.isNotBlank() && malId != "0") {
             fetchAniZip("mal_id", malId, onError)?.let {
@@ -300,8 +302,9 @@ object CarouselLogoResolver {
                 if (!merged.logoUrl.isNullOrBlank()) return merged
             }
         }
-        if (!rescueMode && media.id > 0) {
-            fetchAniZip("anilist_id", media.id.toString(), onError)?.let {
+        val alId = media.anilistId
+        if (!rescueMode && alId != null) {
+            fetchAniZip("anilist_id", alId.toString(), onError)?.let {
                 merged = mergeAniZip(merged, it)
             }
         }
@@ -313,8 +316,9 @@ object CarouselLogoResolver {
         onError: () -> Unit
     ): AniZipResult? {
         var merged = AniZipResult()
-        if (media.id > 0) {
-            fetchAniZip("anilist_id", media.id.toString(), onError)?.let {
+        val alId = media.anilistId
+        if (alId != null) {
+            fetchAniZip("anilist_id", alId.toString(), onError)?.let {
                 merged = mergeAniZip(merged, it)
                 if (!merged.logoUrl.isNullOrBlank()) return merged
             }
@@ -325,8 +329,8 @@ object CarouselLogoResolver {
                 if (!merged.logoUrl.isNullOrBlank()) return merged
             }
         }
-        if (media.id > 0 && merged.logoUrl == null && merged.tmdbId == null) {
-            val ids = runCatching { IdMappers.getIds(media.id) }.getOrNull()
+        if (alId != null && merged.logoUrl == null && merged.tmdbId == null) {
+            val ids = runCatching { IdMappers.getIds(alId) }.getOrNull()
             if (ids?.malId != null && ids.malId != media.idMAL) {
                 fetchAniZip("mal_id", ids.malId.toString(), onError)?.let {
                     merged = mergeAniZip(merged, it)

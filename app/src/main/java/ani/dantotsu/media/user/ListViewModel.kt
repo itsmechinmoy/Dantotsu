@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.comick.Comick
+import ani.dantotsu.connections.comick.ComickQueries
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.media.Media
@@ -30,9 +31,14 @@ class ListViewModel : ViewModel() {
                 loadListsFromMAL(anime, sortOrder)
                 return
             }
-            MediaServiceType.MANGABAKA -> if (!anime) {
+            MediaServiceType.MANGABAKA -> if (anime) {
+                // MangaBaka has no anime; never fall through to the AniList list.
+                lists.postValue(mutableMapOf())
+                unfilteredLists.postValue(mutableMapOf())
+                return
+            } else {
                 tryWithSuspend {
-                    val raw = MangaBaka.query.getUserLibrary()
+                    val raw = MangaBaka.query.getUserLibrary(withLists = true)
                     val filtered = if (isNovel != null) {
                         raw.mapValuesTo(mutableMapOf()) { (_, items) ->
                             items.filter {
@@ -48,9 +54,10 @@ class ListViewModel : ViewModel() {
                 }
                 return
             }
-            MediaServiceType.COMICK -> if (!anime) {
+            MediaServiceType.COMICK -> {
                 tryWithSuspend {
-                    val res = sortLocalLists(Comick.query.getUserLibrary(), sortOrder)
+                    val type = if (anime) ComickQueries.ANIME else ComickQueries.MANGA
+                    val res = sortLocalLists(Comick.query.getUserLibrary(type), sortOrder)
                     lists.postValue(res)
                     unfilteredLists.postValue(res)
                 }

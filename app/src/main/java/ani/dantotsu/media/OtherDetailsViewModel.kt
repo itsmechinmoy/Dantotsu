@@ -5,7 +5,10 @@ import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
 import ani.dantotsu.client
 import ani.dantotsu.Mapper
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
+import ani.dantotsu.connections.comick.Comick
+import ani.dantotsu.connections.comick.ComickQueries
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.connections.mal.JikanMediaData
 import ani.dantotsu.settings.saving.PrefManager
@@ -31,9 +34,16 @@ class OtherDetailsViewModel : ViewModel() {
 
     private val character: MutableLiveData<Character> = MutableLiveData(null)
     fun getCharacter(): LiveData<Character> = character
+    /**
+     * Rescue mode, or MAL active: characters, studios and people then carry MAL ids, so they load
+     * from Jikan and AniList is not asked.
+     */
+    private fun fromJikan(): Boolean =
+        PrefManager.getVal<Boolean>(PrefName.RescueMode) || MediaServiceType.current() == MediaServiceType.MAL
+
     suspend fun loadCharacter(m: Character) {
         if (character.value != null) return
-        if (PrefManager.getVal(PrefName.RescueMode)) {
+        if (fromJikan()) {
             tryWithSuspend {
                 val jikanData = MAL.jikan.getCharacterFull(m.id)
                 if (jikanData != null) {
@@ -146,7 +156,7 @@ class OtherDetailsViewModel : ViewModel() {
     fun getStudio(): LiveData<Studio> = studio
     suspend fun loadStudio(m: Studio) {
         if (studio.value != null) return
-        if (PrefManager.getVal(PrefName.RescueMode)) {
+        if (fromJikan()) {
             tryWithSuspend {
                 val yearMedia = mutableMapOf<String, ArrayList<Media>>()
                 val seenIds = mutableSetOf<Int>()
@@ -335,7 +345,7 @@ class OtherDetailsViewModel : ViewModel() {
 
     suspend fun loadAuthor(m: Author) {
         if (author.value != null) return
-        if (PrefManager.getVal(PrefName.RescueMode)) {
+        if (fromJikan()) {
             loadAuthorFromJikan(m)
             return
         }
@@ -353,11 +363,44 @@ class OtherDetailsViewModel : ViewModel() {
     fun getCalendar(): LiveData<Map<String, MutableList<Media>>> = calendar
     suspend fun loadCalendar(showOnlyLibrary: Boolean = false, showOnlyDubbed: Boolean = false) {
         val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-        if (rescueMode) {
+        if (MediaServiceType.current() == MediaServiceType.COMICK) {
+            loadCalendarFromComick(showOnlyLibrary)
+        } else if (rescueMode || MediaServiceType.current() == MediaServiceType.MAL) {
+            // MAL's schedule (from Jikan), and the MAL watching list for "in library".
             loadCalendarFromJikan(showOnlyLibrary, showOnlyDubbed)
         } else {
             loadCalendarFromAnilist(showOnlyLibrary, showOnlyDubbed)
         }
+    }
+
+    /** Comick's own airing schedule; "in library" means the user's Comick anime library. */
+    private suspend fun loadCalendarFromComick(showOnlyLibrary: Boolean) {
+        if (cachedAllCalendarData == null || cachedLibraryCalendarData == null) {
+            val df = DateFormat.getDateInstance(DateFormat.FULL)
+            val tf = DateFormat.getTimeInstance(DateFormat.SHORT)
+            val library = if (Comick.token != null) {
+                Comick.query.getUserLibrary(ComickQueries.ANIME).values.flatten().associateBy { it.id }
+            } else emptyMap()
+            val allMap = linkedMapOf<String, MutableList<Media>>()
+            val libraryMap = linkedMapOf<String, MutableList<Media>>()
+            Comick.query.getAnimeSchedule().sortedBy { it.first }.forEach { (at, media) ->
+                val date = Date(at)
+                val day = df.format(date)
+                val episode = media.relation
+                media.relation = (if (episode != null) "Episode $episode\n" else "") + tf.format(date)
+                media.userUpdatedAt = at
+                library[media.id]?.let { entry ->
+                    media.userStatus = entry.userStatus
+                    media.userProgress = entry.userProgress
+                    media.userScore = entry.userScore
+                    libraryMap.getOrPut(day) { mutableListOf() }.add(media)
+                }
+                allMap.getOrPut(day) { mutableListOf() }.add(media)
+            }
+            cachedAllCalendarData = allMap
+            cachedLibraryCalendarData = libraryMap
+        }
+        calendar.postValue(if (showOnlyLibrary) cachedLibraryCalendarData ?: emptyMap() else cachedAllCalendarData ?: emptyMap())
     }
 
     private suspend fun loadCalendarFromAnilist(showOnlyLibrary: Boolean, showOnlyDubbed: Boolean) {

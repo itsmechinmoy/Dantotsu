@@ -274,6 +274,35 @@
             android:parentActivityName=".MainActivity"
             android:windowSoftInputMode="adjustResize|stateHidden" />
         <activity
+            android:name=".media.stacks.StacksActivity"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name=".media.stacks.StackActivity"
+            android:parentActivityName=".MainActivity"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+        <activity
+            android:name=".media.mangabaka.MangaBakaNewsActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".media.mangabaka.MangaBakaActivityFeedActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".media.comick.ComickPersonActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".media.comick.ComickBrowseActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".media.comick.ComickChaptersActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".media.comick.ComickEpisodesActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
+            android:name=".profile.service.ServiceProfileActivity"
+            android:parentActivityName=".MainActivity" />
+        <activity
             android:name=".profile.FollowActivity"
             android:parentActivityName=".MainActivity"
             android:windowSoftInputMode="adjustResize|stateHidden" />

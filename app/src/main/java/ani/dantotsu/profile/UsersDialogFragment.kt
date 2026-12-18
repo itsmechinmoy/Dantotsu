@@ -42,9 +42,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.openLinkInCustomTab
-import ani.dantotsu.settings.saving.PrefManager
-import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.components.NetworkImage
@@ -84,7 +81,8 @@ class UsersDialogFragment : ComposeBottomSheetFragment() {
 @Composable
 internal fun UserCard(user: User) {
     val context = LocalContext.current
-    val rescueMode = remember { PrefManager.getVal<Boolean>(PrefName.RescueMode) }
+    // Rescue mode or MAL active: these are MAL users, opened as MAL profiles.
+    val rescueMode = remember { ani.dantotsu.connections.anilist.malData() }
     val scope = rememberCoroutineScope()
     var isFollowing by remember(user) { mutableStateOf(user.isFollowing) }
     val showChip = !(rescueMode || user.id == Anilist.userid || user.isFollowing == null)
@@ -104,7 +102,7 @@ internal fun UserCard(user: User) {
             .clip(RoundedCornerShape(24.dp))
             .clickable {
                 if (rescueMode) {
-                    openLinkInCustomTab(user.banner ?: "https://myanimelist.net/profile/${user.name}")
+                    ani.dantotsu.profile.service.ServiceProfileActivity.open(context, ani.dantotsu.connections.MediaServiceType.MAL, user.name)
                 } else {
                     context.startActivity(Intent(context, ProfileActivity::class.java).putExtra("userId", user.id))
                 }

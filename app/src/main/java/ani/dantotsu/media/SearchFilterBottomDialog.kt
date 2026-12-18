@@ -62,8 +62,6 @@ import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
 import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.settings.saving.PrefManager
-import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.components.SheetSurface
 import ani.dantotsu.ui.theme.PoppinsFamily
@@ -146,7 +144,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
         }
 
         fun commit(full: Boolean) {
-            val rescue = PrefManager.getVal<Boolean>(PrefName.RescueMode)
+            val rescue = ani.dantotsu.connections.anilist.malData()
             result.apply {
                 this.status = status.replace(" ", "_").ifBlank { null }
                 this.format = format.ifBlank { null }

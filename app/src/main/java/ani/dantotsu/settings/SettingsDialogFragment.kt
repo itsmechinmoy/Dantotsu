@@ -334,13 +334,15 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
 
     private fun openActiveServiceProfile(service: MediaServiceType) {
         when (service) {
-            MediaServiceType.MAL -> MAL.username?.takeIf { it.isNotBlank() }?.let {
-                openLinkInCustomTab("https://myanimelist.net/profile/$it")
-            } ?: snackString(getString(R.string.not_signed_in))
-            MediaServiceType.MANGABAKA -> openLinkInCustomTab("https://mangabaka.org")
-            MediaServiceType.COMICK -> Comick.username?.takeIf { it.isNotBlank() }?.let {
-                openLinkInCustomTab(getString(R.string.comick_link, it))
-            } ?: snackString(getString(R.string.not_signed_in))
+            MediaServiceType.MAL -> if (!MAL.username.isNullOrBlank()) {
+                ani.dantotsu.profile.service.ServiceProfileActivity.open(requireContext(), service)
+            } else snackString(getString(R.string.not_signed_in))
+            MediaServiceType.MANGABAKA -> if (MangaBaka.token != null) {
+                ani.dantotsu.profile.service.ServiceProfileActivity.open(requireContext(), service)
+            } else snackString(getString(R.string.not_signed_in))
+            MediaServiceType.COMICK -> if (Comick.token != null) {
+                ani.dantotsu.profile.service.ServiceProfileActivity.open(requireContext(), service)
+            } else snackString(getString(R.string.not_signed_in))
             MediaServiceType.ANILIST -> ContextCompat.startActivity(
                 requireContext(),
                 Intent(requireContext(), ProfileActivity::class.java).putExtra("userId", Anilist.userid),

@@ -451,6 +451,32 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * The title a notification or link names by id. A positive id is AniList's (or MAL's); a
+     * negative one is a Comick or MangaBaka title's own id, as subscriptions and downloads of those
+     * carry, and is opened from that service.
+     */
+    private suspend fun mediaById(id: Int, isMAL: Boolean, mediaType: String?): ani.dantotsu.media.Media? {
+        if (id > 0) return Anilist.query.getMedia(id, isMAL, mediaType)
+        val hid = PrefManager.getNullableCustomVal(
+            ani.dantotsu.connections.comick.ComickQueries.hidKey(id), null, String::class.java
+        )
+        if (!hid.isNullOrBlank()) {
+            val anime = ani.dantotsu.connections.comick.ComickQueries.ANIME
+            val manga = ani.dantotsu.connections.comick.ComickQueries.MANGA
+            val first = if (mediaType.equals("ANIME", true)) anime else manga
+            return ani.dantotsu.connections.comick.Comick.query.titleBySlug(hid, first)
+                ?: ani.dantotsu.connections.comick.Comick.query.titleBySlug(hid, if (first == anime) manga else anime)
+        }
+        val stub = ani.dantotsu.media.Media(
+            id = id, origin = ani.dantotsu.connections.MediaServiceType.MANGABAKA.id,
+            name = null, nameRomaji = "", userPreferredName = "", isAdult = false,
+            manga = ani.dantotsu.media.manga.Manga(),
+        )
+        // MangaBaka hands back the same object when it has no such series.
+        return ani.dantotsu.connections.mangabaka.MangaBaka.query.mediaDetails(stub).takeIf { it !== stub }
+    }
+
     private suspend fun processIntentMedia(model: AnilistHomeViewModel) {
         val id = intent.extras?.getInt("mediaId", 0)?.takeIf { it != 0 }
             ?: intent.extras?.getInt("media", 0) ?: 0
@@ -458,9 +484,7 @@ class MainActivity : AppCompatActivity() {
         val cont = intent.extras?.getBoolean("continue") ?: false
         val mediaType = intent.extras?.getString("mediaType")
         if (id != 0) {
-            val media = withContext(Dispatchers.IO) {
-                Anilist.query.getMedia(id, isMAL, mediaType)
-            }
+            val media = withContext(Dispatchers.IO) { mediaById(id, isMAL, mediaType) }
             if (media != null) {
                 media.cameFromContinue = cont
                 startActivity(
@@ -900,12 +924,12 @@ class MainActivity : AppCompatActivity() {
     private fun handleMediaOrProfileExtra(extras: android.os.Bundle) {
         val id = extras.getInt("mediaId", 0).takeIf { it != 0 }
             ?: extras.getInt("media", 0)
-        if (id > 0) {
+        if (id != 0) {
             val isMAL = extras.getBoolean("mal", false)
             val cont = extras.getBoolean("continue", false)
             val mediaType = extras.getString("mediaType")
             scope.launch(Dispatchers.IO) {
-                val media = Anilist.query.getMedia(id, isMAL, mediaType)
+                val media = mediaById(id, isMAL, mediaType)
                 if (media != null) {
                     media.cameFromContinue = cont
                     startActivity(

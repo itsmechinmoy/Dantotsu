@@ -307,6 +307,44 @@ object PrefManager {
         }
     }
 
+    /**
+     * Copies a title's per-title values (chosen source, positions, read markers, subtitle language,
+     * source matches...) from [oldId] to [newId], once. Used when a service changed the ids it gives
+     * its titles. Copied, not moved, so the old id keeps them for the service that still uses it;
+     * a value already set under the new id is never overwritten.
+     */
+    fun copyMediaKeys(oldId: Int, newId: Int) {
+        val prefs = irrelevantPreferences ?: return
+        if (oldId == newId || oldId == 0) return
+        val flag = "media_keys_copied_${oldId}_$newId"
+        if (prefs.getBoolean(flag, false)) return
+        val o = oldId.toString()
+        val n = newId.toString()
+        val exactPrefixes = listOf("Selected-", "subLang_", "media_title_", "media_cover_", "media_color_")
+        val idFirst = Regex("^-?\\d+(_.*)?$")
+        val edit = prefs.edit()
+        for ((key, value) in prefs.all) {
+            val newKey = when {
+                key.startsWith("${o}_") -> n + key.substring(o.length)
+                exactPrefixes.any { key == it + o } -> key.removeSuffix(o) + n
+                // "${saveName}_$id": a source's matched title; skip "${id}_${episode}" style keys.
+                key.endsWith("_$o") && !idFirst.matches(key.substringBeforeLast("_")) -> key.removeSuffix(o) + n
+                else -> null
+            } ?: continue
+            if (prefs.contains(newKey)) continue
+            @Suppress("UNCHECKED_CAST")
+            when (value) {
+                is Boolean -> edit.putBoolean(newKey, value)
+                is Int -> edit.putInt(newKey, value)
+                is Long -> edit.putLong(newKey, value)
+                is Float -> edit.putFloat(newKey, value)
+                is String -> edit.putString(newKey, value)
+                is Set<*> -> edit.putStringSet(newKey, value as Set<String>)
+            }
+        }
+        edit.putBoolean(flag, true).apply()
+    }
+
     fun removeCustomVal(key: String) {
         //for custom force irrelevant
         with(irrelevantPreferences!!.edit()) {

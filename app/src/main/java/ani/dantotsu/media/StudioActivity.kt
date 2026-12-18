@@ -77,7 +77,7 @@ class StudioActivity : AppCompatActivity() {
         val screenWidth = resources.displayMetrics.run { widthPixels / density }
         studio = intent.getSerialized("studio")
 
-        loadFavState()
+        if (anilistIds) loadFavState()
         model.getStudio().observe(this) {
             if (it != null) {
                 studio = it
@@ -132,7 +132,7 @@ class StudioActivity : AppCompatActivity() {
                         }
                     }
                     Row(Modifier.align(Alignment.TopEnd).padding(16.dp)) {
-                        if (Anilist.token != null) {
+                        if (Anilist.token != null && anilistIds) {
                             Box(
                                 Modifier.padding(end = 8.dp).size(32.dp).clip(CircleShape).background(navBg).clickable { toggleFav() },
                                 contentAlignment = Alignment.Center,
@@ -162,6 +162,14 @@ class StudioActivity : AppCompatActivity() {
         }
         super.onDestroy()
     }
+
+    /**
+     * Rescue mode or MAL active: the studio came from MAL (Jikan), so its id is a MAL id and
+     * AniList favourites don't apply.
+     */
+    private val anilistIds: Boolean
+        get() = !ani.dantotsu.settings.saving.PrefManager.getVal<Boolean>(ani.dantotsu.settings.saving.PrefName.RescueMode) &&
+            ani.dantotsu.connections.MediaServiceType.current() != ani.dantotsu.connections.MediaServiceType.MAL
 
     private fun loadFavState() {
         scope.launch(Dispatchers.IO) {

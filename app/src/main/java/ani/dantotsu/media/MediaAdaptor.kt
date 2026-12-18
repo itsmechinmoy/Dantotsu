@@ -74,7 +74,7 @@ class MediaAdaptor(
     private fun bindComposeViewHolder(holder: ComposeItemHolder, position: Int) {
         setAnimation(activity, holder.itemView)
         val media = mediaList?.getOrNull(position) ?: return
-        if (media.id >= 0) {
+        if (!media.isSkeleton) {
             val density = activity.resources.displayMetrics.density
             val (width, height) = if (type == 0) 102 to 154 else 108 to 160
             preloadMediaCover(activity, media, (width * density).roundToInt(), (height * density).roundToInt())
@@ -94,7 +94,7 @@ class MediaAdaptor(
         val (label, count) = totals(activity, media)
         holder.show {
             val onClick: (ImageView?) -> Unit = { cover ->
-                if (media.id >= 0) {
+                if (!media.isSkeleton) {
                     openMediaDetails(activity, media, cover)
                 }
             }
@@ -189,7 +189,7 @@ class MediaAdaptor(
     fun clicked(position: Int, itemCompactImage: ImageView?, bitmap: Bitmap? = null) {
         if ((mediaList?.size ?: 0) > position && position != -1) {
             val media = mediaList?.get(position) ?: return
-            if (media.id < 0) return
+            if (media.isSkeleton) return
             if (bitmap != null) MediaSingleton.bitmap = bitmap
             ContextCompat.startActivity(
                 activity,
@@ -215,7 +215,7 @@ class MediaAdaptor(
         if (isOtherUser) return false
         if ((mediaList?.size ?: 0) > position && position != -1) {
             val media = mediaList?.get(position) ?: return false
-            if (media.id < 0) return false
+            if (media.isSkeleton) return false
             if (activity.supportFragmentManager.findFragmentByTag("list") == null) {
                 MediaListDialogSmallFragment.newInstance(media)
                     .show(activity.supportFragmentManager, "list")

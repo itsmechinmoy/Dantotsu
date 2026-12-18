@@ -636,7 +636,10 @@ class MangaReaderActivity : AppCompatActivity() {
         } else if (isOnline(context) && !offline && !incognito && rpcenabled) {
             lifecycleScope.launch {
                 val buttons = mutableListOf<RPC.Link>()
-                buttons.add(RPC.Link("View Manga", "https://anilist.co/manga/${media.id}/"))
+                // The AniList page when the title maps to one; Comick / MangaBaka titles otherwise link their own page.
+                (media.anilistId?.let { "https://anilist.co/manga/$it/" }
+                    ?: media.shareLink.takeIf { media.origin == "comick" || media.origin == "mangabaka" })
+                    ?.let { buttons.add(RPC.Link("View Manga", it)) }
                 media.idMAL?.let {
                     buttons.add(RPC.Link("View on MyAnimeList", "https://myanimelist.net/manga/$it"))
                 }

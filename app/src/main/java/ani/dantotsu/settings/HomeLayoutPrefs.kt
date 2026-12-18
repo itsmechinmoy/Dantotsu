@@ -19,7 +19,9 @@ object HomeLayoutPrefs {
     fun supported(service: MediaServiceType = MediaServiceType.current()): List<Int> = when (service) {
         MediaServiceType.ANILIST -> (0 until SECTION_COUNT).toList()
         MediaServiceType.MAL -> listOf(0, 1, 2, 3, 4, 5, 6, 8)
-        MediaServiceType.MANGABAKA, MediaServiceType.COMICK -> listOf(3, 4, 5, 6)
+        // Neither MangaBaka nor Comick has favourites; Comick also has anime.
+        MediaServiceType.MANGABAKA -> listOf(3, 5, 6)
+        MediaServiceType.COMICK -> listOf(0, 2, 3, 5, 6)
     }
 
     fun hasFixedFirst(service: MediaServiceType = MediaServiceType.current()) =
@@ -35,6 +37,21 @@ object HomeLayoutPrefs {
 
     private fun showKey(s: MediaServiceType) = "home_layout_show_${s.id}"
     private fun orderKey(s: MediaServiceType) = "home_layout_order_${s.id}"
+    private fun supportedKey(s: MediaServiceType) = "home_layout_supported_${s.id}"
+
+    /**
+     * The sections the service offered when its layout was last saved. A section added since then
+     * starts at its default instead of the "off" it was saved as while unsupported. Layouts saved
+     * before this was recorded offered sections 3..6.
+     */
+    private fun savedSupported(service: MediaServiceType): List<Int>? {
+        val raw = PrefManager.getCustomVal<String>(supportedKey(service), "")
+        if (raw.isNotEmpty()) return raw.split(",").mapNotNull { it.toIntOrNull() }
+        return when (service) {
+            MediaServiceType.MANGABAKA, MediaServiceType.COMICK -> listOf(3, 4, 5, 6)
+            else -> null
+        }
+    }
 
     /** Visibility per section index; unsupported sections are always false. */
     fun show(service: MediaServiceType = MediaServiceType.current()): List<Boolean> {
@@ -46,8 +63,10 @@ object HomeLayoutPrefs {
                 .mapNotNull { it.toBooleanStrictOrNull() }
         }
         val def = defaultShow(service)
+        val wasOffered = if (service == MediaServiceType.ANILIST || stored.isEmpty()) null else savedSupported(service)
         return (0 until SECTION_COUNT).map { i ->
-            i in sup && stored.getOrElse(i) { def.getOrElse(i) { true } }
+            val fallback = def.getOrElse(i) { true }
+            i in sup && if (wasOffered != null && i !in wasOffered) fallback else stored.getOrElse(i) { fallback }
         }
     }
 
@@ -70,6 +89,7 @@ object HomeLayoutPrefs {
         } else {
             PrefManager.setCustomVal(showKey(service), show.joinToString(","))
             PrefManager.setCustomVal(orderKey(service), order.joinToString(","))
+            PrefManager.setCustomVal(supportedKey(service), supported(service).joinToString(","))
         }
     }
 }

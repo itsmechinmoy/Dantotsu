@@ -14,9 +14,6 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
-import ani.dantotsu.openLinkInCustomTab
-import ani.dantotsu.settings.saving.PrefManager
-import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
 import ani.dantotsu.ui.components.ComposeItemHolder
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +23,8 @@ import kotlinx.coroutines.withContext
 class UsersAdapter(private val user: MutableList<User>, private val grid: Boolean = false) :
     RecyclerView.Adapter<ComposeItemHolder>() {
 
-    private val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
+    // Rescue mode or MAL active: these are MAL users, opened as MAL profiles.
+    private val rescueMode: Boolean = ani.dantotsu.connections.anilist.malData()
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ComposeItemHolder =
         ComposeItemHolder.create(parent, matchWidth = !grid)
@@ -38,7 +36,7 @@ class UsersAdapter(private val user: MutableList<User>, private val grid: Boolea
             val context = LocalContext.current
             val open = {
                 if (rescueMode) {
-                    openLinkInCustomTab(u.banner ?: "https://myanimelist.net/profile/${u.name}")
+                    ani.dantotsu.profile.service.ServiceProfileActivity.open(context, ani.dantotsu.connections.MediaServiceType.MAL, u.name)
                 } else {
                     ContextCompat.startActivity(context, Intent(context, ProfileActivity::class.java).putExtra("userId", u.id), null)
                 }

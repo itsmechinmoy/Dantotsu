@@ -54,7 +54,10 @@ class AuthorActivity : AppCompatActivity() {
         val initial: Author = intent.getSerialized("author") ?: return
         author = initial
         isFav = initial.isFav
-        val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
+        // Rescue mode or MAL active: the person / character came from MAL (Jikan), so its id is a
+        // MAL id, and AniList favourites and links don't apply.
+        val rescueMode: Boolean = PrefManager.getVal<Boolean>(PrefName.RescueMode) ||
+            ani.dantotsu.connections.MediaServiceType.current() == ani.dantotsu.connections.MediaServiceType.MAL
         val link = if (rescueMode) "https://myanimelist.net/people/${initial.id}" else "https://anilist.co/staff/${initial.id}"
 
         setContent {

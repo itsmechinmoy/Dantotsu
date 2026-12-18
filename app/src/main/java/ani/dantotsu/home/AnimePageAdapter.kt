@@ -37,6 +37,7 @@ import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
 import ani.dantotsu.ui.adaptive.screenLayout
 import ani.dantotsu.media.CalendarActivity
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.getAppString
 import ani.dantotsu.media.GenreActivity
 import ani.dantotsu.media.Media
@@ -50,10 +51,12 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
     val ready = MutableLiveData(false)
     private val header = HomeHeaderState()
     private var readyState by mutableStateOf(false)
-    private val recently = HomeRow(getAppString(R.string.updated))
-    private val movies = HomeRow(getAppString(R.string.trending_movies))
+    /** Comick has its own anime catalog, genres and schedule, but no movie or favourite feeds. */
+    private val comick = MediaServiceType.current() == MediaServiceType.COMICK
+    private val recently = HomeRow(getAppString(if (comick) R.string.trending_anime else R.string.updated))
+    private val movies = HomeRow(getAppString(R.string.trending_movies)).apply { gone = comick }
     private val topRated = HomeRow(getAppString(R.string.top_rated))
-    private val mostFav = HomeRow(getAppString(R.string.most_favourite))
+    private val mostFav = HomeRow(getAppString(R.string.most_favourite)).apply { gone = comick }
     private var popularVisible by mutableStateOf(false)
     private var seasonsVisible by mutableStateOf(false)
 
@@ -107,9 +110,7 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
                         stringResource(R.string.genres),
                         "https://s4.anilist.co/file/anilistcdn/media/anime/banner/16498-8jpFCOcDmneX.jpg",
                         0.75f, order = 0,
-                    ) {
-                        ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "ANIME"), null)
-                    }
+                    ) { openGenres(context) }
                     BannerCard(
                         stringResource(R.string.release_calendar),
                         "https://s4.anilist.co/file/anilistcdn/media/anime/banner/125367-hGPJLSNfprO3.jpg",
@@ -117,6 +118,9 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
                     ) {
                         ContextCompat.startActivity(context, Intent(context, CalendarActivity::class.java), null)
                     }
+                }
+                if (comick) androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+                    BrowsePill(stringResource(R.string.episode_activity)) { ani.dantotsu.media.comick.ComickEpisodesActivity.open(context) }
                 }
                 HomeRowSection(recently)
                 HomeRowSection(movies)
@@ -154,9 +158,8 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
                 listOf(R.string.previous_season, R.string.this_season, R.string.next_season).forEachIndexed { i, res ->
                     BrowsePill(stringResource(res), onLongClick = { onSeasonLongClick(i) }) { onSeasonClick(i) }
                 }
-                BrowsePill(stringResource(R.string.genres)) {
-                    ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "ANIME"), null)
-                }
+                BrowsePill(stringResource(R.string.genres)) { openGenres(context) }
+                if (comick) BrowsePill(stringResource(R.string.episode_activity)) { ani.dantotsu.media.comick.ComickEpisodesActivity.open(context) }
                 BrowsePill(stringResource(R.string.release_calendar)) {
                     ContextCompat.startActivity(context, Intent(context, CalendarActivity::class.java), null)
                 }
@@ -168,6 +171,12 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
                 }
             },
         )
+    }
+
+    /** Comick's own genres and categories under Comick; AniList's genre page otherwise. */
+    private fun openGenres(context: android.content.Context) {
+        if (comick) ani.dantotsu.media.comick.ComickBrowseActivity.open(context, "ANIME")
+        else ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "ANIME"), null)
     }
 
     fun updateTrending(adaptor: MediaAdaptor) {

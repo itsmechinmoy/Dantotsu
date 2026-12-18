@@ -17,6 +17,11 @@ import androidx.lifecycle.MutableLiveData
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
+import ani.dantotsu.connections.mangabaka.MangaBaka
+import ani.dantotsu.connections.mangabaka.MangaBakaStack
+import ani.dantotsu.media.stacks.StackRow
+import ani.dantotsu.media.stacks.StacksActivity
+import ani.dantotsu.media.stacks.openStack
 import ani.dantotsu.ui.adaptive.screenLayout
 import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
@@ -38,12 +43,52 @@ class MangaPageAdapter(
     private var readyState by mutableStateOf(false)
     private val trendingManga = HomeRow(getAppString(R.string.trending_manga)).also { it.gone = isNovel }
     private val trendingManhwa = HomeRow(getAppString(R.string.trending_manhwa)).also { it.gone = isNovel }
+    private val service = MediaServiceType.current()
+    // Comick has no novels; MangaBaka shows novels on their own tab.
     private val novel = HomeRow(getAppString(R.string.trending_novel)).also {
-        it.gone = !isNovel && MediaServiceType.current() == MediaServiceType.MANGABAKA
+        it.gone = !isNovel && (service == MediaServiceType.MANGABAKA || service == MediaServiceType.COMICK)
     }
     private val topRated = HomeRow(getAppString(R.string.top_rated))
-    private val mostFav = HomeRow(getAppString(if (isNovel) R.string.latest_releases else R.string.most_favourite))
+    // Neither MangaBaka nor Comick has favourites, so that row shows what each one does have.
+    private val mostFav = HomeRow(
+        getAppString(
+            when {
+                isNovel || service == MediaServiceType.MANGABAKA -> R.string.latest_releases
+                service == MediaServiceType.COMICK -> R.string.most_followed
+                else -> R.string.most_favourite
+            }
+        )
+    )
     private var popularVisible by mutableStateOf(false)
+
+    // MangaBaka's community stacks, shown as their own row on the manga page.
+    private val showStacks = service == MediaServiceType.MANGABAKA && !isNovel
+    private var stacks by mutableStateOf<List<MangaBakaStack>>(emptyList())
+    private var stacksRequested = false
+
+    @androidx.compose.runtime.Composable
+    private fun StacksSection() {
+        if (!showStacks) return
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            if (stacksRequested) return@LaunchedEffect
+            stacksRequested = true
+            stacks = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { MangaBaka.stacks.browse().stacks }
+        }
+        val context = LocalContext.current
+        if (stacks.isNotEmpty()) {
+            StackRow(stringResource(R.string.stacks), stacks, onMore = { StacksActivity.open(context) }) { openStack(context, it) }
+        }
+        // MangaBaka's news feed; the big layout has it among the browse shortcuts instead.
+        androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+            BrowsePill(stringResource(R.string.news)) { ani.dantotsu.media.mangabaka.MangaBakaNewsActivity.open(context) }
+        }
+    }
+
+    /** Comick's own genres and categories under Comick; AniList's genre page otherwise. */
+    private fun openGenres(context: android.content.Context) {
+        if (service == MediaServiceType.COMICK) ani.dantotsu.media.comick.ComickBrowseActivity.open(context, "MANGA")
+        else ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "MANGA"), null)
+    }
 
     val trendingViewPager: ViewPager2? get() = header.viewPager
 
@@ -72,9 +117,7 @@ class MangaPageAdapter(
                         stringResource(R.string.genres),
                         "https://s4.anilist.co/file/anilistcdn/media/manga/banner/105778-wk5qQ7zAaTGl.jpg",
                         0.75f, order = 0,
-                    ) {
-                        ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "MANGA"), null)
-                    }
+                    ) { openGenres(context) }
                     BannerCard(
                         stringResource(R.string.top_score),
                         "https://s4.anilist.co/file/anilistcdn/media/manga/banner/30002-3TuoSMl20fUX.jpg",
@@ -91,7 +134,11 @@ class MangaPageAdapter(
                         )
                     }
                 }
+                if (service == MediaServiceType.COMICK) androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
+                    BrowsePill(stringResource(R.string.latest_chapters)) { ani.dantotsu.media.comick.ComickChaptersActivity.open(context) }
+                }
                 HomeRowSection(trendingManga)
+                StacksSection()
                 HomeRowSection(trendingManhwa)
                 HomeRowSection(novel)
                 HomeRowSection(topRated)
@@ -127,8 +174,9 @@ class MangaPageAdapter(
             reason = stringResource(if (isNovel) R.string.trending_novel else R.string.trending_manga),
             rows = listOf(trendingManga, trendingManhwa, novel, topRated, mostFav),
             shortcuts = {
-                BrowsePill(stringResource(R.string.genres)) {
-                    ContextCompat.startActivity(context, Intent(context, GenreActivity::class.java).putExtra("type", "MANGA"), null)
+                BrowsePill(stringResource(R.string.genres)) { openGenres(context) }
+                if (service == MediaServiceType.COMICK) BrowsePill(stringResource(R.string.latest_chapters)) {
+                    ani.dantotsu.media.comick.ComickChaptersActivity.open(context)
                 }
                 BrowsePill(stringResource(R.string.top_score)) {
                     ContextCompat.startActivity(
@@ -141,6 +189,8 @@ class MangaPageAdapter(
                         null
                     )
                 }
+                if (showStacks) BrowsePill(stringResource(R.string.stacks)) { StacksActivity.open(context) }
+                if (showStacks) BrowsePill(stringResource(R.string.news)) { ani.dantotsu.media.mangabaka.MangaBakaNewsActivity.open(context) }
             },
             popular = {
                 PopularHeader(

@@ -1,5 +1,7 @@
 package ani.dantotsu.connections.comick
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
@@ -33,6 +35,7 @@ object Comick {
     var token: String? = null
     var userId: String? = null
     var chaptersRead: Int? = null
+    var episodesWatched: Int? = null
 
     fun loginIntent(context: Context) {
         val verifierBytes = ByteArray(64)
@@ -108,24 +111,41 @@ object Comick {
         }.getOrDefault(authorizeUrl)
     }
 
+    private val refreshLock = Mutex()
+
+    /**
+     * Refreshes the access token. Refresh tokens rotate and a reused one revokes the whole grant,
+     * so only one refresh runs at a time; a caller that waited gets the token the first one saved.
+     */
     suspend fun refreshToken(): ComickToken? {
-        return tryWithSuspend {
-            val savedToken = PrefManager.getNullableVal<ComickToken>(PrefName.ComickToken, null)
-                ?: return@tryWithSuspend null
-            val refreshTok = savedToken.refreshToken ?: return@tryWithSuspend null
-            val res = client.post(
-                "$oauthHost/token",
-                data = mapOf(
-                    "client_id" to clientId,
-                    "grant_type" to "refresh_token",
-                    "refresh_token" to refreshTok,
-                    "resource" to resource
-                ),
-                headers = mapOf("Accept" to "application/json")
-            ).parsed<ComickToken>()
-            saveResponse(res)
-            token = res.accessToken
-            return@tryWithSuspend res
+        val staleAccess = token
+        return refreshLock.withLock {
+            tryWithSuspend {
+                val savedToken = PrefManager.getNullableVal<ComickToken>(PrefName.ComickToken, null)
+                    ?: return@tryWithSuspend null
+                if (savedToken.accessToken != staleAccess && System.currentTimeMillis() < savedToken.expiresIn) {
+                    token = savedToken.accessToken
+                    return@tryWithSuspend savedToken
+                }
+                val refreshTok = savedToken.refreshToken ?: return@tryWithSuspend null
+                val response = client.post(
+                    "$oauthHost/token",
+                    data = mapOf(
+                        "client_id" to clientId,
+                        "grant_type" to "refresh_token",
+                        "refresh_token" to refreshTok,
+                        "resource" to resource
+                    ),
+                    headers = mapOf("Accept" to "application/json")
+                )
+                if (response.code !in 200..299) return@tryWithSuspend null
+                val parsed = response.parsed<ComickToken>()
+                // Keep the old refresh token only if the server sent none back.
+                val res = if (parsed.refreshToken == null) parsed.copy(refreshToken = refreshTok) else parsed
+                saveResponse(res)
+                token = res.accessToken
+                res
+            }
         }
     }
 
@@ -151,6 +171,7 @@ object Comick {
         avatar = null
         userId = null
         chaptersRead = null
+        episodesWatched = null
         PrefManager.removeVal(PrefName.ComickToken)
         PrefManager.removeVal(PrefName.ComickUserName)
         PrefManager.removeVal(PrefName.ComickAvatar)

@@ -1,5 +1,7 @@
 package ani.dantotsu.connections.mangabaka
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
@@ -15,6 +17,9 @@ import java.security.SecureRandom
 
 object MangaBaka {
     val query: MangaBakaQueries = MangaBakaQueries()
+    val stacks: MangaBakaStacks = MangaBakaStacks()
+    val lists: MangaBakaLibraryLists = MangaBakaLibraryLists()
+    val feeds: MangaBakaFeeds = MangaBakaFeeds()
     const val clientId = "NdZDwxSEMCdPvWmGOkOXbviYOyJjqZpd"
     const val redirectUri = "dantotsu://mangabaka"
     const val apiHost = "https://api.mangabaka.org/v1"
@@ -55,7 +60,7 @@ object MangaBaka {
             "&response_type=code" +
             "&code_challenge=$codeChallenge" +
             "&code_challenge_method=S256" +
-            "&scope=${Uri.encode("openid profile library.read library.write offline_access")}" +
+            "&scope=${Uri.encode(SCOPES)}" +
             "&state=$state" +
             "&prompt=consent"
 
@@ -69,22 +74,43 @@ object MangaBaka {
         }
     }
 
+    private val refreshLock = Mutex()
+
+    /**
+     * Refreshes the access token. Refresh tokens rotate and a reused one revokes the whole grant,
+     * so only one refresh runs at a time; a caller that waited gets the token the first one saved.
+     */
     suspend fun refreshToken(): MangaBakaToken? {
-        return tryWithSuspend {
-            val savedToken = PrefManager.getNullableVal<MangaBakaToken>(PrefName.MangaBakaToken, null)
-                ?: return@tryWithSuspend null
-            val refreshTok = savedToken.refreshToken ?: return@tryWithSuspend null
-            val res = client.post(
-                "$oauthHost/token",
-                data = mapOf(
-                    "client_id" to clientId,
-                    "grant_type" to "refresh_token",
-                    "refresh_token" to refreshTok
+        val staleAccess = token
+        return refreshLock.withLock {
+            tryWithSuspend {
+                val savedToken = PrefManager.getNullableVal<MangaBakaToken>(PrefName.MangaBakaToken, null)
+                    ?: return@tryWithSuspend null
+                if (savedToken.accessToken != staleAccess && System.currentTimeMillis() < savedToken.expiresIn) {
+                    token = savedToken.accessToken
+                    return@tryWithSuspend savedToken
+                }
+                val refreshTok = savedToken.refreshToken ?: return@tryWithSuspend null
+                val response = client.post(
+                    "$oauthHost/token",
+                    data = mapOf(
+                        "client_id" to clientId,
+                        "grant_type" to "refresh_token",
+                        "refresh_token" to refreshTok
+                    ),
+                    headers = mapOf("Accept" to "application/json")
                 )
-            ).parsed<MangaBakaToken>()
-            saveResponse(res)
-            token = res.accessToken
-            return@tryWithSuspend res
+                if (response.code !in 200..299) return@tryWithSuspend null
+                val parsed = response.parsed<MangaBakaToken>()
+                // Keep the old refresh token and scopes if the server sent none back.
+                val res = parsed.copy(
+                    refreshToken = parsed.refreshToken ?: refreshTok,
+                    scope = parsed.scope ?: savedToken.scope,
+                )
+                saveResponse(res)
+                token = res.accessToken
+                res
+            }
         }
     }
 
@@ -104,12 +130,27 @@ object MangaBaka {
         } ?: false
     }
 
+    /** Everything the app asks for. Stacks need stack.read / stack.write, added later than the rest. */
+    private const val SCOPES = "openid profile library.read library.write stack.read stack.write offline_access"
+
+    /**
+     * Whether the saved login was granted [scope]. Logins from before Stacks lack the stack scopes;
+     * the app then asks the user to log in again instead of sending requests that would fail.
+     * A token that does not list its scopes is assumed to have them.
+     */
+    fun hasScope(scope: String): Boolean {
+        val granted = PrefManager.getNullableVal<MangaBakaToken>(PrefName.MangaBakaToken, null)?.scope
+            ?: return token != null
+        return granted.split(' ').contains(scope)
+    }
+
     fun removeSavedToken() {
         token = null
         username = null
         avatar = null
         userId = null
         chaptersRead = null
+        lists.clear()
         PrefManager.removeVal(PrefName.MangaBakaToken)
         PrefManager.removeVal(PrefName.MangaBakaUserName)
         PrefManager.removeVal(PrefName.MangaBakaAvatar)

@@ -226,12 +226,8 @@ internal class MediaDetailsBigLayout(
         appBar.addView(detach(container), AppBarLayout.LayoutParams(match, wrap))
     }
 
-    // Same rule as the pager adapter: the Comments page exists only with comments on and rescue mode off.
-    private fun tabCount(): Int {
-        val comments = PrefManager.getVal<Int>(PrefName.CommentsEnabled) == 1 &&
-            !PrefManager.getVal<Boolean>(PrefName.RescueMode)
-        return if (comments) 3 else 2
-    }
+    // Same rule as the pager adapter: the Comments page exists only where comments are available.
+    private fun tabCount(): Int = if (commentsAvailable()) 3 else 2
 
     private fun <T : View> detach(view: T): T {
         (view.parent as? ViewGroup)?.removeView(view)

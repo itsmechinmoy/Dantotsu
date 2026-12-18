@@ -2,6 +2,7 @@ package ani.dantotsu.media
 
 import android.graphics.Bitmap
 import ani.dantotsu.connections.MediaServiceType
+import ani.dantotsu.connections.ServiceWrites
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.FuzzyDate
 import ani.dantotsu.connections.anilist.api.MediaEdge
@@ -39,6 +40,10 @@ data class Media(
 
     var idMAL: Int? = null,
     var typeMAL: String? = null,
+    /** AniList id of a title that came from another service; used only for ID mapping. */
+    var idAnilist: Int? = null,
+    /** The [ani.dantotsu.connections.MediaServiceType] id this title came from; null for AniList. */
+    var origin: String? = null,
 
     val name: String?,
     val nameRomaji: String,
@@ -56,6 +61,13 @@ data class Media(
 
     var userListId: Int? = null,
     var isListPrivate: Boolean = false,
+    /** MangaBaka list priority: 10 low, 20 normal, 30 high; null when unknown. */
+    var listPriority: Int? = null,
+    /**
+     * MangaBaka only: its own list state ("considering" and so on). [userStatus] keeps the AniList
+     * value the rest of the app reads; "considering" there is PLANNING.
+     */
+    var listState: String? = null,
     var notes: String? = null,
     var userProgress: Int? = null,
     var userProgressVolumes: Int? = null,
@@ -111,6 +123,15 @@ data class Media(
 
     var cameFromContinue: Boolean = false
 ) : Serializable {
+
+    /**
+     * A loading placeholder card. Comick and MangaBaka titles also use negative ids (so they never
+     * reach AniList calls), which is why the origin is checked as well.
+     */
+    val isSkeleton: Boolean get() = id < 0 && origin == null
+
+    /** The AniList id of this title for mapping and AniList calls, or null when there is none. */
+    val anilistId: Int? get() = idAnilist ?: id.takeIf { origin == null && it > 0 }
 
     constructor(apiMedia: ApiMedia) : this(
         id = apiMedia.id,
@@ -234,6 +255,7 @@ data class Media(
     constructor(node: MalAnimeNode, isAnime: Boolean) : this(
         id = node.id,
         idMAL = node.id,
+        origin = "mal",
         name = node.alternativeTitles?.en ?: node.title,
         nameRomaji = node.title,
         userPreferredName = node.alternativeTitles?.en ?: node.title,
@@ -370,6 +392,7 @@ data class Media(
                 Media(
                     id = it.id,
                     idMAL = it.id,
+                    origin = "mal",
                     name = it.alternativeTitles?.en ?: it.title,
                     nameRomaji = it.title,
                     userPreferredName = it.alternativeTitles?.en ?: it.title,
@@ -449,6 +472,7 @@ data class Media(
     constructor(jikan: JikanMediaData, isAnime: Boolean) : this(
         id = jikan.malId,
         idMAL = jikan.malId,
+        origin = "mal",
         name = jikan.titleEnglish ?: jikan.title,
         nameRomaji = jikan.title ?: "",
         userPreferredName = jikan.titleEnglish ?: jikan.title ?: "",
@@ -541,6 +565,7 @@ data class Media(
                 Media(
                     id = it.malId,
                     idMAL = it.malId,
+                    origin = "mal",
                     name = it.title,
                     nameRomaji = it.title ?: "",
                     userPreferredName = it.title ?: "",
@@ -565,6 +590,7 @@ data class Media(
             return Media(
                 id = entry.malId,
                 idMAL = entry.malId,
+                origin = "mal",
                 name = entry.name,
                 nameRomaji = entry.name ?: "",
                 userPreferredName = entry.name ?: "",
@@ -812,27 +838,15 @@ fun Media?.deleteFromList(
                     PrefManager.setCustomVal("removeList", removeList.minus(media.id.toString()))
                     try {
                         MAL.query.deleteList(media.anime != null, media.idMAL)
-                        if (media.anime == null) {
-                            MangaBaka.query.deleteList(media)
-                            Comick.query.deleteList(media)
-                        }
+                        ServiceWrites.mirrorDelete(media)
                     } catch (_: Exception) { /* Non-AniList delete failed; AniList sync still queued */ }
                     onSuccess()
-                } else if (MediaServiceType.current() == MediaServiceType.MANGABAKA || MediaServiceType.current() == MediaServiceType.COMICK) {
-                    val deletedPrimary = if (MediaServiceType.current() == MediaServiceType.MANGABAKA) {
-                        MangaBaka.query.deleteList(media)
-                    } else {
-                        Comick.query.deleteList(media)
-                    }
-                    if (Anilist.token != null && media.id > 0) {
-                        runCatching {
-                            val alListId = id ?: Anilist.query.userMediaDetails(media).userListId
-                            if (alListId != null) Anilist.mutation.deleteList(alListId)
-                        }
-                    }
-                    runCatching { MAL.query.deleteList(media.anime != null, media.idMAL) }
-                    if (deletedPrimary) {
+                } else if (ServiceWrites.isolatedFor(media) != null) {
+                    // Comick / MangaBaka active: remove there, and from every other signed-in service it maps to.
+                    if (ServiceWrites.deleteIsolated(media) == true) {
                         media.userStatus = null
+                        media.listState = null
+                        media.userProgressVolumes = null
                         media.userProgress = null
                         media.userScore = 0
                         media.userListId = null
@@ -843,15 +857,20 @@ fun Media?.deleteFromList(
                         onNotFound()
                     }
                 } else {
-                    val _id = id ?: Anilist.query.userMediaDetails(media).userListId
-                    _id?.let { listId ->
+                    // AniList is looked up by the title's AniList id only: a MAL title's own id is a
+                    // MAL id, which AniList would read as a different title.
+                    val alId = media.anilistId
+                    val listId = if (Anilist.token != null && alId != null) {
+                        id.takeIf { media.origin == null } ?: Anilist.query.userMediaDetails(media.copy(id = alId)).userListId
+                    } else null
+                    val onMal = MAL.token != null && media.idMAL != null
+                    if (listId == null && !onMal) {
+                        onNotFound()
+                    } else {
                         try {
-                            Anilist.mutation.deleteList(listId)
+                            listId?.let { Anilist.mutation.deleteList(it) }
                             MAL.query.deleteList(media.anime != null, media.idMAL)
-                            if (media.anime == null) {
-                                runCatching { MangaBaka.query.deleteList(media) }
-                                runCatching { Comick.query.deleteList(media) }
-                            }
+                            ServiceWrites.mirrorDelete(media)
 
                             val removeList = PrefManager.getCustomVal<Set<String>>("removeList", emptySet())
                             PrefManager.setCustomVal(
@@ -862,7 +881,7 @@ fun Media?.deleteFromList(
                         } catch (e: Exception) {
                             onError(e)
                         }
-                    } ?: onNotFound()
+                    }
                 }
             }
         }

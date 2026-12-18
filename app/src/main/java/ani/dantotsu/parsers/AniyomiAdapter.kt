@@ -1204,7 +1204,7 @@ private suspend fun searchByTrackers(
     lookup: suspend (tracker: String, externalId: String) -> List<ShowResponse>,
 ): ShowResponse? {
     val knownTrackers = buildMap {
-        if (mediaObj.id > 0) put(Trackers.ANILIST, mediaObj.id.toString())
+        mediaObj.anilistId?.let { put(Trackers.ANILIST, it.toString()) }
         mediaObj.idMAL?.takeIf { it > 0 }?.let { put(Trackers.MYANIMELIST, it.toString()) }
     }
     if (knownTrackers.isEmpty() || supportedTrackers.isEmpty()) return null

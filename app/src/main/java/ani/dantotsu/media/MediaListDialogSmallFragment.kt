@@ -1,5 +1,7 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.connections.ServiceWrites
+import ani.dantotsu.connections.MediaServiceType
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -118,7 +120,7 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                 // no gap between the score and the first switch
                 Column {
                     ScoreField(score) { score = it }
-                    if (!rescue) {
+                    if (!rescue && MediaServiceType.anilistFeatures()) {
                         EditorSwitch(stringResource(R.string.list_private), private) { private = it; media.isListPrivate = it }
                     }
                 }
@@ -127,7 +129,7 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                     onDelete = { scope.launch { deleteListEntry(media, scope) { dismissAllowingStateLoss() } } },
                     onSave = {
                         scope.launch {
-                            executeSave(statuses, statusStrings, progress, score, status)
+                            val saved = executeSave(statuses, statusStrings, progress, score, status)
                             if (hideChanged) {
                                 PrefManager.setCustomVal(
                                     "removeList",
@@ -135,7 +137,8 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                                 )
                             }
                             Refresh.all()
-                            snackString(getString(R.string.list_updated))
+                            // A failed MangaBaka or Comick write says so instead of claiming the list was updated.
+                            snackString(getString(if (saved) R.string.list_updated else R.string.list_change_failed))
                             dismissAllowingStateLoss()
                         }
                     },
@@ -150,7 +153,7 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
         }
     }
 
-    private suspend fun executeSave(statuses: Array<String>, statusStrings: Array<String>, p: String, sc: String, st: String) =
+    private suspend fun executeSave(statuses: Array<String>, statusStrings: Array<String>, p: String, sc: String, st: String): Boolean =
         withContext(Dispatchers.IO) {
             val progress = p.toIntOrNull()
             val progressVolumes = media.userProgressVolumes
@@ -159,7 +162,9 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
             val status = statuses[statusStrings.indexOf(statusText).coerceAtLeast(0)]
             val startD = media.userStartedAt
             val endD = media.userCompletedAt
+            ServiceWrites.saveIsolated(media, status, progress, score)?.let { return@withContext it }
             val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
+            val alId = media.anilistId
             if (rescueMode) {
                 val pending = PendingProgressUpdate(
                     mediaId = media.id,
@@ -174,9 +179,9 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                     PrefManager.getVal(PrefName.PendingProgressUpdates, listOf())
                 val updated = existing.filterNot { it.mediaId == media.id } + pending
                 PrefManager.setVal(PrefName.PendingProgressUpdates, updated)
-            } else {
+            } else if (alId != null) {
                 Anilist.mutation.editList(
-                    mediaID = media.id,
+                    mediaID = alId,
                     progress = progress,
                     progressVolumes = progressVolumes,
                     score = score,
@@ -193,19 +198,7 @@ class MediaListDialogSmallFragment : ComposeBottomSheetFragment() {
                 start = startD,
                 end = endD
             )
-            if (media.anime == null) {
-                MangaBaka.query.editList(
-                    media,
-                    status,
-                    progress,
-                    score?.toDouble()
-                )
-                Comick.query.editList(
-                    media,
-                    status,
-                    progress,
-                    score?.toDouble()
-                )
-            }
+            ServiceWrites.mirrorSave(media, status, progress, score)
+            true
         }
 }

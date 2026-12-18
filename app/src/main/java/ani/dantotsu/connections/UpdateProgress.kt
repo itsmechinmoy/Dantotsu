@@ -37,9 +37,15 @@ fun updateProgress(media: Media, number: String) {
         return
     }
 
-    if (rescueMode) {
+    val isolated = ServiceWrites.isolatedFor(media)
+    if (isolated != null) {
+        val loggedIn = if (isolated == MediaServiceType.MANGABAKA) MangaBaka.token != null else Comick.token != null
+        if (loggedIn) syncIsolatedProgress(media, progressInt)
+        else toast(if (isolated == MediaServiceType.MANGABAKA) "Please login to MangaBaka" else "Please login to Comick")
+    } else if (rescueMode) {
         queueRescueModeProgress(media, progressInt)
-    } else if (Anilist.userid != null || (media.anime == null && (MangaBaka.token != null || Comick.token != null))) {
+    } else if (Anilist.userid != null || MAL.token != null || (media.anime == null && MangaBaka.token != null) || Comick.token != null) {
+        // Also syncs for users signed in only to MAL, MangaBaka or Comick (each write checks its own login).
         syncOnlineProgress(media, progressInt)
     } else {
         toast(currContext()?.getString(R.string.login_anilist_account))
@@ -62,10 +68,7 @@ private fun queueRescueModeProgress(media: Media, progress: Int) {
         PrefManager.setVal(PrefName.PendingProgressUpdates, updated)
         CoroutineScope(Dispatchers.IO).launch {
             MAL.query.editList(media.idMAL, media.anime != null, progress, null, status)
-            if (media.anime == null) {
-                MangaBaka.query.updateProgress(media, progress)
-                Comick.query.updateProgress(media, progress)
-            }
+            ServiceWrites.mirrorProgress(media, progress)
             toast(currContext()?.getString(R.string.setting_progress, progress))
         }
         media.userProgress = progress
@@ -75,12 +78,28 @@ private fun queueRescueModeProgress(media: Media, progress: Int) {
     Refresh.all()
 }
 
+/** Comick / MangaBaka active: progress goes there first, then to every other signed-in service it maps to. */
+private fun syncIsolatedProgress(media: Media, progress: Int) {
+    CoroutineScope(Dispatchers.IO).launch {
+        if (progress > (media.userProgress ?: -1)) {
+            if (ServiceWrites.progressIsolated(media, progress) == true) {
+                toast(currContext()?.getString(R.string.setting_progress, progress))
+                media.userProgress = progress
+            } else {
+                toast(currContext()?.getString(R.string.list_change_failed))
+            }
+        }
+        Refresh.all()
+    }
+}
+
 private fun syncOnlineProgress(media: Media, progress: Int) {
     CoroutineScope(Dispatchers.IO).launch {
         if (progress > (media.userProgress ?: -1)) {
             val status = if (media.userStatus == "REPEATING") media.userStatus else "CURRENT"
-            if (Anilist.userid != null && media.id > 0) {
-                Anilist.mutation.editList(media.id, progress, status = status)
+            val alId = media.anilistId
+            if (Anilist.userid != null && alId != null) {
+                Anilist.mutation.editList(alId, progress, status = status)
             }
             MAL.query.editList(
                 media.idMAL,
@@ -89,10 +108,7 @@ private fun syncOnlineProgress(media: Media, progress: Int) {
                 null,
                 status ?: "CURRENT"
             )
-            if (media.anime == null) {
-                MangaBaka.query.updateProgress(media, progress)
-                Comick.query.updateProgress(media, progress)
-            }
+            ServiceWrites.mirrorProgress(media, progress)
             toast(currContext()?.getString(R.string.setting_progress, progress))
             media.userProgress = progress
         }

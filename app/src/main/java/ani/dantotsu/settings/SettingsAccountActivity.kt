@@ -284,7 +284,9 @@ class SettingsAccountActivity : SettingsScreenActivity() {
         loggedOut()
     }
 
-    private fun malProfileClick(): () -> Unit = { openLinkInBrowser(getString(R.string.myanilist_link, MAL.username)) }
+    private fun malProfileClick(): () -> Unit = {
+        ani.dantotsu.profile.service.ServiceProfileActivity.open(this, ani.dantotsu.connections.MediaServiceType.MAL)
+    }
 
     @Composable
     private fun MangaBakaAccount() {
@@ -301,6 +303,9 @@ class SettingsAccountActivity : SettingsScreenActivity() {
                 } else MangaBaka.loginIntent(context)
             },
             avatar = if (bakaIn) MangaBaka.avatar else null,
+            onAvatarClick = if (bakaIn) {
+                { ani.dantotsu.profile.service.ServiceProfileActivity.open(context, ani.dantotsu.connections.MediaServiceType.MANGABAKA) }
+            } else null,
         )
 
     }
@@ -320,7 +325,9 @@ class SettingsAccountActivity : SettingsScreenActivity() {
                 } else Comick.loginIntent(context)
             },
             avatar = if (comickIn) Comick.avatar else null,
-            onAvatarClick = if (comickIn) { { openLinkInBrowser(getString(R.string.comick_link, Comick.username)) } } else null,
+            onAvatarClick = if (comickIn) {
+                { ani.dantotsu.profile.service.ServiceProfileActivity.open(context, ani.dantotsu.connections.MediaServiceType.COMICK) }
+            } else null,
         )
     }
 

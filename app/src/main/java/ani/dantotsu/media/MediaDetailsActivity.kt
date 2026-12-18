@@ -1,5 +1,8 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.connections.mangabaka.MangaBaka
+import ani.dantotsu.connections.comick.Comick
+import ani.dantotsu.connections.MediaServiceType
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -359,7 +362,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     }
 
     private fun createFavButton(targetMedia: Media, rescueMode: Boolean): PopImageButton? {
-        return if (Anilist.userid != null && !rescueMode) {
+        return if (Anilist.userid != null && !rescueMode && MediaServiceType.anilistFeatures()) {
             if (targetMedia.isFav) {
                 binding.mediaFav.setImageDrawable(
                     AppCompatResources.getDrawable(this, R.drawable.ic_round_favorite_24)
@@ -385,7 +388,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     }
 
     private fun syncMediaFavStateIfNeeded(favButton: PopImageButton?, rescueMode: Boolean) {
-        if (rescueMode || Anilist.userid == null || favButton == null || media.isFav || isFavSyncRunning) return
+        if (rescueMode || !MediaServiceType.anilistFeatures() || Anilist.userid == null || favButton == null || media.isFav || isFavSyncRunning) return
         isFavSyncRunning = true
         scope.launch {
             try {
@@ -456,20 +459,24 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         updateBigScreenHeader()
     }
 
+    /** What to sign in to before the list editor opens (the service whose list it edits), or null. */
+    private fun listSignInMessage(rescueMode: Boolean): String? = when {
+        rescueMode || MediaServiceType.current() == MediaServiceType.MAL -> "Please login to MAL".takeIf { MAL.token == null }
+        // MangaBaka has no anime; those are edited the AniList way.
+        MediaServiceType.current() == MediaServiceType.MANGABAKA && media.anime == null ->
+            "Please login to MangaBaka".takeIf { MangaBaka.token == null }
+        MediaServiceType.current() == MediaServiceType.COMICK -> "Please login to Comick".takeIf { Comick.token == null }
+        else -> getString(R.string.please_login_anilist).takeIf { Anilist.userid == null }
+    }
+
     private fun setupAddToListButton(rescueMode: Boolean) {
         updateMediaProgressUi(rescueMode)
         binding.mediaAddToList.setOnClickListener {
-            if (rescueMode) {
-                if (MAL.token != null) {
-                    if (supportFragmentManager.findFragmentByTag("dialog") == null) {
-                        MediaListDialogFragment().show(supportFragmentManager, "dialog")
-                    }
-                } else snackString("Please login to MAL")
-            } else if (Anilist.userid != null) {
-                if (supportFragmentManager.findFragmentByTag("dialog") == null) {
-                    MediaListDialogFragment().show(supportFragmentManager, "dialog")
-                }
-            } else snackString(getString(R.string.please_login_anilist))
+            val signIn = listSignInMessage(rescueMode)
+            if (signIn != null) snackString(signIn)
+            else if (supportFragmentManager.findFragmentByTag("dialog") == null) {
+                MediaListDialogFragment().show(supportFragmentManager, "dialog")
+            }
         }
         binding.mediaAddToList.setOnLongClickListener {
             PrefManager.setCustomVal("${media.id}_progressDialog", true)
@@ -585,7 +592,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         adult = media.isAdult
         setupViewPagerAdapter(viewPager)
 
-        val commentsEnabled = PrefManager.getVal<Int>(PrefName.CommentsEnabled) == 1 && !rescueMode
+        val commentsEnabled = commentsAvailable()
         selected = if (!commentsEnabled && media.selected!!.window == 2) 1 else media.selected!!.window
         binding.mediaTitle.translationX = -screenWidth
 
@@ -1257,7 +1264,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     ) :
         FragmentStateAdapter(fragmentManager, lifecycle) {
 
-        override fun getItemCount(): Int = if (PrefManager.getVal<Int>(PrefName.CommentsEnabled) == 1 && !PrefManager.getVal<Boolean>(PrefName.RescueMode)) 3 else 2
+        override fun getItemCount(): Int = if (commentsAvailable()) 3 else 2
 
         override fun createFragment(position: Int): Fragment = when (position) {
             0 -> MediaInfoFragment()
@@ -1268,7 +1275,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             }
 
             2 -> { // Index 2
-                if (PrefManager.getVal<Int>(PrefName.CommentsEnabled) == 1 && !PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+                if (commentsAvailable()) {
                     val fragment = CommentsFragment()
                     val bundle = Bundle()
                     bundle.putInt("mediaId", media.id)
@@ -1465,3 +1472,10 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     }
 }
 
+
+/**
+ * Comments live on Dantotsu's comment server, which signs in with AniList and keys threads by
+ * AniList id, so the Comments page shows only while AniList is the active service.
+ */
+fun commentsAvailable(): Boolean =
+    PrefManager.getVal<Int>(PrefName.CommentsEnabled) == 1 && MediaServiceType.anilistFeatures()
