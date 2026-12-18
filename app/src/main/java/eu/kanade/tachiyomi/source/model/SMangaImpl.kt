@@ -52,6 +52,16 @@ class SMangaImpl : SManga {
 
     override var readingMode: SManga.ReadingMode? = null
 
+    // Transient and written by the hooks below, so the serialVersionUID of saved manga stays the same
+    @Transient
+    private var _trackers: Map<SManga.Tracker, String>? = null
+
+    override var trackers: Map<SManga.Tracker, String>
+        get() = _trackers.orEmpty()
+        set(value) {
+            _trackers = value.takeIf { it.isNotEmpty() }
+        }
+
     override var update_strategy: UpdateStrategy = UpdateStrategy.ALWAYS_UPDATE
 
     override var initialized: Boolean = false
@@ -68,10 +78,12 @@ class SMangaImpl : SManga {
     private fun writeObject(out: ObjectOutputStream) {
         out.defaultWriteObject()
         out.writeMemo(_memo)
+        out.writeTrackers(_trackers)
     }
 
     private fun readObject(input: ObjectInputStream) {
         input.defaultReadObject()
         _memo = input.readMemo() ?: JsonObject(emptyMap())
+        _trackers = input.readTrackers()
     }
 }

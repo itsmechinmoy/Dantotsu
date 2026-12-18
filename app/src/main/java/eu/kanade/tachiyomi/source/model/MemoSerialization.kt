@@ -27,3 +27,21 @@ internal fun ObjectInputStream.readMemo(): JsonObject? {
     } ?: return null
     return runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull()
 }
+
+// By constant name, so a tracker added later reads back as absent instead of failing the whole object
+internal fun ObjectOutputStream.writeTrackers(trackers: Map<SManga.Tracker, String>?) {
+    writeObject(trackers?.takeIf { it.isNotEmpty() }?.mapKeys { it.key.name }?.let(::HashMap))
+}
+
+internal fun ObjectInputStream.readTrackers(): Map<SManga.Tracker, String>? {
+    val saved = try {
+        readObject() as? Map<*, *>
+    } catch (_: OptionalDataException) {
+        // Written before trackers were saved
+        null
+    } ?: return null
+    return saved.entries.mapNotNull { (key, value) ->
+        val tracker = SManga.Tracker.entries.find { it.name == key } ?: return@mapNotNull null
+        (value as? String)?.let { tracker to it }
+    }.toMap().ifEmpty { null }
+}

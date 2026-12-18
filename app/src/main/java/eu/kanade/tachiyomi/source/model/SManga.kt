@@ -68,6 +68,14 @@ interface SManga : Serializable {
      */
     var readingMode: ReadingMode?
 
+    /**
+     * The manga's ids on tracking sites, as the source knows them. The app uses them to match
+     * search results to the title the user opened instead of relying on the title alone.
+     *
+     * @since tachiyomix 1.7
+     */
+    var trackers: Map<Tracker, String>
+
     var update_strategy: UpdateStrategy
 
     var initialized: Boolean
@@ -95,9 +103,25 @@ interface SManga : Serializable {
         it.contentRating = contentRating
         it.score = score
         it.readingMode = readingMode
+        it.trackers = trackers
         it.update_strategy = update_strategy
         it.initialized = initialized
         it.memo = memo
+    }
+
+    /** Tracking sites a source can give ids for; extensions convert by constant name. */
+    enum class Tracker {
+        AniList,
+        Bangumi,
+        Comick,
+        Hikka,
+        Kitsu,
+        MangaBaka,
+        MangaUpdates,
+        MyAnimeList,
+        Shikimori,
+        AnimePlanet,
+        NovelUpdates,
     }
 
     /**
