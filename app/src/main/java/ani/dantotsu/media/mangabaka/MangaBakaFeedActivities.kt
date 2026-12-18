@@ -73,7 +73,15 @@ open class PagedFeedViewModel<T, C>(private val load: suspend (C?) -> Pair<List<
         if (s.loading || s.done) return
         _state.value = s.copy(loading = true)
         viewModelScope.launch(Dispatchers.IO) {
-            val (items, next) = load(cursor)
+            var (items, next) = load(cursor)
+            // A page can come back empty with more after it, when every item on it was filtered
+            // out (adult titles hidden); a few more pages are tried before the feed shows as done.
+            var tries = 0
+            while (items.isEmpty() && next != null && tries++ < 5) {
+                val more = load(next)
+                items = more.first
+                next = more.second
+            }
             cursor = next
             _state.value = State(_state.value.items + items, loading = false, done = next == null || items.isEmpty(), loaded = true)
         }
