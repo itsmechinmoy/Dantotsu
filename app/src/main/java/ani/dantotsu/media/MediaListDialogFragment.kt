@@ -24,6 +24,7 @@ import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.FuzzyDate
 import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.mal.MAL
+import ani.dantotsu.connections.mal.MALQueries
 import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -461,6 +462,13 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         // their empty values would otherwise clear them on AniList and MangaBaka. Privacy is shown
         // only where it is saved (AniList, MangaBaka).
         val comick = ServiceWrites.isolatedService() == MediaServiceType.COMICK
+        // MAL: clear only the dates the user cleared, and copy the notes only when they changed,
+        // since the editor shows the active service's values, not MAL's.
+        val malClears = if (comick) MALQueries.MalClears() else MALQueries.MalClears(
+            start = startD.isEmpty() && media.userStartedAt.isEmpty().not(),
+            end = endD.isEmpty() && media.userCompletedAt.isEmpty().not(),
+        )
+        val changedNotes = notes.takeIf { !comick && it != (media.notes ?: "") }
         val privacyShown = MediaServiceType.anilistFeatures() || ServiceWrites.isolatedService() == MediaServiceType.MANGABAKA
         val extras = ServiceWrites.ListExtras(
             volumes = progressVolumes.takeIf { media.manga != null },
@@ -471,6 +479,8 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             end = if (comick) null else endD,
             priority = f.priority,
             lists = f.lists,
+            malClears = malClears,
+            changedNotes = changedNotes,
         )
         if (ServiceWrites.saveIsolated(media, status, progress, score, extras) != null) return@withContext
 
@@ -516,7 +526,10 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             status,
             rewatch,
             startD,
-            endD
+            endD,
+            clear = malClears,
+            volumes = progressVolumes,
+            comments = changedNotes,
         )
         ServiceWrites.mirrorSave(media, status, progress, score, extras = extras)
     }

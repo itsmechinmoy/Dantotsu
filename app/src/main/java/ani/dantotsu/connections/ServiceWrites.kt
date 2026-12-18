@@ -4,6 +4,7 @@ import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.FuzzyDate
 import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.mal.MAL
+import ani.dantotsu.connections.mal.MALQueries
 import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.media.Media
 import kotlinx.serialization.json.JsonArray
@@ -42,6 +43,10 @@ object ServiceWrites {
         val priority: Int? = null,
         /** MangaBaka only: the ids of the user's lists the entry is on; null leaves its lists alone. */
         val lists: List<Long>? = null,
+        /** Dates the user cleared in the editor (MAL clears only these). */
+        val malClears: MALQueries.MalClears = MALQueries.MalClears(),
+        /** The notes, when the user changed them; MAL keeps them as comments. */
+        val changedNotes: String? = null,
     )
 
     /**
@@ -92,6 +97,8 @@ object ServiceWrites {
             MAL.query.editList(
                 media.idMAL, media.anime != null, progress, score, status ?: "CURRENT",
                 rewatch = extras?.rereads, start = extras?.start, end = extras?.end,
+                clear = extras?.malClears ?: MALQueries.MalClears(),
+                volumes = extras?.volumes, comments = extras?.changedNotes,
             )
         }
         mirrorSave(media, status, progress, score, skip = active, extras = extras)
