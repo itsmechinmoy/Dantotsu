@@ -688,6 +688,9 @@ class ComickQueries {
 
         fun hidKey(id: Int) = "comick_hid_$id"
 
+        /** The id Comick titles without an AniList mapping had before ids moved to [mediaIdFor]. */
+        fun legacyIdFor(hid: String): Int = -(hid.hashCode().and(0x7FFFFFFF).coerceAtLeast(1))
+
         private const val TOP_TTL_MS = 5 * 60 * 1000L
     }
 }

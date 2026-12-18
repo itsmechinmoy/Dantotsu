@@ -135,6 +135,20 @@ class MediaDetailsViewModel : ViewModel() {
 
     private val media: MutableLiveData<Media> = MutableLiveData<Media>(null)
     fun getMedia(): LiveData<Media> = media
+    /**
+     * Comick and MangaBaka titles used to carry their AniList id (or, unmapped on Comick, a hash of
+     * the Comick id). Copies what the app saved under that old id (chosen source, positions, read
+     * markers...) to the title's own id, so switching ids loses nothing.
+     */
+    private fun carryOverLocalData(media: Media) {
+        if (media.origin != MediaServiceType.COMICK.id && media.origin != MediaServiceType.MANGABAKA.id) return
+        media.idAnilist?.let { PrefManager.copyMediaKeys(it, media.id) }
+        if (media.origin == MediaServiceType.COMICK.id) {
+            PrefManager.getNullableCustomVal(ani.dantotsu.connections.comick.ComickQueries.hidKey(media.id), null, String::class.java)
+                ?.let { PrefManager.copyMediaKeys(ani.dantotsu.connections.comick.ComickQueries.legacyIdFor(it), media.id) }
+        }
+    }
+
     fun loadMedia(m: Media) {
         if (!loading) {
             loading = true
@@ -146,11 +160,15 @@ class MediaDetailsViewModel : ViewModel() {
                 } else if (m.origin == MediaServiceType.MANGABAKA.id ||
                     (m.origin == null && m.anime == null && activeService == MediaServiceType.MANGABAKA)
                 ) {
-                    media.postValue(MangaBaka.query.mediaDetails(m))
+                    val details = MangaBaka.query.mediaDetails(m)
+                    carryOverLocalData(details)
+                    media.postValue(details)
                 } else if (m.origin == MediaServiceType.COMICK.id ||
                     (m.origin == null && activeService == MediaServiceType.COMICK)
                 ) {
-                    media.postValue(Comick.query.mediaDetails(m))
+                    val details = Comick.query.mediaDetails(m)
+                    carryOverLocalData(details)
+                    media.postValue(details)
                 } else if (m.id <= 0) {
                     m.folderName = m.folderName ?: m.name
                     if (rescueMode && m.idMAL != null) {
