@@ -601,13 +601,14 @@ class MpvVideoView @JvmOverloads constructor(
             if (!audio.language.isNullOrBlank()) cmd.add(audio.language)
             m.command(*cmd.toTypedArray())
         }
-        val subFlag = if (state.subtitlesEnabled) "auto" else "cached"
+        // "auto" adds the track without selecting it; PlayerSubtitleManager picks the track by id once it is listed.
+        // "cached" would select every file as it is added, turning a saved "Subtitles Off" back on.
         state.subtitles.distinctBy { it.url }.forEachIndexed { idx, sub ->
             if (sub.headers.isNotEmpty()) {
                 applyHttpHeaders(m, sub.url, sub.headers)
             }
             val title = sub.label?.takeIf { it.isNotBlank() } ?: sub.language ?: "Subtitle ${idx + 1}"
-            val cmd = mutableListOf("sub-add", sub.url, subFlag, title)
+            val cmd = mutableListOf("sub-add", sub.url, "auto", title)
             if (!sub.language.isNullOrBlank()) cmd.add(sub.language)
             m.command(*cmd.toTypedArray())
         }
