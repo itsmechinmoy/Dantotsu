@@ -104,7 +104,9 @@ class MangaBakaNewsActivity : AppCompatActivity() {
                     ScreenTopBar(title, onBack = { onBackPressedDispatcher.onBackPressed() })
                     if (seriesNews != null) {
                         val list by seriesNews.collectAsState()
-                        LaunchedEffect(Unit) { seriesNews.value = MangaBaka.feeds.newsFor(seriesId) }
+                        LaunchedEffect(Unit) {
+                            seriesNews.value = kotlinx.coroutines.withContext(Dispatchers.IO) { MangaBaka.feeds.newsFor(seriesId) }
+                        }
                         FeedList(list.orEmpty(), loading = list == null, loaded = list != null, onEnd = {}) { NewsRow(it) }
                     } else {
                         val state by model.state.collectAsState()
@@ -147,26 +149,20 @@ class MangaBakaNewsActivity : AppCompatActivity() {
     }
 }
 
-class ActivityFeedViewModel : ViewModel() {
-    private var feed: PagedFeedViewModel<MangaBakaActivity, String>? = null
-
-    fun feed(username: String?): PagedFeedViewModel<MangaBakaActivity, String> = feed
-        ?: PagedFeedViewModel<MangaBakaActivity, String> { cursor ->
-            val page = MangaBaka.feeds.activity(username, cursor)
-            page.items to page.cursor
-        }.also { feed = it }
-}
+/** Pages one user's activity; the username comes from the screen's intent (null: your own). */
+class ActivityFeedViewModel(saved: androidx.lifecycle.SavedStateHandle) : PagedFeedViewModel<MangaBakaActivity, String>({ cursor ->
+    val page = MangaBaka.feeds.activity(saved.get<String>(MangaBakaActivityFeedActivity.EXTRA_USERNAME), cursor)
+    page.items to page.cursor
+})
 
 /** Reading activity on MangaBaka: the signed-in user's own, or another user's public activity. */
 class MangaBakaActivityFeedActivity : AppCompatActivity() {
-    private val holder: ActivityFeedViewModel by viewModels()
+    private val model: ActivityFeedViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
         initActivity(this)
-        val username = intent.getStringExtra(EXTRA_USERNAME)
-        val model = holder.feed(username)
         setContent {
             DantotsuTheme {
                 val state by model.state.collectAsState()
