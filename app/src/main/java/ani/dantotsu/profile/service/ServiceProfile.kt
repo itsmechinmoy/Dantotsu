@@ -28,7 +28,6 @@ data class StatusSlice(val label: String, val count: Int, val color: Long)
 /** A stats card: a title, its figures and how the list splits by status. */
 data class ProfileStatGroup(val title: String, val stats: List<ProfileStat>, val statuses: List<StatusSlice>)
 
-/** A titled row of media cards. */
 /** A media row; [stackId] makes its title open that MangaBaka stack (a profile's featured stack). */
 data class ProfileRow(val title: String, val media: List<Media>, val stackId: Long? = null)
 
