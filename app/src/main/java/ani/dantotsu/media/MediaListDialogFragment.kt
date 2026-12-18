@@ -113,8 +113,10 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         val volumeTotal = remember { media.manga?.totalVolumes }
         val rescue = remember { PrefManager.getVal<Boolean>(PrefName.RescueMode) }
         val nonAnilist = remember { MediaServiceType.current() != MediaServiceType.ANILIST }
-        // Comick / MangaBaka saves (and their copies to other services) carry status, progress and score only.
-        val isolated = remember { ServiceWrites.isolatedService() != null }
+        // Comick saves carry status, progress and score only, so its editor hides the rest.
+        // MangaBaka also saves volumes, dates, rereads, notes and the private flag.
+        val isolated = remember { ServiceWrites.isolatedService() == MediaServiceType.COMICK }
+        val mangaBaka = remember { ServiceWrites.isolatedService() == MediaServiceType.MANGABAKA }
         val removeList = remember { PrefManager.getCustomVal<Set<String>>("removeList", emptySet()) }
         val start = remember { DatePickerFragment(requireActivity(), media.userStartedAt) }
         val end = remember { DatePickerFragment(requireActivity(), media.userCompletedAt) }
@@ -165,6 +167,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                     media, ed.rewatch, { ed.rewatch = it }, ed.notes, { ed.notes = it }, ed.private, { ed.private = it },
                     ed.hide, { ed.hide = it; ed.hideChanged = true }, ed.custom, !rescue && !nonAnilist,
                     entryDetails = !isolated,
+                    privateSwitch = (!rescue && !nonAnilist) || mangaBaka,
                 )
             }
             Box(Modifier.height(16.dp))
@@ -271,6 +274,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         custom: MutableMap<String, Boolean>,
         anilistFeatures: Boolean,
         entryDetails: Boolean = true,
+        privateSwitch: Boolean = anilistFeatures,
     ) {
         if (entryDetails) {
             EditorField(
@@ -287,7 +291,7 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
                 icon = R.drawable.ic_round_edit_note_24, singleLine = false, modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (anilistFeatures) { Box(Modifier.height(16.dp)); EditorSwitch(stringResource(R.string.list_private), private) { onPrivate(it); media.isListPrivate = it } }
+        if (privateSwitch) { Box(Modifier.height(16.dp)); EditorSwitch(stringResource(R.string.list_private), private) { onPrivate(it); media.isListPrivate = it } }
         Box(Modifier.height(16.dp))
         EditorSwitch(stringResource(R.string.hide_in_home_screen), hide) { onHide(it) }
         if (anilistFeatures && custom.isNotEmpty()) {
@@ -326,7 +330,16 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
         media.userProgress = progress
         if (score != null) media.userScore = score
 
-        if (ServiceWrites.saveIsolated(media, status, progress, score) != null) return@withContext
+        media.userProgressVolumes = progressVolumes ?: media.userProgressVolumes
+        val extras = ServiceWrites.ListExtras(
+            volumes = progressVolumes,
+            rereads = rewatch,
+            notes = notes,
+            isPrivate = media.isListPrivate,
+            start = startD,
+            end = endD,
+        )
+        if (ServiceWrites.saveIsolated(media, status, progress, score, extras) != null) return@withContext
 
         if (rescueMode && media.id > 0) {
             val pending = PendingProgressUpdate(
@@ -372,6 +385,6 @@ class MediaListDialogFragment : ComposeBottomSheetFragment() {
             startD,
             endD
         )
-        ServiceWrites.mirrorSave(media, status, progress, score)
+        ServiceWrites.mirrorSave(media, status, progress, score, extras = extras)
     }
 }

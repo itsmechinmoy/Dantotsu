@@ -1,6 +1,7 @@
 package ani.dantotsu.connections
 
 import ani.dantotsu.connections.anilist.Anilist
+import ani.dantotsu.connections.anilist.api.FuzzyDate
 import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.connections.mangabaka.MangaBaka
@@ -20,6 +21,19 @@ import ani.dantotsu.media.Media
  */
 object ServiceWrites {
 
+    /**
+     * List fields beyond status, progress and score, from the full list editor. MangaBaka saves
+     * them; Comick has no place for them.
+     */
+    data class ListExtras(
+        val volumes: Int? = null,
+        val rereads: Int? = null,
+        val notes: String? = null,
+        val isPrivate: Boolean? = null,
+        val start: FuzzyDate? = null,
+        val end: FuzzyDate? = null,
+    )
+
     /** The active service when it is Comick or MangaBaka, else null. */
     fun isolatedService(): MediaServiceType? =
         MediaServiceType.current().takeIf { it == MediaServiceType.MANGABAKA || it == MediaServiceType.COMICK }
@@ -31,17 +45,30 @@ object ServiceWrites {
      * one. Returns null when AniList or MAL is active (the caller does its own write), otherwise
      * whether the save on the active service worked. [score] is out of 100.
      */
-    suspend fun saveIsolated(media: Media, status: String?, progress: Int?, score: Int?): Boolean? {
+    suspend fun saveIsolated(
+        media: Media, status: String?, progress: Int?, score: Int?, extras: ListExtras? = null,
+    ): Boolean? {
         val active = isolatedService() ?: return null
         val ok = when (active) {
-            MediaServiceType.MANGABAKA -> MangaBaka.query.editList(media, status, progress, score)
+            MediaServiceType.MANGABAKA -> MangaBaka.query.editList(media, status, progress, score, extras)
             else -> Comick.query.editList(media, status, progress, score)
         }
         alId(media)?.let { id ->
-            runCatching { Anilist.mutation.editList(id, progress = progress, score = score, status = status) }
+            runCatching {
+                Anilist.mutation.editList(
+                    id, progress = progress, progressVolumes = extras?.volumes, score = score,
+                    repeat = extras?.rereads, notes = extras?.notes, status = status,
+                    startedAt = extras?.start, completedAt = extras?.end,
+                )
+            }
         }
-        runCatching { MAL.query.editList(media.idMAL, media.anime != null, progress, score, status ?: "CURRENT") }
-        mirrorSave(media, status, progress, score, skip = active)
+        runCatching {
+            MAL.query.editList(
+                media.idMAL, media.anime != null, progress, score, status ?: "CURRENT",
+                rewatch = extras?.rereads, start = extras?.start, end = extras?.end,
+            )
+        }
+        mirrorSave(media, status, progress, score, skip = active, extras = extras)
         return ok
     }
 
@@ -78,9 +105,12 @@ object ServiceWrites {
     }
 
     /** Copies a save to MangaBaka (manga only) and Comick when signed in, except [skip]. */
-    suspend fun mirrorSave(media: Media, status: String?, progress: Int?, score: Int?, skip: MediaServiceType? = null) {
+    suspend fun mirrorSave(
+        media: Media, status: String?, progress: Int?, score: Int?,
+        skip: MediaServiceType? = null, extras: ListExtras? = null,
+    ) {
         if (skip != MediaServiceType.MANGABAKA && media.anime == null && MangaBaka.token != null) {
-            runCatching { MangaBaka.query.editList(media, status, progress, score) }
+            runCatching { MangaBaka.query.editList(media, status, progress, score, extras) }
         }
         if (skip != MediaServiceType.COMICK && Comick.token != null) {
             runCatching { Comick.query.editList(media, status, progress, score) }

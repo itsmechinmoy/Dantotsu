@@ -2,8 +2,10 @@ package ani.dantotsu.connections.mangabaka
 
 import ani.dantotsu.client
 import ani.dantotsu.connections.MediaServiceType
+import ani.dantotsu.connections.ServiceWrites
 import ani.dantotsu.connections.mapping.IdMapper
 import ani.dantotsu.connections.anilist.AniMangaSearchResults
+import ani.dantotsu.connections.anilist.api.FuzzyDate
 import ani.dantotsu.media.Author
 import ani.dantotsu.media.Media
 import ani.dantotsu.media.manga.Manga
@@ -86,7 +88,7 @@ class MangaBakaQueries {
 
     /** The MangaBaka series id for [media], looked up by AniList / MAL id when it came from elsewhere. */
     suspend fun findMangaBakaId(media: Media): Long? {
-        if (media.origin == MediaServiceType.MANGABAKA.id) return -media.id.toLong()
+        if (media.origin == MediaServiceType.MANGABAKA.id) return resolveMerged(-media.id.toLong())
         val alId = media.anilistId
         val cacheKey = when {
             alId != null -> "mb_id_$alId"
@@ -117,7 +119,7 @@ class MangaBakaQueries {
             if (seriesId != null && seriesId > 0) {
                 PrefManager.setCustomVal(cacheKey, seriesId)
             }
-            seriesId
+            seriesId?.let { resolveMerged(it) }
         }
     }
 
@@ -205,8 +207,6 @@ class MangaBakaQueries {
     suspend fun getLatestReleases(type: String = "manga,manhwa,manhua"): ArrayList<Media> =
         ArrayList(searchSeries(limit = 15, sortBy = "latest", type = type).results)
 
-    suspend fun getMostFav(): ArrayList<Media> =
-        ArrayList(searchSeries(limit = 15, sortBy = "popularity_asc", type = "manga,manhwa,manhua").results)
 
     suspend fun getUserLibrary(): MutableMap<String, ArrayList<Media>> {
         val result = mutableMapOf<String, ArrayList<Media>>()
@@ -214,7 +214,7 @@ class MangaBakaQueries {
         tryWithSuspend {
             var nextUrl: String? = "${MangaBaka.apiHost}/my/library?page=1&limit=100&sort_by=updated_at_desc"
             var safety = 0
-            while (nextUrl != null && safety < 10) {
+            while (nextUrl != null && safety < 100) {
                 safety++
                 val res = getWithRefresh(nextUrl)
                 if (res.code !in 200..299) break
@@ -237,19 +237,7 @@ class MangaBakaQueries {
                         else -> "Reading"
                     }
                     val media = mapSeriesObject(mbId, seriesObj).apply {
-                        userStatus = when (rawState) {
-                            "completed" -> "COMPLETED"
-                            "plan_to_read", "considering" -> "PLANNING"
-                            "paused" -> "PAUSED"
-                            "dropped" -> "DROPPED"
-                            "rereading" -> "REPEATING"
-                            else -> "CURRENT"
-                        }
-                        userProgress = entry["progress_chapter"]?.jsonPrimitive?.let {
-                            it.intOrNull ?: it.doubleOrNull?.roundToInt()
-                        }
-                        // MangaBaka ratings are already 0..100, the app's own scale.
-                        userScore = entry["rating"]?.jsonPrimitive?.doubleOrNull?.roundToInt() ?: 0
+                        applyLibraryEntry(this, entry)
                         cameFromContinue = userStatus == "CURRENT"
                     }
                     result.getOrPut(label) { arrayListOf() }.add(media)
@@ -330,9 +318,22 @@ class MangaBakaQueries {
         val canonicalUrl = obj["canonical_url"]?.jsonPrimitive?.contentOrNull()
             ?: "https://mangabaka.org/$mbId"
 
-        val genresList = (obj["genres"] as? JsonArray)
-            ?.mapNotNull { g -> (g as? JsonPrimitive)?.contentOrNull()?.replace('_', ' ')?.replaceFirstChar(Char::titlecase) }
-            ?.let { ArrayList(it) } ?: arrayListOf()
+        // tags_v2 carries genres (is_genre) and weighted tags; the old `genres` list is the fallback.
+        val tagsV2 = (obj["tags_v2"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+        val genresList = tagsV2.filter { it["is_genre"]?.jsonPrimitive?.booleanOrNull == true }
+            .mapNotNull { it["name"]?.jsonPrimitive?.contentOrNull() }
+            .ifEmpty {
+                (obj["genres"] as? JsonArray).orEmpty().mapNotNull { g ->
+                    (g as? JsonPrimitive)?.contentOrNull()?.replace('_', ' ')?.replaceFirstChar(Char::titlecase)
+                }
+            }
+            .distinct().let { ArrayList(it) }
+        val weightOrder = listOf("core", "defining", "recurrent", "incidental", "unweighted")
+        val tagObjs = tagsV2.filter { it["is_genre"]?.jsonPrimitive?.booleanOrNull != true }
+            .sortedBy { weightOrder.indexOf(it["weight"]?.jsonPrimitive?.contentOrNull()).let { w -> if (w < 0) weightOrder.size else w } }
+        val tagNames = ArrayList(tagObjs.mapNotNull { it["name"]?.jsonPrimitive?.contentOrNull() })
+        val tagSpoilers = ArrayList(tagObjs.filter { it["name"]?.jsonPrimitive?.contentOrNull() != null }
+            .map { it["is_spoiler"]?.jsonPrimitive?.booleanOrNull == true })
 
         val authorList = (obj["authors"] as? JsonArray)
             ?.mapIndexedNotNull { idx, a ->
@@ -360,6 +361,8 @@ class MangaBakaQueries {
             meanScore = normalizedScore?.takeIf { it > 0 },
             description = obj["description"]?.jsonPrimitive?.contentOrNull(),
             genres = genresList,
+            tags = tagNames,
+            tagsIsSpoiler = tagSpoilers,
             format = mediaType,
             shareLink = canonicalUrl,
             manga = Manga(totalChapters = totalChapters, author = authorList.firstOrNull()),
@@ -439,7 +442,8 @@ class MangaBakaQueries {
         media: Media,
         status: String?,
         progress: Int?,
-        score: Int?
+        score: Int?,
+        extras: ServiceWrites.ListExtras? = null,
     ): Boolean {
         if (MangaBaka.token == null) return false
         val seriesId = findMangaBakaId(media) ?: return false
@@ -460,6 +464,15 @@ class MangaBakaQueries {
             if (score != null && score > 0) {
                 // The app scores out of 100, which is MangaBaka's own scale.
                 body["rating"] = score.coerceIn(1, 100)
+            }
+            if (extras != null) {
+                extras.volumes?.takeIf { it >= 0 }?.let { body["progress_volume"] = it }
+                extras.rereads?.takeIf { it >= 0 }?.let { body["number_of_rereads"] = it.coerceAtMost(1000) }
+                extras.notes?.let { body["note"] = it }
+                extras.isPrivate?.let { body["is_private"] = it }
+                // The API takes date-times; a date the user did not set is left as it is.
+                formatDate(extras.start)?.let { body["start_date"] = "${it}T00:00:00.000Z" }
+                formatDate(extras.end)?.let { body["finish_date"] = "${it}T00:00:00.000Z" }
             }
             writeLibraryEntry(seriesId, body)
         } ?: false
@@ -527,8 +540,14 @@ class MangaBakaQueries {
                 target = target.copy(
                     name = mapped.name ?: target.name,
                     nameRomaji = mapped.nameRomaji.ifBlank { target.nameRomaji },
-                    userPreferredName = mapped.userPreferredName
+                    userPreferredName = mapped.userPreferredName,
+                    idAnilist = mapped.idAnilist ?: target.idAnilist,
+                    idMAL = mapped.idMAL ?: target.idMAL,
                 )
+                if (mapped.tags.isNotEmpty()) {
+                    target.tags = mapped.tags
+                    target.tagsIsSpoiler = mapped.tagsIsSpoiler
+                }
                 target.cover = mapped.cover ?: target.cover
                 target.status = mapped.status ?: target.status
                 target.meanScore = mapped.meanScore ?: target.meanScore
@@ -548,45 +567,78 @@ class MangaBakaQueries {
         tryWithSuspend {
             val libRes = getWithRefresh("${MangaBaka.apiHost}/my/library/$mbId")
             val entry = if (libRes.code in 200..299) parseJsonObject(libRes.text)?.get("data") as? JsonObject else null
-            if (entry != null) {
-                target.userStatus = when (entry["state"]?.jsonPrimitive?.contentOrNull()) {
-                    "completed" -> "COMPLETED"
-                    "plan_to_read", "considering" -> "PLANNING"
-                    "paused" -> "PAUSED"
-                    "dropped" -> "DROPPED"
-                    "rereading" -> "REPEATING"
-                    else -> "CURRENT"
-                }
-                target.userProgress = entry["progress_chapter"]?.jsonPrimitive?.let {
-                    it.intOrNull ?: it.doubleOrNull?.roundToInt()
-                } ?: target.userProgress
-                target.userScore = entry["rating"]?.jsonPrimitive?.doubleOrNull?.roundToInt() ?: 0
+            if (entry != null) applyLibraryEntry(target, entry)
+            else if (libRes.code == 404) {
+                target.userStatus = null
+                target.userProgress = null
+                target.userScore = 0
             }
         }
     }
 
+    /** Copies a MangaBaka library entry onto [media], every field the app has a place for. */
+    private fun applyLibraryEntry(media: Media, entry: JsonObject) {
+        media.userStatus = when (entry["state"]?.jsonPrimitive?.contentOrNull()) {
+            "completed" -> "COMPLETED"
+            "plan_to_read", "considering" -> "PLANNING"
+            "paused" -> "PAUSED"
+            "dropped" -> "DROPPED"
+            "rereading" -> "REPEATING"
+            else -> "CURRENT"
+        }
+        media.userProgress = entry["progress_chapter"]?.jsonPrimitive?.let { it.intOrNull ?: it.doubleOrNull?.roundToInt() }
+        media.userProgressVolumes = entry["progress_volume"]?.jsonPrimitive?.let { it.intOrNull ?: it.doubleOrNull?.roundToInt() }
+        // MangaBaka ratings are already 0..100, the app's own scale.
+        media.userScore = entry["rating"]?.jsonPrimitive?.doubleOrNull?.roundToInt() ?: 0
+        media.userRepeat = entry["number_of_rereads"]?.jsonPrimitive?.intOrNull ?: 0
+        media.notes = entry["note"]?.jsonPrimitive?.contentOrNull()
+        media.isListPrivate = entry["is_private"]?.jsonPrimitive?.booleanOrNull == true
+        media.userStartedAt = parseDate(entry["start_date"]?.jsonPrimitive?.contentOrNull())
+        media.userCompletedAt = parseDate(entry["finish_date"]?.jsonPrimitive?.contentOrNull())
+    }
+
+    /** Accepts `YYYY-MM-DD` or a date-time; MangaBaka v1 sends `YYYY-MM-DDT00:00:00.000Z`. */
+    private fun parseDate(raw: String?): FuzzyDate {
+        val parts = raw?.take(10)?.split('-') ?: return FuzzyDate()
+        return FuzzyDate(parts.getOrNull(0)?.toIntOrNull(), parts.getOrNull(1)?.toIntOrNull(), parts.getOrNull(2)?.toIntOrNull())
+    }
+
+    private fun formatDate(date: FuzzyDate?): String? {
+        val y = date?.year ?: return null
+        val m = date.month ?: return null
+        val d = date.day ?: return null
+        return "%04d-%02d-%02d".format(y, m, d)
+    }
+
+    /** Relations from `/series/{id}/relationships` (the old `/related` is deprecated), every page. */
     private suspend fun fetchRelatedSeries(mbId: Long, target: Media, allowAdult: Boolean) {
         tryWithSuspend {
-            val relRes = getWithRefresh("${MangaBaka.apiHost}/series/$mbId/related", fallbackPublic = true)
-            val data = if (relRes.code in 200..299) parseJsonObject(relRes.text)?.get("data") as? JsonObject else null
-            if (data != null) {
-                val relations = arrayListOf<Media>()
-                for ((relKey, value) in data.entries) {
-                    val arr = value as? JsonArray ?: continue
-                    val relLabel = relKey.replace('_', ' ').split(' ')
-                        .joinToString(" ") { w -> w.replaceFirstChar(Char::titlecase) }
-                    for (elem in arr) {
-                        val obj = elem as? JsonObject ?: continue
-                        val relId = obj["id"]?.jsonPrimitive?.longOrNull ?: continue
-                        val relMedia = mapSeriesObject(relId, obj).apply { relation = relLabel }
-                        if (!allowAdult && relMedia.isAdult) continue
-                        if (relKey == "prequel" && target.prequel == null) target.prequel = relMedia
-                        if (relKey == "sequel" && target.sequel == null) target.sequel = relMedia
-                        relations.add(relMedia)
-                    }
+            val relations = arrayListOf<Media>()
+            var page = 1
+            while (page <= 10) {
+                val relRes = getWithRefresh(
+                    "${MangaBaka.apiHost}/series/$mbId/relationships?page=$page&limit=50", fallbackPublic = true
+                )
+                if (relRes.code !in 200..299) break
+                val root = parseJsonObject(relRes.text) ?: break
+                val arr = root["data"] as? JsonArray ?: break
+                for (elem in arr) {
+                    val rel = elem as? JsonObject ?: continue
+                    val obj = rel["series"] as? JsonObject ?: continue
+                    val relId = obj["id"]?.jsonPrimitive?.longOrNull ?: continue
+                    val relKey = rel["relation_type"]?.jsonPrimitive?.contentOrNull() ?: "other"
+                    val relLabel = relKey.split('_').joinToString(" ") { w -> w.replaceFirstChar(Char::titlecase) }
+                    val relMedia = mapSeriesObject(relId, obj).apply { relation = relLabel }
+                    if (!allowAdult && relMedia.isAdult) continue
+                    if (relKey == "prequel" && target.prequel == null) target.prequel = relMedia
+                    if (relKey == "sequel" && target.sequel == null) target.sequel = relMedia
+                    relations.add(relMedia)
                 }
-                if (relations.isNotEmpty()) target.relations = relations
+                val next = (root["pagination"] as? JsonObject)?.get("next")?.jsonPrimitive?.contentOrNull()
+                if (next.isNullOrBlank()) break
+                page++
             }
+            if (relations.isNotEmpty()) target.relations = relations
         }
     }
 
@@ -608,6 +660,27 @@ class MangaBakaQueries {
             }
         }
         return result
+    }
+
+    /**
+     * Follows a merged series to the one it was merged into. The redirect is remembered, so list
+     * writes for an old id go to the live series.
+     */
+    private suspend fun resolveMerged(seriesId: Long): Long {
+        PrefManager.getCustomVal<Long?>("mb_merged_$seriesId", null)?.let { if (it > 0) return it }
+        return tryWithSuspend {
+            var current = seriesId
+            repeat(3) {
+                val res = client.get("${MangaBaka.apiHost}/series/$current")
+                if (res.code !in 200..299) return@tryWithSuspend current
+                val data = parseJsonObject(res.text)?.get("data") as? JsonObject ?: return@tryWithSuspend current
+                val state = data["state"]?.jsonPrimitive?.contentOrNull()
+                val into = data["merged_with"]?.jsonPrimitive?.longOrNull
+                if (state != "merged" || into == null || into <= 0) return@tryWithSuspend current
+                current = into
+            }
+            current
+        }?.also { if (it != seriesId) PrefManager.setCustomVal("mb_merged_$seriesId", it) } ?: seriesId
     }
 
     companion object {
