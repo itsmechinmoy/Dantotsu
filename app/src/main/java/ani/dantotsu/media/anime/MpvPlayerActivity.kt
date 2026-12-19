@@ -1548,9 +1548,9 @@ class MpvPlayerActivity : AppCompatActivity() {
             model.setMedia(media)
             val preloaded = ani.dantotsu.media.anime.player.NextEpisodePreloader.preloadedStreamIn(targetEpisode)
             if (preloaded != null) {
-                // its first minute is already here: keep the last frame up and play it straight
+                // its first minute is already here: black out the video and play it straight
                 // away, without the server picker
-                playerView.holdFrameForSwitch()
+                playerView.blackOutForSwitch()
                 targetEpisode.selectedExtractor = preloaded.first
                 targetEpisode.selectedVideo = preloaded.second
                 epChanging = false
