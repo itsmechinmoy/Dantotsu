@@ -93,7 +93,7 @@ class OcrTranslationBottomSheet : ComposeBottomSheetFragment() {
                 )
                 if (loading) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(Modifier.padding(top = 24.dp, bottom = 8.dp))
+                        CircularProgressIndicator(Modifier.padding(top = 24.dp, bottom = 8.dp).size(48.dp))
                         Text(
                             statusText, color = MaterialTheme.colorScheme.secondary,
                             style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),

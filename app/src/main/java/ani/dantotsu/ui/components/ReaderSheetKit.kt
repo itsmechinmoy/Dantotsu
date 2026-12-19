@@ -227,12 +227,14 @@ fun IconChoiceLine(
     card: Color? = colorResource(R.color.nav_bg_inv),
     corner: Int = 14,
     iconSize: Int = size,
+    titleOnTop: Boolean = false,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current).padding(top = top.dp, end = end.dp, bottom = bottom.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        // the novel sheet's text column was match_parent, so its lines sat at the row's top
+        Column(Modifier.weight(1f).then(if (titleOnTop) Modifier.align(Alignment.Top) else Modifier)) {
             Text(title, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.alpha(0.58f))
             Text(valueText, color = valueColor, style = valueStyle)
         }
@@ -297,22 +299,27 @@ fun ChipChoiceLine(
 @Composable
 fun SpinnerLine(label: String, options: List<String>, selected: String, top: Int = 0, onSelect: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
+    // a baseline-aligned LinearLayout: the label lines up with the selected item, which item_dropdown
+    // lays 16dp from the spinner's top
     Row(
         Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current).padding(top = top.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.weight(1f))
+        Text(label, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.weight(1f).padding(top = 16.dp))
         Box {
             Row(
                 Modifier.size(width = 170.dp, height = 48.dp).clickable { open = true }.padding(start = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
             ) {
                 // item_dropdown as the selected view: poppins_bold, clipped rather than ellipsized
                 Text(
                     selected, color = MaterialTheme.colorScheme.onSurface, style = poppins(14),
-                    maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.weight(1f),
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.weight(1f).padding(top = 16.dp),
                 )
-                Icon(painterResource(R.drawable.ic_round_arrow_drop_down_24), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(
+                    painterResource(R.drawable.ic_round_arrow_drop_down_24), null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(16.dp)) {
                 options.forEach { option ->

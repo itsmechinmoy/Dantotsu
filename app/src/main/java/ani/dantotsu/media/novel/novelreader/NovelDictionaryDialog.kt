@@ -99,7 +99,7 @@ class NovelDictionaryDialog : ComposeBottomSheetFragment() {
             )
             when (val st = state) {
                 Lookup.Loading -> CircularProgressIndicator(
-                    Modifier.align(Alignment.CenterHorizontally).padding(vertical = 24.dp)
+                    Modifier.align(Alignment.CenterHorizontally).padding(vertical = 24.dp).size(48.dp)
                 )
                 is Lookup.Error -> Text(
                     st.message,

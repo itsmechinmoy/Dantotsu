@@ -201,7 +201,8 @@ private fun TabRow(ui: SubtitleSheetUi) {
             Box(
                 Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(6.dp))
                     .background(if (selected) tint.copy(alpha = 40 / 255f) else Color.Transparent)
-                    .clickable { ui.onTab(index) },
+                    // clickable TextViews on a plain background: a press showed nothing
+                    .clickable(interactionSource = null, indication = null) { ui.onTab(index) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
