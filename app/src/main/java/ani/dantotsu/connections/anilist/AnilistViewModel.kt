@@ -1694,24 +1694,63 @@ class ProfileViewModel : ViewModel() {
 
     fun getAnimeFav(): LiveData<ArrayList<Media>> = animeFav
 
+    private val activity: MutableLiveData<Map<java.time.LocalDate, Int>?> = MutableLiveData(null)
+
+    /** Daily activity for the heatmap; null until loaded, empty when AniList gave none. */
+    fun getActivity(): LiveData<Map<java.time.LocalDate, Int>?> = activity
+
+    /**
+     * Favourites and the activity heatmap. The signed-in user's own profile posts its saved copy
+     * first, like the home page, and the fresh fetch replaces it.
+     */
     suspend fun setData(id: Int) {
+        val cached = ProfileCache.load(id)
+        cached?.favAnime?.let { animeFav.postValue(it) }
+        cached?.favManga?.let { mangaFav.postValue(it) }
+        cached?.activity?.let { activity.postValue(it) }
+        kotlinx.coroutines.coroutineScope {
+            launch { loadActivity(id, cached?.activity != null) }
+            loadFavourites(id, cached?.favAnime != null)
+        }
+    }
+
+    private suspend fun loadFavourites(id: Int, hasCache: Boolean) {
         val res = try {
             Anilist.query.initProfilePage(id)
-        } catch (e: kotlinx.coroutines.CancellationException) {
+        } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            ani.dantotsu.util.Logger.log(e)
+            Logger.log(e)
             null
         }
-        val mangaList = res?.data?.favoriteManga?.favourites?.manga?.edges?.mapNotNull {
+        // offline: keep the saved favourites rather than emptying the rows
+        if (res?.data == null && hasCache) return
+        val mangaList = ArrayList(res?.data?.favoriteManga?.favourites?.manga?.edges?.mapNotNull {
             it.node?.let { i -> Media(i) }
-        }
-        mangaFav.postValue(ArrayList(mangaList ?: arrayListOf()))
-        val animeList = res?.data?.favoriteAnime?.favourites?.anime?.edges?.mapNotNull {
+        } ?: emptyList())
+        val animeList = ArrayList(res?.data?.favoriteAnime?.favourites?.anime?.edges?.mapNotNull {
             it.node?.let { i -> Media(i) }
-        }
-        animeFav.postValue(ArrayList(animeList ?: arrayListOf()))
+        } ?: emptyList())
+        mangaFav.postValue(mangaList)
+        animeFav.postValue(animeList)
+        if (res?.data != null) ProfileCache.update(id) { it.copy(favAnime = animeList, favManga = mangaList) }
+    }
 
+    private suspend fun loadActivity(id: Int, hasCache: Boolean) {
+        val days = try {
+            Anilist.query.getUserActivityHistory(id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logger.log(e)
+            null
+        }
+        if (days == null) {
+            if (!hasCache) activity.postValue(emptyMap())
+            return
+        }
+        activity.postValue(days)
+        ProfileCache.update(id) { it.copy(activity = HashMap(days)) }
     }
 
     fun refresh() {

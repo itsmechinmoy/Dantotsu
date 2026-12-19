@@ -183,6 +183,28 @@ class Query {
         )
     }
 
+    /** `User.stats.activityHistory`: one entry per day with activity, `date` in unix seconds. */
+    @Serializable
+    data class ActivityHistory(
+        @SerialName("data")
+        val data: Data?
+    ) {
+        @Serializable
+        data class Data(@SerialName("user") val user: HistoryUser?)
+
+        @Serializable
+        data class HistoryUser(@SerialName("stats") val stats: Stats?)
+
+        @Serializable
+        data class Stats(@SerialName("activityHistory") val activityHistory: List<Day?>?)
+
+        @Serializable
+        data class Day(
+            @SerialName("date") val date: Long?,
+            @SerialName("amount") val amount: Int?,
+        )
+    }
+
     @Serializable
     data class AnimeList(
         @SerialName("data")

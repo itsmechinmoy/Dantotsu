@@ -2387,6 +2387,27 @@ Page(page:$page,perPage:50) {
     }
 
 
+    /**
+     * Daily activity counts for the profile heatmap, asked apart from the profile so a failure
+     * here never breaks it. Days are UTC dates, as AniList and AniSequel count them. `stats` is
+     * deprecated but `activityHistory` still answers; its `favoured*` fields fail the query.
+     */
+    suspend fun getUserActivityHistory(id: Int): Map<java.time.LocalDate, Int>? {
+        val days = executeQuery<Query.ActivityHistory>(
+            """{user:User(id:$id){stats{activityHistory{date amount}}}}""",
+            force = true
+        )?.data?.user?.stats?.activityHistory ?: return null
+        val out = HashMap<java.time.LocalDate, Int>()
+        days.forEach { day ->
+            val date = day?.date ?: return@forEach
+            val amount = day.amount ?: 0
+            if (amount <= 0) return@forEach
+            val local = java.time.Instant.ofEpochSecond(date).atOffset(java.time.ZoneOffset.UTC).toLocalDate()
+            out[local] = (out[local] ?: 0) + amount
+        }
+        return out
+    }
+
     suspend fun getNotifications(
         id: Int,
         page: Int = 1,

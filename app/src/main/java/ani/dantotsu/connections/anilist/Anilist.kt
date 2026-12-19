@@ -388,6 +388,7 @@ object Anilist {
         query.invalidateHomePageCache()
         query.invalidateUserStatusCache()
         query.invalidateBannerCache()
+        ProfileCache.clear()
         rateLimiter.reset()
     }
 
