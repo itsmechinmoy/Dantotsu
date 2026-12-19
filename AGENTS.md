@@ -50,11 +50,11 @@ Run from repo root (`gradle/libs.versions.toml`: Kotlin `2.5.0`, AGP `9.5.3`, KS
 ## UI (Jetpack Compose)
 
 - **Theme (`ui/theme/`)**: `DantotsuTheme` reads its colours from the Activity's XML theme, so Material You, custom colours and OLED apply to Compose too. It also applies the app font (`PoppinsFamily`) and the bounce effect setting. Spacing comes from `MaterialTheme.padding`.
-- **Shared parts (`ui/components/`)**: `ComposeBottomSheetFragment`, `SheetSurface`, `sheetScroller`, `ReaderSheetKit`, `ListSheet`, `ScreenTopBar`, and the bridges `ComposeItemHolder` (RecyclerView), `ComposeGroupieItem` (Groupie) and `observeAsState` (LiveData).
+- **Shared parts (`ui/components/`)**: `ComposeBottomSheetFragment`, `SheetSurface`, `sheetScroller`, `ReaderSheetKit`, `ListSheet`, `ScreenTopBar`, the player/reader control kit (`ViewHandles`, `HandleViews`, and `ui/reader/ReaderParts`), and the bridges `ComposeItemHolder` (RecyclerView), `ComposeGroupieItem` (Groupie) and `observeAsState` (LiveData).
 - **Settings**: rows and screens under `settings/rows/`.
 - **State**: screens that load data keep it in a `ViewModel`, not in the composable or the Fragment.
 - **Still XML**: the splash screen, the home screen widgets (`RemoteViews` cannot use Compose) and the empty Compose host item. `viewBinding` stays on for these.
-- **Player and readers**: their view trees are built in Kotlin because mpv and the page views are Android views.
+- **Player and readers**: their controls are Compose overlays drawn from handle state (`ViewHandle`, `IconHandle`, `TextHandle`, `SliderHandle`, `SpinnerHandle` in `ui/components/ViewHandles.kt`). The handles keep the old view API names (`visibility`, `alpha`, `setOnClickListener`, `animate()`), so the activities drive them as they drove the views. mpv, subtitles, the touch areas, the cast button and the page views stay Android views under the overlay.
 - **TV remote and D-pad (`ui/tv/`)**: `FocusHighlight` outlines the focused item in every window, `FloatingBarFocus` and `keepFocusOnCurrentPage()` steer focus, and `KeyEvent.isFromRemote` tells a remote from a full keyboard. See the rules in `CONSISTENCY.md`.
 
 ## Core Modules
@@ -67,7 +67,8 @@ Run from repo root (`gradle/libs.versions.toml`: Kotlin `2.5.0`, AGP `9.5.3`, KS
 - **Discord RPC (`connections/discord/`)**: `Discord`, `DiscordGatewayClient`, `DiscordRpcClientCoordinator`, `RPCManager`, `DiscordTaskCleanupService`, and `media/anime/player/PlayerDiscordManager.kt`.
 
 ### Video Playback (`media/anime/`, `media/anime/mpv/`, `media/anime/player/`, `media/MediaDetailsActivity.kt`)
-- **Fullscreen player**: `MpvPlayerActivity` + `DantotsuPlayerView` + `MpvVideoView`.
+- **Fullscreen player**: `MpvPlayerActivity` + `DantotsuPlayerView` + `MpvVideoView`. Controls: `PlayerControls` (state, under the old `exo_*` names), `PlayerControlsUi` (`PlayerControlsOverlay`), `DantotsuTimeBar` (`PlayerTimeBar`), `PlayerLayout` (the Android views under them).
+- **Next-episode preload (`player/NextEpisodePreloader.kt`)**: once playback passes `PrefName.WatchPercentage`, `PlayerProgressManager` loads the next episode's links and its first 60s, served from a local NanoHTTPD server. `DantotsuPlayerManager` plays the local copy and the activity switches to it without the server picker (`PrefName.PreloadNextEpisode`, on by default).
 - **Compact player**: Hosted inside `MediaDetailsActivity` (`startCompactPlayback`, `DantotsuPlayerManager`, `PlayerSubtitleManager`, `PlayerDiscordManager`); `MediaDetailsActivity.isCompactPlayerActive` prevents `App.updateDiscordPresence` from overwriting episode RPC with browsing state.
 - **MPV engine (`MpvVideoView.kt`, `MpvModels.kt`)**: Wraps `is.xyz.mpv.MPV`, emits `StateFlow`s (`currentPosition`, `duration`, `playbackState`, `subtitleTracks`, `audioTracks`, `videoTracks`), parses `track-list` JSON via `TrackParser` (including `rawTitle` and `external-filename`), and supports `aniyomi.lua` script hooks (`user-data/aniyomi/*` / `user-data/dantotsu/*`).
 - **Subtitles (`PlayerSubtitleManager.kt`, `SubtitleDialogFragment.kt`)**: Handles server, embedded, local SAF, Wyzie, SubSource, and Stremio/OpenSubtitles tracks. Prefer exact URL (`externalFilename`) / exact title matches and deprioritize forced/signs/songs tracks unless explicitly selected.

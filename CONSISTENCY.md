@@ -60,6 +60,15 @@ Check `Functions.kt`, `Messages.kt`, `Sharing.kt`, `ui/`, `others/`, `util/`, `d
 - Respect the user's settings for animations and the bounce effect.
 - Use `start`/`end`, never `left`/`right`, in Compose and in the remaining XML.
 
+## Player & reader controls
+
+- Change the controls in the composables (`PlayerControlsUi.kt`, `MangaReaderViews.kt`, `NovelReaderViews.kt`, `ui/reader/ReaderParts.kt`) and their state in the handles; don't add `findViewById` or new Android views for controls.
+- Drive a control through its handle (`visibility`, `alpha`, `text`, `setOnClickListener`, `animate()`); the composables read it. `HandleAnimator` starts on the next frame like `View.animate()`, and `ObjectAnimator` reaches the handles' setters by reflection (kept by the `ani.dantotsu.**` proguard rule).
+- Handle click listeners get a null `View`: don't use the listener's argument, use the handle.
+- An old `ImageButton` drew its icon inside its background's padding (48dp button: 24dp icon); match that size, not the button's.
+- Keep mpv, subtitles, the touch areas and the cast button as Android views; the overlay only takes the touches its controls hit.
+- **Next-episode preload**: when `PrefName.PreloadNextEpisode` is off nothing preloaded may be played, and a failed preload must leave normal loading (and the server picker) untouched.
+
 ## TV remote & D-pad
 
 The app is used with a TV remote as well as by touch, so every new screen and control has to work with arrows, OK, Back and Menu.
