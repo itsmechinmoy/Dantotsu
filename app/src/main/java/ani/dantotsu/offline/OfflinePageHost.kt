@@ -53,6 +53,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.compositionContext
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -215,6 +218,9 @@ class OfflinePageHost(
                         modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
                     )
                 }
+                // the grid's Compose cells compose under this page, even while GridView measures them detached
+                val cellParent = rememberCompositionContext()
+                SideEffect { refresh.compositionContext = cellParent }
                 AndroidView({ refresh }, Modifier.fillMaxWidth().weight(1f))
             }
             val scale by animateFloatAsState(if (scrollTopShown) 1f else 0f, spring(dampingRatio = 0.5f), label = "scrollTop")

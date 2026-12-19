@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.findViewTreeCompositionContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -138,6 +139,9 @@ fun Context.offlineCell(convertView: View?, parent: ViewGroup?, large: Boolean, 
             ViewGroup.LayoutParams.WRAP_CONTENT,
         )
     }
+    // GridView measures a cell before attaching it (to size its rows). A detached ComposeView has no
+    // window recomposer and threw, crashing the offline page; it composes under the page instead.
+    parent?.findViewTreeCompositionContext()?.let { view.setParentCompositionContext(it) }
     view.setContent { DantotsuTheme { if (large) OfflineLargeCard(data) else OfflineCompactCard(data) } }
     return view
 }
