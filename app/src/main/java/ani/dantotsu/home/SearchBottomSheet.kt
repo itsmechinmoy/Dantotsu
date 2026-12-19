@@ -29,15 +29,20 @@ import ani.dantotsu.connections.anilist.AnilistSearch.SearchType
 import ani.dantotsu.connections.anilist.AnilistSearch.SearchType.Companion.toAnilistString
 import ani.dantotsu.media.SearchActivity
 
-/** Pick what to search: anime, manga, users, characters, staff or studios. */
+/** Pick what to search: anime, manga, users, characters, staff or studios (titles only where a service has nothing else). */
 class SearchBottomSheet : ComposeBottomSheetFragment() {
 
     @Composable
     override fun Content() {
         val context = androidx.compose.ui.platform.LocalContext.current
+        // MangaBaka and Comick have no user, character, staff or studio search.
+        val titlesOnly = ani.dantotsu.connections.MediaServiceType.current().let {
+            it == ani.dantotsu.connections.MediaServiceType.MANGABAKA || it == ani.dantotsu.connections.MediaServiceType.COMICK
+        }
         val entries = listOf(
             R.string.anime to SearchType.ANIME,
             R.string.manga to SearchType.MANGA,
+        ) + if (titlesOnly) emptyList() else listOf(
             R.string.users to SearchType.USER,
             R.string.characters to SearchType.CHARACTER,
             R.string.staff to SearchType.STAFF,
