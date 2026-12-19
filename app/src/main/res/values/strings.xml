@@ -1838,4 +1838,9 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
         <item quantity="one">%d update</item>
         <item quantity="other">%d updates</item>
     </plurals>
+    <plurals name="activity_total">
+        <item quantity="one">%d update in the last 6 months</item>
+        <item quantity="other">%d updates in the last 6 months</item>
+    </plurals>
+    <string name="less">Less</string>
 </resources>

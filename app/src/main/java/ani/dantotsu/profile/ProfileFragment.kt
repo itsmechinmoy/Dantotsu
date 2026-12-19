@@ -34,7 +34,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.lazy.LazyListState
+import ani.dantotsu.ui.components.ActivityHeatmap
+import java.time.LocalDate
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -79,21 +83,34 @@ import kotlinx.coroutines.launch
 
 class ProfileFragment : Fragment() {
     private val activity: ProfileActivity get() = requireActivity() as ProfileActivity
-    private lateinit var user: Query.UserProfile
-    private val favStaff = arrayListOf<Author>()
-    private val favCharacter = arrayListOf<Character>()
+    // State, so a fresh profile replacing the saved copy (see ProfileCache) redraws the tab.
+    private val userState = mutableStateOf<Query.UserProfile?>(null)
+    private val user: Query.UserProfile get() = userState.value!!
+    private var favStaff by mutableStateOf<List<Author>>(emptyList())
+    private var favCharacter by mutableStateOf<List<Character>>(emptyList())
     private var favAnime by mutableStateOf<List<Media>?>(null)
     private var favManga by mutableStateOf<List<Media>?>(null)
     private var peopleLoaded by mutableStateOf(false)
+    private var activityDays by mutableStateOf<Map<LocalDate, Int>?>(null)
+
+    /** Resumed and the shown tab: the only time the bio may animate. */
+    private var active by mutableStateOf(false)
+
+    /** One bio WebView for the view's life, so scrolling back to it does not reload the page. */
+    private var bioWebView: WebView? = null
+    private var bioLoaded: String? = null
 
     val model: ProfileViewModel by activityViewModels()
+    private val profileModel: UserProfileViewModel by activityViewModels()
 
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
-        user = arguments?.getSerializableCompat<Query.UserProfile>("user") as Query.UserProfile
+        if (userState.value == null) {
+            userState.value = arguments?.getSerializableCompat<Query.UserProfile>("user") as Query.UserProfile
+        }
         return ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent { DantotsuTheme { ProfileContent() } }
@@ -103,18 +120,58 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) { model.setData(user.id) }
-        if (isPrivateLocked()) return
         model.getAnimeFav().observe(viewLifecycleOwner) { if (it != null) favAnime = it }
         model.getMangaFav().observe(viewLifecycleOwner) { if (it != null) favManga = it }
-        favCharacter.clear()
-        favStaff.clear()
-        user.favourites?.characters?.nodes?.forEach { i ->
-            favCharacter.add(Character(i.id, i.name.full, i.image.large, i.image.large, "", i.isFavourite))
+        model.getActivity().observe(viewLifecycleOwner) { activityDays = it }
+        viewLifecycleOwner.lifecycleScope.launch {
+            profileModel.state.collect { state ->
+                val fresh = state.user ?: return@collect
+                if (fresh.id == user.id && fresh != user) {
+                    userState.value = fresh
+                    loadPeople()
+                }
+            }
         }
-        user.favourites?.staff?.nodes?.forEach { i ->
-            favStaff.add(Author(i.id, i.name.full, i.image.large, "", isFav = i.isFavourite))
-        }
+        loadPeople()
+    }
+
+    private fun loadPeople() {
+        favCharacter = user.favourites?.characters?.nodes?.map { i ->
+            Character(i.id, i.name.full, i.image.large, i.image.large, "", i.isFavourite)
+        } ?: emptyList()
+        favStaff = user.favourites?.staff?.nodes?.map { i ->
+            Author(i.id, i.name.full, i.image.large, "", isFav = i.isFavourite)
+        } ?: emptyList()
         peopleLoaded = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        active = !isHidden
+    }
+
+    override fun onPause() {
+        active = false
+        super.onPause()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        active = !hidden && isResumed
+    }
+
+    override fun onDestroyView() {
+        bioWebView?.apply {
+            (parent as? ViewGroup)?.removeView(this)
+            stopLoading()
+            loadUrl("about:blank")
+            clearHistory()
+            removeAllViews()
+            destroy()
+        }
+        bioWebView = null
+        bioLoaded = null
+        super.onDestroyView()
     }
 
     private fun isPrivateLocked() = user.id != Anilist.userid &&
@@ -135,8 +192,11 @@ class ProfileFragment : Fragment() {
     private fun ProfileContent() {
         val locked = isPrivateLocked()
         val isOther = user.id != Anilist.userid
+        val list = rememberLazyListState()
+        BioAnimationGate(list)
         LazyColumn(
             Modifier.fillMaxSize().nestedScrollToViews(),
+            state = list,
             contentPadding = PaddingValues(bottom = 8.dp),
         ) {
             if (locked) {
@@ -172,8 +232,11 @@ class ProfileFragment : Fragment() {
                         StatRow(stringResource(R.string.manga_mean_score), (manga?.meanScore ?: 0f).toString())
                     }
                 }
+                activityDays?.takeIf { it.isNotEmpty() }?.let { days ->
+                    item(key = "activity") { ActivityHeatmap(days, onOpen = { activity.openFeedTab() }) }
+                }
                 if (user.about != null) {
-                    item {
+                    item(key = BIO_KEY) {
                         SectionTitle(stringResource(R.string.about_me), Modifier.padding(start = 8.dp, top = 8.dp))
                         Box(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp)) { BioWebView() }
                     }
@@ -225,46 +288,39 @@ class ProfileFragment : Fragment() {
         }
     }
 
+    /*
+     * An animated SVG in the bio (SMIL or CSS) is redrawn every frame on the app's render thread,
+     * which made scrolling lag. As in AniSequel (NovaDynamicSvg), it animates only while it can be
+     * seen: paused off screen, while the list scrolls, on another tab and in the background.
+     * AniSequel, https://github.com/orintarotsumugi/AniSequel, Copyright (c) 2026
+     * Rintarotsumugi, MIT License (full notice in ui/components/ActivityHeatmap.kt).
+     */
+    @Composable
+    private fun BioAnimationGate(list: LazyListState) {
+        val bioVisible by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == BIO_KEY } } }
+        val animate = bioVisible && !list.isScrollInProgress && active
+        LaunchedEffect(animate) {
+            bioWebView?.let { if (animate) it.onResume() else it.onPause() }
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Composable
     private fun BioWebView() {
-        val holder = remember { arrayOfNulls<WebView>(1) }
-        DisposableEffect(Unit) {
-            onDispose {
-                holder[0]?.apply {
-                    stopLoading()
-                    loadUrl("about:blank")
-                    clearHistory()
-                    removeAllViews()
-                    destroy()
-                }
-            }
-        }
+        val about = user.about ?: ""
         AndroidView(
             factory = { ctx ->
-                WebView(ctx).apply {
-                    holder[0] = this
-                    settings.javaScriptEnabled = true
-                    settings.loadWithOverviewMode = true
-                    settings.useWideViewPort = true
-                    setInitialScale(1)
-                    setBackgroundColor(ContextCompat.getColor(ctx, android.R.color.transparent))
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            super.onPageFinished(view, url)
-                            setBackgroundColor(ContextCompat.getColor(ctx, android.R.color.transparent))
-                        }
-
-                        override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                            openOrCopyAnilistLink(request?.url.toString())
-                            return true
-                        }
-                    }
-                    loadDataWithBaseURL(
+                // reuse the loaded page when the item comes back into view
+                bioWebView?.also { (it.parent as? ViewGroup)?.removeView(it) } ?: createBioWebView(ctx).also { bioWebView = it }
+            },
+            update = { webView ->
+                if (bioLoaded != about) {
+                    bioLoaded = about
+                    webView.loadDataWithBaseURL(
                         null,
                         getFullAniHTML(
-                            user.about ?: "",
-                            ContextCompat.getColor(ctx, R.color.bg_opp),
+                            about,
+                            ContextCompat.getColor(webView.context, R.color.bg_opp),
                             isProfileBio = true,
                             profileColor = user.options?.profileColor
                         ),
@@ -276,7 +332,29 @@ class ProfileFragment : Fragment() {
         )
     }
 
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createBioWebView(ctx: android.content.Context) = WebView(ctx).apply {
+        settings.javaScriptEnabled = true
+        settings.loadWithOverviewMode = true
+        settings.useWideViewPort = true
+        setInitialScale(1)
+        setBackgroundColor(ContextCompat.getColor(ctx, android.R.color.transparent))
+        webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                setBackgroundColor(ContextCompat.getColor(ctx, android.R.color.transparent))
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                openOrCopyAnilistLink(request?.url.toString())
+                return true
+            }
+        }
+    }
+
     companion object {
+        private const val BIO_KEY = "bio"
+
         fun newInstance(query: Query.UserProfile): ProfileFragment {
             val args = Bundle().apply {
                 putSerializable("user", query)

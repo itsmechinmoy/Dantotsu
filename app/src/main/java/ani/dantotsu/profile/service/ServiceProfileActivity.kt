@@ -10,9 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,7 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,8 +82,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import java.time.DayOfWeek
-import java.time.LocalDate
 
 /** Holds the profile while it loads; `failed` is set when the service sent nothing usable. */
 class ServiceProfileViewModel : ViewModel() {
@@ -171,7 +166,7 @@ class ServiceProfileActivity : AppCompatActivity() {
                     )
                 }
             }
-            if (p.heatmap.isNotEmpty() || openFeed != null) item { Heatmap(p.heatmap, openFeed) }
+            if (p.heatmap.isNotEmpty() || openFeed != null) item { ani.dantotsu.ui.components.ActivityHeatmap(p.heatmap, openFeed) }
             if (p.stacks.isNotEmpty()) item {
                 Box(Modifier.padding(top = 16.dp)) {
                     ani.dantotsu.media.stacks.StackRow(
@@ -336,72 +331,6 @@ class ServiceProfileActivity : AppCompatActivity() {
                 Column(Modifier.padding(top = 8.dp)) {
                     group.stats.forEach { InfoRow(it.label, it.value) }
                 }
-            }
-        }
-    }
-
-    /**
-     * Daily list updates over the last 26 weeks, one column per week, like the site's heatmap.
-     * The heading opens the activity feed when [onOpen] is given; tapping a day shows its count.
-     */
-    @Composable
-    private fun Heatmap(days: Map<LocalDate, Int>, onOpen: (() -> Unit)?) {
-        val weeks = 26
-        val today = LocalDate.now()
-        val start = today.minusWeeks((weeks - 1).toLong()).with(DayOfWeek.MONDAY)
-        val max = (days.values.maxOrNull() ?: 1).coerceAtLeast(1)
-        val primary = MaterialTheme.colorScheme.primary
-        val empty = MaterialTheme.colorScheme.surfaceVariant
-        var picked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LocalDate?>(null) }
-        Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-            Row(
-                Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    getString(R.string.activity), color = MaterialTheme.colorScheme.onSurface,
-                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                    modifier = Modifier.weight(1f).padding(horizontal = 32.dp, vertical = 8.dp),
-                )
-                if (onOpen != null) androidx.compose.material3.Icon(
-                    androidx.compose.ui.res.painterResource(eltos.simpledialogfragment.R.drawable.ic_arrow_forward), null,
-                    tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.padding(end = 20.dp),
-                )
-            }
-            if (days.isEmpty()) return@Column
-            Row(
-                Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE)).padding(horizontal = 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                for (w in 0 until weeks) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        for (d in 0 until 7) {
-                            val date = start.plusDays((w * 7 + d).toLong())
-                            val count = days[date] ?: 0
-                            val colour = when {
-                                date.isAfter(today) -> Color.Transparent
-                                count == 0 -> empty
-                                else -> primary.copy(alpha = 0.25f + 0.75f * count / max)
-                            }
-                            val future = date.isAfter(today)
-                            Box(
-                                Modifier.size(11.dp).clip(RoundedCornerShape(2.dp)).background(colour)
-                                    .then(if (date == picked) Modifier.border(1.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(2.dp)) else Modifier)
-                                    .then(if (future) Modifier else Modifier.clickable { picked = date.takeUnless { it == picked } }),
-                            )
-                        }
-                    }
-                }
-            }
-            // The count the API gives for the tapped day.
-            picked?.let { date ->
-                val count = days[date] ?: 0
-                Text(
-                    resources.getQuantityString(R.plurals.updates_on_day, count, count) + " · " +
-                        date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
-                )
             }
         }
     }

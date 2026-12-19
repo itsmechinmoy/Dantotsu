@@ -160,6 +160,13 @@ class ProfileActivity : AppCompatActivity() {
         }
     }
 
+    /** Switches to the Feed tab, for the profile's activity heatmap heading. */
+    fun openFeedTab() {
+        if (!::navBar.isInitialized) return
+        navBar.selectTabAt(1)
+        selected = 1
+    }
+
     private val landscape: Boolean
         get() = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 

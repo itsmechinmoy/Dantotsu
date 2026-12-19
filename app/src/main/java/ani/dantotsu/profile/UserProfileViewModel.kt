@@ -5,8 +5,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ani.dantotsu.R
 import ani.dantotsu.connections.anilist.Anilist
+import ani.dantotsu.connections.anilist.ProfileCache
 import ani.dantotsu.connections.anilist.api.Query
 import ani.dantotsu.snackString
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,28 +30,53 @@ class UserProfileViewModel : ViewModel() {
     private val _state = MutableStateFlow(ProfileState())
     val state: StateFlow<ProfileState> = _state.asStateFlow()
 
-    /** Loads the profile once; [onMissing] runs when no such user exists. */
+    /**
+     * Loads the profile once; [onMissing] runs when no such user exists. The signed-in user's own
+     * profile shows its saved copy at once, as the home page does, until the fresh fetch replaces it.
+     */
     fun load(userId: Int, username: String, onMissing: () -> Unit) {
         if (started) return
         started = true
+        val ownId = ownProfileId(userId, username)
+        ProfileCache.load(ownId)?.let { snap ->
+            snap.user?.let { _state.value = ProfileState(it, snap.followers, snap.following, followLabelFor(it)) }
+        }
         viewModelScope.launch(Dispatchers.IO) {
-            val respond = when {
-                userId > 0 -> Anilist.query.getUserProfile(userId)
-                    ?: username.takeIf { it.isNotBlank() }?.let { Anilist.query.getUserProfile(it) }
-                username.isNotBlank() -> Anilist.query.getUserProfile(username)
-                else -> null
+            val respond = try {
+                fetch(userId, username)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ani.dantotsu.util.Logger.log(e)
+                null
             }
             val loaded = respond?.data?.user
             if (loaded == null) {
-                withContext(Dispatchers.Main) { onMissing() }
+                // offline or rate-limited: keep the saved copy rather than closing the profile
+                if (_state.value.user == null) withContext(Dispatchers.Main) { onMissing() }
                 return@launch
             }
-            _state.value = ProfileState(
-                user = loaded,
-                followerCount = respond.data.followerPage?.pageInfo?.total ?: 0,
-                followingCount = respond.data.followingPage?.pageInfo?.total ?: 0,
-                followLabel = followLabelFor(loaded),
-            )
+            val followers = respond.data.followerPage?.pageInfo?.total ?: 0
+            val following = respond.data.followingPage?.pageInfo?.total ?: 0
+            ProfileCache.update(loaded.id) { it.copy(user = loaded, followers = followers, following = following) }
+            _state.value = ProfileState(loaded, followers, following, followLabelFor(loaded))
+        }
+    }
+
+    private suspend fun fetch(userId: Int, username: String): Query.UserProfileResponse? = when {
+        userId > 0 -> Anilist.query.getUserProfile(userId)
+            ?: username.takeIf { it.isNotBlank() }?.let { Anilist.query.getUserProfile(it) }
+        username.isNotBlank() -> Anilist.query.getUserProfile(username)
+        else -> null
+    }
+
+    /** The signed-in user's id when this is their own profile, else -1. */
+    private fun ownProfileId(userId: Int, username: String): Int {
+        val own = Anilist.userid ?: return -1
+        return when {
+            userId > 0 -> if (userId == own) own else -1
+            username.isNotBlank() && username.trim().removePrefix("@").equals(Anilist.username, ignoreCase = true) -> own
+            else -> -1
         }
     }
 
