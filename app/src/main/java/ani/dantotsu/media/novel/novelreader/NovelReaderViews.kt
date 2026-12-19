@@ -107,6 +107,8 @@ class NovelReaderViews(private val context: Context) {
     val autoScrollPlayPause = IconHandle(R.drawable.ic_round_play_arrow_24)
     val autoScrollSpeedDown = IconHandle(R.drawable.ic_minus)
 
+    val novelReaderAutoScrollPlayBar = ViewHandle(visible = false)
+
     init {
         novelReaderSlider.contentDescription = context.getString(R.string.current_page)
         novelReaderPreviousChapter.contentDescription = context.getString(R.string.previous)
@@ -115,7 +117,6 @@ class NovelReaderViews(private val context: Context) {
         autoScrollPlayPause.contentDescription = "Play/Pause"
         autoScrollSpeedDown.contentDescription = "Speed Down"
     }
-    val novelReaderAutoScrollPlayBar = ViewHandle(visible = false)
 
     private val overlayView = ComposeView(context).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)

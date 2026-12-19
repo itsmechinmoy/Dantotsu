@@ -16,7 +16,6 @@ import android.os.Looper
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.core.view.isVisible
 import ani.dantotsu.R
@@ -30,8 +29,8 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * Custom Dantotsu player container wrapping [MpvVideoView] inside Dantotsu's existing
- * `exo_player_view` + `exo_player_control_view` overlay with zero Media3 dependency.
+ * Dantotsu's player: the [MpvVideoView] surface and subtitle views, with the controls drawn in
+ * Compose over them ([PlayerControlsOverlay]) and driven through [controls]. No Media3 dependency.
  */
 class DantotsuPlayerView @JvmOverloads constructor(
     context: Context,
