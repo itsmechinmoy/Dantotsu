@@ -123,7 +123,7 @@ class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                     layout = settings.layout.ordinal
                     activity.applySettings()
                 },
-                size = 48, spacing = 0,
+                size = 48, spacing = 0, corner = 16, titleOnTop = true,
             )
             IconChoiceLine(
                 stringResource(R.string.dual_page), CurrentReaderSettings.DualPageModes[dual].toString(),
@@ -134,7 +134,7 @@ class NovelReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
                     dual = settings.dualPageMode.ordinal
                     activity.applySettings()
                 },
-                size = 48, spacing = 0, top = 16,
+                size = 48, spacing = 0, top = 16, corner = 16, titleOnTop = true,
             )
             StepperLine(
                 "Line Height", lineHeight.toString(),

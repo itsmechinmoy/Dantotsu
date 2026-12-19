@@ -1,33 +1,32 @@
 package ani.dantotsu.ui.components
 
-import android.graphics.drawable.Animatable
-import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.Drawable
-import android.os.Handler
-import android.os.Looper
-import androidx.appcompat.content.res.AppCompatResources
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.asAndroidColorFilter
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import android.os.SystemClock
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import com.google.android.material.color.MaterialColors
 import android.view.View
+import androidx.compose.animation.graphics.ExperimentalAnimationGraphicsApi
+import androidx.compose.animation.graphics.res.animatedVectorResource
+import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
+import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import androidx.compose.runtime.key
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +61,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -92,6 +92,27 @@ fun Modifier.handleLayer(h: ViewHandle): Modifier = this
     .focusRequester(h.focusRequester)
     .onFocusChanged { h.hasFocusState = it.hasFocus }
 
+/**
+ * Presses look as they did on the old views: the theme's `colorControlHighlight`, the colour of
+ * `selectableItemBackground` ripples, instead of Compose's content colour (black over the video).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ViewHighlightRipple(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val highlight = remember(context) {
+        Color(MaterialColors.getColor(context, android.R.attr.colorControlHighlight, 0x33FFFFFF))
+    }
+    CompositionLocalProvider(LocalRippleConfiguration provides rippleOf(highlight), content = content)
+}
+
+/** A ripple of [color] at the colour's own alpha, as a view's `rippleColor` draws it. */
+@OptIn(ExperimentalMaterial3Api::class)
+fun rippleOf(color: Color): RippleConfiguration {
+    val a = color.alpha
+    return RippleConfiguration(color.copy(alpha = 1f), RippleAlpha(a, a, a, a))
+}
+
 /** Click and long click from the handle, with an unbounded ripple like `selectableItemBackgroundBorderless`. */
 @OptIn(ExperimentalFoundationApi::class)
 fun Modifier.handleClicks(h: ViewHandle, rippleRadius: Dp = Dp.Unspecified, bounded: Boolean = false): Modifier =
@@ -119,8 +140,15 @@ fun HandleIconButton(
     iconSize: Dp? = null,
     tint: Color? = Color.White,
     rippleRadius: Dp = Dp.Unspecified,
+    buttonBackground: Boolean = false,
 ) {
     if (!h.shown) return
+    if (buttonBackground) {
+        ImageButtonBox(h, modifier.size(width, size)) {
+            HandleIcon(h, if (iconSize != null) Modifier.size(iconSize) else Modifier, tint)
+        }
+        return
+    }
     Box(
         modifier
             .size(width, size)
@@ -132,30 +160,60 @@ fun HandleIconButton(
     }
 }
 
+/**
+ * An `ImageButton` on its default background (`abc_btn_default_mtrl_shape`) tinted clear: the whole
+ * button takes the touch, and a press lights a 2dp-rounded box inset 4dp at the sides and 6dp at
+ * the top and bottom.
+ */
+@Composable
+private fun ImageButtonBox(h: IconHandle, modifier: Modifier, icon: @Composable () -> Unit) {
+    ImageButtonFrame(
+        modifier.handleLayer(h),
+        enabled = h.isEnabled && h.isClickable,
+        onClick = { h.onClick?.invoke() }.takeIf { h.onClick != null || h.onLongClick != null },
+        onLongClick = h.onLongClick?.let { longClick -> { longClick().let { } } },
+        content = icon,
+    )
+}
+
+/**
+ * The frame of a default `ImageButton`: the whole frame takes the touch, and a press lights the
+ * theme's highlight in a 2dp-rounded box inset 4dp at the sides and 6dp at the top and bottom.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ImageButtonFrame(
+    modifier: Modifier,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)?,
+    onLongClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) = ViewHighlightRipple {
+    val interaction = remember { MutableInteractionSource() }
+    val clicks = if (onClick == null) Modifier else Modifier.combinedClickable(
+        interactionSource = interaction,
+        indication = null,
+        enabled = enabled,
+        onLongClick = onLongClick,
+        onClick = onClick,
+    )
+    Box(modifier.then(clicks), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .padding(horizontal = 4.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .indication(interaction, ripple()),
+        )
+        content()
+    }
+}
+
 /** The handle's icon: a plain drawable, or an `animated-vector` that plays on [IconHandle.startIconAnimation]. */
 @Composable
 fun HandleIcon(h: IconHandle, modifier: Modifier = Modifier, tint: Color? = Color.White) {
     val description = h.contentDescription?.toString()
-    val painter = if (h.animated) {
-        val context = LocalContext.current
-        val drawable = remember(h.icon) {
-            AppCompatResources.getDrawable(context, h.icon)?.mutate() ?: ColorDrawable(0)
-        }
-        val animatedPainter = remember(drawable) { AnimatedDrawablePainter(drawable) }
-        DisposableEffect(drawable) {
-            val animation = drawable as? Animatable
-            h.currentAnimation = animation
-            if (h.playOnLoad) animation?.start()
-            h.playOnLoad = false
-            onDispose {
-                animation?.stop()
-                if (h.currentAnimation === animation) h.currentAnimation = null
-            }
-        }
-        animatedPainter
-    } else {
-        painterResource(h.icon)
-    }
+    val painter = if (h.animated) animatedIconPainter(h) else painterResource(h.icon)
     if (tint != null) {
         Icon(painter, description, modifier, tint = tint)
     } else {
@@ -163,45 +221,21 @@ fun HandleIcon(h: IconHandle, modifier: Modifier = Modifier, tint: Color? = Colo
     }
 }
 
-/** Draws an Android drawable and redraws whenever it invalidates itself, so animated ones run. */
-private class AnimatedDrawablePainter(private val drawable: Drawable) : Painter() {
-    private var frame by mutableIntStateOf(0)
-    private val handler = Handler(Looper.getMainLooper())
-
-    // a drawable only keeps a weak reference to its callback, so the painter holds it
-    private val callback = object : Drawable.Callback {
-        override fun invalidateDrawable(who: Drawable) {
-            frame++
-        }
-
-        override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) {
-            handler.postAtTime(what, `when`)
-        }
-
-        override fun unscheduleDrawable(who: Drawable, what: Runnable) {
-            handler.removeCallbacks(what)
-        }
-    }
-
-    init {
-        drawable.callback = callback
-    }
-
-    override val intrinsicSize: Size
-        get() = Size(drawable.intrinsicWidth.toFloat(), drawable.intrinsicHeight.toFloat())
-
-    override fun applyColorFilter(colorFilter: ColorFilter?): Boolean {
-        drawable.colorFilter = colorFilter?.asAndroidColorFilter()
-        return true
-    }
-
-    override fun DrawScope.onDraw() {
-        @Suppress("UNUSED_VARIABLE")
-        val redraw = frame
-        drawIntoCanvas { canvas ->
-            drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
-            drawable.draw(canvas.nativeCanvas)
-        }
+/**
+ * The animated icon at its first frame, playing to its last on each start. A start that finished
+ * while the icon was off screen draws the last frame straight away, as the drawable would.
+ */
+@OptIn(ExperimentalAnimationGraphicsApi::class)
+@Composable
+private fun animatedIconPainter(h: IconHandle): Painter {
+    val image = AnimatedImageVector.animatedVectorResource(h.icon)
+    h.animationDurationMs = image.totalDuration.toLong()
+    return key(h.icon, h.animationRun) {
+        val started = h.animationStartedAt
+        val finished = started > 0L && SystemClock.uptimeMillis() - started >= image.totalDuration
+        var atEnd by remember { mutableStateOf(finished) }
+        LaunchedEffect(Unit) { if (started > 0L) atEnd = true }
+        rememberAnimatedVectorPainter(image, atEnd)
     }
 }
 
@@ -308,7 +342,7 @@ private fun formatSliderValue(value: Float): String =
 
 /**
  * The chapter/episode `SpinnerNoSwipe`: the picked item in white `poppins_bold` with the bookmark
- * icon at the end (`spinner_icon_manga`), opening a `round_corner` drop-down of 56dp rows the width
+ * icon at the end (`spinner_icon_manga`), opening a 16dp-rounded drop-down on the theme surface, 56dp rows the width
  * of the spinner. [item] draws a drop-down row; the default is the app's `dropdownItemView`.
  */
 @Composable
@@ -328,6 +362,7 @@ fun HandleSpinner(
     val version = h.dataVersion
     var widthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier
             .fillMaxWidth()
@@ -335,22 +370,36 @@ fun HandleSpinner(
             .onSizeChanged { widthPx = it.width }
             .handleLayer(h)
             .combinedClickable(
-                interactionSource = null,
+                interactionSource = interaction,
                 indication = null,
                 enabled = h.isEnabled,
                 onClick = { h.performClickToOpen() },
             ),
     ) {
         val label = h.selectedItem?.toString().orEmpty()
+        // item_dropdown as the selected view: 56dp tall with 16dp padding, laid from the spinner's top
         Text(
             label,
             color = textColor,
-            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            style = TextStyle(
+                fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = true),
+            ),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Clip,
-            modifier = Modifier.align(Alignment.CenterStart).padding(end = 48.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(top = 16.dp, end = 48.dp),
         )
+        // the background's control_background_40dp: a 20dp colorPrimary ripple over the end 48dp
+        CompositionLocalProvider(LocalRippleConfiguration provides rippleOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(48.dp)
+                    .height(height)
+                    .indication(interaction, ripple(bounded = false, radius = 20.dp)),
+            )
+        }
         Box(
             Modifier
                 .align(Alignment.CenterEnd)
@@ -372,7 +421,9 @@ fun HandleSpinner(
             onDismissRequest = { h.expanded = false },
             scrollState = scroll,
             shape = RoundedCornerShape(16.dp),
-            containerColor = colorResource(R.color.nav_bg),
+            // the theme's surface, like the other sheets (the XML drop-down used the fixed nav_bg)
+            containerColor = MaterialTheme.colorScheme.surface,
+            tonalElevation = 0.dp,
             offset = DpOffset(0.dp, 0.dp),
             modifier = Modifier.width(with(density) { widthPx.toDp() }),
         ) {

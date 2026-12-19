@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
+import ani.dantotsu.ui.components.ViewHighlightRipple
 import ani.dantotsu.media.novel.novelreader.MarginHandle
 import ani.dantotsu.ui.components.HandleIconButton
 import ani.dantotsu.ui.components.HandleSlider
@@ -181,7 +182,7 @@ class MangaReaderViews(private val context: Context) {
 }
 
 @Composable
-private fun MangaReaderOverlay(v: MangaReaderViews) {
+private fun MangaReaderOverlay(v: MangaReaderViews) = ViewHighlightRipple {
     Box(Modifier.fillMaxSize()) {
         SwipeHint(v.BottomSwipeContainer, v.BottomSwipeText, SwipeEdge.Bottom)
         SwipeHint(v.TopSwipeContainer, v.TopSwipeText, SwipeEdge.Top)
@@ -263,7 +264,7 @@ private fun MangaTopBar(v: MangaReaderViews) {
                 .padding(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                HandleIconButton(v.mangaReaderBack)
+                HandleIconButton(v.mangaReaderBack, buttonBackground = true)
                 Column(Modifier.weight(1f)) {
                     HandleSpinner(v.mangaReaderChapterSelect, Modifier.margins(bottom = (-10).dp))
                     HandleText(
@@ -277,9 +278,9 @@ private fun MangaTopBar(v: MangaReaderViews) {
                     )
                 }
                 Row {
-                    HandleIconButton(v.mangaReaderDownload, width = 48.dp, tint = null)
-                    HandleIconButton(v.mangaReaderTranslate, iconSize = 24.dp)
-                    HandleIconButton(v.mangaReaderSettings, iconSize = 24.dp)
+                    HandleIconButton(v.mangaReaderDownload, width = 48.dp, tint = null, buttonBackground = true)
+                    HandleIconButton(v.mangaReaderTranslate, iconSize = 24.dp, buttonBackground = true)
+                    HandleIconButton(v.mangaReaderSettings, iconSize = 24.dp, buttonBackground = true)
                 }
             }
             HandleText(

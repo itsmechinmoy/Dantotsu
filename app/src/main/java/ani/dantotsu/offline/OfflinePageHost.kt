@@ -1,5 +1,8 @@
 package ani.dantotsu.offline
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.res.colorResource
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
@@ -50,6 +53,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.compositionContext
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -88,6 +94,9 @@ class OfflinePageHost(
     var style by mutableIntStateOf(PrefManager.getVal<Int>(PrefName.OfflineView))
     val total = OfflineLabel()
     val empty = OfflineLabel().also { it.visibility = View.GONE }
+
+    /** The old page's `fitsSystemWindows`: kept clear of the status and navigation bars. */
+    var fitsSystemWindows by mutableStateOf(false)
 
     var scrollTopShown by mutableStateOf(false)
     var scrollTopOffset by mutableFloatStateOf(0f)
@@ -138,12 +147,24 @@ class OfflinePageHost(
     @Composable
     private fun Page() {
         val glass = MaterialTheme.colorScheme.background.copy(alpha = 0.16f)
-        Box(Modifier.fillMaxSize()) {
+        val insets = if (fitsSystemWindows) Modifier.windowInsetsPadding(WindowInsets.systemBars) else Modifier
+        Box(Modifier.fillMaxSize().then(insets)) {
             Column(Modifier.fillMaxSize()) {
                 if (tabNames != null) {
-                    PrimaryTabRow(selectedTabIndex = selectedTab, containerColor = androidx.compose.ui.graphics.Color.Transparent) {
+                    // the old TabLayout: 48dp, 16dp from the top, primary when picked
+                    PrimaryTabRow(
+                        selectedTabIndex = selectedTab,
+                        modifier = Modifier.padding(top = 16.dp),
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ) {
                         tabNames.forEachIndexed { i, name ->
-                            Tab(selected = selectedTab == i, onClick = { selectedTab = i; onTab(i) }, text = { Text(name) })
+                            Tab(
+                                selected = selectedTab == i,
+                                onClick = { selectedTab = i; onTab(i) },
+                                text = { Text(name) },
+                                selectedContentColor = MaterialTheme.colorScheme.primary,
+                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -197,6 +218,9 @@ class OfflinePageHost(
                         modifier = Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium),
                     )
                 }
+                // the grid's Compose cells compose under this page, even while GridView measures them detached
+                val cellParent = rememberCompositionContext()
+                SideEffect { refresh.compositionContext = cellParent }
                 AndroidView({ refresh }, Modifier.fillMaxWidth().weight(1f))
             }
             val scale by animateFloatAsState(if (scrollTopShown) 1f else 0f, spring(dampingRatio = 0.5f), label = "scrollTop")

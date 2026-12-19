@@ -136,9 +136,14 @@ class IconHandle(icon: Int, visible: Boolean = true) : ViewHandle(visible) {
     /** True when [icon] is an `animated-vector`, drawn on its first frame until [startIconAnimation]. */
     var animated by mutableStateOf(false)
         private set
-    /** Set by [loadAnimatedImage]: the next animated icon drawn starts playing. */
-    internal var playOnLoad = false
-    internal var currentAnimation: android.graphics.drawable.Animatable? = null
+
+    /** Counts the starts of the animated icon; each one plays it again from its first frame. */
+    internal var animationRun by mutableIntStateOf(0)
+        private set
+    /** When the last start was, so an icon drawn after its animation finished shows its last frame. */
+    internal var animationStartedAt = 0L
+        private set
+    internal var animationDurationMs = 0L
 
     fun setImageResource(res: Int) {
         icon = res
@@ -147,6 +152,7 @@ class IconHandle(icon: Int, visible: Boolean = true) : ViewHandle(visible) {
 
     /** Shows an `animated-vector` drawable on its first frame. */
     fun setAnimatedImageResource(res: Int) {
+        if (icon != res || !animated) animationStartedAt = 0L
         icon = res
         animated = true
     }
@@ -157,21 +163,22 @@ class IconHandle(icon: Int, visible: Boolean = true) : ViewHandle(visible) {
      */
     fun loadAnimatedImage(res: Int) {
         mainHandler.post {
-            // the drawable already showing is kept, so it is restarted instead of reloaded
-            val same = animated && icon == res
-            playOnLoad = !same
             setAnimatedImageResource(res)
-            if (same) currentAnimation?.start()
+            startIconAnimation()
         }
     }
 
     /** `(drawable as Animatable).start()`: plays the animated icon once from its first frame. */
     fun startIconAnimation() {
-        currentAnimation?.start()
+        if (!animated) return
+        animationStartedAt = android.os.SystemClock.uptimeMillis()
+        animationRun++
     }
 
     /** `Animatable.isRunning`. */
-    val isIconAnimationRunning: Boolean get() = currentAnimation?.isRunning == true
+    val isIconAnimationRunning: Boolean
+        get() = animated && animationStartedAt > 0L &&
+            android.os.SystemClock.uptimeMillis() - animationStartedAt < animationDurationMs
 }
 
 /** A text label. */

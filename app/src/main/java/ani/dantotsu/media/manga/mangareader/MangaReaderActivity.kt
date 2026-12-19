@@ -1562,13 +1562,15 @@ class MangaReaderActivity : AppCompatActivity() {
                 PrefManager.setCustomVal("${media.id}_progressDialog", !value)
                 showProgressDialog = !value
             }
-            // the text is part of the box, as it was on the old CheckBox
+            // the text is part of the box, as it was on the old CheckBox, and a press lights the box's ripple
+            val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
             Row(
-                Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox, onValueChange = onChecked)
+                Modifier.fillMaxWidth()
+                    .toggleable(checked, press, indication = null, role = Role.Checkbox, onValueChange = onChecked)
                     .padding(androidx.compose.ui.unit.Dp(16f)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(checked, onChecked)
+                Checkbox(checked, onChecked, interactionSource = press)
                 Text(
                     getString(R.string.dont_ask_again, media.userPreferredName), color = MaterialTheme.colorScheme.onSurface,
                     style = androidx.compose.ui.text.TextStyle(

@@ -162,6 +162,10 @@ class MangaFragment : Fragment() {
         }
         val popularAdaptor = MediaAdaptor(1, model.aniMangaSearchResults.results, requireActivity())
         val progressAdaptor = ProgressAdapter(searched = model.searched)
+        // MangaBaka's popular list is slow to arrive: spin under its header until the first page is in
+        val slowPopular = MediaServiceType.current() == MediaServiceType.MANGABAKA
+        if (slowPopular && model.aniMangaSearchResults.results.isEmpty()) progressAdaptor.loading = true
+        progressSpinner = { if (slowPopular) progressAdaptor.loading = it }
         val adapter = ConcatAdapter(mangaPageAdapter, popularAdaptor, progressAdaptor)
         binding.recycler.adapter = adapter
         val layout = HomePageAdapterHelper.pageLayout(requireContext(), adapter)
@@ -178,6 +182,7 @@ class MangaFragment : Fragment() {
             loading = true
             model.aniMangaSearchResults.results.clear()
             popularAdaptor.notifyDataSetChanged()
+            progressSpinner(true)
             scope.launch(Dispatchers.IO) {
                 model.loadPopular(
                     if (isNovel) "NOVEL" else "MANGA",
@@ -224,6 +229,9 @@ class MangaFragment : Fragment() {
         }
         super.onResume()
     }
+
+    /** Shows or hides the spinner under the popular list; only MangaBaka's page uses it before results. */
+    private var progressSpinner: (Boolean) -> Unit = {}
 
     private fun setupAdapterReadyObserver() {
         mangaPageAdapter.ready.observe(viewLifecycleOwner) { i ->
@@ -327,6 +335,8 @@ class MangaFragment : Fragment() {
                         )
                     }
                     model.loaded = loadedOk
+                    // a failed load never delivers a first page, so the spinner would turn forever
+                    if (!loadedOk && model.aniMangaSearchResults.results.isEmpty()) progressSpinner(false)
 
                     live.postValue(false)
                     host?.refresh?.isRefreshing = false

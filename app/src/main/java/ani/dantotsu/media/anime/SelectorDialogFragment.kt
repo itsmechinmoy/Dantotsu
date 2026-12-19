@@ -210,7 +210,12 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         super.onStart()
         dialog?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             // the behaviour installs the callback during the first layout, so remove it after that
-            ?.doOnLayout { ViewCompat.setWindowInsetsAnimationCallback(it, null) }
+            ?.doOnLayout {
+                ViewCompat.setWindowInsetsAnimationCallback(it, null)
+                // The sheet draws its own surface. Once expanded, the container's status bar padding
+                // showed Material's grey sheet colour as a band above the header.
+                it.background = null
+            }
     }
 
     @SuppressLint("SetTextI18n")
@@ -986,8 +991,12 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                     notifyItemChanged(existingIndex)
                 } else {
                     if (videoExtractor.isPreferred) {
+                        // a list still at its top stays there, so the new first server is in view
+                        // instead of hidden above under the fading edge
+                        val atTop = ui.recycler?.canScrollVertically(-1) != true
                         links.add(0, videoExtractor)
                         notifyItemInserted(0)
+                        if (atTop) ui.recycler?.scrollToPosition(0)
                     } else {
                         links.add(videoExtractor)
                         notifyItemInserted(links.size - 1)

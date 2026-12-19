@@ -31,6 +31,7 @@ import ani.dantotsu.ui.components.ViewHandle
 import ani.dantotsu.ui.components.handleLayer
 import ani.dantotsu.ui.components.shown
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -60,10 +61,13 @@ fun ReaderGradient(top: Boolean, modifier: Modifier = Modifier) {
     Box(modifier.background(Brush.verticalGradient(colors)))
 }
 
-/** A previous/next chapter button: a 48dp `ExoMediaButton` drawn at 1.5x. */
+/**
+ * A previous/next chapter button: a 48dp `ExoMediaButton` drawn at 1.5x, in a clear 16dp card that
+ * clips its press highlight to a rounded square.
+ */
 @Composable
 fun ReaderChapterButton(h: IconHandle, modifier: Modifier = Modifier) {
-    HandleIconButton(h, modifier.graphicsLayer { scaleX = 1.5f; scaleY = 1.5f })
+    HandleIconButton(h, modifier.clip(RoundedCornerShape(16.dp)).graphicsLayer { scaleX = 1.5f; scaleY = 1.5f })
 }
 
 /** The chapter name beside a chapter button, centred in its own 8dp-margined column. */

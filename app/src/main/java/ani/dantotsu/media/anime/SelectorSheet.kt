@@ -1,5 +1,13 @@
 package ani.dantotsu.media.anime
 
+import androidx.compose.runtime.remember
+
+import androidx.compose.foundation.interaction.MutableInteractionSource
+
+import androidx.compose.foundation.layout.width
+
+import ani.dantotsu.ui.components.ImageButtonFrame
+
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Stable
@@ -79,7 +87,7 @@ fun SelectorHeader(ui: SelectorUi) {
     Column(Modifier.fillMaxWidth()) {
         if (ui.autoVisible) {
             SheetLine(ui.title ?: stringResource(R.string.auto_select_server), 20)
-            Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(48.dp)) }
             SheetLine(ui.autoText, 14)
             if (ui.cancelVisible) {
                 Button(
@@ -91,8 +99,10 @@ fun SelectorHeader(ui: SelectorUi) {
         if (ui.listVisible) {
             SheetLine(stringResource(R.string.server_selector), 20)
             if (ui.makeDefaultVisible) {
+                // one CheckBox view: a press anywhere on it lights the box's own round ripple
+                val press = remember { MutableInteractionSource() }
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 32.dp).clickable {
+                    Modifier.fillMaxWidth().padding(horizontal = 32.dp).clickable(press, indication = null) {
                         ui.makeDefaultChecked = !ui.makeDefaultChecked
                         PrefManager.setVal(PrefName.MakeDefault, ui.makeDefaultChecked)
                     },
@@ -103,7 +113,7 @@ fun SelectorHeader(ui: SelectorUi) {
                     Checkbox(ui.makeDefaultChecked, onCheckedChange = {
                         ui.makeDefaultChecked = it
                         PrefManager.setVal(PrefName.MakeDefault, it)
-                    })
+                    }, interactionSource = press)
                 }
             }
         }
@@ -114,7 +124,7 @@ fun SelectorHeader(ui: SelectorUi) {
 @Composable
 fun SelectorProgress(ui: SelectorUi) {
     if (ui.listVisible && ui.progress) {
-        Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(48.dp)) }
     }
 }
 
@@ -138,7 +148,13 @@ fun UrlCard(
     val poppins = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp)
     Row(
         Modifier.fillMaxWidth().padding(top = 1.dp).shadow(2.dp).background(card)
-            .combinedClickable(onClick = { if (showDownload) onDownload() else onClick() }, onLongClick = onLongClick),
+            // item_url's CardView had no foreground: a press showed nothing
+            .combinedClickable(
+                interactionSource = null,
+                indication = null,
+                onClick = { if (showDownload) onDownload() else onClick() },
+                onLongClick = onLongClick,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -153,9 +169,10 @@ fun UrlCard(
                 )
             }
             if (note.isNotEmpty() || size != null) {
+                // a wrap_content row: the weights had no space to share, so note and size sit side by side
                 Row {
-                    if (note.isNotEmpty()) Text(note, color = colors.onSurface, style = poppins, modifier = Modifier.weight(1f, fill = note.isNotEmpty()).alpha(0.58f))
-                    if (size != null) Text(size, color = colors.onSurface, style = poppins, modifier = Modifier.weight(1f))
+                    if (note.isNotEmpty()) Text(note, color = colors.onSurface, style = poppins, modifier = Modifier.alpha(0.58f))
+                    if (size != null) Text(size, color = colors.onSurface, style = poppins)
                 }
             }
         }
@@ -166,7 +183,8 @@ fun UrlCard(
 
 @Composable
 private fun UrlButton(icon: Int, onClick: () -> Unit) {
-    Box(Modifier.padding(end = 16.dp).height(48.dp).clickable(onClick = onClick).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+    // a wrap_content ImageButton: the icon and its background's 12dp side padding
+    ImageButtonFrame(Modifier.padding(end = 16.dp).height(48.dp).width(48.dp), onClick = onClick) {
         Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(24.dp))
     }
 }

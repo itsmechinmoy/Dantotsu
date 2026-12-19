@@ -92,7 +92,8 @@ fun SheetTabs(titles: List<String>, selected: Int, onSelect: (Int) -> Unit) {
                     .height(38.dp)
                     .clip(RoundedCornerShape(6.dp))
                     .background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                    .clickable { onSelect(index) },
+                    // plain clickable TextViews: a press showed nothing
+                    .clickable(interactionSource = null, indication = null) { onSelect(index) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -223,12 +224,17 @@ fun IconChoiceLine(
     top: Int = 8,
     bottom: Int = 8,
     end: Int = 0,
+    card: Color? = colorResource(R.color.nav_bg_inv),
+    corner: Int = 14,
+    iconSize: Int = size,
+    titleOnTop: Boolean = false,
 ) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current).padding(top = top.dp, end = end.dp, bottom = bottom.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        // the novel sheet's text column was match_parent, so its lines sat at the row's top
+        Column(Modifier.weight(1f).then(if (titleOnTop) Modifier.align(Alignment.Top) else Modifier)) {
             Text(title, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.alpha(0.58f))
             Text(valueText, color = valueColor, style = valueStyle)
         }
@@ -237,7 +243,9 @@ fun IconChoiceLine(
                 Modifier
                     .padding(start = if (index == 0) 0.dp else spacing.dp)
                     .size(size.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(corner.dp))
+                    // each ImageButton sat on a nav_bg_inv CardView
+                    .then(if (card != null) Modifier.background(card) else Modifier)
                     .clickable { onSelect(index) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -245,6 +253,8 @@ fun IconChoiceLine(
                     painterResource(icon), descriptions.getOrNull(index),
                     tint = tint,
                     modifier = Modifier
+                        // a padding-free ImageButton fits its icon to the whole button
+                        .size(iconSize.dp)
                         .graphicsLayer(scaleX = if (icon == R.drawable.ic_round_amp_stories_24) -1f else 1f, rotationZ = iconRotation)
                         .alpha(if (icons.size == 1 || index == selected) 1f else 0.33f),
                 )
@@ -256,18 +266,26 @@ fun IconChoiceLine(
 /** Single-select filter chips, with an optional heading. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ChipChoiceLine(title: String, labels: List<String>, selected: Int, bottom: Int = 12, onSelect: (Int) -> Unit) {
+fun ChipChoiceLine(
+    title: String,
+    labels: List<String>,
+    selected: Int,
+    bottom: Int = 12,
+    labelStyle: TextStyle = poppins(12, FontWeight.SemiBold),
+    onSelect: (Int) -> Unit,
+) {
     Column(Modifier.fillMaxWidth().padding(start = LocalSheetInset.current, end = LocalSheetInset.current, bottom = bottom.dp)) {
         if (title.isNotEmpty()) {
             Text(title, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.padding(bottom = 6.dp))
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Material 3 ChipGroup: 8dp between chips and between rows
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             labels.forEachIndexed { index, label ->
                 val on = index == selected
                 FilterChip(
                     selected = on,
                     onClick = { onSelect(index) },
-                    label = { Text(label, style = poppins(12, FontWeight.SemiBold)) },
+                    label = { Text(label, style = labelStyle) },
                     leadingIcon = if (on) {
                         { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp)) }
                     } else null,
@@ -281,21 +299,27 @@ fun ChipChoiceLine(title: String, labels: List<String>, selected: Int, bottom: I
 @Composable
 fun SpinnerLine(label: String, options: List<String>, selected: String, top: Int = 0, onSelect: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
+    // a baseline-aligned LinearLayout: the label lines up with the selected item, which item_dropdown
+    // lays 16dp from the spinner's top
     Row(
         Modifier.fillMaxWidth().padding(horizontal = LocalSheetInset.current).padding(top = top.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalAlignment = Alignment.Top,
     ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.weight(1f))
+        Text(label, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.weight(1f).padding(top = 16.dp))
         Box {
             Row(
                 Modifier.size(width = 170.dp, height = 48.dp).clickable { open = true }.padding(start = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
             ) {
+                // item_dropdown as the selected view: poppins_bold, clipped rather than ellipsized
                 Text(
-                    selected, color = MaterialTheme.colorScheme.onSurface, style = poppins(14, FontWeight.Normal),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    selected, color = MaterialTheme.colorScheme.onSurface, style = poppins(14),
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.weight(1f).padding(top = 16.dp),
                 )
-                Icon(painterResource(R.drawable.ic_round_arrow_drop_down_24), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(
+                    painterResource(R.drawable.ic_round_arrow_drop_down_24), null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                )
             }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(16.dp)) {
                 options.forEach { option ->
@@ -355,8 +379,13 @@ fun StepperLine(
 
 @Composable
 private fun StepButton(icon: Int, onClick: () -> Unit) {
-    Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurface)
+    // a padding-free 48dp ImageButton, its icon fitted to it, on a nav_bg_inv CardView
+    Box(
+        Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(colorResource(R.color.nav_bg_inv))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(48.dp))
     }
 }
 
