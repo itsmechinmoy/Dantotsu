@@ -1,5 +1,10 @@
 package ani.dantotsu.media.anime.mpv
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
 import android.view.View
 import android.view.ViewGroup
 import android.view.animation.AccelerateDecelerateInterpolator
@@ -63,6 +68,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.R
 import ani.dantotsu.media.anime.CustomCastButton
 import ani.dantotsu.ui.components.HandleIcon
+import ani.dantotsu.ui.components.ViewHighlightRipple
+import ani.dantotsu.ui.components.rippleOf
 import ani.dantotsu.ui.components.HandleIconButton
 import ani.dantotsu.ui.components.HandleSlider
 import ani.dantotsu.ui.components.HandleSpinner
@@ -86,7 +93,7 @@ private fun poppins(size: Int, color: Color, weight: FontWeight = FontWeight.Nor
  * cards, the buffering spinner and the seek preview.
  */
 @Composable
-fun PlayerControlsOverlay(c: PlayerControls, castButton: CustomCastButton) {
+fun PlayerControlsOverlay(c: PlayerControls, castButton: CustomCastButton) = ViewHighlightRipple {
     Box(Modifier.fillMaxSize()) {
         DoubleTapFeedback(c)
         if (c.controller.shown) PlayerController(c, castButton)
@@ -204,16 +211,16 @@ private fun TopBar(c: PlayerControls, modifier: Modifier) {
     if (!c.topCont.shown) return
     val bgWhite = colorResource(R.color.bg_white)
     Row(modifier.fillMaxWidth().handleLayer(c.topCont).padding(8.dp)) {
-        HandleIconButton(c.back)
+        HandleIconButton(c.back, buttonBackground = true)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
             HandleSpinner(c.episodeSelect, Modifier.margins(bottom = (-10).dp), icon = R.drawable.ic_round_video_library_24)
             HandleText(c.animeTitle, poppins(12, bgWhite), Modifier.fillMaxWidth().padding(end = 48.dp))
         }
         Column(verticalArrangement = Arrangement.Center) {
             Row(Modifier.margins(bottom = (-6).dp), verticalAlignment = Alignment.CenterVertically) {
-                HandleIconButton(c.together)
-                HandleIconButton(c.playbackSpeed)
-                HandleIconButton(c.lock, tint = bgWhite)
+                HandleIconButton(c.together, buttonBackground = true)
+                HandleIconButton(c.playbackSpeed, buttonBackground = true)
+                HandleIconButton(c.lock, tint = bgWhite, buttonBackground = true)
             }
             HandleText(
                 c.videoInfo,
@@ -242,10 +249,13 @@ private fun CenterTransport(c: PlayerControls, modifier: Modifier) {
     }
 }
 
-/** An `ExoMediaButton`: 72dp, its icon at its own size, all drawn at 1.5x. */
+/**
+ * An `ExoMediaButton`: 72dp, its icon at its own size, all drawn at 1.5x, inside a clear 16dp card
+ * that clips its press highlight to a rounded square.
+ */
 @Composable
 private fun MediaButton(h: IconHandle, modifier: Modifier = Modifier) {
-    HandleIconButton(h, modifier.graphicsLayer { scaleX = 1.5f; scaleY = 1.5f }, size = 72.dp)
+    HandleIconButton(h, modifier.clip(RoundedCornerShape(16.dp)).graphicsLayer { scaleX = 1.5f; scaleY = 1.5f }, size = 72.dp)
 }
 
 /** The "+85" skip card above the tool row, then the tool row. */
@@ -264,7 +274,7 @@ private fun SkipCard(c: PlayerControls, modifier: Modifier) {
     if (!c.skip.shown) return
     val secondary = MaterialTheme.colorScheme.secondary
     val style = poppins(14, secondary, FontWeight.Bold)
-    CardButton(c.skip, colorResource(R.color.nav_bg_inv), RoundedCornerShape(16.dp), Color(0x54FFFFFF), modifier.height(48.dp)) {
+    CardButton(c.skip, colorResource(R.color.nav_bg_inv), RoundedCornerShape(16.dp), Color(0x54FFFFFF), modifier.height(48.dp), outlined = true) {
         Text("+", style = style, modifier = Modifier.padding(top = 1.dp).margins(end = (-2).dp))
         HandleText(c.skipTime, style, Modifier.padding(top = 1.dp).margins(end = (-6).dp).padding(4.dp))
         Icon(painterResource(R.drawable.ic_round_fast_forward_24), null, Modifier.padding(4.dp).size(24.dp), tint = secondary)
@@ -274,18 +284,18 @@ private fun SkipCard(c: PlayerControls, modifier: Modifier) {
 @Composable
 private fun ToolRow(c: PlayerControls, castButton: CustomCastButton) {
     Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.Bottom) {
-        HandleIconButton(c.settings)
-        HandleIconButton(c.source)
-        HandleIconButton(c.sub)
-        HandleIconButton(c.audio)
+        HandleIconButton(c.settings, buttonBackground = true)
+        HandleIconButton(c.source, buttonBackground = true)
+        HandleIconButton(c.sub, buttonBackground = true)
+        HandleIconButton(c.audio, buttonBackground = true)
         ChapterPill(c, Modifier.padding(start = 4.dp, bottom = 7.dp))
         Spacer(Modifier.weight(1f))
-        HandleIconButton(c.rotate)
+        HandleIconButton(c.rotate, buttonBackground = true)
         CastButtonSlot(c.cast, castButton)
-        HandleIconButton(c.screenshot)
-        HandleIconButton(c.pip)
-        HandleIconButton(c.skipOpEd)
-        HandleIconButton(c.screen)
+        HandleIconButton(c.screenshot, buttonBackground = true)
+        HandleIconButton(c.pip, buttonBackground = true)
+        HandleIconButton(c.skipOpEd, buttonBackground = true)
+        HandleIconButton(c.screen, buttonBackground = true)
     }
 }
 
@@ -358,7 +368,7 @@ private fun UnlockCard(unlock: IconHandle, modifier: Modifier) {
             .clip(RoundedCornerShape(16.dp))
             .background(Color(0xA8000000)),
     ) {
-        HandleIconButton(unlock, tint = null)
+        HandleIconButton(unlock, tint = null, buttonBackground = true)
     }
 }
 
@@ -391,6 +401,7 @@ private fun SkipTimestampCard(c: PlayerControls, modifier: Modifier) {
     CardButton(
         c.skipTimestamp, Color(0x54000000), RoundedCornerShape(16.dp), Color(0x54FFFFFF),
         modifier.padding(end = 16.dp, bottom = 64.dp).height(48.dp),
+        outlined = true,
     ) {
         Text(stringResource(R.string.skip), style = style, modifier = Modifier.padding(start = 4.dp, top = 1.dp, end = 4.dp))
         HandleText(c.skipTimestampText, style, Modifier.padding(top = 1.dp), maxLines = 1)
@@ -398,8 +409,12 @@ private fun SkipTimestampCard(c: PlayerControls, modifier: Modifier) {
     }
 }
 
-/** A clickable card: [color] in [shape], a ripple of [rippleColor], its content in a centred row. */
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * A clickable card: [color] in [shape], a ripple of [rippleColor], its content in a centred row.
+ * [outlined] draws the Material 3 card's default 1dp border, which a `MaterialCardView` without its
+ * own stroke has: `colorOutlineVariant`, `colorOnSurface` while focused.
+ */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 private fun CardButton(
     h: ViewHandle,
@@ -408,16 +423,20 @@ private fun CardButton(
     rippleColor: Color,
     modifier: Modifier,
     padding: Dp = 8.dp,
+    outlined: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val outline = if (h.hasFocusState) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant
+    CompositionLocalProvider(LocalRippleConfiguration provides rippleOf(rippleColor)) {
     Row(
         modifier
             .handleLayer(h)
             .clip(shape)
             .background(color)
+            .then(if (outlined) Modifier.border(1.dp, outline, shape) else Modifier)
             .combinedClickable(
                 interactionSource = null,
-                indication = ripple(color = rippleColor),
+                indication = ripple(),
                 enabled = h.isEnabled,
                 // only with a listener, like a view that is not long-clickable: no haptic otherwise
                 onLongClick = h.onLongClick?.let { { h.performLongClick() } },
@@ -428,6 +447,7 @@ private fun CardButton(
         horizontalArrangement = Arrangement.Center,
         content = content,
     )
+    }
 }
 
 /**
@@ -445,6 +465,8 @@ private fun BoxScope.VerticalSliderCard(card: MarginsHandle, slider: SliderHandl
             .padding(start = if (end) 0.dp else side, end = if (end) side else 0.dp)
             .padding(16.dp)
             .handleLayer(card)
+            // a CardView's default 2dp elevation
+            .shadow(2.dp, RoundedCornerShape(24.dp))
             .clip(RoundedCornerShape(24.dp))
             .background(Color(0xA9000000))
             .padding(4.dp)

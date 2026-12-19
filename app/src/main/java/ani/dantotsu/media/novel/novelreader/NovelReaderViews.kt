@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentContainerView
 import ani.dantotsu.R
+import ani.dantotsu.ui.components.ViewHighlightRipple
 import ani.dantotsu.ui.components.DropdownRowText
 import ani.dantotsu.ui.components.HandleIconButton
 import ani.dantotsu.ui.components.HandleSpinner
@@ -131,7 +132,7 @@ class NovelReaderViews(private val context: Context) {
 }
 
 @Composable
-private fun NovelReaderOverlay(v: NovelReaderViews) {
+private fun NovelReaderOverlay(v: NovelReaderViews) = ViewHighlightRipple {
     Box(Modifier.fillMaxSize()) {
         if (v.novelReaderCont.shown) {
             Column(Modifier.fillMaxSize().handleLayer(v.novelReaderCont).focusGroup()) {
@@ -170,7 +171,7 @@ private fun NovelTopBar(v: NovelReaderViews) {
                 .padding(8.dp),
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                HandleIconButton(v.novelReaderBack)
+                HandleIconButton(v.novelReaderBack, buttonBackground = true)
                 Column(Modifier.weight(1f)) {
                     HandleSpinner(
                         v.novelReaderChapterSelect,
@@ -186,10 +187,10 @@ private fun NovelTopBar(v: NovelReaderViews) {
                 }
                 Row {
                     // wrap_content ImageButton: the icon plus the button background's 12dp side padding
-                    HandleIconButton(v.novelReaderDownload, width = 48.dp, tint = null)
-                    HandleIconButton(v.novelReaderTts, iconSize = 24.dp)
-                    HandleIconButton(v.novelReaderAutoScroll, iconSize = 24.dp)
-                    HandleIconButton(v.novelReaderSettings, iconSize = 24.dp)
+                    HandleIconButton(v.novelReaderDownload, width = 48.dp, tint = null, buttonBackground = true)
+                    HandleIconButton(v.novelReaderTts, iconSize = 24.dp, buttonBackground = true)
+                    HandleIconButton(v.novelReaderAutoScroll, iconSize = 24.dp, buttonBackground = true)
+                    HandleIconButton(v.novelReaderSettings, iconSize = 24.dp, buttonBackground = true)
                 }
             }
             HandleText(
@@ -227,15 +228,15 @@ private fun NovelTtsCard(v: NovelReaderViews, modifier: Modifier) {
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             // default ImageButtons: 12dp side and 10dp top padding from their background, icon fitted inside
-            HandleIconButton(v.novelReaderTtsPrev, size = 36.dp, iconSize = 12.dp)
-            HandleIconButton(v.novelReaderTtsPlayPause, size = 44.dp, iconSize = 20.dp)
-            HandleIconButton(v.novelReaderTtsNext, size = 36.dp, iconSize = 12.dp)
+            HandleIconButton(v.novelReaderTtsPrev, size = 36.dp, iconSize = 12.dp, buttonBackground = true)
+            HandleIconButton(v.novelReaderTtsPlayPause, size = 44.dp, iconSize = 20.dp, buttonBackground = true)
+            HandleIconButton(v.novelReaderTtsNext, size = 36.dp, iconSize = 12.dp, buttonBackground = true)
             HandleText(
                 v.novelReaderTtsSpeed,
                 TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White),
                 Modifier.padding(horizontal = 8.dp),
             )
-            HandleIconButton(v.novelReaderTtsStop, size = 36.dp, iconSize = 12.dp, tint = Color(0xFFFF5252))
+            HandleIconButton(v.novelReaderTtsStop, size = 36.dp, iconSize = 12.dp, tint = Color(0xFFFF5252), buttonBackground = true)
         }
     }
 }
