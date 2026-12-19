@@ -61,7 +61,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.PagerSnapHelper
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
-import com.google.android.material.slider.Slider
+import ani.dantotsu.ui.components.SliderHandle
 import ani.dantotsu.GesturesListener
 import ani.dantotsu.NoPaddingArrayAdapter
 import ani.dantotsu.R
@@ -197,9 +197,7 @@ class MangaReaderActivity : AppCompatActivity() {
     }
 
     private fun checkNotch() {
-        binding.mangaReaderTopLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = notchHeight ?: return@updateLayoutParams
-        }
+        binding.mangaReaderTopLayout.topMargin = notchHeight ?: return
     }
 
     private fun hideSystemBars() {
@@ -1430,29 +1428,8 @@ class MangaReaderActivity : AppCompatActivity() {
             return
         }
 
-        if (defaultSettings.horizontalScrollBar) {
-            binding.mangaReaderSliderContainer.updateLayoutParams {
-                height = ViewGroup.LayoutParams.WRAP_CONTENT
-                width = ViewGroup.LayoutParams.WRAP_CONTENT
-            }
-            binding.mangaReaderSlider.apply {
-                updateLayoutParams<ViewGroup.MarginLayoutParams> {
-                    width = ViewGroup.LayoutParams.MATCH_PARENT
-                }
-                rotation = 0f
-            }
-        } else {
-            binding.mangaReaderSliderContainer.updateLayoutParams {
-                height = ViewGroup.LayoutParams.MATCH_PARENT
-                width = 48f.px
-            }
-            binding.mangaReaderSlider.apply {
-                updateLayoutParams {
-                    width = binding.mangaReaderSliderContainer.height - 16f.px
-                }
-                rotation = 90f
-            }
-        }
+        // along the bottom, or a 48dp bar down the side with the slider turned upright
+        binding.mangaReaderSliderContainer.vertical = !defaultSettings.horizontalScrollBar
         binding.mangaReaderSliderContainer.visibility = View.VISIBLE
         binding.mangaReaderSlider.layoutDirection =
             if (directionRLBT) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
@@ -2165,7 +2142,7 @@ class MangaReaderActivity : AppCompatActivity() {
         enqueueSmartDownload(nextChapter)
     }
 
-    private fun Slider.updateRangeAndValue(to: Float, currentVal: Float, from: Float = 1f) {
+    private fun SliderHandle.updateRangeAndValue(to: Float, currentVal: Float, from: Float = 1f) {
         val safeTo = if (to >= from) to else from + 0.01f
         val safeVal = currentVal.coerceIn(from, safeTo)
 
