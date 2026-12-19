@@ -39,6 +39,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.height
+import ani.dantotsu.ui.tv.tvClickToEdit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import ani.dantotsu.R
@@ -158,13 +162,7 @@ class StacksActivity : AppCompatActivity() {
                         }
                     }
                     if (source == StackSource.BROWSE) {
-                        OutlinedTextField(
-                            value = query, onValueChange = { query = it }, singleLine = true,
-                            placeholder = { Text(getString(R.string.search_stacks)) },
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(onSearch = { submitted = query.trim() }),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
+                        StackSearchField(query, { query = it }) { submitted = query.trim() }
                     }
                     StackList(state, own = source == StackSource.MINE) {
                         model.loadMore(source, submitted, username, seriesId)
@@ -177,6 +175,46 @@ class StacksActivity : AppCompatActivity() {
     override fun onRestart() {
         super.onRestart()
         model.reloadMine()
+    }
+
+    /** The same rounded search field as the search screen. */
+    @Composable
+    private fun StackSearchField(query: String, onChange: (String) -> Unit, onSearch: () -> Unit) {
+        val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+        val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+        val editState = ani.dantotsu.ui.tv.rememberTvEditState()
+        val onBackground = MaterialTheme.colorScheme.onBackground
+        fun submit() {
+            onSearch()
+            editState.deactivate()
+            focusManager.clearFocus()
+            keyboard?.hide()
+        }
+        OutlinedTextField(
+            value = query, onValueChange = onChange, singleLine = true,
+            readOnly = editState.readOnly,
+            label = { Text(getString(R.string.search_stacks)) },
+            textStyle = androidx.compose.ui.text.TextStyle(
+                fontFamily = ani.dantotsu.ui.theme.PoppinsFamily,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp,
+            ),
+            trailingIcon = {
+                androidx.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(R.drawable.ic_round_search_24), null, tint = onBackground,
+                    modifier = Modifier.clickable { submit() },
+                )
+            },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = androidx.compose.ui.res.colorResource(R.color.bg),
+                unfocusedContainerColor = androidx.compose.ui.res.colorResource(R.color.bg),
+                unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer,
+            ),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { submit() }),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp)
+                .height(64.dp).then(Modifier.tvClickToEdit(editState)),
+        )
     }
 
     @Composable
