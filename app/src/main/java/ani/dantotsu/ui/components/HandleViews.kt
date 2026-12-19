@@ -61,6 +61,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -340,6 +341,7 @@ fun HandleSpinner(
     val version = h.dataVersion
     var widthPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    val interaction = remember { MutableInteractionSource() }
     Box(
         modifier
             .fillMaxWidth()
@@ -347,22 +349,36 @@ fun HandleSpinner(
             .onSizeChanged { widthPx = it.width }
             .handleLayer(h)
             .combinedClickable(
-                interactionSource = null,
+                interactionSource = interaction,
                 indication = null,
                 enabled = h.isEnabled,
                 onClick = { h.performClickToOpen() },
             ),
     ) {
         val label = h.selectedItem?.toString().orEmpty()
+        // item_dropdown as the selected view: 56dp tall with 16dp padding, laid from the spinner's top
         Text(
             label,
             color = textColor,
-            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            style = TextStyle(
+                fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp,
+                platformStyle = PlatformTextStyle(includeFontPadding = true),
+            ),
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Clip,
-            modifier = Modifier.align(Alignment.CenterStart).padding(end = 48.dp),
+            modifier = Modifier.align(Alignment.TopStart).padding(top = 16.dp, end = 48.dp),
         )
+        // the background's control_background_40dp: a 20dp colorPrimary ripple over the end 48dp
+        CompositionLocalProvider(LocalRippleConfiguration provides rippleOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(48.dp)
+                    .height(height)
+                    .indication(interaction, ripple(bounded = false, radius = 20.dp)),
+            )
+        }
         Box(
             Modifier
                 .align(Alignment.CenterEnd)
