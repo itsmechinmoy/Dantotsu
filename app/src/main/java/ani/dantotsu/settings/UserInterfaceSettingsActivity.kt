@@ -270,37 +270,15 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
         )),
     )
 
-    /** Pick which home sections show, and drag them into order. */
     /** The show/hide and order sheet for [service]'s home sections, only those it can fill. */
     fun showHomeLayoutDialog(
         activity: AppCompatActivity,
         service: ani.dantotsu.connections.MediaServiceType = ani.dantotsu.connections.MediaServiceType.current(),
     ) {
         val hasFixed = HomeLayoutPrefs.hasFixedFirst(service)
-        val currentVisibility = HomeLayoutPrefs.show(service).toMutableList()
-        var currentOrder = HomeLayoutPrefs.order(service).toMutableList()
         val views = activity.resources.getStringArray(R.array.home_layouts)
-        val fixedIndex = HomeLayoutPrefs.SOCIAL
-
-        if (currentVisibility.size < views.size) {
-            repeat(views.size - currentVisibility.size) { currentVisibility.add(true) }
-        } else if (currentVisibility.size > views.size) {
-            currentVisibility.subList(views.size, currentVisibility.size).clear()
-        }
-
-        val supportedSections = HomeLayoutPrefs.supported(service)
-        val reorderable = views.indices.filter { it in supportedSections && !(hasFixed && it == fixedIndex) }
-        if (currentOrder.isEmpty()) {
-            currentOrder = reorderable.toMutableList()
-        } else {
-            val sanitizedOrder = currentOrder.filter { it in reorderable }.distinct().toMutableList()
-            val missing = reorderable.filterNot { it in sanitizedOrder }
-            sanitizedOrder.addAll(missing)
-            currentOrder = sanitizedOrder
-        }
-
-        val displayList = if (hasFixed) mutableListOf(fixedIndex) else mutableListOf()
-        displayList.addAll(currentOrder.filter { it != fixedIndex || !hasFixed })
+        val currentVisibility = homeVisibility(service, views.size)
+        val displayList = homeDisplayOrder(service, views.size, hasFixed)
 
         val recyclerView = RecyclerView(activity).apply {
             layoutManager = LinearLayoutManager(activity)
@@ -309,41 +287,7 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
         }
         val adapter = HomeLayoutAdapter(displayList, views, currentVisibility, hasFixed)
         recyclerView.adapter = adapter
-
-        val itemTouchHelper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(
-            ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0
-        ) {
-            override fun onMove(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder,
-                target: RecyclerView.ViewHolder
-            ): Boolean {
-                val fromPos = viewHolder.bindingAdapterPosition
-                val toPos = target.bindingAdapterPosition
-
-                if (hasFixed && (fromPos == 0 || toPos == 0)) return false
-
-                val item = displayList.removeAt(fromPos)
-                displayList.add(toPos, item)
-                adapter.notifyItemMoved(fromPos, toPos)
-                return true
-            }
-
-            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
-
-            override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
-                super.clearView(recyclerView, viewHolder)
-                viewHolder.itemView.elevation = 0f
-            }
-
-            override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
-                super.onSelectedChanged(viewHolder, actionState)
-                if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
-                    viewHolder?.itemView?.elevation = 8f
-                }
-            }
-        })
-        itemTouchHelper.attachToRecyclerView(recyclerView)
+        ItemTouchHelper(HomeLayoutDragCallback(displayList, adapter, hasFixed)).attachToRecyclerView(recyclerView)
 
         activity.customAlertDialog().apply {
             setTitle(activity.getString(R.string.home_layout_show) + " (" + service.name + ")")
@@ -355,6 +299,78 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
             }
             setNegButton(R.string.cancel, null)
             show()
+        }
+    }
+
+    /** The saved show/hide flags, one per section: new sections show, flags for removed ones go. */
+    private fun homeVisibility(service: ani.dantotsu.connections.MediaServiceType, count: Int): MutableList<Boolean> {
+        val visibility = HomeLayoutPrefs.show(service).toMutableList()
+        if (visibility.size < count) {
+            repeat(count - visibility.size) { visibility.add(true) }
+        } else if (visibility.size > count) {
+            visibility.subList(count, visibility.size).clear()
+        }
+        return visibility
+    }
+
+    /**
+     * The sections in their saved order, only those [service] can fill, with any new ones at the
+     * end. A fixed first section leads the list and is never moved.
+     */
+    private fun homeDisplayOrder(
+        service: ani.dantotsu.connections.MediaServiceType,
+        count: Int,
+        hasFixed: Boolean,
+    ): MutableList<Int> {
+        val fixedIndex = HomeLayoutPrefs.SOCIAL
+        val supportedSections = HomeLayoutPrefs.supported(service)
+        val reorderable = (0 until count).filter { it in supportedSections && !(hasFixed && it == fixedIndex) }
+        val saved = HomeLayoutPrefs.order(service)
+        val order = if (saved.isEmpty()) {
+            reorderable
+        } else {
+            val sanitized = saved.filter { it in reorderable }.distinct()
+            sanitized + reorderable.filterNot { it in sanitized }
+        }
+        val displayList = if (hasFixed) mutableListOf(fixedIndex) else mutableListOf()
+        displayList.addAll(order.filter { it != fixedIndex || !hasFixed })
+        return displayList
+    }
+
+    /** Drags the home sections up and down; a fixed first section stays put. */
+    private class HomeLayoutDragCallback(
+        private val displayList: MutableList<Int>,
+        private val adapter: RecyclerView.Adapter<*>,
+        private val hasFixed: Boolean,
+    ) : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
+        override fun onMove(
+            recyclerView: RecyclerView,
+            viewHolder: RecyclerView.ViewHolder,
+            target: RecyclerView.ViewHolder
+        ): Boolean {
+            val fromPos = viewHolder.bindingAdapterPosition
+            val toPos = target.bindingAdapterPosition
+
+            if (hasFixed && (fromPos == 0 || toPos == 0)) return false
+
+            val item = displayList.removeAt(fromPos)
+            displayList.add(toPos, item)
+            adapter.notifyItemMoved(fromPos, toPos)
+            return true
+        }
+
+        override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {}
+
+        override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+            super.clearView(recyclerView, viewHolder)
+            viewHolder.itemView.elevation = 0f
+        }
+
+        override fun onSelectedChanged(viewHolder: RecyclerView.ViewHolder?, actionState: Int) {
+            super.onSelectedChanged(viewHolder, actionState)
+            if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
+                viewHolder?.itemView?.elevation = 8f
+            }
         }
     }
 
