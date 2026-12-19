@@ -4,6 +4,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.view.ContextThemeWrapper
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import ani.dantotsu.media.anime.CustomCastButton
 import ani.dantotsu.others.Xubtitle
 import ani.dantotsu.ui.theme.DantotsuTheme
@@ -58,6 +59,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
     }
     val customSubtitleView: Xubtitle
     private val overlay = ComposeView(context).apply {
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent { DantotsuTheme { PlayerControlsOverlay(controls, castButton) } }
     }
 

@@ -419,7 +419,8 @@ private fun CardButton(
                 interactionSource = null,
                 indication = ripple(color = rippleColor),
                 enabled = h.isEnabled,
-                onLongClick = { h.performLongClick() },
+                // only with a listener, like a view that is not long-clickable: no haptic otherwise
+                onLongClick = h.onLongClick?.let { { h.performLongClick() } },
                 onClick = { h.performClick() },
             )
             .padding(padding),
