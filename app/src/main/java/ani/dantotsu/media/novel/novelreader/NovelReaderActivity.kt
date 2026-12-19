@@ -42,7 +42,7 @@ import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.tryWith
-import com.google.android.material.slider.Slider
+import ani.dantotsu.ui.components.SliderHandle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -323,8 +323,8 @@ class NovelReaderActivity : AppCompatActivity() {
             }
         }
 
-        binding.novelReaderSlider.addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
-            override fun onStartTrackingTouch(slider: Slider) {
+        binding.novelReaderSlider.addOnSliderTouchListener(object : SliderHandle.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: SliderHandle) {
                 isSliderDragging = true
                 if (autoScroll.isRunning) {
                     wasAutoScrolling = true
@@ -333,7 +333,7 @@ class NovelReaderActivity : AppCompatActivity() {
                 }
             }
 
-            override fun onStopTrackingTouch(slider: Slider) {
+            override fun onStopTrackingTouch(slider: SliderHandle) {
                 handleSliderNavigation(slider.value.toDouble())
             }
         })
@@ -1711,9 +1711,7 @@ class NovelReaderActivity : AppCompatActivity() {
     }
 
     private fun applyNotchMargin() {
-        binding.novelReaderTopLayout.updateLayoutParams<ViewGroup.MarginLayoutParams> {
-            topMargin = notchHeight ?: return
-        }
+        binding.novelReaderTopLayout.topMargin = notchHeight ?: return
     }
 
     @Suppress("UNCHECKED_CAST")
