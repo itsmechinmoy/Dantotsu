@@ -57,6 +57,9 @@ class AnilistQueries {
     companion object {
 
         const val ITEMS_PER_PAGE = 25
+
+        /** The zone AniList's server groups activity days in. */
+        private val ANILIST_DAY_ZONE: java.time.ZoneId = java.time.ZoneId.of("Europe/London")
     }
 
     private data class UserStatusCache(
@@ -2389,8 +2392,10 @@ Page(page:$page,perPage:50) {
 
     /**
      * Daily activity counts for the profile heatmap, asked apart from the profile so a failure
-     * here never breaks it. Days are UTC dates, as AniList and AniSequel count them. `stats` is
-     * deprecated but `activityHistory` still answers; its `favoured*` fields fail the query.
+     * here never breaks it. Each `date` is midnight of the day on AniList's server clock, UK time
+     * (00:00 UTC in winter, 23:00 UTC in summer), so it is read in that zone: reading it as UTC put
+     * every summer day a day early. `stats` is deprecated but `activityHistory` still answers;
+     * its `favoured*` fields fail the query.
      */
     suspend fun getUserActivityHistory(id: Int): Map<java.time.LocalDate, Int>? {
         val days = executeQuery<Query.ActivityHistory>(
@@ -2402,7 +2407,7 @@ Page(page:$page,perPage:50) {
             val date = day?.date ?: return@forEach
             val amount = day.amount ?: 0
             if (amount <= 0) return@forEach
-            val local = java.time.Instant.ofEpochSecond(date).atOffset(java.time.ZoneOffset.UTC).toLocalDate()
+            val local = java.time.Instant.ofEpochSecond(date).atZone(ANILIST_DAY_ZONE).toLocalDate()
             out[local] = (out[local] ?: 0) + amount
         }
         return out
