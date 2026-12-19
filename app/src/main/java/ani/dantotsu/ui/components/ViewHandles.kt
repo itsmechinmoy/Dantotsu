@@ -348,6 +348,13 @@ class HandleAnimator internal constructor(private val h: ViewHandle) {
     private var endAction: Runnable? = null
     private var startAction: Runnable? = null
     private var animator: android.animation.ValueAnimator? = null
+    private var started = false
+    private var cancelled = false
+
+    init {
+        // like View.animate(), it runs on the next frame even without start()
+        ViewHandle.mainHandler.post { if (!started && !cancelled) start() }
+    }
 
     fun alpha(value: Float) = apply { targets += Triple({ v: Float -> h.alpha = v }, h.alpha, value) }
     fun translationX(value: Float) = apply { targets += Triple({ v: Float -> h.translationX = v }, h.translationX, value) }
@@ -362,6 +369,8 @@ class HandleAnimator internal constructor(private val h: ViewHandle) {
     fun withStartAction(action: Runnable) = apply { startAction = action }
 
     fun start() {
+        if (started) return
+        started = true
         val steps = targets.toList()
         animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = this@HandleAnimator.duration
@@ -389,6 +398,7 @@ class HandleAnimator internal constructor(private val h: ViewHandle) {
     }
 
     fun cancel() {
+        cancelled = true
         animator?.cancel()
     }
 }
