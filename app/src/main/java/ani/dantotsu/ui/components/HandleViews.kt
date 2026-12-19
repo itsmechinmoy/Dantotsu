@@ -168,20 +168,23 @@ private class AnimatedDrawablePainter(private val drawable: Drawable) : Painter(
     private var frame by mutableIntStateOf(0)
     private val handler = Handler(Looper.getMainLooper())
 
-    init {
-        drawable.callback = object : Drawable.Callback {
-            override fun invalidateDrawable(who: Drawable) {
-                frame++
-            }
-
-            override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) {
-                handler.postAtTime(what, `when`)
-            }
-
-            override fun unscheduleDrawable(who: Drawable, what: Runnable) {
-                handler.removeCallbacks(what)
-            }
+    // a drawable only keeps a weak reference to its callback, so the painter holds it
+    private val callback = object : Drawable.Callback {
+        override fun invalidateDrawable(who: Drawable) {
+            frame++
         }
+
+        override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) {
+            handler.postAtTime(what, `when`)
+        }
+
+        override fun unscheduleDrawable(who: Drawable, what: Runnable) {
+            handler.removeCallbacks(what)
+        }
+    }
+
+    init {
+        drawable.callback = callback
     }
 
     override val intrinsicSize: Size

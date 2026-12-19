@@ -107,7 +107,7 @@ open class ViewHandle(visible: Boolean = true) {
         onLongClick = { listener(null) }
     }
 
-    fun performClick(): Boolean {
+    open fun performClick(): Boolean {
         val click = onClick ?: return false
         click()
         return true
@@ -324,6 +324,13 @@ class SpinnerHandle(visible: Boolean = true) : ViewHandle(visible) {
         expanded = true
     }
 
+    /** As with a Spinner, a click opens the drop-down. */
+    override fun performClick(): Boolean {
+        if (!isEnabled) return false
+        performClickToOpen()
+        return true
+    }
+
     private val notifyRunnable = Runnable {
         if (selected != lastNotified) {
             lastNotified = selected
@@ -341,7 +348,8 @@ class SpinnerHandle(visible: Boolean = true) : ViewHandle(visible) {
 
 /** The calls of `ViewPropertyAnimator` the activities use, run on a [ViewHandle]. */
 class HandleAnimator internal constructor(private val h: ViewHandle) {
-    private val targets = mutableListOf<Triple<(Float) -> Unit, Float, Float>>()
+    /** What each animated property is set to; its start value is read when the animation starts. */
+    private val targets = mutableListOf<Triple<() -> Float, (Float) -> Unit, Float>>()
     private var duration = 300L
     private var startDelay = 0L
     private var interpolator: android.animation.TimeInterpolator? = null
@@ -356,12 +364,12 @@ class HandleAnimator internal constructor(private val h: ViewHandle) {
         ViewHandle.mainHandler.post { if (!started && !cancelled) start() }
     }
 
-    fun alpha(value: Float) = apply { targets += Triple({ v: Float -> h.alpha = v }, h.alpha, value) }
-    fun translationX(value: Float) = apply { targets += Triple({ v: Float -> h.translationX = v }, h.translationX, value) }
-    fun translationY(value: Float) = apply { targets += Triple({ v: Float -> h.translationY = v }, h.translationY, value) }
-    fun scaleX(value: Float) = apply { targets += Triple({ v: Float -> h.scaleX = v }, h.scaleX, value) }
-    fun scaleY(value: Float) = apply { targets += Triple({ v: Float -> h.scaleY = v }, h.scaleY, value) }
-    fun rotation(value: Float) = apply { targets += Triple({ v: Float -> h.rotation = v }, h.rotation, value) }
+    fun alpha(value: Float) = apply { targets += Triple({ h.alpha }, { v: Float -> h.alpha = v }, value) }
+    fun translationX(value: Float) = apply { targets += Triple({ h.translationX }, { v: Float -> h.translationX = v }, value) }
+    fun translationY(value: Float) = apply { targets += Triple({ h.translationY }, { v: Float -> h.translationY = v }, value) }
+    fun scaleX(value: Float) = apply { targets += Triple({ h.scaleX }, { v: Float -> h.scaleX = v }, value) }
+    fun scaleY(value: Float) = apply { targets += Triple({ h.scaleY }, { v: Float -> h.scaleY = v }, value) }
+    fun rotation(value: Float) = apply { targets += Triple({ h.rotation }, { v: Float -> h.rotation = v }, value) }
     fun setDuration(ms: Long) = apply { duration = ms }
     fun setStartDelay(ms: Long) = apply { startDelay = ms }
     fun setInterpolator(value: android.animation.TimeInterpolator?) = apply { interpolator = value }
@@ -371,7 +379,7 @@ class HandleAnimator internal constructor(private val h: ViewHandle) {
     fun start() {
         if (started) return
         started = true
-        val steps = targets.toList()
+        var steps = emptyList<Triple<(Float) -> Unit, Float, Float>>()
         animator = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
             duration = this@HandleAnimator.duration
             startDelay = this@HandleAnimator.startDelay
@@ -383,6 +391,8 @@ class HandleAnimator internal constructor(private val h: ViewHandle) {
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 private var cancelled = false
                 override fun onAnimationStart(animation: android.animation.Animator) {
+                    // after the start delay, from wherever the property is by then
+                    steps = targets.map { (get, set, to) -> Triple(set, get(), to) }
                     startAction?.run()
                 }
                 override fun onAnimationCancel(animation: android.animation.Animator) {
