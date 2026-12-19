@@ -41,14 +41,40 @@ class MangaBakaQueries {
         url: String,
         fallbackPublic: Boolean = false
     ): com.lagradost.nicehttp.NiceResponse {
-        var res = client.get(url, headers = getAuthHeaders())
+        var res = retryLimited { client.get(url, headers = getAuthHeaders()) }
         if (res.code == 401) {
             if (MangaBaka.refreshToken() != null) {
-                res = client.get(url, headers = getAuthHeaders())
+                res = retryLimited { client.get(url, headers = getAuthHeaders()) }
             }
             if (res.code == 401 && fallbackPublic) {
-                res = client.get(url)
+                res = publicGet(url)
             }
+        }
+        return res
+    }
+
+    /**
+     * A request without the user's token. MangaBaka's CDN caches only signed-out requests, and a
+     * cached answer doesn't count against the rate limit, so public catalog reads go this way.
+     */
+    internal suspend fun publicGet(url: String): com.lagradost.nicehttp.NiceResponse =
+        retryLimited { client.get(url) }
+
+    /**
+     * Runs [request] again when MangaBaka answers 429, after the `Retry-After` it gives (capped).
+     * Searches allow 30 a minute with a burst of 5, so a home page that loads several rows at once
+     * runs into it; without the retry those rows came back empty.
+     */
+    private suspend fun retryLimited(
+        request: suspend () -> com.lagradost.nicehttp.NiceResponse
+    ): com.lagradost.nicehttp.NiceResponse {
+        var res = request()
+        var attempts = 0
+        while (res.code == 429 && attempts < 3) {
+            attempts++
+            val wait = res.headers["Retry-After"]?.trim()?.toLongOrNull()?.coerceIn(1, 15) ?: (2L * attempts)
+            kotlinx.coroutines.delay(wait * 1000)
+            res = request()
         }
         return res
     }
@@ -242,7 +268,8 @@ class MangaBakaQueries {
             }
 
             val url = "${MangaBaka.apiHost}/series/search?${params.joinToString("&")}"
-            val res = getWithRefresh(url, fallbackPublic = true)
+            // The catalog search needs no login; signed out, the CDN can answer it.
+            val res = publicGet(url)
             if (res.code !in 200..299) return@tryWithSuspend
             val root = runCatching { Json.parseToJsonElement(res.text) as? JsonObject }.getOrNull()
                 ?: return@tryWithSuspend
