@@ -10,6 +10,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -161,24 +162,16 @@ class ServiceProfileActivity : AppCompatActivity() {
                     }
                 }
             }
-            p.activityUser?.let { user ->
-                item {
-                    androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp)) {
-                        androidx.compose.material3.FilterChip(
-                            false,
-                            {
-                                // The user's own feed includes private entries and removals.
-                                ani.dantotsu.media.mangabaka.MangaBakaActivityFeedActivity.open(
-                                    this@ServiceProfileActivity, username = user.takeUnless { p.isSelf }, title = getString(R.string.activity),
-                                )
-                            },
-                            label = { Text(getString(R.string.activity)) },
-                        )
-                    }
+            p.groups.forEach { group -> item(key = "g:${group.title}") { StatCard(group) } }
+            // The Activity heading opens the feed (the user's own includes private entries and removals).
+            val openFeed: (() -> Unit)? = p.activityUser?.let { user ->
+                {
+                    ani.dantotsu.media.mangabaka.MangaBakaActivityFeedActivity.open(
+                        this@ServiceProfileActivity, username = user.takeUnless { p.isSelf }, title = getString(R.string.activity),
+                    )
                 }
             }
-            p.groups.forEach { group -> item(key = "g:${group.title}") { StatCard(group) } }
-            if (p.heatmap.isNotEmpty()) item { Heatmap(p.heatmap) }
+            if (p.heatmap.isNotEmpty() || openFeed != null) item { Heatmap(p.heatmap, openFeed) }
             if (p.stacks.isNotEmpty()) item {
                 Box(Modifier.padding(top = 16.dp)) {
                     ani.dantotsu.media.stacks.StackRow(
@@ -347,21 +340,35 @@ class ServiceProfileActivity : AppCompatActivity() {
         }
     }
 
-    /** Daily list updates over the last 26 weeks, one column per week, like the site's heatmap. */
+    /**
+     * Daily list updates over the last 26 weeks, one column per week, like the site's heatmap.
+     * The heading opens the activity feed when [onOpen] is given; tapping a day shows its count.
+     */
     @Composable
-    private fun Heatmap(days: Map<LocalDate, Int>) {
+    private fun Heatmap(days: Map<LocalDate, Int>, onOpen: (() -> Unit)?) {
         val weeks = 26
         val today = LocalDate.now()
         val start = today.minusWeeks((weeks - 1).toLong()).with(DayOfWeek.MONDAY)
         val max = (days.values.maxOrNull() ?: 1).coerceAtLeast(1)
         val primary = MaterialTheme.colorScheme.primary
         val empty = MaterialTheme.colorScheme.surfaceVariant
+        var picked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<LocalDate?>(null) }
         Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
-            Text(
-                getString(R.string.activity), color = MaterialTheme.colorScheme.onSurface,
-                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth().then(if (onOpen != null) Modifier.clickable(onClick = onOpen) else Modifier),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    getString(R.string.activity), color = MaterialTheme.colorScheme.onSurface,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 32.dp, vertical = 8.dp),
+                )
+                if (onOpen != null) androidx.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(eltos.simpledialogfragment.R.drawable.ic_arrow_forward), null,
+                    tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.padding(end = 20.dp),
+                )
+            }
+            if (days.isEmpty()) return@Column
             Row(
                 Modifier.horizontalScroll(rememberScrollState(Int.MAX_VALUE)).padding(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -376,10 +383,25 @@ class ServiceProfileActivity : AppCompatActivity() {
                                 count == 0 -> empty
                                 else -> primary.copy(alpha = 0.25f + 0.75f * count / max)
                             }
-                            Box(Modifier.size(11.dp).clip(RoundedCornerShape(2.dp)).background(colour))
+                            val future = date.isAfter(today)
+                            Box(
+                                Modifier.size(11.dp).clip(RoundedCornerShape(2.dp)).background(colour)
+                                    .then(if (date == picked) Modifier.border(1.dp, MaterialTheme.colorScheme.onSurface, RoundedCornerShape(2.dp)) else Modifier)
+                                    .then(if (future) Modifier else Modifier.clickable { picked = date.takeUnless { it == picked } }),
+                            )
                         }
                     }
                 }
+            }
+            // The count the API gives for the tapped day.
+            picked?.let { date ->
+                val count = days[date] ?: 0
+                Text(
+                    resources.getQuantityString(R.plurals.updates_on_day, count, count) + " · " +
+                        date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM)),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp,
+                    modifier = Modifier.padding(horizontal = 32.dp, vertical = 8.dp),
+                )
             }
         }
     }

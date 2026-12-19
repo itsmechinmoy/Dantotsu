@@ -185,6 +185,23 @@ fun buildMarkwon(
             }
         })
 
+        // A tapped image (markdown or <img>) opens full screen in the image viewer.
+        .usePlugin(object : AbstractMarkwonPlugin() {
+            override fun configureSpansFactory(builder: io.noties.markwon.MarkwonSpansFactory.Builder) {
+                builder.appendFactory(org.commonmark.node.Image::class.java) { _, props ->
+                    val url = io.noties.markwon.image.ImageProps.DESTINATION.get(props)
+                    object : android.text.style.ClickableSpan() {
+                        override fun onClick(widget: android.view.View) {
+                            val host = widget.context.findFragmentActivity() ?: return
+                            if (!url.isNullOrBlank()) ani.dantotsu.others.ImageViewDialog.newInstance(host, host.getString(R.string.image), url)
+                        }
+
+                        // Keep the image as it is: no link colour or underline.
+                        override fun updateDrawState(ds: android.text.TextPaint) = Unit
+                    }
+                }
+            }
+        })
         .usePlugin(SoftBreakAddsNewLinePlugin.create())
         .usePlugin(StrikethroughPlugin.create())
         .usePlugin(TablePlugin.create(activity))
@@ -283,4 +300,11 @@ fun String.decodeBase64ToString(): String {
         Logger.log(e)
         ""
     }
+}
+
+/** The FragmentActivity behind [this] context, unwrapping theme wrappers. */
+private tailrec fun Context.findFragmentActivity(): androidx.fragment.app.FragmentActivity? = when (this) {
+    is androidx.fragment.app.FragmentActivity -> this
+    is android.content.ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
 }

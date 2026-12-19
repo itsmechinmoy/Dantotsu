@@ -78,10 +78,22 @@ class MangaPageAdapter(
         if (stacks.isNotEmpty()) {
             StackRow(stringResource(R.string.stacks), stacks, onMore = { StacksActivity.open(context) }) { openStack(context, it) }
         }
-        // MangaBaka's news feed; the big layout has it among the browse shortcuts instead.
-        androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
-            BrowsePill(stringResource(R.string.news)) { ani.dantotsu.media.mangabaka.MangaBakaNewsActivity.open(context) }
-        }
+    }
+
+    /** Service shortcuts beside the search bar: MangaBaka's news, Comick's latest chapters. */
+    @androidx.compose.runtime.Composable
+    private fun headerActions(context: android.content.Context): List<HeaderAction> = when (service) {
+        MediaServiceType.MANGABAKA -> listOf(
+            HeaderAction(R.drawable.ic_round_newspaper_24, stringResource(R.string.news)) {
+                ani.dantotsu.media.mangabaka.MangaBakaNewsActivity.open(context)
+            }
+        )
+        MediaServiceType.COMICK -> listOf(
+            HeaderAction(R.drawable.ic_round_menu_book_24, stringResource(R.string.latest_chapters)) {
+                ani.dantotsu.media.comick.ComickChaptersActivity.open(context)
+            }
+        )
+        else -> emptyList()
     }
 
     /** Comick's own genres and categories under Comick; AniList's genre page otherwise. */
@@ -111,7 +123,7 @@ class MangaPageAdapter(
                 return@show
             }
             Column(Modifier.fillMaxWidth()) {
-                TrendingHeader(header, isAnime = false, ready = readyState)
+                TrendingHeader(header, isAnime = false, ready = readyState, actions = headerActions(context))
                 BannerPair {
                     BannerCard(
                         stringResource(R.string.genres),
@@ -134,11 +146,9 @@ class MangaPageAdapter(
                         )
                     }
                 }
-                if (service == MediaServiceType.COMICK) androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
-                    BrowsePill(stringResource(R.string.latest_chapters)) { ani.dantotsu.media.comick.ComickChaptersActivity.open(context) }
-                }
-                HomeRowSection(trendingManga)
+                // Stacks lead the rows on MangaBaka.
                 StacksSection()
+                HomeRowSection(trendingManga)
                 HomeRowSection(trendingManhwa)
                 HomeRowSection(novel)
                 HomeRowSection(topRated)

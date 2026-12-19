@@ -271,8 +271,11 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
     )
 
     /** Pick which home sections show, and drag them into order. */
-    fun showHomeLayoutDialog(activity: AppCompatActivity) {
-        val service = ani.dantotsu.connections.MediaServiceType.current()
+    /** The show/hide and order sheet for [service]'s home sections, only those it can fill. */
+    fun showHomeLayoutDialog(
+        activity: AppCompatActivity,
+        service: ani.dantotsu.connections.MediaServiceType = ani.dantotsu.connections.MediaServiceType.current(),
+    ) {
         val hasFixed = HomeLayoutPrefs.hasFixedFirst(service)
         val currentVisibility = HomeLayoutPrefs.show(service).toMutableList()
         var currentOrder = HomeLayoutPrefs.order(service).toMutableList()
@@ -347,7 +350,8 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
             setCustomView(recyclerView)
             setPosButton(R.string.ok) {
                 HomeLayoutPrefs.save(service, currentVisibility, displayList.drop(if (hasFixed) 1 else 0))
-                activity.restartApp()
+                // Another service's layout applies when it is next switched to.
+                if (service == ani.dantotsu.connections.MediaServiceType.current()) activity.restartApp()
             }
             setNegButton(R.string.cancel, null)
             show()

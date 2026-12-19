@@ -210,7 +210,9 @@ class MALQueries {
         }
     }
 
-    private val rankingFields = "mean,status,media_type,num_episodes,num_chapters,main_picture,genres,my_list_status,start_date,start_season"
+    // Each kind asks only for its own fields.
+    private val rankingFields = "mean,status,media_type,num_episodes,main_picture,genres,my_list_status,start_date,start_season"
+    private val mangaRankingFields = "mean,status,media_type,num_chapters,num_volumes,main_picture,genres,my_list_status,start_date"
 
     suspend fun getAnimeRanking(
         rankingType: String = "all",
@@ -237,7 +239,7 @@ class MALQueries {
         return tryWithSuspend {
             executeRequest {
                 client.get(
-                    "$apiUrl/manga/ranking?ranking_type=$rankingType&limit=$limit&offset=$offset&fields=$rankingFields",
+                    "$apiUrl/manga/ranking?ranking_type=$rankingType&limit=$limit&offset=$offset&fields=$mangaRankingFields",
                     headers
                 )
             }.parsed<MalRankingResponse>()
@@ -271,7 +273,7 @@ class MALQueries {
         return tryWithSuspend {
             executeRequest {
                 client.get(
-                    "$apiUrl/manga?q=$encodedQuery&limit=$limit&offset=$offset&fields=$rankingFields",
+                    "$apiUrl/manga?q=$encodedQuery&limit=$limit&offset=$offset&fields=$mangaRankingFields",
                     headers
                 )
             }.parsed<MalRankingResponse>()

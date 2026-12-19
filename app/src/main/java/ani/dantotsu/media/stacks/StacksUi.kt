@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -66,7 +68,7 @@ fun StackCard(stack: MangaBakaStack, modifier: Modifier = Modifier, onClick: () 
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier.clickable(onClick = onClick),
     ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxHeight().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             CoverFan(stack.covers, coverWidth = 56.dp)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Text(
@@ -81,6 +83,7 @@ fun StackCard(stack: MangaBakaStack, modifier: Modifier = Modifier, onClick: () 
                 }
                 Text(
                     stackCounts(stack), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
@@ -123,24 +126,26 @@ fun CoverFan(covers: List<String>, coverWidth: Dp) {
 @Composable
 fun StackRow(title: String, stacks: List<MangaBakaStack>, onMore: (() -> Unit)?, onOpen: (MangaBakaStack) -> Unit) {
     Column(Modifier.fillMaxWidth()) {
+        // The same header as the other home rows: bold title, arrow to the full list.
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                title, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f).padding(start = 32.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+                title, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.weight(1f).padding(start = 32.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
             )
             if (onMore != null) {
-                Text(
-                    "See all", color = MaterialTheme.colorScheme.primary,
-                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
-                    modifier = Modifier.padding(end = 24.dp).clickable(onClick = onMore).padding(8.dp),
+                androidx.compose.material3.Icon(
+                    androidx.compose.ui.res.painterResource(eltos.simpledialogfragment.R.drawable.ic_arrow_forward), title,
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(end = 12.dp).clickable(onClick = onMore).padding(MaterialTheme.padding.small),
                 )
             }
         }
+        // Every card the same size, whatever its title's length.
         LazyRow(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            items(stacks, key = { it.id }) { s -> StackCard(s, Modifier.width(300.dp)) { onOpen(s) } }
+            items(stacks, key = { it.id }) { s -> StackCard(s, Modifier.width(300.dp).height(112.dp)) { onOpen(s) } }
         }
     }
 }

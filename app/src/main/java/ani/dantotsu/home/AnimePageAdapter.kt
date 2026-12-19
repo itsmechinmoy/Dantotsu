@@ -84,7 +84,13 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
                 return@show
             }
             Column(Modifier.fillMaxWidth()) {
-                TrendingHeader(header, isAnime = true, ready = readyState)
+                // Comick's episode activity sits beside the search bar.
+                val actions = if (comick) listOf(
+                    HeaderAction(R.drawable.ic_round_video_library_24, stringResource(R.string.episode_activity)) {
+                        ani.dantotsu.media.comick.ComickEpisodesActivity.open(context)
+                    }
+                ) else emptyList()
+                TrendingHeader(header, isAnime = true, ready = readyState, actions = actions)
                 Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp)) {
                     listOf(R.string.previous_season, R.string.this_season, R.string.next_season).forEachIndexed { i, res ->
                         // Material chip: 48dp touch height around a 32dp outlined chip
@@ -118,9 +124,6 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
                     ) {
                         ContextCompat.startActivity(context, Intent(context, CalendarActivity::class.java), null)
                     }
-                }
-                if (comick) androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 24.dp, vertical = 4.dp)) {
-                    BrowsePill(stringResource(R.string.episode_activity)) { ani.dantotsu.media.comick.ComickEpisodesActivity.open(context) }
                 }
                 HomeRowSection(recently)
                 HomeRowSection(movies)

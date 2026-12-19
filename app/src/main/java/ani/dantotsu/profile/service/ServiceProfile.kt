@@ -219,7 +219,8 @@ object ServiceProfiles {
             bio = profile?.str("bio")?.takeIf { it.isNotBlank() },
             webUrl = "https://mangabaka.org/u/$username",
             counters = listOf(
-                ProfileCounter("Manga", ov?.int("total_series") ?: all.size, false),
+                // MangaBaka's library holds manga, manhwa, manhua and novels alike.
+                ProfileCounter("Series", ov?.int("total_series") ?: all.size, false),
                 ProfileCounter("Chapters", ov?.num("total_chapters_read")?.toInt() ?: all.sumOf { it.userProgress ?: 0 }, null),
             ) + listOfNotNull(
                 ProfileCounter("Completed", all.count { it.userStatus == "COMPLETED" }, null).takeIf { isSelf },
@@ -236,9 +237,10 @@ object ServiceProfiles {
     }
 
     private fun mangaBakaStats(ov: JsonObject?, all: List<Media>, isSelf: Boolean) = ProfileStatGroup(
-        "Manga",
+        "Library",
         listOfNotNull(
             stat("Total", ov?.int("total_series") ?: all.size),
+        ) + typeCounts(all) + listOfNotNull(
             // Chapters and volumes read are decimals in the API (half chapters count).
             stat("Chapters read", ov?.num("total_chapters_read")?.toInt() ?: all.sumOf { it.userProgress ?: 0 }),
             stat("Volumes read", ov?.num("total_volumes_read")?.toInt()),
@@ -250,6 +252,19 @@ object ServiceProfiles {
         ),
         if (isSelf) statusSlices(all) else emptyList(),
     )
+
+    /** How many of the user's own titles are of each type (manga, manhwa, novel...), most first. */
+    private fun typeCounts(all: List<Media>): List<ProfileStat> =
+        all.groupingBy { it.format?.lowercase() ?: "other" }.eachCount()
+            .entries.sortedByDescending { it.value }
+            .map { (type, n) ->
+                val label = when (type) {
+                    "oel" -> "OEL"
+                    "novel" -> "Novels"
+                    else -> type.replaceFirstChar(Char::titlecase)
+                }
+                ProfileStat(label, "%,d".format(n))
+            }
 
     /** What a MangaBaka profile's blocks hold, read block by block. */
     private class MangaBakaBlocks(private val allowAdult: Boolean) {
