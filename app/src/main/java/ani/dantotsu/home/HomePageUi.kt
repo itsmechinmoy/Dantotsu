@@ -210,10 +210,13 @@ fun PopularHeader(title: String, includeList: Boolean, visible: Boolean, onChang
     }
 }
 
+/** A round shortcut in the home header, between the search bar and the avatar. */
+class HeaderAction(val icon: Int, val label: String, val onClick: () -> Unit)
+
 /** The trending pager with the floating search bar, avatar and notification dot over it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean) {
+fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean, actions: List<HeaderAction> = emptyList()) {
     val context = LocalContext.current
     val density = LocalDensity.current
     val statusBar = with(density) { statusBarHeight.toDp() }
@@ -260,6 +263,16 @@ fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean) {
                     painterResource(R.drawable.ic_round_search_24), null, tint = colorResource(R.color.bg_opp),
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
                 )
+            }
+            actions.forEach { action ->
+                Box(
+                    Modifier.padding(top = 4.dp, end = 8.dp).size(52.dp).clip(CircleShape).background(glass)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                        .clickable(onClickLabel = action.label, onClick = action.onClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(painterResource(action.icon), action.label, tint = colorResource(R.color.bg_opp))
+                }
             }
             Box {
                 Box(
