@@ -1306,11 +1306,14 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     var headerOpen by androidx.compose.runtime.mutableStateOf(true)
         private set
 
+    /** Tablet and TV layout, where a pull first opens the header (see [openHeader]). */
+    val bigScreen get() = ::binding.isInitialized && binding.bigScreen
+
     fun openHeader() = binding.mediaAppBar.setExpanded(true, true)
 
     override fun onOffsetChanged(appBar: AppBarLayout, i: Int) {
         if (!::binding.isInitialized) return
-        if (binding.bigScreen) headerOpen = i == 0
+        headerOpen = i == 0
         if (compactPlayerActive) {
             hideHeaderForCompactPlayer()
             return

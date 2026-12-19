@@ -29,6 +29,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,9 +98,20 @@ fun MediaSourceScreen(ui: MediaSourceUi) {
         val details = LocalContext.current as? MediaDetailsActivity
         val headerOpen = details?.headerOpen ?: true
         val openHeader = remember(details) { OpenHeaderOnPull(details) }
+        // on a phone the pull goes to the header as it scrolls back open, and a reload only starts
+        // from a touch that began with the header already fully open
+        val phone = details != null && !details.bigScreen
+        var openAtTouch by remember { mutableStateOf(true) }
+        val pullTracking = if (phone) Modifier.pointerInput(details) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                openAtTouch = details.headerOpen
+            }
+        } else Modifier
         PullToRefreshBox(
             isRefreshing = ui.isRefreshing, onRefresh = ui::refresh,
-            modifier = Modifier.fillMaxSize().nestedScroll(openHeader), enabled = headerOpen,
+            modifier = Modifier.fillMaxSize().then(pullTracking).nestedScroll(openHeader),
+            enabled = headerOpen && (!phone || openAtTouch),
         ) {
             AndroidView({ ui.mediaSourceRecycler }, Modifier.fillMaxSize())
         }
@@ -129,7 +144,7 @@ fun MediaSourceScreen(ui: MediaSourceUi) {
 /** Opens the details page's header when a pull down goes past the list's top while the header is closed. */
 private class OpenHeaderOnPull(private val details: MediaDetailsActivity?) : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (details == null || details.headerOpen || available.y <= 0f) return Offset.Zero
+        if (details == null || !details.bigScreen || details.headerOpen || available.y <= 0f) return Offset.Zero
         details.openHeader()
         return available
     }
