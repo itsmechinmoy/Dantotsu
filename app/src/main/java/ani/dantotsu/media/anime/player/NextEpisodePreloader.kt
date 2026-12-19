@@ -132,6 +132,20 @@ object NextEpisodePreloader {
         return "http://127.0.0.1:$port/${e.id}$path"
     }
 
+    /**
+     * The server name and video index in [ep] whose stream is preloaded and ready to play, so the
+     * player can switch to it without the server picker. Null when nothing usable is preloaded.
+     */
+    fun preloadedStreamIn(ep: Episode): Pair<String, Int>? {
+        val e = entry ?: return null
+        if (e.handedOut || e.localPath == null) return null
+        ep.extractors?.forEach { ext ->
+            val index = ext.videos.indexOfFirst { it.file.url == e.url }
+            if (index >= 0) return ext.server.name to index
+        }
+        return null
+    }
+
     /** Drops the preloaded data. Called when another preload starts and when the last player closes. */
     fun clear() {
         job?.cancel()
@@ -152,12 +166,10 @@ object NextEpisodePreloader {
     private fun pickVideo(ep: Episode, currentServer: String?, currentVideo: Video?): Video? {
         val playable = ep.extractors?.filter { it.videos.isNotEmpty() }.orEmpty()
         if (playable.isEmpty()) return null
-        val chosen = ep.selectedExtractor?.let { name -> playable.find { it.server.name == name } }
-        val ext = chosen
-            ?: currentServer?.let { name -> playable.find { it.server.name == name } }
+        // the server playing now, then the extension's preferred one, then the first with streams
+        val ext = currentServer?.let { name -> playable.find { it.server.name == name } }
             ?: playable.firstOrNull { it.isPreferred }
             ?: playable.first()
-        if (chosen != null) ext.videos.getOrNull(ep.selectedVideo)?.let { return it }
         return currentVideo?.quality?.let { q -> ext.videos.firstOrNull { it.quality == q } }
             ?: ext.videos.first()
     }

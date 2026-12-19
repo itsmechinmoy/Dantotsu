@@ -89,6 +89,18 @@ class DantotsuPlayerView @JvmOverloads constructor(
     /** Told whenever the controls appear or go away, for the activity's back handling. */
     var onControllerShownChanged: ((Boolean) -> Unit)? = null
     private var isResolvingStream = false
+
+    // a switch to a preloaded episode keeps the last frame up and the spinner hidden for a moment
+    private val heldFrame = ImageView(context).apply {
+        scaleType = ImageView.ScaleType.FIT_XY
+        visibility = View.GONE
+    }
+    private var quietSwitch = false
+    private val endQuietRunnable = Runnable {
+        quietSwitch = false
+        updateBufferingView()
+    }
+    private val releaseFrameRunnable = Runnable { releaseHeldFrame() }
     private var seekPreview: SeekThumbnailPreview? = null
     private var seekPreviewServer: VideoServer? = null
     private var seekPreviewJob: Job? = null
@@ -119,6 +131,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
             0,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
         )
+        contentFrame.addView(heldFrame, 1, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
         addView(seekFrame, LayoutParams(0, 0))
 
@@ -235,7 +248,8 @@ class DantotsuPlayerView @JvmOverloads constructor(
         }
         scope.launch {
             mpvView.playbackState.collectLatest { state ->
-                bufferingView?.isVisible = isResolvingStream || state == PlaybackState.BUFFERING
+                updateBufferingView()
+                if (state == PlaybackState.PLAYING) releaseHeldFrame()
                 shutterView?.isVisible = state == PlaybackState.IDLE
                 updatePlayPauseIcon(state == PlaybackState.PLAYING)
                 if (state == PlaybackState.PLAYING && isControllerFullyVisible) {
@@ -273,7 +287,56 @@ class DantotsuPlayerView @JvmOverloads constructor(
 
     fun setResolving(resolving: Boolean) {
         isResolvingStream = resolving
-        bufferingView?.isVisible = resolving || mpvView.playbackState.value == PlaybackState.BUFFERING
+        updateBufferingView()
+    }
+
+    private fun updateBufferingView() {
+        bufferingView?.isVisible = !quietSwitch &&
+            (isResolvingStream || mpvView.playbackState.value == PlaybackState.BUFFERING)
+    }
+
+    /**
+     * Keeps the current frame on screen while the next episode opens, and holds the spinner back
+     * for [quietMs]; it shows after that if the next episode is still loading. The frame goes away
+     * once the next episode plays.
+     */
+    fun holdFrameForSwitch(quietMs: Long = 1000L) {
+        quietSwitch = true
+        removeCallbacks(endQuietRunnable)
+        removeCallbacks(releaseFrameRunnable)
+        postDelayed(endQuietRunnable, quietMs)
+        postDelayed(releaseFrameRunnable, 15_000L)
+        updateBufferingView()
+        val w = mpvView.width
+        val h = mpvView.height
+        if (w <= 0 || h <= 0 || !mpvView.holder.surface.isValid) return
+        val bitmap = runCatching { android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888) }
+            .getOrNull() ?: return
+        try {
+            android.view.PixelCopy.request(mpvView, bitmap, { result ->
+                if (result == android.view.PixelCopy.SUCCESS && quietSwitch) {
+                    heldFrame.setImageBitmap(bitmap)
+                    heldFrame.alpha = 1f
+                    heldFrame.isVisible = true
+                }
+            }, handler ?: Handler(Looper.getMainLooper()))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun releaseHeldFrame() {
+        removeCallbacks(releaseFrameRunnable)
+        if (quietSwitch) {
+            removeCallbacks(endQuietRunnable)
+            quietSwitch = false
+            updateBufferingView()
+        }
+        if (!heldFrame.isVisible) return
+        heldFrame.animate().alpha(0f).setDuration(150L).withEndAction {
+            heldFrame.isVisible = false
+            heldFrame.setImageDrawable(null)
+            heldFrame.alpha = 1f
+        }.start()
     }
 
     fun scheduleAutoHideIfVisible() {
