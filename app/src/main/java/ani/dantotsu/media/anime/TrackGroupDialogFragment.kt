@@ -127,14 +127,18 @@ class TrackGroupDialogFragment(
         Surface(
             shape = RoundedCornerShape(16.dp),
             color = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFF424242) else Color.White,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(48.dp).clickable(onClick = onClick),
+            // item_subtitle_text: a CardView with no foreground, so a press showed nothing
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(48.dp)
+                .clickable(interactionSource = null, indication = null, onClick = onClick),
         ) {
-            Box(Modifier.padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+            // 8dp content padding, plus the text's 8dp start margin
+            Box(Modifier.padding(start = 16.dp, end = 8.dp), contentAlignment = Alignment.CenterStart) {
                 Text(
                     if (selected) "✔ $label" else label,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
                 )
             }

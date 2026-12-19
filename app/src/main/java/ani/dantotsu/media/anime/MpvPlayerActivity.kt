@@ -1218,7 +1218,9 @@ class MpvPlayerActivity : AppCompatActivity() {
                 }
                 ani.dantotsu.settings.SettingsSlider(
                     value = currentTime.toFloat(), from = 0f, to = 120f, step = 1f,
-                    modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
+                    // item_seekbar_dialog centred the slider under the title: its 24dp top margin grew to
+                    // clear the title and the same 17dp went under it, past the 4dp bottom margin
+                    modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 21.dp),
                     onStop = { dialog.dismiss() },
                 ) {
                     currentTime = it.toInt()

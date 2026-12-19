@@ -1,9 +1,10 @@
 package ani.dantotsu.media.anime.mpv
 
+import ani.dantotsu.ui.components.nestedScrollToViews
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -54,7 +55,9 @@ class ChaptersBottomSheet : ComposeBottomSheetFragment() {
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp),
             )
-            LazyColumn(state = listState, modifier = Modifier.heightIn(max = 340.dp)) {
+            // android:maxHeight does nothing on a RecyclerView: the list ran to the sheet's full height,
+            // scrolling with the sheet
+            LazyColumn(state = listState, modifier = Modifier.nestedScrollToViews()) {
                 itemsIndexed(chapters) { position, item ->
                     val selected = position == activeIndex
                     val label = if (item.name.isBlank()) "#${position + 1}:" else "#${position + 1}: ${item.name}"

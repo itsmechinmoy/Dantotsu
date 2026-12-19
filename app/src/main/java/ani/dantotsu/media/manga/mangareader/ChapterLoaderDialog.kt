@@ -1,5 +1,11 @@
 package ani.dantotsu.media.manga.mangareader
 
+import androidx.compose.foundation.layout.size
+
+import androidx.compose.foundation.layout.height
+
+import androidx.compose.foundation.layout.Box
+
 import ani.dantotsu.ui.theme.padding
 import android.content.Intent
 import android.graphics.Color
@@ -97,7 +103,10 @@ class ChapterLoaderDialog : ComposeBottomSheetFragment() {
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
                     modifier = Modifier.fillMaxWidth().padding(10.dp),
                 )
-                CircularProgressIndicator(Modifier.padding(10.dp))
+                // the platform ProgressBar: 48dp, centred in a 50dp row with 10dp margins
+                Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(48.dp))
+                }
                 Text(
                     (chapterTitle ?: "").uppercase(),
                     color = MaterialTheme.colorScheme.onSurface, textAlign = TextAlign.Center,

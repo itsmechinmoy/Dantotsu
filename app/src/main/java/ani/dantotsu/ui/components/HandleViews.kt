@@ -165,18 +165,39 @@ fun HandleIconButton(
  * button takes the touch, and a press lights a 2dp-rounded box inset 4dp at the sides and 6dp at
  * the top and bottom.
  */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ImageButtonBox(h: IconHandle, modifier: Modifier, icon: @Composable () -> Unit) {
+    ImageButtonFrame(
+        modifier.handleLayer(h),
+        enabled = h.isEnabled && h.isClickable,
+        onClick = if (h.onClick == null && h.onLongClick == null) null else ({ h.onClick?.invoke() }),
+        onLongClick = h.onLongClick?.let { longClick -> { longClick().let { } } },
+        content = icon,
+    )
+}
+
+/**
+ * The frame of a default `ImageButton`: the whole frame takes the touch, and a press lights the
+ * theme's highlight in a 2dp-rounded box inset 4dp at the sides and 6dp at the top and bottom.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ImageButtonFrame(
+    modifier: Modifier,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)?,
+    onLongClick: (() -> Unit)? = null,
+    content: @Composable () -> Unit,
+) = ViewHighlightRipple {
     val interaction = remember { MutableInteractionSource() }
-    val clicks = if (h.onClick == null && h.onLongClick == null) Modifier else Modifier.combinedClickable(
+    val clicks = if (onClick == null) Modifier else Modifier.combinedClickable(
         interactionSource = interaction,
         indication = null,
-        enabled = h.isEnabled && h.isClickable,
-        onLongClick = h.onLongClick?.let { longClick -> { longClick().let { } } },
-        onClick = { h.onClick?.invoke() },
+        enabled = enabled,
+        onLongClick = onLongClick,
+        onClick = onClick,
     )
-    Box(modifier.handleLayer(h).then(clicks), contentAlignment = Alignment.Center) {
+    Box(modifier.then(clicks), contentAlignment = Alignment.Center) {
         Box(
             Modifier
                 .matchParentSize()
@@ -184,7 +205,7 @@ private fun ImageButtonBox(h: IconHandle, modifier: Modifier, icon: @Composable 
                 .clip(RoundedCornerShape(2.dp))
                 .indication(interaction, ripple()),
         )
-        icon()
+        content()
     }
 }
 
