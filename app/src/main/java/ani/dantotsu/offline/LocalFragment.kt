@@ -116,7 +116,7 @@ class LocalFragment : Fragment(), OfflineAnimeSearchListener {
         total = page.total
         noAnimeText = page.empty
         if (!(PrefManager.getVal(PrefName.ImmersiveMode) as Boolean)) {
-            page.view.rootView.fitsSystemWindows = true
+            page.fitsSystemWindows = true
         }
         page.onAvatar = { folderPickerLauncher.launch(null) }
         page.onTab = { i ->

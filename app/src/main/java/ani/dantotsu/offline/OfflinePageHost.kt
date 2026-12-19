@@ -1,5 +1,8 @@
 package ani.dantotsu.offline
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.res.colorResource
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
@@ -89,6 +92,9 @@ class OfflinePageHost(
     val total = OfflineLabel()
     val empty = OfflineLabel().also { it.visibility = View.GONE }
 
+    /** The old page's `fitsSystemWindows`: kept clear of the status and navigation bars. */
+    var fitsSystemWindows by mutableStateOf(false)
+
     var scrollTopShown by mutableStateOf(false)
     var scrollTopOffset by mutableFloatStateOf(0f)
 
@@ -138,12 +144,24 @@ class OfflinePageHost(
     @Composable
     private fun Page() {
         val glass = MaterialTheme.colorScheme.background.copy(alpha = 0.16f)
-        Box(Modifier.fillMaxSize()) {
+        val insets = if (fitsSystemWindows) Modifier.windowInsetsPadding(WindowInsets.systemBars) else Modifier
+        Box(Modifier.fillMaxSize().then(insets)) {
             Column(Modifier.fillMaxSize()) {
                 if (tabNames != null) {
-                    PrimaryTabRow(selectedTabIndex = selectedTab, containerColor = androidx.compose.ui.graphics.Color.Transparent) {
+                    // the old TabLayout: 48dp, 16dp from the top, primary when picked
+                    PrimaryTabRow(
+                        selectedTabIndex = selectedTab,
+                        modifier = Modifier.padding(top = 16.dp),
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    ) {
                         tabNames.forEachIndexed { i, name ->
-                            Tab(selected = selectedTab == i, onClick = { selectedTab = i; onTab(i) }, text = { Text(name) })
+                            Tab(
+                                selected = selectedTab == i,
+                                onClick = { selectedTab = i; onTab(i) },
+                                text = { Text(name) },
+                                selectedContentColor = MaterialTheme.colorScheme.primary,
+                                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }

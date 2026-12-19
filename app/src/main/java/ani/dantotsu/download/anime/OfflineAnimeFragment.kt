@@ -90,7 +90,7 @@ class OfflineAnimeFragment : Fragment(), OfflineAnimeSearchListener {
         total = page.total
         
         if (!(PrefManager.getVal(PrefName.ImmersiveMode) as Boolean)) {
-            page.view.rootView.fitsSystemWindows = true
+            page.fitsSystemWindows = true
         }
         page.onAvatar = {
             SettingsDialogFragment.newInstance(SettingsDialogFragment.Companion.PageType.OfflineANIME)
