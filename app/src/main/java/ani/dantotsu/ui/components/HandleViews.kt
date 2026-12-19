@@ -16,6 +16,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
@@ -247,7 +249,9 @@ fun HandleSlider(
     }
     Slider(
         state = state,
-        modifier = modifier.handleLayer(h),
+        modifier = modifier
+            .handleLayer(h)
+            .then(h.contentDescription?.let { d -> Modifier.semantics { contentDescription = d.toString() } } ?: Modifier),
         enabled = h.isEnabled,
         onValueChange = { v: Float ->
             state.value = v

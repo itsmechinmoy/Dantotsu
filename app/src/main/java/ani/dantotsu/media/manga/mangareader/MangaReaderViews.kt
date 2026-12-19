@@ -158,6 +158,16 @@ class MangaReaderViews(private val context: Context) {
 
     val mangaReaderEInkOverlay = ViewHandle(visible = false).apply { alpha = 0f }
 
+    init {
+        mangaReaderTranslate.contentDescription = context.getString(R.string.manga_translator)
+        mangaReaderSlider.contentDescription = context.getString(R.string.current_page)
+        mangaReaderPreviousChapter.contentDescription = context.getString(R.string.previous)
+        mangaReaderNextChapter.contentDescription = context.getString(R.string.next)
+        autoScrollSpeedUp.contentDescription = "Speed Up"
+        autoScrollPlayPause.contentDescription = "Play/Pause"
+        autoScrollSpeedDown.contentDescription = "Speed Down"
+    }
+
     private val overlayView = ComposeView(context).apply {
         setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         setContent { DantotsuTheme { MangaReaderOverlay(this@MangaReaderViews) } }

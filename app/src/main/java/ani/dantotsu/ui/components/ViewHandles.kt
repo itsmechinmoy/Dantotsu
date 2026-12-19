@@ -207,6 +207,7 @@ class SliderHandle(from: Float = 0f, to: Float = 1f, visible: Boolean = true) : 
     }
 
     var valueFrom by mutableFloatStateOf(from)
+    var contentDescription: CharSequence? by mutableStateOf(null)
     /** `View.LAYOUT_DIRECTION_RTL` runs it right to left. */
     var layoutDirection by mutableIntStateOf(View.LAYOUT_DIRECTION_LTR)
     var valueTo by mutableFloatStateOf(to)

@@ -106,6 +106,15 @@ class NovelReaderViews(private val context: Context) {
     val autoScrollSpeedUp = IconHandle(R.drawable.ic_add)
     val autoScrollPlayPause = IconHandle(R.drawable.ic_round_play_arrow_24)
     val autoScrollSpeedDown = IconHandle(R.drawable.ic_minus)
+
+    init {
+        novelReaderSlider.contentDescription = context.getString(R.string.current_page)
+        novelReaderPreviousChapter.contentDescription = context.getString(R.string.previous)
+        novelReaderNextChapter.contentDescription = context.getString(R.string.next)
+        autoScrollSpeedUp.contentDescription = "Speed Up"
+        autoScrollPlayPause.contentDescription = "Play/Pause"
+        autoScrollSpeedDown.contentDescription = "Speed Down"
+    }
     val novelReaderAutoScrollPlayBar = ViewHandle(visible = false)
 
     private val overlayView = ComposeView(context).apply {
@@ -216,15 +225,16 @@ private fun NovelTtsCard(v: NovelReaderViews, modifier: Modifier) {
         shadowElevation = 8.dp,
     ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            HandleIconButton(v.novelReaderTtsPrev, size = 36.dp)
-            HandleIconButton(v.novelReaderTtsPlayPause, size = 44.dp)
-            HandleIconButton(v.novelReaderTtsNext, size = 36.dp)
+            // default ImageButtons: 12dp side and 10dp top padding from their background, icon fitted inside
+            HandleIconButton(v.novelReaderTtsPrev, size = 36.dp, iconSize = 12.dp)
+            HandleIconButton(v.novelReaderTtsPlayPause, size = 44.dp, iconSize = 20.dp)
+            HandleIconButton(v.novelReaderTtsNext, size = 36.dp, iconSize = 12.dp)
             HandleText(
                 v.novelReaderTtsSpeed,
                 TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White),
                 Modifier.padding(horizontal = 8.dp),
             )
-            HandleIconButton(v.novelReaderTtsStop, size = 36.dp, tint = Color(0xFFFF5252))
+            HandleIconButton(v.novelReaderTtsStop, size = 36.dp, iconSize = 12.dp, tint = Color(0xFFFF5252))
         }
     }
 }

@@ -129,9 +129,10 @@ fun ReaderAutoScrollBar(
     ) {
         Column(Modifier.padding(8.dp)) {
             val tint = MaterialTheme.colorScheme.primary
-            HandleIconButton(speedUp, size = 40.dp, tint = tint)
-            HandleIconButton(playPause, size = 40.dp, tint = tint, modifier = Modifier.padding(vertical = 8.dp))
-            HandleIconButton(speedDown, size = 40.dp, tint = tint)
+            // a padding-free ripple background with fitCenter: the icons fill the 40dp buttons
+            HandleIconButton(speedUp, size = 40.dp, iconSize = 40.dp, tint = tint)
+            HandleIconButton(playPause, size = 40.dp, iconSize = 40.dp, tint = tint, modifier = Modifier.padding(vertical = 8.dp))
+            HandleIconButton(speedDown, size = 40.dp, iconSize = 40.dp, tint = tint)
         }
     }
 }
