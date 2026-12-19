@@ -280,6 +280,8 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
             ),
             quality,
             bottom = 16,
+            // these chips kept the chip style's 14sp label
+            labelStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp),
         ) { index ->
             quality = index
             val value = CurrentReaderSettings.ImageQuality.entries[index]
@@ -322,25 +324,25 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
         }
         if (filterMode == MangaColorFilterManager.MODE_CUSTOM) {
             val filterStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
-            SliderLine(stringResource(R.string.filter_brightness), "", brightness, -100f, 100f, 5f, labelStyle = filterStyle, onChange = {
+            SliderLine(stringResource(R.string.filter_brightness), "", brightness, -100f, 100f, 5f, labelStyle = filterStyle, top = 0, onChange = {
                 brightness = it
                 settings.filterBrightness = it / 100f
                 PrefManager.setVal(PrefName.ReaderFilterBrightness, settings.filterBrightness)
                 activity.applyColorFilter()
             })
-            SliderLine(stringResource(R.string.filter_contrast), "", contrast, -100f, 100f, 5f, labelStyle = filterStyle, onChange = {
+            SliderLine(stringResource(R.string.filter_contrast), "", contrast, -100f, 100f, 5f, labelStyle = filterStyle, top = 0, onChange = {
                 contrast = it
                 settings.filterContrast = it / 100f
                 PrefManager.setVal(PrefName.ReaderFilterContrast, settings.filterContrast)
                 activity.applyColorFilter()
             })
-            SliderLine(stringResource(R.string.filter_saturation), "", saturation, 0f, 200f, 5f, labelStyle = filterStyle, onChange = {
+            SliderLine(stringResource(R.string.filter_saturation), "", saturation, 0f, 200f, 5f, labelStyle = filterStyle, top = 0, onChange = {
                 saturation = it
                 settings.filterSaturation = it / 100f
                 PrefManager.setVal(PrefName.ReaderFilterSaturation, settings.filterSaturation)
                 activity.applyColorFilter()
             })
-            SliderLine(stringResource(R.string.filter_temperature), "", temperature, -100f, 100f, 5f, labelStyle = filterStyle, onChange = {
+            SliderLine(stringResource(R.string.filter_temperature), "", temperature, -100f, 100f, 5f, labelStyle = filterStyle, top = 0, onChange = {
                 temperature = it
                 settings.filterTemperature = it / 100f
                 PrefManager.setVal(PrefName.ReaderFilterTemperature, settings.filterTemperature)
@@ -437,6 +439,9 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
             size = 42,
             spacing = 8,
             end = 4,
+            // borderless, centerInside ImageButtons with no card behind them
+            card = null,
+            iconSize = 24,
             tint = MaterialTheme.colorScheme.primary,
             valueColor = MaterialTheme.colorScheme.onSurface,
             valueStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
