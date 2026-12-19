@@ -36,6 +36,7 @@ class ComickSettingsActivity : SettingsScreenActivity() {
 
 internal data class ServiceSettingsConfig(
     val id: String,
+    val service: ani.dantotsu.connections.MediaServiceType,
     val titleRes: Int,
     val iconRes: Int,
     val descRes: Int,
@@ -79,13 +80,11 @@ abstract class BaseServiceScreen internal constructor(
                 actionRow(
                     id = "${config.id}_ui_layout",
                     title = R.string.home_layout_show,
-                    summary = R.string.ui_settings_desc,
+                    summary = null,
                     icon = R.drawable.ic_round_home_24,
-                    opensScreen = true,
                 ) { host, _ ->
-                    host.activity.startActivity(
-                        Intent(host.activity, UserInterfaceSettingsActivity::class.java)
-                    )
+                    // This service's own sections, in a sheet on this page.
+                    UserInterfaceScreen.showHomeLayoutDialog(host.activity, config.service)
                 },
             ),
         ),
@@ -166,6 +165,7 @@ abstract class BaseServiceScreen internal constructor(
 object MalScreen : BaseServiceScreen(
     ServiceSettingsConfig(
         id = "mal_settings",
+        service = ani.dantotsu.connections.MediaServiceType.MAL,
         titleRes = R.string.mal_settings,
         iconRes = R.drawable.ic_myanimelist,
         descRes = R.string.mal_desc,
@@ -190,6 +190,7 @@ object MalScreen : BaseServiceScreen(
 object MangaBakaScreen : BaseServiceScreen(
     ServiceSettingsConfig(
         id = "mangabaka_settings",
+        service = ani.dantotsu.connections.MediaServiceType.MANGABAKA,
         titleRes = R.string.mangabaka_settings,
         iconRes = R.drawable.ic_mangabaka,
         descRes = R.string.mangabaka_desc,
@@ -213,6 +214,7 @@ object MangaBakaScreen : BaseServiceScreen(
 object ComickScreen : BaseServiceScreen(
     ServiceSettingsConfig(
         id = "comick_settings",
+        service = ani.dantotsu.connections.MediaServiceType.COMICK,
         titleRes = R.string.comick_settings,
         iconRes = R.drawable.ic_comick,
         descRes = R.string.comick_desc,
