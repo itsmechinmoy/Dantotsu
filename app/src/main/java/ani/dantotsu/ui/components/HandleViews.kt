@@ -1,0 +1,413 @@
+package ani.dantotsu.ui.components
+
+import android.graphics.drawable.Animatable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asAndroidColorFilter
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import android.view.View
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
+import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import ani.dantotsu.R
+import ani.dantotsu.ui.theme.PoppinsFamily
+
+/** Whether the handle takes up space; `View.GONE` drops it from the layout like before. */
+val ViewHandle.shown: Boolean get() = visibility != View.GONE
+
+/** Applies the handle's alpha, translation, scale and rotation, and tracks its focus. */
+fun Modifier.handleLayer(h: ViewHandle): Modifier = this
+    .graphicsLayer {
+        alpha = if (h.visibility == View.INVISIBLE) 0f else h.alpha
+        translationX = h.translationX
+        translationY = h.translationY
+        scaleX = h.scaleX
+        scaleY = h.scaleY
+        rotationZ = h.rotation
+    }
+    .onSizeChanged {
+        h.width = it.width
+        h.height = it.height
+    }
+    .focusRequester(h.focusRequester)
+    .onFocusChanged { h.hasFocusState = it.hasFocus }
+
+/** Click and long click from the handle, with an unbounded ripple like `selectableItemBackgroundBorderless`. */
+@OptIn(ExperimentalFoundationApi::class)
+fun Modifier.handleClicks(h: ViewHandle, rippleRadius: Dp = Dp.Unspecified, bounded: Boolean = false): Modifier =
+    this.then(
+        if (h.onClick == null && h.onLongClick == null) Modifier
+        else Modifier.combinedClickable(
+            interactionSource = null,
+            indication = ripple(bounded = bounded, radius = rippleRadius),
+            enabled = h.isEnabled && h.isClickable,
+            onLongClick = h.onLongClick?.let { longClick -> { longClick().let { } } },
+            onClick = { h.onClick?.invoke() },
+        )
+    )
+
+/**
+ * An `ImageButton`: [size] square, its icon at its own size ([iconSize] null, `scaleType=center`)
+ * or fitted to [iconSize]. [tint] null draws the drawable's own colours.
+ */
+@Composable
+fun HandleIconButton(
+    h: IconHandle,
+    modifier: Modifier = Modifier,
+    size: Dp = 48.dp,
+    width: Dp = size,
+    iconSize: Dp? = null,
+    tint: Color? = Color.White,
+    rippleRadius: Dp = Dp.Unspecified,
+) {
+    if (!h.shown) return
+    Box(
+        modifier
+            .size(width, size)
+            .handleLayer(h)
+            .handleClicks(h, rippleRadius),
+        contentAlignment = Alignment.Center,
+    ) {
+        HandleIcon(h, if (iconSize != null) Modifier.size(iconSize) else Modifier, tint)
+    }
+}
+
+/** The handle's icon: a plain drawable, or an `animated-vector` that plays on [IconHandle.startIconAnimation]. */
+@Composable
+fun HandleIcon(h: IconHandle, modifier: Modifier = Modifier, tint: Color? = Color.White) {
+    val description = h.contentDescription?.toString()
+    val painter = if (h.animated) {
+        val context = LocalContext.current
+        val drawable = remember(h.icon) {
+            AppCompatResources.getDrawable(context, h.icon)?.mutate() ?: ColorDrawable(0)
+        }
+        val animatedPainter = remember(drawable) { AnimatedDrawablePainter(drawable) }
+        DisposableEffect(drawable) {
+            val animation = drawable as? Animatable
+            h.currentAnimation = animation
+            if (h.playOnLoad) animation?.start()
+            h.playOnLoad = false
+            onDispose {
+                animation?.stop()
+                if (h.currentAnimation === animation) h.currentAnimation = null
+            }
+        }
+        animatedPainter
+    } else {
+        painterResource(h.icon)
+    }
+    if (tint != null) {
+        Icon(painter, description, modifier, tint = tint)
+    } else {
+        Image(painter, description, modifier)
+    }
+}
+
+/** Draws an Android drawable and redraws whenever it invalidates itself, so animated ones run. */
+private class AnimatedDrawablePainter(private val drawable: Drawable) : Painter() {
+    private var frame by mutableIntStateOf(0)
+    private val handler = Handler(Looper.getMainLooper())
+
+    // a drawable only keeps a weak reference to its callback, so the painter holds it
+    private val callback = object : Drawable.Callback {
+        override fun invalidateDrawable(who: Drawable) {
+            frame++
+        }
+
+        override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) {
+            handler.postAtTime(what, `when`)
+        }
+
+        override fun unscheduleDrawable(who: Drawable, what: Runnable) {
+            handler.removeCallbacks(what)
+        }
+    }
+
+    init {
+        drawable.callback = callback
+    }
+
+    override val intrinsicSize: Size
+        get() = Size(drawable.intrinsicWidth.toFloat(), drawable.intrinsicHeight.toFloat())
+
+    override fun applyColorFilter(colorFilter: ColorFilter?): Boolean {
+        drawable.colorFilter = colorFilter?.asAndroidColorFilter()
+        return true
+    }
+
+    override fun DrawScope.onDraw() {
+        @Suppress("UNUSED_VARIABLE")
+        val redraw = frame
+        drawIntoCanvas { canvas ->
+            drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+            drawable.draw(canvas.nativeCanvas)
+        }
+    }
+}
+
+/** A `TextView` showing [TextHandle.text]. */
+@Composable
+fun HandleText(
+    h: TextHandle,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Ellipsis,
+) {
+    if (!h.shown) return
+    Text(
+        h.text.toString(),
+        style = style,
+        maxLines = maxLines,
+        overflow = overflow,
+        modifier = modifier.handleLayer(h).handleClicks(h, bounded = true),
+    )
+}
+
+/**
+ * The reader's Material slider: a 16dp round thumb, a 2dp track, no ticks, and a floating label
+ * (the `fontTooltip` style) while it is dragged.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HandleSlider(
+    h: SliderHandle,
+    modifier: Modifier = Modifier,
+    activeColor: Color = MaterialTheme.colorScheme.primary,
+    inactiveColor: Color = colorResource(R.color.grey_60),
+    thumbColor: Color = activeColor,
+    trackHeight: Dp = 2.dp,
+    thumbRadius: Dp = 8.dp,
+    showLabel: Boolean = true,
+) {
+    if (!h.shown) return
+    val from = h.valueFrom
+    val to = if (h.valueTo > h.valueFrom) h.valueTo else h.valueFrom + 1f
+    val steps = if (h.stepSize > 0f) (((to - from) / h.stepSize).toInt() - 1).coerceAtLeast(0) else 0
+    val interaction = remember { MutableInteractionSource() }
+    val state = remember(from, to, steps) { SliderState(h.value.coerceIn(from, to), steps, from..to) }
+    // the activity moves the value while nobody drags it
+    if (!state.isDragging && !h.dragging && state.value != h.value.coerceIn(from, to)) {
+        state.value = h.value.coerceIn(from, to)
+    }
+    Slider(
+        state = state,
+        modifier = modifier
+            .handleLayer(h)
+            .then(h.contentDescription?.let { d -> Modifier.semantics { contentDescription = d.toString() } } ?: Modifier),
+        enabled = h.isEnabled,
+        onValueChange = { v: Float ->
+            state.value = v
+            h.startTouch()
+            h.setValue(v, fromUser = true)
+        },
+        onValueChangeFinished = { h.stopTouch() },
+        interactionSource = interaction,
+        thumb = { _: SliderState ->
+            Box(Modifier.size(thumbRadius * 2), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(thumbRadius * 2).clip(CircleShape).background(thumbColor))
+                if (showLabel && h.dragging) {
+                    val label = h.formatter?.invoke(h.value) ?: formatSliderValue(h.value)
+                    Text(
+                        label,
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                        maxLines = 1,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .wrapContentSize(unbounded = true)
+                            .offset(y = -(thumbRadius * 2 + 12.dp))
+                            .background(MaterialTheme.colorScheme.inverseSurface, RoundedCornerShape(4.dp))
+                            .padding(8.dp),
+                    )
+                }
+            }
+        },
+        track = { state: SliderState ->
+            SliderDefaults.Track(
+                sliderState = state,
+                modifier = Modifier.height(trackHeight),
+                enabled = h.isEnabled,
+                colors = SliderDefaults.colors(
+                    activeTrackColor = activeColor,
+                    inactiveTrackColor = inactiveColor,
+                    activeTickColor = Color.Transparent,
+                    inactiveTickColor = Color.Transparent,
+                ),
+                drawStopIndicator = null,
+                drawTick = { _, _ -> },
+                thumbTrackGapSize = 0.dp,
+                trackInsideCornerSize = 0.dp,
+            )
+        },
+    )
+}
+
+private fun formatSliderValue(value: Float): String =
+    if (value == value.toInt().toFloat()) value.toInt().toString() else "%.2f".format(value)
+
+/**
+ * The chapter/episode `SpinnerNoSwipe`: the picked item in white `poppins_bold` with the bookmark
+ * icon at the end (`spinner_icon_manga`), opening a `round_corner` drop-down of 56dp rows the width
+ * of the spinner. [item] draws a drop-down row; the default is the app's `dropdownItemView`.
+ */
+@Composable
+fun HandleSpinner(
+    h: SpinnerHandle,
+    modifier: Modifier = Modifier,
+    height: Dp = 48.dp,
+    icon: Int = R.drawable.ic_round_collections_bookmark_24,
+    textColor: Color = Color.White,
+    item: @Composable (position: Int, text: String, selected: Boolean) -> Unit = { _, text, _ ->
+        // dropdownItemView's ?android:textColorSecondary, which Material 3 maps to colorOnSurfaceVariant
+        DropdownRowText(text, MaterialTheme.colorScheme.onSurfaceVariant)
+    },
+) {
+    if (!h.shown) return
+    @Suppress("UNUSED_VARIABLE")
+    val version = h.dataVersion
+    var widthPx by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(height)
+            .onSizeChanged { widthPx = it.width }
+            .handleLayer(h)
+            .combinedClickable(
+                interactionSource = null,
+                indication = null,
+                enabled = h.isEnabled,
+                onClick = { h.performClickToOpen() },
+            ),
+    ) {
+        val label = h.selectedItem?.toString().orEmpty()
+        Text(
+            label,
+            color = textColor,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            modifier = Modifier.align(Alignment.CenterStart).padding(end = 48.dp),
+        )
+        Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .width(48.dp)
+                .height(height),
+            contentAlignment = Alignment.CenterEnd,
+        ) {
+            Icon(
+                painterResource(icon), null, tint = textColor,
+                modifier = Modifier.padding(end = 12.dp).size(24.dp),
+            )
+        }
+        val scroll = rememberScrollState()
+        LaunchedEffect(h.expanded) {
+            if (h.expanded) scroll.scrollTo(with(density) { (56.dp * h.selectedItemPosition.coerceAtLeast(0)).roundToPx() })
+        }
+        DropdownMenu(
+            expanded = h.expanded,
+            onDismissRequest = { h.expanded = false },
+            scrollState = scroll,
+            shape = RoundedCornerShape(16.dp),
+            containerColor = colorResource(R.color.nav_bg),
+            offset = DpOffset(0.dp, 0.dp),
+            modifier = Modifier.width(with(density) { widthPx.toDp() }),
+        ) {
+            for (position in 0 until h.count) {
+                val text = h.getItemAtPosition(position)?.toString().orEmpty()
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .combinedClickable(
+                            interactionSource = null,
+                            indication = ripple(),
+                            onClick = { h.pick(position) },
+                        ),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    item(position, text, position == h.selectedItemPosition)
+                }
+            }
+        }
+    }
+}
+
+/** The text of a `dropdownItemView` row: `poppins_bold`, one marquee line, 16dp padding. */
+@Composable
+fun DropdownRowText(text: String, color: Color, modifier: Modifier = Modifier, bold: Boolean = true) {
+    Text(
+        text,
+        color = color,
+        style = TextStyle(
+            fontFamily = PoppinsFamily,
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            fontSize = 14.sp,
+        ),
+        maxLines = 1,
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).basicMarquee(),
+    )
+}

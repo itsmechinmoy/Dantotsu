@@ -133,6 +133,7 @@ object PlayerInternalScreen : SettingsScreen(
             switchRow(PrefName.UseInternalCast, R.string.try_internal_cast_experimental, icon = R.drawable.ic_round_cast_24, advanced = true),
             switchRow(PrefName.AutoPlay, R.string.auto_play_next_episode, R.string.auto_play_next_episode_info, R.drawable.ic_round_playlist_play_24),
             switchRow(PrefName.AutoSkipFiller, R.string.auto_skip_fillers, R.string.auto_skip_fillers_info, R.drawable.ic_round_skip_next_24),
+            switchRow(PrefName.PreloadNextEpisode, R.string.preload_next_episode, R.string.preload_next_episode_info, R.drawable.ic_round_fast_forward_24),
         )),
         Section(R.string.timestamps, listOf(
             switchRow(PrefName.TimeStampsEnabled, R.string.always_load_time_stamps, icon = R.drawable.ic_round_auto_awesome_24, refresh = true),

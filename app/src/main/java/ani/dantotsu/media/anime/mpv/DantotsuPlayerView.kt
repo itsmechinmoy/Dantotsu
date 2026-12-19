@@ -1,8 +1,13 @@
 package ani.dantotsu.media.anime.mpv
 
-import androidx.core.view.updateLayoutParams
-import android.widget.ImageView
-import android.graphics.drawable.GradientDrawable
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.view.ContextThemeWrapper
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import ani.dantotsu.media.anime.CustomCastButton
+import ani.dantotsu.others.Xubtitle
+import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.parsers.VideoServer
 import ani.dantotsu.media.anime.SeekThumbnailPreview
 import ani.dantotsu.ui.tv.isFromRemote
@@ -10,13 +15,9 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.AttributeSet
-import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageButton
-import android.widget.TextView
 import androidx.core.view.isVisible
 import ani.dantotsu.R
 import kotlinx.coroutines.CoroutineScope
@@ -29,8 +30,8 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * Custom Dantotsu player container wrapping [MpvVideoView] inside Dantotsu's existing
- * `exo_player_view` + `exo_player_control_view` overlay with zero Media3 dependency.
+ * Dantotsu's player: the [MpvVideoView] surface and subtitle views, with the controls drawn in
+ * Compose over them ([PlayerControlsOverlay]) and driven through [controls]. No Media3 dependency.
  */
 class DantotsuPlayerView @JvmOverloads constructor(
     context: Context,
@@ -45,13 +46,32 @@ class DantotsuPlayerView @JvmOverloads constructor(
     val mpvView: MpvVideoView
     val contentFrame: FrameLayout
     val shutterView: View?
-    val bufferingView: View?
-    val controllerView: View
     val subtitleView: View?
-    val timeBar: DantotsuTimeBar?
-    val positionView: TextView?
-    val durationView: TextView?
-    val playPauseButton: ImageButton?
+
+    /** The controls drawn in Compose over the video, under the old `exo_*` view names. */
+    val controls = PlayerControls()
+
+    /** The Cast button; a `MediaRouteButton`, so it stays an Android view inside the controls. */
+    val castButton = CustomCastButton(ContextThemeWrapper(context, R.style.ThemeOverlay_Dantotsu_Player)).apply {
+        backgroundTintList = ColorStateList.valueOf(Color.TRANSPARENT)
+        visibility = View.GONE
+        onVisibilityChanged = { controls.cast.visibility = it }
+    }
+    val customSubtitleView: Xubtitle
+    private val overlay = ComposeView(context).apply {
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        setContent { DantotsuTheme { PlayerControlsOverlay(controls, castButton) } }
+    }
+
+    /** A control has D-pad focus; the overlay itself holding focus with nothing in it does not count. */
+    internal val hasFocusedControl: Boolean
+        get() = focusedChild != null && (focusedChild !== overlay || controls.hasFocusedControl())
+    private val controllerView get() = controls.controller
+    val bufferingView get() = controls.buffering
+    val timeBar get() = controls.progress
+    val positionView get() = controls.position
+    val durationView get() = controls.duration
+    val playPauseButton get() = controls.play
 
     val videoSurfaceView: View get() = mpvView
 
@@ -89,29 +109,32 @@ class DantotsuPlayerView @JvmOverloads constructor(
     /** Told whenever the controls appear or go away, for the activity's back handling. */
     var onControllerShownChanged: ((Boolean) -> Unit)? = null
     private var isResolvingStream = false
+
+    // a switch to a preloaded episode blacks the video out and keeps the spinner hidden for a moment
+    private val switchCover = View(context).apply {
+        setBackgroundColor(0xFF000000.toInt())
+        visibility = View.GONE
+    }
+    private var quietSwitch = false
+    private val endQuietRunnable = Runnable {
+        quietSwitch = false
+        updateBufferingView()
+    }
+    private val releaseCoverRunnable = Runnable { releaseSwitchCover() }
     private var seekPreview: SeekThumbnailPreview? = null
     private var seekPreviewServer: VideoServer? = null
     private var seekPreviewJob: Job? = null
     private var seekFrameJob: Job? = null
-    private val seekFrame = ImageView(context).apply {
-        scaleType = ImageView.ScaleType.FIT_XY
-        background = GradientDrawable().apply {
-            setColor(0xFF000000.toInt())
-            cornerRadius = 8 * resources.displayMetrics.density
-        }
-        clipToOutline = true
-        visibility = View.GONE
-    }
+    private val seekFrame get() = controls.seekFrame
 
     init {
         setBackgroundColor(0xFF000000.toInt())
-        controllerView = buildPlayerControls(context)
-        buildPlayerSurface(this, controllerView)
+        buildPlayerSurface(this, overlay)
 
         contentFrame = findViewById(R.id.exo_content_frame)
         shutterView = findViewById(R.id.exo_shutter)
-        bufferingView = findViewById(R.id.exo_buffering)
         subtitleView = findViewById(R.id.exo_subtitles)
+        customSubtitleView = findViewById(R.id.customSubtitleView)
 
         mpvView = MpvVideoView(context)
         contentFrame.addView(
@@ -119,24 +142,18 @@ class DantotsuPlayerView @JvmOverloads constructor(
             0,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
         )
+        contentFrame.addView(switchCover, 1, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        addView(seekFrame, LayoutParams(0, 0))
-
-        timeBar = controllerView.findViewById(R.id.exo_progress)
-        positionView = controllerView.findViewById(R.id.exo_position)
-        durationView = controllerView.findViewById(R.id.exo_duration)
-        playPauseButton = controllerView.findViewById(R.id.exo_play)
-
-        timeBar?.addListener(object : DantotsuTimeBar.OnScrubListener {
+        timeBar.addListener(object : DantotsuTimeBar.OnScrubListener {
             override fun onScrubStart(timeBar: DantotsuTimeBar, position: Long) {
                 isScrubbing = true
                 cancelAutoHide()
-                positionView?.text = formatTime(position)
+                positionView.text = formatTime(position)
                 showSeekFrame(position)
             }
 
             override fun onScrubMove(timeBar: DantotsuTimeBar, position: Long) {
-                positionView?.text = formatTime(position)
+                positionView.text = formatTime(position)
                 showSeekFrame(position)
             }
 
@@ -148,7 +165,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
             }
         })
 
-        playPauseButton?.setOnClickListener {
+        playPauseButton.setOnClickListener {
             mpvView.togglePlayPause()
             scheduleAutoHide()
         }
@@ -170,7 +187,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
 
     private fun showSeekFrame(position: Long) {
         val preview = seekPreview ?: return
-        val bar = timeBar ?: return
+        val bar = timeBar
         val tile = preview.tileAt(position) ?: return hideSeekFrame()
         val duration = mpvView.duration.value
         if (duration <= 0L || tile.width <= 0) return hideSeekFrame()
@@ -182,22 +199,20 @@ class DantotsuPlayerView @JvmOverloads constructor(
         val viewAt = IntArray(2).also { getLocationInWindow(it) }
         val thumb = barAt[0] - viewAt[0] + bar.width * (position.toFloat() / duration).coerceIn(0f, 1f)
 
-        seekFrame.updateLayoutParams<LayoutParams> {
-            width = frameWidth
-            height = frameHeight
-        }
+        seekFrame.frameWidth = frameWidth
+        seekFrame.frameHeight = frameHeight
         seekFrame.translationX = (thumb - frameWidth / 2f).coerceIn(0f, (width - frameWidth).coerceAtLeast(0).toFloat())
         seekFrame.translationY = (barAt[1] - viewAt[1] - frameHeight - 8 * density).coerceAtLeast(0f)
 
         seekFrameJob?.cancel()
         val ready = preview.cached(tile)
         if (ready != null) {
-            seekFrame.setImageBitmap(ready)
+            seekFrame.bitmap = ready
             seekFrame.isVisible = true
         } else {
             seekFrameJob = uiScope?.launch {
                 val bitmap = preview.load(tile) ?: return@launch
-                seekFrame.setImageBitmap(bitmap)
+                seekFrame.bitmap = bitmap
                 seekFrame.isVisible = true
             }
         }
@@ -206,7 +221,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
     private fun hideSeekFrame() {
         seekFrameJob?.cancel()
         seekFrame.isVisible = false
-        seekFrame.setImageDrawable(null)
+        seekFrame.bitmap = null
     }
 
     private fun bindStateFlows() {
@@ -217,25 +232,26 @@ class DantotsuPlayerView @JvmOverloads constructor(
         scope.launch {
             mpvView.currentPosition.collectLatest { pos ->
                 if (!isScrubbing) {
-                    timeBar?.setPosition(pos)
-                    positionView?.text = formatTime(pos)
+                    timeBar.setPosition(pos)
+                    positionView.text = formatTime(pos)
                 }
             }
         }
         scope.launch {
             mpvView.duration.collectLatest { dur ->
-                timeBar?.setDuration(dur)
-                durationView?.text = formatTime(dur)
+                timeBar.setDuration(dur)
+                durationView.text = formatTime(dur)
             }
         }
         scope.launch {
             mpvView.bufferedPosition.collectLatest { buf ->
-                timeBar?.setBufferedPosition(buf)
+                timeBar.setBufferedPosition(buf)
             }
         }
         scope.launch {
             mpvView.playbackState.collectLatest { state ->
-                bufferingView?.isVisible = isResolvingStream || state == PlaybackState.BUFFERING
+                updateBufferingView()
+                if (state == PlaybackState.PLAYING) releaseSwitchCover()
                 shutterView?.isVisible = state == PlaybackState.IDLE
                 updatePlayPauseIcon(state == PlaybackState.PLAYING)
                 if (state == PlaybackState.PLAYING && isControllerFullyVisible) {
@@ -248,7 +264,7 @@ class DantotsuPlayerView @JvmOverloads constructor(
     }
 
     private fun updatePlayPauseIcon(isPlaying: Boolean) {
-        playPauseButton?.setImageResource(
+        playPauseButton.setImageResource(
             if (isPlaying) R.drawable.ic_round_pause_24 else R.drawable.ic_round_play_arrow_24
         )
     }
@@ -260,9 +276,9 @@ class DantotsuPlayerView @JvmOverloads constructor(
     fun showController() {
         if (!useController) return
         controllerView.alpha = 1f
-        controllerView.findViewById<View>(R.id.exo_top_cont)?.translationY = 0f
-        controllerView.findViewById<View>(R.id.exo_bottom_cont)?.translationY = 0f
-        controllerView.findViewById<View>(R.id.exo_timeline_cont)?.translationY = 0f
+        controls.topCont.translationY = 0f
+        controls.bottomCont.translationY = 0f
+        controls.timelineCont.translationY = 0f
         if (!controllerView.isVisible) {
             controllerView.isVisible = true
             visibilityListener?.onVisibilityChanged(View.VISIBLE)
@@ -273,7 +289,43 @@ class DantotsuPlayerView @JvmOverloads constructor(
 
     fun setResolving(resolving: Boolean) {
         isResolvingStream = resolving
-        bufferingView?.isVisible = resolving || mpvView.playbackState.value == PlaybackState.BUFFERING
+        updateBufferingView()
+    }
+
+    private fun updateBufferingView() {
+        bufferingView.isVisible = !quietSwitch &&
+            (isResolvingStream || mpvView.playbackState.value == PlaybackState.BUFFERING)
+    }
+
+    /**
+     * Keeps the video area black while the next episode opens, instead of the old episode's last
+     * frame, and holds the spinner back for [quietMs]; it shows after that if the next episode is
+     * still loading. The black goes away once the next episode plays.
+     */
+    fun blackOutForSwitch(quietMs: Long = 1000L) {
+        quietSwitch = true
+        removeCallbacks(endQuietRunnable)
+        removeCallbacks(releaseCoverRunnable)
+        postDelayed(endQuietRunnable, quietMs)
+        postDelayed(releaseCoverRunnable, 15_000L)
+        updateBufferingView()
+        switchCover.animate().cancel()
+        switchCover.alpha = 1f
+        switchCover.isVisible = true
+    }
+
+    private fun releaseSwitchCover() {
+        removeCallbacks(releaseCoverRunnable)
+        if (quietSwitch) {
+            removeCallbacks(endQuietRunnable)
+            quietSwitch = false
+            updateBufferingView()
+        }
+        if (!switchCover.isVisible) return
+        switchCover.animate().alpha(0f).setDuration(150L).withEndAction {
+            switchCover.isVisible = false
+            switchCover.alpha = 1f
+        }.start()
     }
 
     fun scheduleAutoHideIfVisible() {
@@ -296,29 +348,25 @@ class DantotsuPlayerView @JvmOverloads constructor(
     }
 
     fun setExtraAdGroupMarkers(extraAdGroupTimesMs: LongArray?, extraPlayedAdGroups: BooleanArray?) {
-        timeBar?.setAdGroupTimesMs(extraAdGroupTimesMs, extraPlayedAdGroups, extraAdGroupTimesMs?.size ?: 0)
+        timeBar.setAdGroupTimesMs(extraAdGroupTimesMs, extraPlayedAdGroups, extraAdGroupTimesMs?.size ?: 0)
     }
 
     fun setCompactMode(compact: Boolean) {
         isCompact = compact
         // in a page the player itself has to take D-pad focus, or hidden controls can't be reopened
         isFocusable = compact
-        controllerView.findViewById<View>(R.id.exo_prev_ep)?.isVisible = !compact
-        controllerView.findViewById<View>(R.id.exo_next_ep)?.isVisible = !compact
-        controllerView.findViewById<View>(R.id.exo_lock)?.isVisible = !compact
-        if (compact) controllerView.findViewById<View>(R.id.exo_rotate)?.isVisible = false
-        controllerView.findViewById<View>(R.id.exo_screenshot)?.isVisible = !compact
-        controllerView.findViewById<View>(R.id.exo_pip)?.isVisible = !compact
-        controllerView.findViewById<View>(R.id.exo_audio)?.isVisible = !compact
-        if (compact) controllerView.findViewById<View>(R.id.exo_chapters)?.isVisible = false
-        controllerView.findViewById<View>(R.id.exo_ep_sel)?.isVisible = !compact
-        controllerView.findViewById<View>(R.id.exo_video_info)?.isVisible = !compact
-        controllerView.findViewById<View>(R.id.exo_timeline_cont)?.let { timeline ->
-            val lp = timeline.layoutParams as? MarginLayoutParams ?: return@let
-            val density = resources.displayMetrics.density
-            lp.bottomMargin = ((if (compact) 42 else 36) * density).toInt()
-            timeline.layoutParams = lp
-        }
+        controls.prevEp.isVisible = !compact
+        controls.nextEp.isVisible = !compact
+        controls.lock.isVisible = !compact
+        if (compact) controls.rotate.isVisible = false
+        controls.screenshot.isVisible = !compact
+        controls.pip.isVisible = !compact
+        controls.audio.isVisible = !compact
+        if (compact) controls.chapters.isVisible = false
+        controls.episodeSelect.isVisible = !compact
+        controls.videoInfo.isVisible = !compact
+        // the timeline sits 42dp up in the compact player and 36dp in full screen
+        controls.isCompact = compact
     }
 
     private var compactDownX = 0f

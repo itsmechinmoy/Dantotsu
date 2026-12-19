@@ -31,7 +31,6 @@ import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.graphics.drawable.Animatable
 import android.graphics.drawable.Icon
 import android.hardware.SensorManager
 import android.net.Uri
@@ -131,7 +130,12 @@ import ani.dantotsu.torrent.TorrentRelayLink
 import ani.dantotsu.torrent.TorrentServerManager
 import ani.dantotsu.util.Logger
 import ani.dantotsu.util.customAlertDialog
-import com.bumptech.glide.Glide
+import ani.dantotsu.media.anime.mpv.MarginsHandle
+import ani.dantotsu.ui.components.IconHandle
+import ani.dantotsu.ui.components.SliderHandle
+import ani.dantotsu.ui.components.SpinnerHandle
+import ani.dantotsu.ui.components.TextHandle
+import ani.dantotsu.ui.components.ViewHandle
 import com.google.android.material.slider.Slider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -171,36 +175,36 @@ class MpvPlayerActivity : AppCompatActivity() {
     private lateinit var castHostView: androidx.compose.ui.platform.ComposeView
     lateinit var playerView: DantotsuPlayerView
         private set
-    private lateinit var exoPlay: ImageButton
-    private lateinit var exoSource: ImageButton
-    private lateinit var exoSettings: ImageButton
-    private lateinit var exoSubtitle: ImageButton
-    private lateinit var exoAudioTrack: ImageButton
-    private lateinit var exoChapters: View
-    private lateinit var exoChapterTime: TextView
-    private lateinit var exoChapterBullet: TextView
-    private lateinit var exoChapterName: TextView
-    private lateinit var exoRotate: ImageButton
-    private lateinit var exoSpeed: ImageButton
-    private lateinit var exoScreen: ImageButton
-    private lateinit var exoNext: ImageButton
-    private lateinit var exoPrev: ImageButton
-    private lateinit var exoSkipOpEd: ImageButton
-    private lateinit var exoPip: ImageButton
-    private lateinit var exoScreenshot: ImageButton
-    private lateinit var exoTogether: ImageButton
+    private lateinit var exoPlay: IconHandle
+    private lateinit var exoSource: IconHandle
+    private lateinit var exoSettings: IconHandle
+    private lateinit var exoSubtitle: IconHandle
+    private lateinit var exoAudioTrack: IconHandle
+    private lateinit var exoChapters: ViewHandle
+    private lateinit var exoChapterTime: TextHandle
+    private lateinit var exoChapterBullet: TextHandle
+    private lateinit var exoChapterName: TextHandle
+    private lateinit var exoRotate: IconHandle
+    private lateinit var exoSpeed: IconHandle
+    private lateinit var exoScreen: IconHandle
+    private lateinit var exoNext: IconHandle
+    private lateinit var exoPrev: IconHandle
+    private lateinit var exoSkipOpEd: IconHandle
+    private lateinit var exoPip: IconHandle
+    private lateinit var exoScreenshot: IconHandle
+    private lateinit var exoTogether: IconHandle
     private lateinit var screenshotManager: PlayerScreenshotManager
-    private lateinit var exoBrightness: Slider
-    private lateinit var exoVolume: Slider
-    private lateinit var exoBrightnessCont: View
-    private lateinit var exoVolumeCont: View
-    private lateinit var exoSkip: View
-    private lateinit var skipTimeButton: View
-    private lateinit var skipTimeText: TextView
-    private lateinit var timeStampText: TextView
-    private lateinit var animeTitle: TextView
-    private lateinit var videoInfo: TextView
-    private lateinit var episodeTitle: Spinner
+    private lateinit var exoBrightness: SliderHandle
+    private lateinit var exoVolume: SliderHandle
+    private lateinit var exoBrightnessCont: MarginsHandle
+    private lateinit var exoVolumeCont: MarginsHandle
+    private lateinit var exoSkip: ViewHandle
+    private lateinit var skipTimeButton: ViewHandle
+    private lateinit var skipTimeText: TextHandle
+    private lateinit var timeStampText: TextHandle
+    private lateinit var animeTitle: TextHandle
+    private lateinit var videoInfo: TextHandle
+    private lateinit var episodeTitle: SpinnerHandle
     private lateinit var customSubtitleView: Xubtitle
     private lateinit var customCastButton: CustomCastButton
     private lateinit var castScreenView: CastScreenView
@@ -537,35 +541,36 @@ class MpvPlayerActivity : AppCompatActivity() {
     }
 
     private fun bindControlViews() {
-        exoPlay = playerView.findViewById(R.id.exo_play)
-        exoSource = playerView.findViewById(R.id.exo_source)
-        exoSettings = playerView.findViewById(R.id.exo_settings)
-        exoSubtitle = playerView.findViewById(R.id.exo_sub)
-        exoAudioTrack = playerView.findViewById(R.id.exo_audio)
-        exoChapters = playerView.findViewById(R.id.exo_chapters)
-        exoChapterTime = playerView.findViewById(R.id.exo_chapter_time)
-        exoChapterBullet = playerView.findViewById(R.id.exo_chapter_bullet)
-        exoChapterName = playerView.findViewById(R.id.exo_chapter_name)
+        val controls = playerView.controls
+        exoPlay = controls.play
+        exoSource = controls.source
+        exoSettings = controls.settings
+        exoSubtitle = controls.sub
+        exoAudioTrack = controls.audio
+        exoChapters = controls.chapters
+        exoChapterTime = controls.chapterTime
+        exoChapterBullet = controls.chapterBullet
+        exoChapterName = controls.chapterName
 
-        exoRotate = playerView.findViewById(R.id.exo_rotate)
-        exoSpeed = playerView.findViewById(R.id.exo_playback_speed)
-        exoScreen = playerView.findViewById(R.id.exo_screen)
-        exoBrightness = playerView.findViewById(R.id.exo_brightness)
-        exoVolume = playerView.findViewById(R.id.exo_volume)
-        exoBrightnessCont = playerView.findViewById(R.id.exo_brightness_cont)
-        exoVolumeCont = playerView.findViewById(R.id.exo_volume_cont)
-        exoPip = playerView.findViewById(R.id.exo_pip)
-        exoScreenshot = playerView.findViewById(R.id.exo_screenshot)
-        exoTogether = playerView.findViewById(R.id.exo_together)
-        exoSkipOpEd = playerView.findViewById(R.id.exo_skip_op_ed)
-        exoSkip = playerView.findViewById(R.id.exo_skip)
-        skipTimeButton = playerView.findViewById(R.id.exo_skip_timestamp)
-        skipTimeText = skipTimeButton.findViewById(R.id.exo_skip_timestamp_text)
-        timeStampText = playerView.findViewById(R.id.exo_time_stamp_text)
-        customSubtitleView = playerView.findViewById(R.id.customSubtitleView)
-        animeTitle = playerView.findViewById(R.id.exo_anime_title)
-        episodeTitle = playerView.findViewById(R.id.exo_ep_sel)
-        customCastButton = playerView.findViewById(R.id.exo_cast)
+        exoRotate = controls.rotate
+        exoSpeed = controls.playbackSpeed
+        exoScreen = controls.screen
+        exoBrightness = controls.brightness
+        exoVolume = controls.volume
+        exoBrightnessCont = controls.brightnessCont
+        exoVolumeCont = controls.volumeCont
+        exoPip = controls.pip
+        exoScreenshot = controls.screenshot
+        exoTogether = controls.together
+        exoSkipOpEd = controls.skipOpEd
+        exoSkip = controls.skip
+        skipTimeButton = controls.skipTimestamp
+        skipTimeText = controls.skipTimestampText
+        timeStampText = controls.timeStampText
+        customSubtitleView = playerView.customSubtitleView
+        animeTitle = controls.animeTitle
+        episodeTitle = controls.episodeSelect
+        customCastButton = playerView.castButton
         playerView.controllerShowTimeoutMs = 5000
         exoSource.setOnClickListener { sourceClick() }
         exoChapters.setOnClickListener { showChaptersSheet() }
@@ -588,16 +593,15 @@ class MpvPlayerActivity : AppCompatActivity() {
         )
         discordManager = PlayerDiscordManager(this)
         progressManager = PlayerProgressManager(
-            this, model, { playerManager.mpvView }, { playerManager.isInitialized }
+            this, model, { playerManager.mpvView }, { playerManager.isInitialized },
+            { extractor?.server?.name to video },
         )
         screenshotManager = PlayerScreenshotManager(this, playerView)
         castManager = PlayerCastManager(this, playerView) { isPlaying ->
             isPlayerPlaying = isPlaying
             playerView.keepScreenOn = isPlaying
             if (!isDestroyed) {
-                Glide.with(this)
-                    .load(if (isPlaying) R.drawable.anim_play_to_pause else R.drawable.anim_pause_to_play)
-                    .into(exoPlay)
+                exoPlay.loadAnimatedImage(if (isPlaying) R.drawable.anim_play_to_pause else R.drawable.anim_pause_to_play)
             }
             if (initialized && this::episode.isInitialized) {
                 discordManager.updatePresence(media, episode, playerManager.mpvView, isPlaying)
@@ -630,11 +634,9 @@ class MpvPlayerActivity : AppCompatActivity() {
         if (isPlayerPlaying == isPlaying) return
         isPlayerPlaying = isPlaying
         playerView.keepScreenOn = isPlaying
-        (exoPlay.drawable as? Animatable)?.start()
+        exoPlay.startIconAnimation()
         if (!isDestroyed) {
-            Glide.with(this)
-                .load(if (isPlaying) R.drawable.anim_play_to_pause else R.drawable.anim_pause_to_play)
-                .into(exoPlay)
+            exoPlay.loadAnimatedImage(if (isPlaying) R.drawable.anim_play_to_pause else R.drawable.anim_pause_to_play)
         }
         scheduleDiscordPresenceSync(isPlaying)
         updatePipActions(isPlaying)
@@ -1082,7 +1084,7 @@ class MpvPlayerActivity : AppCompatActivity() {
                 if (rotation != -1) {
                     requestedOrientation = rotation
                 }
-                it.visibility = View.GONE
+                exoRotate.visibility = View.GONE
             }
         }
 
@@ -1104,7 +1106,7 @@ class MpvPlayerActivity : AppCompatActivity() {
         }
         playerView.onControllerShownChanged = { update(playerView.isInTouchMode) }
         playerView.viewTreeObserver.addOnTouchModeChangeListener(::update)
-        playerView.findViewById<ImageButton>(R.id.exo_back).setOnClickListener {
+        playerView.controls.back.setOnClickListener {
             hideControls.isEnabled = false
             onBackPressedDispatcher.onBackPressed()
         }
@@ -1119,14 +1121,14 @@ class MpvPlayerActivity : AppCompatActivity() {
             if (playerManager.isInitialized) {
                 val mpv = playerManager.mpvView
                 isPlayerPlaying = mpv.isPlaying.value
-                (exoPlay.drawable as? Animatable)?.start()
+                exoPlay.startIconAnimation()
                 if (isPlayerPlaying || castManager.isCasting()) {
-                    Glide.with(this).load(R.drawable.anim_pause_to_play).into(exoPlay)
+                    exoPlay.loadAnimatedImage(R.drawable.anim_pause_to_play)
                     mpv.pause()
                     castManager.pause()
                     WatchRoomManager.notifyLocalPlayPause(true, mpv.currentPosition.value)
                 } else {
-                    Glide.with(this).load(R.drawable.anim_play_to_pause).into(exoPlay)
+                    exoPlay.loadAnimatedImage(R.drawable.anim_play_to_pause)
                     mpv.play()
                     playerView.scheduleAutoHideIfVisible()
                     WatchRoomManager.notifyLocalPlayPause(false, mpv.currentPosition.value)
@@ -1156,28 +1158,28 @@ class MpvPlayerActivity : AppCompatActivity() {
             }
         }
 
-        val container = playerView.findViewById<View>(R.id.exo_controller_cont)
-        val screen = playerView.findViewById<View>(R.id.exo_black_screen)
-        val lockButton = playerView.findViewById<ImageButton>(R.id.exo_unlock)
-        val timeline = playerView.findViewById<DantotsuTimeBar>(R.id.exo_progress)
-        playerView.findViewById<ImageButton>(R.id.exo_lock).setOnClickListener {
+        val container = playerView.controls.controllerCont
+        val screen = playerView.controls.blackScreen
+        val lockButton = playerView.controls.unlock
+        val timeline = playerView.controls.progress
+        playerView.controls.lock.setOnClickListener {
             gestureManager.isLocked = true
             screen.visibility = View.GONE
             container.visibility = View.GONE
             lockButton.visibility = View.VISIBLE
-            timeline?.setForceDisabled(true)
+            timeline.setForceDisabled(true)
         }
         lockButton.setOnClickListener {
             gestureManager.isLocked = false
             screen.visibility = View.VISIBLE
             container.visibility = View.VISIBLE
-            it.visibility = View.GONE
-            timeline?.setForceDisabled(false)
+            lockButton.visibility = View.GONE
+            timeline.setForceDisabled(false)
         }
 
         var skipTime = PrefManager.getVal<Int>(PrefName.SkipTime)
         if (skipTime > 0) {
-            exoSkip.findViewById<TextView>(R.id.exo_skip_time).text = skipTime.toString()
+            playerView.controls.skipTime.text = skipTime.toString()
             exoSkip.setOnClickListener {
                 val mpv = playerManager.mpvView
                 mpv.seekTo(mpv.currentPosition.value + skipTime * 1000L)
@@ -1221,7 +1223,7 @@ class MpvPlayerActivity : AppCompatActivity() {
                 ) {
                     currentTime = it.toInt()
                     PrefManager.setVal(PrefName.SkipTime, currentTime)
-                    playerView.findViewById<TextView>(R.id.exo_skip_time).text = currentTime.toString()
+                    playerView.controls.skipTime.text = currentTime.toString()
                     onTimeChanged(currentTime)
                 }
             }
@@ -1245,7 +1247,7 @@ class MpvPlayerActivity : AppCompatActivity() {
             return false
         }
         episodes = eps.toMutableMap()
-        videoInfo = playerView.findViewById(R.id.exo_video_info)
+        videoInfo = playerView.controls.videoInfo
         model.watchSources = if (media.isAdult) HAnimeSources else AnimeSources
 
         model.epChanged.observe(this) { epChanging = !it }
@@ -1287,7 +1289,7 @@ class MpvPlayerActivity : AppCompatActivity() {
             override fun onNothingSelected(parent: AdapterView<*>) {}
         }
 
-        exoNext = playerView.findViewById(R.id.exo_next_ep)
+        exoNext = playerView.controls.nextEp
         exoNext.setOnClickListener {
             if (playerManager.isInitialized) {
                 progressManager.nextEpisode { i ->
@@ -1297,7 +1299,7 @@ class MpvPlayerActivity : AppCompatActivity() {
             }
         }
 
-        exoPrev = playerView.findViewById(R.id.exo_prev_ep)
+        exoPrev = playerView.controls.prevEp
         exoPrev.setOnClickListener {
             if (currentEpisodeIndex > 0) {
                 changeEpisode(currentEpisodeIndex - 1)
@@ -1545,6 +1547,17 @@ class MpvPlayerActivity : AppCompatActivity() {
             media.anime?.selectedEpisode = newEpKey
             val targetEpisode = episodes[newEpKey] ?: return
             model.setMedia(media)
+            val preloaded = ani.dantotsu.media.anime.player.NextEpisodePreloader.preloadedStreamIn(targetEpisode)
+            if (preloaded != null) {
+                // its first minute is already here: black out the video and play it straight
+                // away, without the server picker
+                playerView.blackOutForSwitch()
+                targetEpisode.selectedExtractor = preloaded.first
+                targetEpisode.selectedVideo = preloaded.second
+                epChanging = false
+                model.setEpisode(targetEpisode, "change preloaded")
+                return
+            }
             epChanging = true
             setResolvingSpinner(true)
             model.epChanged.postValue(false)
@@ -2437,6 +2450,7 @@ class MpvPlayerActivity : AppCompatActivity() {
                 extractor?.onVideoStopped(video)
             } catch (_: Exception) {}
             if (livePlayers.get() > 0) return@launchIO
+            ani.dantotsu.media.anime.player.NextEpisodePreloader.shutdown()
             try {
                 val torrentManager = Injekt.get<TorrentServerManager>()
                 if (torrentManager.isRunning() && !torrentManager.usedSince(closedAt)) {

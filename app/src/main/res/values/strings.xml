@@ -300,6 +300,8 @@
     <string name="auto_play_next_episode_info">Automatically disables if there is no interaction with player after 1 hour.</string>
     <string name="auto_skip_fillers">Auto Skip Fillers</string>
     <string name="auto_skip_fillers_info">Skips filler episodes when going to next episode.</string>
+    <string name="preload_next_episode">Preload Next Episode</string>
+    <string name="preload_next_episode_info">Loads the first minute of the next episode once this one counts as watched, so the next one starts right away. Uses extra data.</string>
 
     <string name="update_progress">Update Progress</string>
     <string name="ask_update_progress_anime">Ask for each Anime \"Individually\"</string>

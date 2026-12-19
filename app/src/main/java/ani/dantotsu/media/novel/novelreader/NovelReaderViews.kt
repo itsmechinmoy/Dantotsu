@@ -1,324 +1,256 @@
 package ani.dantotsu.media.novel.novelreader
 
-import androidx.cardview.widget.CardView
-import android.view.ContextThemeWrapper
 import android.content.Context
-import android.content.res.ColorStateList
-import android.graphics.Color
-import android.util.TypedValue
-import android.view.Gravity
-import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.ImageButton
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
-import androidx.core.content.res.ResourcesCompat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentContainerView
 import ani.dantotsu.R
-import ani.dantotsu.SpinnerNoSwipe
-import ani.dantotsu.getThemeColor
-import com.google.android.material.card.MaterialCardView
-import com.google.android.material.slider.LabelFormatter
-import com.google.android.material.slider.Slider
+import ani.dantotsu.ui.components.DropdownRowText
+import ani.dantotsu.ui.components.HandleIconButton
+import ani.dantotsu.ui.components.HandleSpinner
+import ani.dantotsu.ui.components.HandleText
+import ani.dantotsu.ui.components.IconHandle
+import ani.dantotsu.ui.components.SliderHandle
+import ani.dantotsu.ui.components.SpinnerHandle
+import ani.dantotsu.ui.components.TextHandle
+import ani.dantotsu.ui.components.ViewHandle
+import ani.dantotsu.ui.components.handleLayer
+import ani.dantotsu.ui.components.shown
+import ani.dantotsu.ui.reader.ReaderAutoScrollBar
+import ani.dantotsu.ui.reader.ReaderGradient
+import ani.dantotsu.ui.reader.ReaderChapterButton
+import ani.dantotsu.ui.reader.ReaderChapterLabel
+import ani.dantotsu.ui.reader.ReaderSliderPanel
+import ani.dantotsu.ui.reader.margins
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
+
+/** A box whose top margin the activity moves below a notch. */
+@Stable
+class MarginHandle : ViewHandle() {
+    var topMargin by mutableIntStateOf(0)
+}
 
 /**
- * The novel reader's overlay controls, built in code. Property names match the former view
- * binding so the activity reads the same as before.
+ * The novel reader's overlay controls, drawn in Compose. The reader pages stay in
+ * [novelReaderFragmentContainer]; the member names match the old view binding so the activity
+ * drives the controls the same way as before.
  */
 class NovelReaderViews(private val context: Context) {
-    private val density = context.resources.displayMetrics.density
-    private fun dp(value: Int) = (value * density).toInt()
-    private val match = ViewGroup.LayoutParams.MATCH_PARENT
-    private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
-
-    private fun font(res: Int) = ResourcesCompat.getFont(context, res)
-
-    private fun iconButton(
-        iconRes: Int,
-        width: Int = 48,
-        height: Int = 48,
-        tint: Int? = Color.WHITE,
-        transparentBg: Boolean = true,
-        fit: Boolean = false,
-    ) = ImageButton(context).apply {
-        setImageResource(iconRes)
-        scaleType = if (fit) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER
-        if (transparentBg) {
-            val out = TypedValue()
-            context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, out, true)
-            setBackgroundResource(out.resourceId)
-        }
-        tint?.let { imageTintList = ColorStateList.valueOf(it) }
-        layoutParams = LinearLayout.LayoutParams(dp(width), dp(height))
-    }
-
-    private fun gradient(flip: Boolean) = ImageView(context).apply {
-        setImageResource(R.drawable.linear_gradient_black)
-        scaleType = ImageView.ScaleType.FIT_XY
-        if (flip) scaleY = -1f
-        layoutParams = FrameLayout.LayoutParams(match, match)
-    }
-
     val novelReaderFragmentContainer = FragmentContainerView(context).apply {
         id = R.id.novelReaderFragmentContainer
     }
 
-    val novelReaderBack = iconButton(R.drawable.ic_round_arrow_back_ios_new_24)
-    val novelReaderChapterSelect = SpinnerNoSwipe(context).apply {
-        setBackgroundResource(R.drawable.spinner_icon_manga)
-        backgroundTintList = ColorStateList.valueOf(Color.WHITE)
-        backgroundTintMode = android.graphics.PorterDuff.Mode.SRC_ATOP
-        setPopupBackgroundResource(R.drawable.round_corner)
-        layoutParams = LinearLayout.LayoutParams(match, dp(48)).apply { bottomMargin = -dp(10) }
-    }
-    val novelReaderTitle = TextView(context).apply {
-        ellipsize = android.text.TextUtils.TruncateAt.END
-        typeface = font(R.font.poppins)
-        maxLines = 1
-        setTextColor(context.getColor(R.color.bg_white))
-        textSize = 12f
-        layoutParams = LinearLayout.LayoutParams(match, wrap).apply { marginEnd = dp(48) }
-    }
-    val novelReaderDownload = iconButton(R.drawable.ic_download_24, tint = null).apply {
-        visibility = View.GONE
-        layoutParams = LinearLayout.LayoutParams(wrap, dp(48))
-    }
-    val novelReaderTts = iconButton(R.drawable.ic_round_volume_up_24, fit = true)
-    val novelReaderAutoScroll = iconButton(R.drawable.ic_round_swipe_vertical_24, fit = true)
-    val novelReaderSettings = iconButton(R.drawable.ic_round_settings_24, fit = true)
-    val novelReaderSource = TextView(context).apply {
-        typeface = font(R.font.poppins_bold)
-        textAlignment = View.TEXT_ALIGNMENT_VIEW_END
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        layoutParams = LinearLayout.LayoutParams(match, wrap).apply {
-            topMargin = -dp(8)
-            marginEnd = dp(16)
-        }
+    val novelReaderBack = IconHandle(R.drawable.ic_round_arrow_back_ios_new_24)
+    val novelReaderChapterSelect = SpinnerHandle()
+    val novelReaderTitle = TextHandle()
+    val novelReaderDownload = IconHandle(R.drawable.ic_download_24, visible = false)
+    val novelReaderTts = IconHandle(R.drawable.ic_round_volume_up_24)
+    val novelReaderAutoScroll = IconHandle(R.drawable.ic_round_swipe_vertical_24)
+    val novelReaderSettings = IconHandle(R.drawable.ic_round_settings_24)
+    val novelReaderSource = TextHandle()
+    val novelReaderTopLayout = MarginHandle()
+
+    val novelReaderTtsPrev = IconHandle(R.drawable.ic_round_skip_previous_24)
+    val novelReaderTtsPlayPause = IconHandle(R.drawable.ic_round_play_arrow_24)
+    val novelReaderTtsNext = IconHandle(R.drawable.ic_round_skip_next_24)
+    val novelReaderTtsSpeed = TextHandle("1.0x")
+    val novelReaderTtsStop = IconHandle(R.drawable.ic_round_close_24)
+    val novelReaderTtsCard = ViewHandle(visible = false)
+
+    val novelReaderPageNumber = TextHandle()
+    val novelReaderSlider = SliderHandle(0f, 1f)
+
+    val novelReaderPreviousChapter = IconHandle(R.drawable.ic_round_skip_previous_24)
+    val novelReaderPrevChap = TextHandle()
+    val novelReaderNextChap = TextHandle()
+    val novelReaderNextChapter = IconHandle(R.drawable.ic_round_skip_next_24)
+    val novelReaderBottomCont = ViewHandle()
+
+    val novelReaderCont = ViewHandle(visible = false)
+    val progress = ViewHandle()
+
+    val autoScrollSpeedUp = IconHandle(R.drawable.ic_add)
+    val autoScrollPlayPause = IconHandle(R.drawable.ic_round_play_arrow_24)
+    val autoScrollSpeedDown = IconHandle(R.drawable.ic_minus)
+
+    val novelReaderAutoScrollPlayBar = ViewHandle(visible = false)
+
+    init {
+        novelReaderSlider.contentDescription = context.getString(R.string.current_page)
+        novelReaderPreviousChapter.contentDescription = context.getString(R.string.previous)
+        novelReaderNextChapter.contentDescription = context.getString(R.string.next)
+        autoScrollSpeedUp.contentDescription = "Speed Up"
+        autoScrollPlayPause.contentDescription = "Play/Pause"
+        autoScrollSpeedDown.contentDescription = "Speed Down"
     }
 
-    val novelReaderTopLayout = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        clipToPadding = false
-        setPadding(dp(8), dp(8), dp(8), dp(8))
-        layoutParams = FrameLayout.LayoutParams(match, wrap).apply { bottomMargin = dp(32) }
-        addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.END
-                addView(novelReaderBack)
-                addView(
-                    LinearLayout(context).apply {
-                        orientation = LinearLayout.VERTICAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        addView(novelReaderChapterSelect)
-                        addView(novelReaderTitle)
-                    },
-                    LinearLayout.LayoutParams(0, wrap, 1f)
-                )
-                addView(
-                    LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        addView(novelReaderDownload)
-                        addView(novelReaderTts)
-                        addView(novelReaderAutoScroll)
-                        addView(novelReaderSettings)
-                    },
-                    LinearLayout.LayoutParams(wrap, wrap)
-                )
-            },
-            LinearLayout.LayoutParams(match, wrap)
-        )
-        addView(novelReaderSource)
-    }
-
-    val novelReaderTopCont = FrameLayout(context).apply {
-        addView(gradient(true))
-        addView(gradient(true))
-        addView(novelReaderTopLayout)
-    }
-
-    val novelReaderTtsPrev = iconButton(R.drawable.ic_round_skip_previous_24, 36, 36)
-    val novelReaderTtsPlayPause = iconButton(R.drawable.ic_round_play_arrow_24, 44, 44)
-    val novelReaderTtsNext = iconButton(R.drawable.ic_round_skip_next_24, 36, 36)
-    val novelReaderTtsSpeed = TextView(context).apply {
-        typeface = font(R.font.poppins_bold)
-        text = "1.0x"
-        setTextColor(Color.WHITE)
-        textSize = 13f
-        layoutParams = LinearLayout.LayoutParams(wrap, wrap).apply {
-            marginStart = dp(8)
-            marginEnd = dp(8)
-        }
-    }
-    val novelReaderTtsStop = iconButton(R.drawable.ic_round_close_24, 36, 36, Color.parseColor("#FF5252"))
-
-    val novelReaderTtsCard = CardView(context).apply {
-        setCardBackgroundColor(Color.parseColor("#E618181B"))
-        radius = 24 * density
-        cardElevation = 8 * density
-        visibility = View.GONE
-        layoutParams = FrameLayout.LayoutParams(wrap, wrap, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
-            .apply { bottomMargin = dp(90) }
-        addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(6), dp(12), dp(6))
-                addView(novelReaderTtsPrev)
-                addView(novelReaderTtsPlayPause)
-                addView(novelReaderTtsNext)
-                addView(novelReaderTtsSpeed)
-                addView(novelReaderTtsStop)
-            }
-        )
-    }
-
-    val novelReaderPageNumber = TextView(context).apply {
-        typeface = font(R.font.poppins_bold)
-        setTextColor(Color.WHITE)
-        textSize = 12f
-        layoutParams = LinearLayout.LayoutParams(wrap, wrap).apply { gravity = Gravity.CENTER_HORIZONTAL }
-    }
-    val novelReaderSlider = Slider(ContextThemeWrapper(context, R.style.ThemeOverlay_Dantotsu_ReaderSlider)).apply {
-        valueFrom = 0f
-        valueTo = 1f
-        labelBehavior = LabelFormatter.LABEL_FLOATING
-        thumbRadius = dp(8)
-        trackHeight = dp(2)
-        tickActiveTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-        tickInactiveTintList = ColorStateList.valueOf(Color.TRANSPARENT)
-        trackActiveTintList = ColorStateList.valueOf(context.getThemeColor(androidx.appcompat.R.attr.colorPrimary))
-        trackInactiveTintList = ColorStateList.valueOf(context.getColor(R.color.grey_60))
-        layoutParams = LinearLayout.LayoutParams(match, wrap).apply {
-            marginStart = dp(8)
-            marginEnd = dp(8)
-        }
-    }
-    val novelReaderSliderContainer = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        setBackgroundResource(R.drawable.rounded_top_nav)
-        setPadding(0, dp(6), 0, dp(2))
-        layoutParams = FrameLayout.LayoutParams(match, wrap, Gravity.BOTTOM or Gravity.END)
-            .apply { setMargins(dp(16), dp(16), dp(16), dp(16)) }
-        addView(novelReaderPageNumber)
-        addView(novelReaderSlider)
-    }
-
-    private fun chapterButton(iconRes: Int) = iconButton(iconRes).apply {
-        scaleX = 1.5f
-        scaleY = 1.5f
-    }
-
-    private fun chapterLabel(end: Boolean) = TextView(context).apply {
-        ellipsize = android.text.TextUtils.TruncateAt.END
-        typeface = font(R.font.poppins_bold)
-        maxLines = 1
-        isElegantTextHeight = true
-        setTextColor(Color.WHITE)
-        if (end) textAlignment = View.TEXT_ALIGNMENT_VIEW_END
-        layoutParams = LinearLayout.LayoutParams(match, wrap)
-    }
-
-    val novelReaderPreviousChapter = chapterButton(R.drawable.ic_round_skip_previous_24)
-    val novelReaderPrevChap = chapterLabel(false)
-    val novelReaderNextChap = chapterLabel(true)
-    val novelReaderNextChapter = chapterButton(R.drawable.ic_round_skip_next_24)
-
-    private fun labelColumn(label: TextView) = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER
-        layoutParams = LinearLayout.LayoutParams(0, match, 1f).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) }
-        addView(label)
-    }
-
-    val novelReaderBottomLayout = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        setPadding(dp(8), dp(8), dp(8), dp(8))
-        layoutParams = FrameLayout.LayoutParams(match, match).apply {
-            topMargin = dp(24)
-            bottomMargin = dp(8)
-        }
-        addView(novelReaderPreviousChapter)
-        addView(labelColumn(novelReaderPrevChap))
-        addView(labelColumn(novelReaderNextChap))
-        addView(novelReaderNextChapter)
-    }
-
-    val novelReaderBottomCont = FrameLayout(context).apply {
-        layoutParams = LinearLayout.LayoutParams(match, wrap).apply { bottomMargin = -dp(48) }
-        addView(gradient(false))
-        addView(gradient(false))
-        addView(novelReaderBottomLayout)
-    }
-
-    val novelReaderCont = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        visibility = View.GONE
-        addView(novelReaderTopCont, LinearLayout.LayoutParams(match, wrap))
-        addView(
-            FrameLayout(context).apply {
-                addView(novelReaderTtsCard)
-                addView(novelReaderSliderContainer)
-            },
-            LinearLayout.LayoutParams(match, 0, 1f).apply {
-                topMargin = -dp(24)
-                bottomMargin = -dp(24)
-            }
-        )
-        addView(novelReaderBottomCont)
-    }
-
-    val progress = ProgressBar(context).apply {
-        layoutParams = FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER)
-    }
-
-    val autoScrollSpeedUp = autoScrollButton(R.drawable.ic_add)
-    val autoScrollPlayPause = autoScrollButton(R.drawable.ic_round_play_arrow_24).apply {
-        (layoutParams as LinearLayout.LayoutParams).apply {
-            topMargin = dp(8)
-            bottomMargin = dp(8)
-        }
-    }
-    val autoScrollSpeedDown = autoScrollButton(R.drawable.ic_minus)
-
-    private fun autoScrollButton(iconRes: Int) = ImageButton(context).apply {
-        setImageResource(iconRes)
-        val out = TypedValue()
-        context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, out, true)
-        setBackgroundResource(out.resourceId)
-        imageTintList = ColorStateList.valueOf(context.getThemeColor(androidx.appcompat.R.attr.colorPrimary))
-        layoutParams = LinearLayout.LayoutParams(dp(40), dp(40))
-    }
-
-    val novelReaderAutoScrollPlayBar = MaterialCardView(context).apply {
-        radius = 24 * density
-        cardElevation = 6 * density
-        setCardBackgroundColor(context.getThemeColor(com.google.android.material.R.attr.colorSurface))
-        strokeColor = context.getThemeColor(com.google.android.material.R.attr.colorSecondary)
-        strokeWidth = dp(1)
-        visibility = View.GONE
-        layoutParams = FrameLayout.LayoutParams(wrap, wrap, Gravity.CENTER_VERTICAL or Gravity.END)
-            .apply { marginEnd = dp(16) }
-        addView(
-            LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(8), dp(8), dp(8), dp(8))
-                addView(autoScrollSpeedUp)
-                addView(autoScrollPlayPause)
-                addView(autoScrollSpeedDown)
-            }
-        )
+    private val overlayView = ComposeView(context).apply {
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        setContent { DantotsuTheme { NovelReaderOverlay(this@NovelReaderViews) } }
     }
 
     val root = FrameLayout(context).apply {
-        layoutParams = ViewGroup.LayoutParams(match, match)
-        addView(novelReaderFragmentContainer, FrameLayout.LayoutParams(match, match))
-        addView(novelReaderCont, FrameLayout.LayoutParams(match, match))
-        addView(progress)
-        addView(novelReaderAutoScrollPlayBar)
+        layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        addView(novelReaderFragmentContainer, FrameLayout.LayoutParams(-1, -1))
+        addView(overlayView, FrameLayout.LayoutParams(-1, -1))
+    }
+}
+
+@Composable
+private fun NovelReaderOverlay(v: NovelReaderViews) {
+    Box(Modifier.fillMaxSize()) {
+        if (v.novelReaderCont.shown) {
+            Column(Modifier.fillMaxSize().handleLayer(v.novelReaderCont).focusGroup()) {
+                NovelTopBar(v)
+                Box(Modifier.fillMaxWidth().weight(1f).margins(top = (-24).dp, bottom = (-24).dp)) {
+                    NovelTtsCard(v, Modifier.align(Alignment.BottomCenter).padding(bottom = 90.dp))
+                    ReaderSliderPanel(
+                        v.novelReaderPageNumber, v.novelReaderSlider,
+                        Modifier.align(Alignment.BottomEnd).padding(16.dp),
+                    )
+                }
+                NovelBottomBar(v)
+            }
+        }
+        if (v.progress.shown) {
+            CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp).handleLayer(v.progress))
+        }
+        ReaderAutoScrollBar(
+            v.novelReaderAutoScrollPlayBar, v.autoScrollSpeedUp, v.autoScrollPlayPause, v.autoScrollSpeedDown,
+            Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
+        )
+    }
+}
+
+@Composable
+private fun NovelTopBar(v: NovelReaderViews) {
+    val topMargin = with(LocalDensity.current) { v.novelReaderTopLayout.topMargin.toDp() }
+    Box(Modifier.fillMaxWidth()) {
+        ReaderGradient(top = true, modifier = Modifier.matchParentSize())
+        ReaderGradient(top = true, modifier = Modifier.matchParentSize())
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = topMargin, bottom = 32.dp)
+                .handleLayer(v.novelReaderTopLayout)
+                .padding(8.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                HandleIconButton(v.novelReaderBack)
+                Column(Modifier.weight(1f)) {
+                    HandleSpinner(
+                        v.novelReaderChapterSelect,
+                        Modifier.margins(bottom = (-10).dp),
+                        item = { position, text, _ -> NovelChapterRow(v, position, text) },
+                    )
+                    HandleText(
+                        v.novelReaderTitle,
+                        TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp, color = colorResource(R.color.bg_white)),
+                        Modifier.fillMaxWidth().padding(end = 48.dp),
+                        maxLines = 1,
+                    )
+                }
+                Row {
+                    // wrap_content ImageButton: the icon plus the button background's 12dp side padding
+                    HandleIconButton(v.novelReaderDownload, width = 48.dp, tint = null)
+                    HandleIconButton(v.novelReaderTts, iconSize = 24.dp)
+                    HandleIconButton(v.novelReaderAutoScroll, iconSize = 24.dp)
+                    HandleIconButton(v.novelReaderSettings, iconSize = 24.dp)
+                }
+            }
+            HandleText(
+                v.novelReaderSource,
+                TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = Color.White, textAlign = TextAlign.End),
+                Modifier.fillMaxWidth().margins(top = (-8).dp).padding(end = 16.dp),
+            )
+        }
+    }
+}
+
+/** A chapter row of the drop-down: the open chapter ticked, bold and tinted with the theme colour. */
+@Composable
+private fun NovelChapterRow(v: NovelReaderViews, position: Int, text: String) {
+    val adapter = v.novelReaderChapterSelect.adapter as? NovelReaderActivity.ChapterSelectAdapter
+    val picked = position == (adapter?.selectedIndex ?: v.novelReaderChapterSelect.selectedItemPosition)
+    val primary = MaterialTheme.colorScheme.primary
+    if (picked) {
+        Box(Modifier.fillMaxSize().background(primary.copy(alpha = 40 / 255f)), contentAlignment = Alignment.CenterStart) {
+            DropdownRowText("✓  $text", primary)
+        }
+    } else {
+        DropdownRowText(text, MaterialTheme.colorScheme.onSurface, bold = false)
+    }
+}
+
+@Composable
+private fun NovelTtsCard(v: NovelReaderViews, modifier: Modifier) {
+    if (!v.novelReaderTtsCard.shown) return
+    Surface(
+        modifier = modifier.handleLayer(v.novelReaderTtsCard),
+        shape = RoundedCornerShape(24.dp),
+        color = Color(0xE618181B),
+        shadowElevation = 8.dp,
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            // default ImageButtons: 12dp side and 10dp top padding from their background, icon fitted inside
+            HandleIconButton(v.novelReaderTtsPrev, size = 36.dp, iconSize = 12.dp)
+            HandleIconButton(v.novelReaderTtsPlayPause, size = 44.dp, iconSize = 20.dp)
+            HandleIconButton(v.novelReaderTtsNext, size = 36.dp, iconSize = 12.dp)
+            HandleText(
+                v.novelReaderTtsSpeed,
+                TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color.White),
+                Modifier.padding(horizontal = 8.dp),
+            )
+            HandleIconButton(v.novelReaderTtsStop, size = 36.dp, iconSize = 12.dp, tint = Color(0xFFFF5252))
+        }
+    }
+}
+
+@Composable
+private fun NovelBottomBar(v: NovelReaderViews) {
+    if (!v.novelReaderBottomCont.shown) return
+    Box(Modifier.fillMaxWidth().margins(bottom = (-48).dp).handleLayer(v.novelReaderBottomCont)) {
+        ReaderGradient(top = false, modifier = Modifier.matchParentSize())
+        ReaderGradient(top = false, modifier = Modifier.matchParentSize())
+        Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp).padding(8.dp).height(IntrinsicSize.Min)) {
+            ReaderChapterButton(v.novelReaderPreviousChapter)
+            ReaderChapterLabel(v.novelReaderPrevChap, end = false, modifier = Modifier.weight(1f))
+            ReaderChapterLabel(v.novelReaderNextChap, end = true, modifier = Modifier.weight(1f))
+            ReaderChapterButton(v.novelReaderNextChapter)
+        }
     }
 }

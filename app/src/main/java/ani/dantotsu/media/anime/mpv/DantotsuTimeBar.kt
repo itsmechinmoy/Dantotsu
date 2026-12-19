@@ -1,27 +1,45 @@
 package ani.dantotsu.media.anime.mpv
 
-import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.util.AttributeSet
-import android.view.KeyEvent
-import android.view.MotionEvent
-import android.view.View
-import ani.dantotsu.R
-import ani.dantotsu.getThemeColor
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.dp
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.ui.components.ViewHandle
+import ani.dantotsu.ui.components.handleLayer
+import ani.dantotsu.ui.components.shown
 import kotlin.math.roundToLong
 
 /**
- * Lightweight seekbar replacing Media3's DefaultTimeBar, with chapter/AniSkip ad markers,
- * buffered indicator, touch scrubbing, and zero Media3 dependency.
+ * The player's seek bar, with chapter/AniSkip markers, the buffered part and touch scrubbing. The
+ * player drives it through the calls the old `DantotsuTimeBar` view had; [PlayerTimeBar] draws it.
  */
-class DantotsuTimeBar @JvmOverloads constructor(
-    context: Context,
-    attrs: AttributeSet? = null,
-    defStyleAttr: Int = 0,
-) : View(context, attrs, defStyleAttr) {
+@Stable
+class DantotsuTimeBar : ViewHandle() {
 
     interface OnScrubListener {
         fun onScrubStart(timeBar: DantotsuTimeBar, position: Long)
@@ -29,93 +47,39 @@ class DantotsuTimeBar @JvmOverloads constructor(
         fun onScrubStop(timeBar: DantotsuTimeBar, position: Long, canceled: Boolean)
     }
 
-    private var duration: Long = 0L
-    private var position: Long = 0L
-    private var bufferedPosition: Long = 0L
-    private var scrubPosition: Long = 0L
-    private var scrubbing = false
-
-    private var adGroupTimesMs: LongArray? = null
-    private var playedAdGroups: BooleanArray? = null
+    internal var duration by mutableLongStateOf(0L)
+    internal var position by mutableLongStateOf(0L)
+    internal var bufferedPosition by mutableLongStateOf(0L)
+    internal var scrubPosition by mutableLongStateOf(0L)
+    internal var scrubbing by mutableStateOf(false)
+    internal var adGroupTimesMs: LongArray? by mutableStateOf(null)
+    internal var playedAdGroups: BooleanArray? by mutableStateOf(null)
 
     private val listeners = mutableListOf<OnScrubListener>()
-
-    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x55FFFFFF
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val bufferedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x99FFFFFF.toInt()
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val playedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = runCatching { context.getThemeColor(androidx.appcompat.R.attr.colorPrimary) }.getOrDefault(0xFFBB86FC.toInt())
-        strokeCap = Paint.Cap.ROUND
-    }
-    private val adMarkerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xA9FFFFFF.toInt()
-    }
-    private val playedAdMarkerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0x66FFFFFF
-    }
-    private val scrubberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = runCatching { context.getThemeColor(androidx.appcompat.R.attr.colorPrimary) }.getOrDefault(0xFFBB86FC.toInt())
-    }
-
-    private val density = context.resources.displayMetrics.density
-    private val barHeightPx = 2f * density
-    private val thumbRadiusNormal = 6f * density
-    private val thumbRadiusScrub = 9f * density
-    private val markerWidthPx = 2f * density
-
-    init {
-        isFocusable = true
-    }
-
-    /** Left and right seek by the user's seek time while the bar has D-pad focus. */
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        val direction = when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_LEFT -> -1
-            KeyEvent.KEYCODE_DPAD_RIGHT -> 1
-            else -> return super.onKeyDown(keyCode, event)
-        }
-        if (!isEnabled || duration <= 0L) return super.onKeyDown(keyCode, event)
-        val step = PrefManager.getVal<Int>(PrefName.SeekTime) * 1000L
-        val target = (position + direction * step).coerceIn(0L, duration)
-        position = target
-        listeners.forEach { it.onScrubStart(this, target) }
-        listeners.forEach { it.onScrubStop(this, target, false) }
-        invalidate()
-        return true
-    }
+    private val windowPosition = IntArray(2)
 
     fun addListener(listener: OnScrubListener) {
         if (!listeners.contains(listener)) listeners += listener
-    }
-
-    fun setForceDisabled(forceDisabled: Boolean) {
-        isEnabled = !forceDisabled
     }
 
     fun removeListener(listener: OnScrubListener) {
         listeners -= listener
     }
 
+    fun setForceDisabled(forceDisabled: Boolean) {
+        isEnabled = !forceDisabled
+    }
+
     fun setDuration(durationMs: Long) {
         duration = durationMs.coerceAtLeast(0L)
-        invalidate()
     }
 
     fun setPosition(positionMs: Long) {
-        if (!scrubbing) {
-            position = positionMs.coerceAtLeast(0L)
-            invalidate()
-        }
+        if (!scrubbing) position = positionMs.coerceAtLeast(0L)
     }
 
     fun setBufferedPosition(bufferedPositionMs: Long) {
         bufferedPosition = bufferedPositionMs.coerceAtLeast(0L)
-        invalidate()
     }
 
     fun setAdGroupTimesMs(extraAdGroupTimesMs: LongArray?, extraPlayedAdGroups: BooleanArray?, extraAdGroupCount: Int) {
@@ -126,80 +90,151 @@ class DantotsuTimeBar @JvmOverloads constructor(
             adGroupTimesMs = extraAdGroupTimesMs.copyOf(extraAdGroupCount)
             playedAdGroups = extraPlayedAdGroups?.copyOf(extraAdGroupCount) ?: BooleanArray(extraAdGroupCount)
         }
-        invalidate()
     }
 
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val padLeft = paddingLeft + thumbRadiusScrub
-        val padRight = paddingRight + thumbRadiusScrub
-        val barWidth = (width - padLeft - padRight).coerceAtLeast(1f)
-        val centerY = height / 2f
-        val top = centerY - barHeightPx / 2f
-        val bottom = centerY + barHeightPx / 2f
+    /** Where the bar sits in the window, as `View.getLocationInWindow`. */
+    fun getLocationInWindow(out: IntArray) {
+        out[0] = windowPosition[0]
+        out[1] = windowPosition[1]
+    }
 
-        canvas.drawRoundRect(padLeft, top, padLeft + barWidth, bottom, barHeightPx, barHeightPx, trackPaint)
+    internal fun placedAt(x: Float, y: Float) {
+        windowPosition[0] = x.toInt()
+        windowPosition[1] = y.toInt()
+    }
 
-        if (duration > 0L) {
-            val bufFrac = (bufferedPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-            canvas.drawRoundRect(padLeft, top, padLeft + barWidth * bufFrac, bottom, barHeightPx, barHeightPx, bufferedPaint)
-
-            val activePos = if (scrubbing) scrubPosition else position
-            val playFrac = (activePos.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-            val playEnd = padLeft + barWidth * playFrac
-            canvas.drawRoundRect(padLeft, top, playEnd, bottom, barHeightPx, barHeightPx, playedPaint)
-
-            adGroupTimesMs?.forEachIndexed { idx, timeMs ->
-                val frac = (timeMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
-                val x = padLeft + barWidth * frac
-                val paint = if (playedAdGroups?.getOrNull(idx) == true) playedAdMarkerPaint else adMarkerPaint
-                canvas.drawRect(x - markerWidthPx / 2f, top, x + markerWidthPx / 2f, bottom, paint)
-            }
-
-            val radius = if (scrubbing) thumbRadiusScrub else thumbRadiusNormal
-            canvas.drawCircle(playEnd, centerY, radius, scrubberPaint)
-        } else {
-            canvas.drawCircle(padLeft, centerY, thumbRadiusNormal, scrubberPaint)
+    /** Left and right seek by the user's seek time while the bar has D-pad focus. */
+    internal fun onKeyDown(keyCode: Int): Boolean {
+        val direction = when (keyCode) {
+            AndroidKeyEvent.KEYCODE_DPAD_LEFT -> -1
+            AndroidKeyEvent.KEYCODE_DPAD_RIGHT -> 1
+            else -> return false
         }
-    }
-
-    override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!isEnabled || duration <= 0L) return false
-        val padLeft = paddingLeft + thumbRadiusScrub
-        val padRight = paddingRight + thumbRadiusScrub
-        val barWidth = (width - padLeft - padRight).coerceAtLeast(1f)
-        val frac = ((event.x - padLeft) / barWidth).coerceIn(0f, 1f)
-        val targetPos = (frac * duration.toFloat()).roundToLong()
+        val step = PrefManager.getVal<Int>(PrefName.SeekTime) * 1000L
+        val target = (position + direction * step).coerceIn(0L, duration)
+        position = target
+        listeners.toList().forEach { it.onScrubStart(this, target) }
+        listeners.toList().forEach { it.onScrubStop(this, target, false) }
+        return true
+    }
 
-        when (event.action) {
-            MotionEvent.ACTION_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
-                scrubbing = true
-                scrubPosition = targetPos
-                listeners.forEach { it.onScrubStart(this, targetPos) }
-                invalidate()
-                return true
+    internal fun scrubStart(target: Long) {
+        scrubbing = true
+        scrubPosition = target
+        listeners.toList().forEach { it.onScrubStart(this, target) }
+    }
+
+    internal fun scrubMove(target: Long) {
+        if (!scrubbing) return
+        scrubPosition = target
+        listeners.toList().forEach { it.onScrubMove(this, target) }
+    }
+
+    internal fun scrubStop(target: Long, canceled: Boolean) {
+        if (!scrubbing) return
+        scrubbing = false
+        if (!canceled) position = target
+        listeners.toList().forEach { it.onScrubStop(this, target, canceled) }
+    }
+}
+
+private val BarHeight = 2.dp
+private val ThumbRadius = 6.dp
+private val ThumbRadiusScrub = 9.dp
+private val MarkerWidth = 2.dp
+
+/** Draws [bar] 24dp tall: a 2dp track, the buffered and played parts, markers and the thumb. */
+@Composable
+fun PlayerTimeBar(bar: DantotsuTimeBar, modifier: Modifier = Modifier) {
+    if (!bar.shown) return
+    val played = MaterialTheme.colorScheme.primary
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(24.dp)
+            .handleLayer(bar)
+            .onGloballyPositioned { val at = it.positionInWindow(); bar.placedAt(at.x, at.y) }
+            .onKeyEvent {
+                it.type == KeyEventType.KeyDown && bar.onKeyDown(it.nativeKeyEvent.keyCode)
             }
-            MotionEvent.ACTION_MOVE -> {
-                if (scrubbing) {
-                    scrubPosition = targetPos
-                    listeners.forEach { it.onScrubMove(this, targetPos) }
-                    invalidate()
+            .focusable(enabled = bar.isEnabled)
+            .scrubbing(bar),
+    ) {
+        drawTimeBar(bar, played)
+    }
+}
+
+/** Where along the bar, between the thumb's padding on either side, [x] points, as a time. */
+private fun DantotsuTimeBar.timeAt(x: Float, width: Float, pad: Float): Long {
+    val barWidth = (width - pad * 2).coerceAtLeast(1f)
+    return (((x - pad) / barWidth).coerceIn(0f, 1f) * duration.toFloat()).roundToLong()
+}
+
+/**
+ * Touch scrubbing. Like the view, it takes touches only while it can seek, so others reach the
+ * player beneath.
+ */
+private fun Modifier.scrubbing(bar: DantotsuTimeBar): Modifier {
+    if (!bar.isEnabled || bar.duration <= 0L) return this
+    return pointerInput(bar) {
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            down.consume()
+            val pad = ThumbRadiusScrub.toPx()
+            fun target(x: Float) = bar.timeAt(x, size.width.toFloat(), pad)
+            bar.scrubStart(target(down.position.x))
+            var last = down.position.x
+            var ended = false
+            try {
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                    last = change.position.x
+                    change.consume()
+                    if (!change.pressed) {
+                        bar.scrubStop(target(last), canceled = false)
+                        ended = true
+                        break
+                    }
+                    bar.scrubMove(target(last))
                 }
-                return true
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (scrubbing) {
-                    val canceled = event.action == MotionEvent.ACTION_CANCEL
-                    scrubbing = false
-                    if (!canceled) position = targetPos
-                    listeners.forEach { it.onScrubStop(this, targetPos, canceled) }
-                    invalidate()
-                }
-                parent?.requestDisallowInterceptTouchEvent(false)
-                return true
+            } finally {
+                if (!ended) bar.scrubStop(target(last), canceled = true)
             }
         }
-        return super.onTouchEvent(event)
+    }
+}
+
+/** The track, the buffered and played parts, the chapter markers and the thumb. */
+private fun DrawScope.drawTimeBar(bar: DantotsuTimeBar, played: Color) {
+    val pad = ThumbRadiusScrub.toPx()
+    val barHeight = BarHeight.toPx()
+    val barWidth = (size.width - pad * 2).coerceAtLeast(1f)
+    val top = size.height / 2f - barHeight / 2f
+    val radius = CornerRadius(barHeight, barHeight)
+    fun segment(end: Float, color: Color) =
+        drawRoundRect(color, Offset(pad, top), Size(end - pad, barHeight), radius)
+    fun xOf(timeMs: Long) = pad + barWidth * (timeMs.toFloat() / bar.duration).coerceIn(0f, 1f)
+
+    segment(pad + barWidth, Color(0x55FFFFFF))
+    if (bar.duration <= 0L) {
+        drawCircle(played, ThumbRadius.toPx(), Offset(pad, size.height / 2f))
+        return
+    }
+    segment(xOf(bar.bufferedPosition), Color(0x99FFFFFF))
+    val playEnd = xOf(if (bar.scrubbing) bar.scrubPosition else bar.position)
+    segment(playEnd, played)
+    drawMarkers(bar, top, barHeight, ::xOf)
+    val thumb = if (bar.scrubbing) ThumbRadiusScrub else ThumbRadius
+    drawCircle(played, thumb.toPx(), Offset(playEnd, size.height / 2f))
+}
+
+/** The chapter and AniSkip markers, dimmer once played. */
+private fun DrawScope.drawMarkers(bar: DantotsuTimeBar, top: Float, barHeight: Float, xOf: (Long) -> Float) {
+    val marker = MarkerWidth.toPx()
+    bar.adGroupTimesMs?.forEachIndexed { index, timeMs ->
+        val x = xOf(timeMs)
+        val color = if (bar.playedAdGroups?.getOrNull(index) == true) Color(0x66FFFFFF) else Color(0xA9FFFFFF)
+        drawRect(color, Offset(x - marker / 2f, top), Size(marker, barHeight))
     }
 }

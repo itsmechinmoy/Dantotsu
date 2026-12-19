@@ -4,14 +4,15 @@ import android.os.CountDownTimer
 import android.os.Handler
 import android.os.Looper
 import android.view.View
-import android.widget.ImageButton
-import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
 import ani.dantotsu.R
 import ani.dantotsu.media.MediaDetailsViewModel
 import ani.dantotsu.media.anime.mpv.DantotsuPlayerView
 import ani.dantotsu.media.anime.mpv.MpvVideoView
+import ani.dantotsu.ui.components.IconHandle
+import ani.dantotsu.ui.components.TextHandle
+import ani.dantotsu.ui.components.ViewHandle
 import ani.dantotsu.media.anime.mpv.PlaybackState
 import ani.dantotsu.others.AniSkip
 import ani.dantotsu.others.AniSkip.getType
@@ -23,11 +24,11 @@ class PlayerAniSkipManager(
     private val activity: AppCompatActivity,
     private val playerView: DantotsuPlayerView,
     private val model: MediaDetailsViewModel,
-    private val exoSkipOpEd: ImageButton,
-    private val exoSkip: View,
-    private val skipTimeButton: View,
-    private val skipTimeText: TextView,
-    private val timeStampText: TextView,
+    private val exoSkipOpEd: IconHandle,
+    private val exoSkip: ViewHandle,
+    private val skipTimeButton: ViewHandle,
+    private val skipTimeText: TextHandle,
+    private val timeStampText: TextHandle,
     private val getPlayer: () -> MpvVideoView?
 ) {
 
