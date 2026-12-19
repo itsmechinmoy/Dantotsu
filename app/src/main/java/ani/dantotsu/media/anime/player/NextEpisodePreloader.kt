@@ -59,6 +59,7 @@ object NextEpisodePreloader {
 
     private class Segment(val url: String, val file: File) {
         val done = CompletableDeferred<Boolean>()
+        @Volatile var contentType = "video/mp2t"
     }
 
     private class Entry(val id: String, val url: String, val headers: Map<String, String>, val dir: File) {
@@ -88,7 +89,9 @@ object NextEpisodePreloader {
         val video = pickVideo(nextEpisode, currentServer, currentVideo) ?: return
         val url = video.file.url
         if (!isPreloadable(video)) return
-        if (entry?.url == url) return
+        // the same stream again: keep a preload that worked or is still going, retry one that failed
+        val current = entry
+        if (current?.url == url && (current.localPath != null || job?.isActive == true)) return
 
         job?.cancel()
         // keep the episode playing now if it came from a preload, drop anything older
@@ -124,6 +127,7 @@ object NextEpisodePreloader {
      * a playback error goes straight to the source.
      */
     fun localUrlFor(url: String): String? {
+        if (!PrefManager.getVal<Boolean>(PrefName.PreloadNextEpisode)) return null
         val e = entry ?: return null
         if (e.url != url || e.handedOut) return null
         val path = e.localPath ?: return null
@@ -137,6 +141,7 @@ object NextEpisodePreloader {
      * player can switch to it without the server picker. Null when nothing usable is preloaded.
      */
     fun preloadedStreamIn(ep: Episode): Pair<String, Int>? {
+        if (!PrefManager.getVal<Boolean>(PrefName.PreloadNextEpisode)) return null
         val e = entry ?: return null
         if (e.handedOut || e.localPath == null) return null
         ep.extractors?.forEach { ext ->
@@ -230,6 +235,7 @@ object NextEpisodePreloader {
             val ok = runCatching {
                 client.newCall(request(e, seg.url)).execute().use { resp ->
                     if (!resp.isSuccessful) return@use false
+                    resp.header("Content-Type")?.let { seg.contentType = it }
                     seg.file.outputStream().use { out -> resp.body.byteStream().copyTo(out) }
                     true
                 }
@@ -397,7 +403,7 @@ object NextEpisodePreloader {
             val ok = runBlocking { withTimeoutOrNull(15_000) { seg.done.await() } } == true
             if (ok && seg.file.exists()) {
                 return newFixedLengthResponse(
-                    Response.Status.OK, "video/mp2t", FileInputStream(seg.file), seg.file.length()
+                    Response.Status.OK, seg.contentType, FileInputStream(seg.file), seg.file.length()
                 )
             }
             val resp = client.newCall(request(e, seg.url)).execute()
@@ -414,9 +420,12 @@ object NextEpisodePreloader {
         private fun serveFile(e: Entry, rangeHeader: String?): Response {
             val head = e.headFile ?: return notFound()
             val total = e.totalLength
-            val range = rangeHeader?.removePrefix("bytes=")?.split('-')
-            val start = range?.getOrNull(0)?.toLongOrNull() ?: 0L
-            val end = range?.getOrNull(1)?.toLongOrNull()?.coerceAtMost(total - 1) ?: (total - 1)
+            val range = rangeHeader?.removePrefix("bytes=")?.substringBefore(',')?.split('-')
+            val first = range?.getOrNull(0)?.trim()?.toLongOrNull()
+            val second = range?.getOrNull(1)?.trim()?.toLongOrNull()
+            // "bytes=-N" asks for the last N bytes
+            val start = first ?: second?.let { (total - it).coerceAtLeast(0L) } ?: 0L
+            val end = if (first == null) total - 1 else second?.coerceAtMost(total - 1) ?: (total - 1)
             if (start >= total || end < start) {
                 return newFixedLengthResponse(Response.Status.RANGE_NOT_SATISFIABLE, MIME_PLAINTEXT, "")
                     .apply { addHeader("Content-Range", "bytes */$total") }
