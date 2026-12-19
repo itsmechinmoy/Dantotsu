@@ -152,7 +152,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         compactSubtitlesVisible = subsEnabled
         compactPlayerManager?.mpvView?.applyRuntimePreferences()
         compactSubtitleManager?.setupSubFormatting()
-        playerView.findViewById<Xubtitle>(R.id.customSubtitleView)?.let { customSub ->
+        playerView.customSubtitleView.let { customSub ->
             compactSubtitleManager?.applySubtitleStyles(customSub)
         }
         if (compactPlayerManager?.isInitialized == true) {
@@ -972,7 +972,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         playerView.setControllerVisibilityListener { visibility ->
             binding.compactPlayerClose?.isVisible = visibility == View.VISIBLE
         }
-        val customSub = playerView.findViewById<Xubtitle>(R.id.customSubtitleView)
+        val customSub = playerView.customSubtitleView
         val subMgr = PlayerSubtitleManager(this, playerView, customSub, model) {
             compactPlayerManager?.mpvView
         }
@@ -983,18 +983,18 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         compactDiscordManager = PlayerDiscordManager(this)
         observeCompactMpv(playerView)
 
-        playerView.findViewById<View>(R.id.exo_back)?.setOnClickListener {
+        playerView.controls.back.setOnClickListener {
             stopCompactPlayback()
         }
-        playerView.findViewById<View>(R.id.exo_screen)?.setOnClickListener {
+        playerView.controls.screen.setOnClickListener {
             expandCompactToFullscreen()
         }
-        playerView.findViewById<View>(R.id.exo_settings)?.setOnClickListener {
+        playerView.controls.settings.setOnClickListener {
             saveCompactPosition()
             compactPlayerManager?.pause()
             compactSettingsLauncher.launch(Intent(this, PlayerSettingsActivity::class.java))
         }
-        playerView.findViewById<View>(R.id.exo_source)?.setOnClickListener {
+        playerView.controls.source.setOnClickListener {
             val epKey = compactCurrentEpisodeKey ?: media.anime?.selectedEpisode ?: return@setOnClickListener
             media.selected?.server = null
             media.selected?.let { model.saveSelected(media.id, it) }
@@ -1002,13 +1002,13 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         }
         val compactSpeeds = floatArrayOf(1f, 1.25f, 1.5f, 1.75f, 2f)
         var speedIdx = 0
-        playerView.findViewById<View>(R.id.exo_playback_speed)?.setOnClickListener {
+        playerView.controls.playbackSpeed.setOnClickListener {
             speedIdx = (speedIdx + 1) % compactSpeeds.size
             val nextSpeed = compactSpeeds[speedIdx]
             compactPlayerManager?.setPlaybackSpeed(nextSpeed)
             snackString("${nextSpeed}x")
         }
-        playerView.findViewById<View>(R.id.exo_sub)?.setOnClickListener {
+        playerView.controls.sub.setOnClickListener {
             compactSubtitlesVisible = !compactSubtitlesVisible
             val mpv = compactPlayerManager?.mpvView
             if (compactSubtitlesVisible && mpv != null && mpv.currentSubtitleTrack.value == null) {
@@ -1022,15 +1022,15 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             snackString(if (compactSubtitlesVisible) "Subtitles ON" else "Subtitles OFF")
         }
         val seekStepMs = 10_000L
-        playerView.findViewById<View>(R.id.exo_fast_rewind_button)?.setOnClickListener {
+        playerView.controls.fastRewindButton.setOnClickListener {
             val mpv = compactPlayerManager?.mpvView ?: return@setOnClickListener
             mpv.seekTo((mpv.currentPosition.value - seekStepMs).coerceAtLeast(0L))
         }
-        playerView.findViewById<View>(R.id.exo_fast_forward_button)?.setOnClickListener {
+        playerView.controls.fastForwardButton.setOnClickListener {
             val mpv = compactPlayerManager?.mpvView ?: return@setOnClickListener
             mpv.seekTo(mpv.currentPosition.value + seekStepMs)
         }
-        playerView.findViewById<View>(R.id.exo_skip)?.setOnClickListener {
+        playerView.controls.skip.setOnClickListener {
             val skipSec = PrefManager.getVal<Int>(PrefName.SkipTime).coerceAtLeast(30)
             val mpv = compactPlayerManager?.mpvView ?: return@setOnClickListener
             mpv.seekTo(mpv.currentPosition.value + skipSec * 1000L)
@@ -1141,7 +1141,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         )
         val epKey = compactCurrentEpisodeKey ?: ep.number
         val savedPos = PrefManager.getCustomVal("${media.id}_$epKey", 0L)
-        binding.compactPlayerView?.findViewById<android.widget.TextView>(R.id.exo_anime_title)?.text =
+        binding.compactPlayerView?.controls?.animeTitle?.text =
             "${media.userPreferredName} - Ep ${ep.number}"
 
         binding.compactPlayerView?.setSeekPreviewSource(ext.server)
@@ -1155,7 +1155,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             subtitlesEnabled = allowSubs
         )
         subMgr.setupSubFormatting()
-        binding.compactPlayerView?.findViewById<Xubtitle>(R.id.customSubtitleView)?.let { customSub ->
+        binding.compactPlayerView?.customSubtitleView?.let { customSub ->
             subMgr.applySubtitleStyles(customSub)
         }
     }

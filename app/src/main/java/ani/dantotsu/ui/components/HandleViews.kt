@@ -1,5 +1,25 @@
 package ani.dantotsu.ui.components
 
+import android.graphics.drawable.Animatable
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
+import android.os.Handler
+import android.os.Looper
+import androidx.appcompat.content.res.AppCompatResources
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asAndroidColorFilter
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import android.view.View
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -28,11 +48,7 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,12 +126,76 @@ fun HandleIconButton(
             .handleClicks(h, rippleRadius),
         contentAlignment = Alignment.Center,
     ) {
-        val painter = painterResource(h.icon)
-        val iconModifier = if (iconSize != null) Modifier.size(iconSize) else Modifier
-        if (tint != null) {
-            Icon(painter, h.contentDescription?.toString(), iconModifier, tint = tint)
-        } else {
-            Image(painter, h.contentDescription?.toString(), iconModifier)
+        HandleIcon(h, if (iconSize != null) Modifier.size(iconSize) else Modifier, tint)
+    }
+}
+
+/** The handle's icon: a plain drawable, or an `animated-vector` that plays on [IconHandle.startIconAnimation]. */
+@Composable
+fun HandleIcon(h: IconHandle, modifier: Modifier = Modifier, tint: Color? = Color.White) {
+    val description = h.contentDescription?.toString()
+    val painter = if (h.animated) {
+        val context = LocalContext.current
+        val drawable = remember(h.icon) {
+            AppCompatResources.getDrawable(context, h.icon)?.mutate() ?: ColorDrawable(0)
+        }
+        val animatedPainter = remember(drawable) { AnimatedDrawablePainter(drawable) }
+        DisposableEffect(drawable) {
+            val animation = drawable as? Animatable
+            h.currentAnimation = animation
+            if (h.playOnLoad) animation?.start()
+            h.playOnLoad = false
+            onDispose {
+                animation?.stop()
+                if (h.currentAnimation === animation) h.currentAnimation = null
+            }
+        }
+        animatedPainter
+    } else {
+        painterResource(h.icon)
+    }
+    if (tint != null) {
+        Icon(painter, description, modifier, tint = tint)
+    } else {
+        Image(painter, description, modifier)
+    }
+}
+
+/** Draws an Android drawable and redraws whenever it invalidates itself, so animated ones run. */
+private class AnimatedDrawablePainter(private val drawable: Drawable) : Painter() {
+    private var frame by mutableIntStateOf(0)
+    private val handler = Handler(Looper.getMainLooper())
+
+    init {
+        drawable.callback = object : Drawable.Callback {
+            override fun invalidateDrawable(who: Drawable) {
+                frame++
+            }
+
+            override fun scheduleDrawable(who: Drawable, what: Runnable, `when`: Long) {
+                handler.postAtTime(what, `when`)
+            }
+
+            override fun unscheduleDrawable(who: Drawable, what: Runnable) {
+                handler.removeCallbacks(what)
+            }
+        }
+    }
+
+    override val intrinsicSize: Size
+        get() = Size(drawable.intrinsicWidth.toFloat(), drawable.intrinsicHeight.toFloat())
+
+    override fun applyColorFilter(colorFilter: ColorFilter?): Boolean {
+        drawable.colorFilter = colorFilter?.asAndroidColorFilter()
+        return true
+    }
+
+    override fun DrawScope.onDraw() {
+        @Suppress("UNUSED_VARIABLE")
+        val redraw = frame
+        drawIntoCanvas { canvas ->
+            drawable.setBounds(0, 0, size.width.toInt(), size.height.toInt())
+            drawable.draw(canvas.nativeCanvas)
         }
     }
 }
@@ -153,6 +233,7 @@ fun HandleSlider(
     thumbColor: Color = activeColor,
     trackHeight: Dp = 2.dp,
     thumbRadius: Dp = 8.dp,
+    showLabel: Boolean = true,
 ) {
     if (!h.shown) return
     val from = h.valueFrom
@@ -178,7 +259,7 @@ fun HandleSlider(
         thumb = { _: SliderState ->
             Box(Modifier.size(thumbRadius * 2), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(thumbRadius * 2).clip(CircleShape).background(thumbColor))
-                if (h.dragging) {
+                if (showLabel && h.dragging) {
                     val label = h.formatter?.invoke(h.value) ?: formatSliderValue(h.value)
                     Text(
                         label,

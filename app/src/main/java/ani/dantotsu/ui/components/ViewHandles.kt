@@ -57,7 +57,24 @@ open class ViewHandle(visible: Boolean = true) {
     val focusRequester = FocusRequester()
 
     fun hasFocus(): Boolean = hasFocusState
-    fun requestFocus(): Boolean = runCatching { focusRequester.requestFocus() }.isSuccess
+    val isFocused: Boolean get() = hasFocusState
+
+    /**
+     * Moves focus here. A control that was only just made visible is not drawn yet, so the request
+     * waits for the next frame, as a view's `requestFocus()` after `isVisible = true` worked.
+     */
+    fun requestFocus(): Boolean {
+        if (tryFocus()) return true
+        mainHandler.post { tryFocus() }
+        return true
+    }
+
+    private fun tryFocus(): Boolean = try {
+        focusRequester.requestFocus()
+        true
+    } catch (_: IllegalStateException) {
+        false
+    }
 
     internal var onClick: (() -> Unit)? by mutableStateOf(null)
     internal var onLongClick: (() -> Boolean)? by mutableStateOf(null)
@@ -116,9 +133,45 @@ class IconHandle(icon: Int, visible: Boolean = true) : ViewHandle(visible) {
     var icon by mutableIntStateOf(icon)
     var contentDescription: CharSequence? by mutableStateOf(null)
 
+    /** True when [icon] is an `animated-vector`, drawn on its first frame until [startIconAnimation]. */
+    var animated by mutableStateOf(false)
+        private set
+    /** Set by [loadAnimatedImage]: the next animated icon drawn starts playing. */
+    internal var playOnLoad = false
+    internal var currentAnimation: android.graphics.drawable.Animatable? = null
+
     fun setImageResource(res: Int) {
         icon = res
+        animated = false
     }
+
+    /** Shows an `animated-vector` drawable on its first frame. */
+    fun setAnimatedImageResource(res: Int) {
+        icon = res
+        animated = true
+    }
+
+    /**
+     * What `Glide.with(..).load(res).into(imageView)` did with an `animated-vector`: swaps it in
+     * once the load comes back, a frame later, and plays it once.
+     */
+    fun loadAnimatedImage(res: Int) {
+        mainHandler.post {
+            // the drawable already showing is kept, so it is restarted instead of reloaded
+            val same = animated && icon == res
+            playOnLoad = !same
+            setAnimatedImageResource(res)
+            if (same) currentAnimation?.start()
+        }
+    }
+
+    /** `(drawable as Animatable).start()`: plays the animated icon once from its first frame. */
+    fun startIconAnimation() {
+        currentAnimation?.start()
+    }
+
+    /** `Animatable.isRunning`. */
+    val isIconAnimationRunning: Boolean get() = currentAnimation?.isRunning == true
 }
 
 /** A text label. */

@@ -50,6 +50,14 @@ class CustomMediaRouteControllerDialogFragment : MediaRouteControllerDialogFragm
 class CustomCastButton : MediaRouteButton {
     private var castCallback: (() -> Unit)? = null
 
+    /** Told when the button is shown or hidden, so the Compose controls can make room for it. */
+    var onVisibilityChanged: ((Int) -> Unit)? = null
+
+    override fun setVisibility(visibility: Int) {
+        super.setVisibility(visibility)
+        onVisibilityChanged?.invoke(visibility)
+    }
+
     fun setCastCallback(castCallback: () -> Unit) {
         this.castCallback = castCallback
     }

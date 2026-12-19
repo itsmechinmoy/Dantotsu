@@ -1,9 +1,7 @@
 package ani.dantotsu.media.anime.mpv
 
 import android.view.KeyEvent
-import android.view.View
-import androidx.core.view.isVisible
-import ani.dantotsu.R
+import ani.dantotsu.ui.components.ViewHandle
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.ui.tv.isConfirmKey
@@ -14,6 +12,8 @@ import ani.dantotsu.ui.tv.isConfirmKey
  * With the controls hidden the D-pad drives playback; with them showing it moves between them.
  */
 internal class PlayerRemoteKeys(private val player: DantotsuPlayerView) {
+
+    private val controls get() = player.controls
 
     /** Keys whose press was used here, so their release must not reach anything else. */
     private val consumed = mutableSetOf<Int>()
@@ -40,30 +40,30 @@ internal class PlayerRemoteKeys(private val player: DantotsuPlayerView) {
             KeyEvent.KEYCODE_MEDIA_PAUSE -> if (playing) togglePlayback()
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> seek(forward = true)
             KeyEvent.KEYCODE_MEDIA_REWIND -> seek(forward = false)
-            KeyEvent.KEYCODE_MEDIA_NEXT -> click(R.id.exo_next_ep)
-            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> click(R.id.exo_prev_ep)
-            KeyEvent.KEYCODE_CAPTIONS -> click(R.id.exo_sub)
-            KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> click(R.id.exo_audio)
-            KeyEvent.KEYCODE_INFO -> showControls(R.id.exo_play)
+            KeyEvent.KEYCODE_MEDIA_NEXT -> click(controls.nextEp)
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> click(controls.prevEp)
+            KeyEvent.KEYCODE_CAPTIONS -> click(controls.sub)
+            KeyEvent.KEYCODE_MEDIA_AUDIO_TRACK -> click(controls.audio)
+            KeyEvent.KEYCODE_INFO -> showControls(controls.play)
             KeyEvent.KEYCODE_MENU ->
-                if (player.isControllerFullyVisible) player.hideController() else showControls(R.id.exo_play)
+                if (player.isControllerFullyVisible) player.hideController() else showControls(controls.play)
         }
     }
 
     private fun onPadKey(event: KeyEvent): Boolean {
-        val unlock = player.findViewById<View>(R.id.exo_unlock)
+        val unlock = controls.unlock
         return when {
-            unlock?.isVisible == true -> onLockedKey(event, unlock)
+            unlock.isVisible -> onLockedKey(event, unlock)
             !player.isControllerFullyVisible -> onHiddenKey(event)
             else -> {
                 player.showController() // restarts the auto hide timer
-                if (player.focusedChild != null) false else showControls(R.id.exo_play)
+                if (player.focusedChild != null) false else showControls(controls.play)
             }
         }
     }
 
     /** While locked the only thing to reach is the unlock button. */
-    private fun onLockedKey(event: KeyEvent, unlock: View): Boolean {
+    private fun onLockedKey(event: KeyEvent, unlock: ViewHandle): Boolean {
         player.showController()
         if (unlock.isFocused) return !event.isConfirmKey()
         unlock.requestFocus()
@@ -73,34 +73,34 @@ internal class PlayerRemoteKeys(private val player: DantotsuPlayerView) {
     private fun onHiddenKey(event: KeyEvent): Boolean {
         val confirm = event.isConfirmKey()
         // the compact player sits in a page, so the arrows have to be able to leave it
-        if (player.isCompact) return confirm && showControls(R.id.exo_play)
+        if (player.isCompact) return confirm && showControls(controls.play)
         val keyCode = event.keyCode
         return when {
             keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT -> {
                 seek(forward = keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
-                showControls(R.id.exo_progress)
+                showControls(controls.progress)
             }
             confirm -> {
                 if (event.repeatCount == 0) onConfirm()
                 true
             }
-            else -> showControls(R.id.exo_play)
+            else -> showControls(controls.play)
         }
     }
 
     /** OK skips the opening or ending while its button is up, and otherwise plays or pauses. */
     private fun onConfirm() {
-        val skip = player.findViewById<View>(R.id.exo_skip_timestamp)
-        if (skip?.isVisible == true) {
+        val skip = controls.skipTimestamp
+        if (skip.isVisible) {
             skip.performClick()
             return
         }
         togglePlayback()
-        showControls(R.id.exo_play)
+        showControls(controls.play)
     }
 
     private fun togglePlayback() {
-        player.playPauseButton?.performClick()
+        player.playPauseButton.performClick()
     }
 
     private fun seek(forward: Boolean) {
@@ -110,13 +110,13 @@ internal class PlayerRemoteKeys(private val player: DantotsuPlayerView) {
         player.scheduleAutoHideIfVisible()
     }
 
-    private fun click(id: Int) {
-        player.findViewById<View>(id)?.takeIf { it.isVisible && it.isEnabled }?.performClick()
+    private fun click(control: ViewHandle) {
+        control.takeIf { it.isVisible && it.isEnabled }?.performClick()
     }
 
-    private fun showControls(focus: Int): Boolean {
+    private fun showControls(focus: ViewHandle): Boolean {
         player.showController()
-        player.findViewById<View>(focus)?.requestFocus()
+        focus.requestFocus()
         return true
     }
 
