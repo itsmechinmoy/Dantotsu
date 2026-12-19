@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import ani.dantotsu.R
+import ani.dantotsu.ui.components.SheetSurface
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.theme.PoppinsFamily
 import java.util.Locale
@@ -44,6 +45,8 @@ class ChaptersBottomSheet : ComposeBottomSheetFragment() {
     override fun Content() {
         val listState = rememberLazyListState()
         LaunchedEffect(Unit) { if (activeIndex in chapters.indices) listState.scrollToItem(activeIndex) }
+        // the theme's surface with rounded top corners, like the other player sheets
+        SheetSurface(handle = false) {
         Column(Modifier.padding(vertical = 16.dp)) {
             Text(
                 stringResource(R.string.player_chapters_title),
@@ -84,6 +87,7 @@ class ChaptersBottomSheet : ComposeBottomSheetFragment() {
                     }
                 }
             }
+        }
         }
     }
 

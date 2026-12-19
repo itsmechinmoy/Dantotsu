@@ -986,8 +986,12 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
                     notifyItemChanged(existingIndex)
                 } else {
                     if (videoExtractor.isPreferred) {
+                        // a list still at its top stays there, so the new first server is in view
+                        // instead of hidden above under the fading edge
+                        val atTop = ui.recycler?.canScrollVertically(-1) != true
                         links.add(0, videoExtractor)
                         notifyItemInserted(0)
+                        if (atTop) ui.recycler?.scrollToPosition(0)
                     } else {
                         links.add(videoExtractor)
                         notifyItemInserted(links.size - 1)

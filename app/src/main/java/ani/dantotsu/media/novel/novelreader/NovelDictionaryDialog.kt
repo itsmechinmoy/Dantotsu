@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
+import ani.dantotsu.ui.components.SheetSurface
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.theme.PoppinsFamily
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +82,8 @@ class NovelDictionaryDialog : ComposeBottomSheetFragment() {
         // The old meaning rows were TextViews built in code, so their paddings were raw pixels.
         val density = LocalDensity.current
         fun px(value: Int) = with(density) { value.toDp() }
+        // the theme's surface, like the other reader sheets
+        SheetSurface(handle = false) {
         Column(Modifier.fillMaxWidth().padding(start = 24.dp, top = 16.dp, end = 24.dp, bottom = 24.dp)) {
             Box(
                 Modifier
@@ -144,6 +147,7 @@ class NovelDictionaryDialog : ComposeBottomSheetFragment() {
                     }
                 }
             }
+        }
         }
     }
 
