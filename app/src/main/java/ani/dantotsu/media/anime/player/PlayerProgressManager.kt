@@ -25,7 +25,9 @@ class PlayerProgressManager(
     private val activity: AppCompatActivity,
     private val model: MediaDetailsViewModel,
     private val getPlayer: () -> MpvVideoView?,
-    private val isPlayerInitialized: () -> Boolean
+    private val isPlayerInitialized: () -> Boolean,
+    /** The server name and video playing now, to preload the same stream of the next episode. */
+    private val currentStream: () -> Pair<String?, ani.dantotsu.parsers.Video?> = { null to null },
 ) {
 
     private val handler = Handler(Looper.getMainLooper())
@@ -100,12 +102,16 @@ class PlayerProgressManager(
                     val nextKey = episodeArr.getOrNull(currentEpisodeIndex + i) ?: return@nextEpisode
                     val ep = episodes[nextKey] ?: return@nextEpisode
                     val selected = m.selected ?: return@nextEpisode
+                    val (server, video) = currentStream()
+                    val durationSec = duration / 1000.0
                     activity.lifecycleScope.launch(Dispatchers.IO) {
                         if (selected.server != null) {
                             model.loadEpisodeSingleVideo(ep, selected, false)
                         } else {
                             model.loadEpisodeVideos(ep, selected.sourceIndex, false)
                         }
+                        // the links are in, now the first minute of the video itself
+                        NextEpisodePreloader.preload(activity, ep, server, video, durationSec)
                     }
                 }
             }

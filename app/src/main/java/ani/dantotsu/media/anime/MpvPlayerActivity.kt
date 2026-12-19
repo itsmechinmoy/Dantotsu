@@ -588,7 +588,8 @@ class MpvPlayerActivity : AppCompatActivity() {
         )
         discordManager = PlayerDiscordManager(this)
         progressManager = PlayerProgressManager(
-            this, model, { playerManager.mpvView }, { playerManager.isInitialized }
+            this, model, { playerManager.mpvView }, { playerManager.isInitialized },
+            { extractor?.server?.name to video },
         )
         screenshotManager = PlayerScreenshotManager(this, playerView)
         castManager = PlayerCastManager(this, playerView) { isPlaying ->
@@ -2437,6 +2438,7 @@ class MpvPlayerActivity : AppCompatActivity() {
                 extractor?.onVideoStopped(video)
             } catch (_: Exception) {}
             if (livePlayers.get() > 0) return@launchIO
+            ani.dantotsu.media.anime.player.NextEpisodePreloader.shutdown()
             try {
                 val torrentManager = Injekt.get<TorrentServerManager>()
                 if (torrentManager.isRunning() && !torrentManager.usedSince(closedAt)) {

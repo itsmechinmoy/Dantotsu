@@ -173,8 +173,10 @@ class DantotsuPlayerManager(
     ) {
         isInitialized = true
         requestAudioFocus()
+        // the next episode's first minute, if it was preloaded; from there it loads from the source
+        val playUrl = if (cencKeyHex == null) NextEpisodePreloader.localUrlFor(url) ?: url else url
         mpvView.loadMedia(
-            videoUrl = url,
+            videoUrl = playUrl,
             headers = headers,
             startPositionMs = startPositionMs,
             audioTracks = extAudio,
