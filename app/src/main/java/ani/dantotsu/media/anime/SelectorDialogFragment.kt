@@ -210,7 +210,12 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         super.onStart()
         dialog?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             // the behaviour installs the callback during the first layout, so remove it after that
-            ?.doOnLayout { ViewCompat.setWindowInsetsAnimationCallback(it, null) }
+            ?.doOnLayout {
+                ViewCompat.setWindowInsetsAnimationCallback(it, null)
+                // The sheet draws its own surface. Once expanded, the container's status bar padding
+                // showed Material's grey sheet colour as a band above the header.
+                it.background = null
+            }
     }
 
     @SuppressLint("SetTextI18n")
