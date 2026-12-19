@@ -58,6 +58,13 @@ class DantotsuPlayerView @JvmOverloads constructor(
         onVisibilityChanged = { controls.cast.visibility = it }
     }
     val customSubtitleView: Xubtitle
+    private val overlay = ComposeView(context).apply {
+        setContent { DantotsuTheme { PlayerControlsOverlay(controls, castButton) } }
+    }
+
+    /** A control has D-pad focus; the overlay itself holding focus with nothing in it does not count. */
+    internal val hasFocusedControl: Boolean
+        get() = focusedChild != null && (focusedChild !== overlay || controls.hasFocusedControl())
     private val controllerView get() = controls.controller
     val bufferingView get() = controls.buffering
     val timeBar get() = controls.progress
@@ -121,9 +128,6 @@ class DantotsuPlayerView @JvmOverloads constructor(
 
     init {
         setBackgroundColor(0xFF000000.toInt())
-        val overlay = ComposeView(context).apply {
-            setContent { DantotsuTheme { PlayerControlsOverlay(controls, castButton) } }
-        }
         buildPlayerSurface(this, overlay)
 
         contentFrame = findViewById(R.id.exo_content_frame)

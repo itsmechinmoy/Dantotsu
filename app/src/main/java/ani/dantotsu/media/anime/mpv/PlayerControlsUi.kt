@@ -253,7 +253,8 @@ private fun MediaButton(h: IconHandle, modifier: Modifier = Modifier) {
 private fun BottomBar(c: PlayerControls, castButton: CustomCastButton, modifier: Modifier) {
     if (!c.bottomCont.shown) return
     Column(modifier.fillMaxWidth().handleLayer(c.bottomCont)) {
-        SkipCard(c, Modifier.align(Alignment.End).padding(16.dp))
+        // the card's 16dp margins hold their space even while it is hidden
+        Box(Modifier.align(Alignment.End).padding(16.dp)) { SkipCard(c, Modifier) }
         ToolRow(c, castButton)
     }
 }

@@ -57,7 +57,7 @@ internal class PlayerRemoteKeys(private val player: DantotsuPlayerView) {
             !player.isControllerFullyVisible -> onHiddenKey(event)
             else -> {
                 player.showController() // restarts the auto hide timer
-                if (player.focusedChild != null) false else showControls(controls.play)
+                if (player.hasFocusedControl) false else showControls(controls.play)
             }
         }
     }

@@ -72,7 +72,7 @@ class PlayerControls {
     val fastForwardAnim = IconTextHandle(R.drawable.anim_skip, "10+")
 
     // --- controller ---
-    val controller = ViewHandle(visible = false)
+    val controller = ViewHandle()
     val blackScreen = ViewHandle()
     val controllerMargin = MarginsHandle()
     val controllerCont = ViewHandle()
@@ -129,6 +129,10 @@ class PlayerControls {
     val volume = SliderHandle(0f, 10f).apply { value = 2f }
     val buffering = ViewHandle()
     val seekFrame = SeekFrameHandle()
+
+    /** Whether anything focusable in the overlay holds focus, as the old views' `focusedChild`. */
+    fun hasFocusedControl(): Boolean = controller.hasFocusState || skipTimestamp.hasFocusState ||
+        brightnessCont.hasFocusState || volumeCont.hasFocusState
 }
 
 /** A `TextView` with an animated drawable above its text, like the double tap "+10" labels. */
