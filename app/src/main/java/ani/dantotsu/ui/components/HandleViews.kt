@@ -170,7 +170,7 @@ private fun ImageButtonBox(h: IconHandle, modifier: Modifier, icon: @Composable 
     ImageButtonFrame(
         modifier.handleLayer(h),
         enabled = h.isEnabled && h.isClickable,
-        onClick = if (h.onClick == null && h.onLongClick == null) null else ({ h.onClick?.invoke() }),
+        onClick = { h.onClick?.invoke() }.takeIf { h.onClick != null || h.onLongClick != null },
         onLongClick = h.onLongClick?.let { longClick -> { longClick().let { } } },
         content = icon,
     )
