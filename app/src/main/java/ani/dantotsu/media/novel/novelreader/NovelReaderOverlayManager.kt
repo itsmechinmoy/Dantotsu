@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
+import ani.dantotsu.ui.theme.PoppinsFamily
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -114,8 +115,9 @@ class NovelReaderOverlayManager(private val root: FrameLayout) {
         // the old views used raw pixel paddings and margins; keep those pixel values
         val px = LocalDensity.current
         fun p(value: Int) = with(px) { value.toDp() }
+        // the theme font of the old TextViews: Poppins, or the system font when the user picked that
         val style = TextStyle(
-            fontSize = 11.sp, color = Color.White,
+            fontFamily = PoppinsFamily, fontSize = 11.sp, color = Color.White,
             shadow = Shadow(Color.Black, Offset(0f, 1f), 3f),
         )
         Box(Modifier.fillMaxSize()) {
