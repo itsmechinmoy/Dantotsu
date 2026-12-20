@@ -31,17 +31,21 @@ import java.io.RandomAccessFile
 import kotlin.concurrent.thread
 
 /**
- * Opens a CBR / CB7 comic (also one saved under a `.cbz` name) without unpacking it first.
+ * Opens a CBZ / CBR / CB7 comic (whatever its extension says) without unpacking it first.
  *
- * Readium only reads ZIP based comics. Instead of repacking a whole RAR into a ZIP before the
- * first page shows, this lists the pages from the archive headers (libarchive skips the image
- * data, so it is quick), unpacks a page the moment the reader asks for it, and unpacks the rest
- * in order in the background into the cache. ZIP comics keep Readium's own path.
+ * Readium reads no RAR or 7z, and opening a big CBZ through it is slow. Instead this lists the
+ * pages from the archive headers (libarchive skips the image data, so it is quick), unpacks a
+ * page the moment the reader asks for it, and unpacks the rest in order in the background into
+ * the cache. A ZIP that holds a book (EPUB, zipped FB2) is left to Readium.
  */
 object ComicArchivePublication {
 
     private val RAR_MAGIC = byteArrayOf(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07) // "Rar!\x1A\x07"
     private val SEVEN_ZIP_MAGIC = byteArrayOf(0x37, 0x7A, 0xBC.toByte(), 0xAF.toByte(), 0x27, 0x1C)
+    private val ZIP_MAGIC = byteArrayOf(0x50, 0x4B, 0x03, 0x04) // "PK\x03\x04"
+
+    /** Entries that make a ZIP a book (EPUB, zipped FB2 / HTML) rather than a comic. */
+    private val BOOK_EXTENSIONS = setOf("opf", "ncx", "xhtml", "html", "htm", "fb2")
 
     private val IMAGE_TYPES = mapOf(
         "jpg" to "image/jpeg", "jpeg" to "image/jpeg", "png" to "image/png", "webp" to "image/webp",
@@ -49,30 +53,49 @@ object ComicArchivePublication {
         "tif" to "image/tiff", "tiff" to "image/tiff",
     )
 
-    /** The publication for [uri] when it is a RAR or 7z archive, or null for any other file. */
+    /**
+     * The publication for [uri] when it is a comic archive (CBZ, CBR, CB7, also misnamed), or
+     * null for any other file, an EPUB included.
+     */
     fun openIfArchive(context: Context, uri: Uri): Publication? {
-        if (!isRarOr7z(context, uri)) return null
+        val isZip = when (archiveKind(context, uri)) {
+            ArchiveKind.ZIP -> true
+            ArchiveKind.RAR_OR_7Z -> false
+            null -> return null
+        }
 
         val (displayName, reportedSize) = queryNameAndSize(context, uri)
         val title = (displayName ?: uri.lastPathSegment ?: "Comic")
             .substringAfterLast('/').substringBeforeLast('.')
         val root = File(context.cacheDir, "comic_pages")
         val pageDir = File(root, "$uri|$reportedSize".hashCode().toUInt().toString(16))
-        // only the open comic keeps its unpacked pages
-        root.listFiles()?.forEach { if (it != pageDir) it.deleteRecursively() }
+        val hadPageDir = pageDir.exists()
         pageDir.mkdirs()
 
         val source = MappedArchive.open(context, uri, pageDir)
-        val pages = try {
+        val listing = try {
             source.listPages()
         } catch (e: Throwable) {
             source.release()
+            if (isZip) {
+                // leave a ZIP this reader cannot list to Readium
+                if (!hadPageDir) pageDir.deleteRecursively()
+                return null
+            }
             throw e
         }
+        if (isZip && (listing.isBook || listing.pages.isEmpty())) {
+            source.release()
+            if (!hadPageDir) pageDir.deleteRecursively()
+            return null
+        }
+        val pages = listing.pages
         if (pages.isEmpty()) {
             source.release()
             error("No images found in the archive")
         }
+        // only the open comic keeps its unpacked pages
+        root.listFiles()?.forEach { if (it != pageDir) it.deleteRecursively() }
 
         val container = ArchivePageContainer(source, pages, pageDir)
         val links = pages.mapIndexed { i, page ->
@@ -99,7 +122,9 @@ object ComicArchivePublication {
         )
     }
 
-    private fun isRarOr7z(context: Context, uri: Uri): Boolean {
+    private enum class ArchiveKind { ZIP, RAR_OR_7Z }
+
+    private fun archiveKind(context: Context, uri: Uri): ArchiveKind? {
         val header = ByteArray(6)
         val read = runCatching {
             context.contentResolver.openInputStream(uri)?.use { input ->
@@ -112,8 +137,13 @@ object ComicArchivePublication {
                 total
             } ?: 0
         }.getOrDefault(0)
-        return read == header.size &&
-            (header.contentEquals(RAR_MAGIC) || header.contentEquals(SEVEN_ZIP_MAGIC))
+        return when {
+            read < ZIP_MAGIC.size -> null
+            header.copyOf(ZIP_MAGIC.size).contentEquals(ZIP_MAGIC) -> ArchiveKind.ZIP
+            read < header.size -> null
+            header.contentEquals(RAR_MAGIC) || header.contentEquals(SEVEN_ZIP_MAGIC) -> ArchiveKind.RAR_OR_7Z
+            else -> null
+        }
     }
 
     private fun queryNameAndSize(context: Context, uri: Uri): Pair<String?, Long> {
@@ -132,6 +162,8 @@ object ComicArchivePublication {
             }
         }.getOrNull() ?: (null to -1L)
     }
+
+    internal class Listing(val pages: List<Page>, val isBook: Boolean)
 
     internal class Page(
         val name: String,
@@ -181,9 +213,10 @@ object ComicArchivePublication {
             runCatching { Os.munmap(address, size) }
         }
 
-        fun listPages(): List<Page> = withHandle { archive ->
+        fun listPages(): Listing = withHandle { archive ->
             val pages = mutableListOf<Page>()
             val seen = HashSet<String>()
+            var isBook = false
             var headerIndex = -1
             while (true) {
                 // reading the next header skips the image data of the previous one
@@ -193,8 +226,13 @@ object ComicArchivePublication {
                 val name = ArchiveEntry.pathnameUtf8(entry)
                     ?: ArchiveEntry.pathname(entry)?.decodeToString() ?: continue
                 val fileName = name.substringAfterLast('/')
+                val extension = fileName.substringAfterLast('.', "").lowercase()
+                if (extension in BOOK_EXTENSIONS || name.equals("META-INF/container.xml", ignoreCase = true)) {
+                    isBook = true
+                    break
+                }
                 if (fileName.startsWith('.') || name.startsWith("__MACOSX")) continue
-                val type = IMAGE_TYPES[fileName.substringAfterLast('.', "").lowercase()] ?: continue
+                val type = IMAGE_TYPES[extension] ?: continue
                 val url = Url.fromDecodedPath(name) ?: continue
                 if (!seen.add(name)) continue
                 pages += Page(
@@ -206,8 +244,8 @@ object ComicArchivePublication {
                 )
             }
             // same page order as Readium's own comic parser (by path)
-            pages.sortedBy { it.url.toString() }
-        } ?: emptyList()
+            Listing(pages.sortedBy { it.url.toString() }, isBook)
+        } ?: Listing(emptyList(), isBook = false)
 
         /** Releases the mapping now, or when the last handle in use is done; never blocks. */
         fun release() {
