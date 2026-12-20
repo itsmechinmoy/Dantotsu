@@ -442,6 +442,13 @@ class NovelReaderActivity : AppCompatActivity() {
 
         scope.launch(Dispatchers.IO) {
             try {
+                // CBR / CB7 comics (also ones misnamed .cbz): Readium reads no RAR or 7z, so their
+                // pages are served straight from the archive as the reader asks for them
+                ComicArchivePublication.openIfArchive(this@NovelReaderActivity, uri)?.let { pub ->
+                    withContext(Dispatchers.Main) { onPublicationLoaded(pub) }
+                    return@launch
+                }
+
                 val httpClient = DefaultHttpClient()
                 val assetRetriever = AssetRetriever(contentResolver, httpClient)
                 val readiumUrl = uri.toAbsoluteUrl()
