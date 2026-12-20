@@ -220,6 +220,7 @@ class NovelReaderActivity : AppCompatActivity() {
         val rootFrame = binding.root
         readerOverlay = NovelReaderOverlayManager(rootFrame)
         readerOverlay.attach()
+        keepPageBackgroundOnTheme()
 
         controllerDuration = (PrefManager.getVal<Float>(PrefName.AnimationSpeed) * 200).toLong()
 
@@ -442,6 +443,13 @@ class NovelReaderActivity : AppCompatActivity() {
 
         scope.launch(Dispatchers.IO) {
             try {
+                // CBR / CB7 comics (also ones misnamed .cbz): Readium reads no RAR or 7z, so their
+                // pages are served straight from the archive as the reader asks for them
+                ComicArchivePublication.openIfArchive(this@NovelReaderActivity, uri)?.let { pub ->
+                    withContext(Dispatchers.Main) { onPublicationLoaded(pub) }
+                    return@launch
+                }
+
                 val httpClient = DefaultHttpClient()
                 val assetRetriever = AssetRetriever(contentResolver, httpClient)
                 val readiumUrl = uri.toAbsoluteUrl()
@@ -1152,6 +1160,42 @@ class NovelReaderActivity : AppCompatActivity() {
         } else ""
     }
 
+    /** The page background of the reader theme; black behind comic pages, as comic readers do. */
+    private fun readerBackgroundColor(): Int {
+        if (currentPublication?.conformsTo(Publication.Profile.DIVINA) == true) return AndroidColor.BLACK
+        val theme = themes.firstOrNull { it.name.equals(defaultSettings.currentThemeName, ignoreCase = true) }
+            ?: themes.first()
+        return when {
+            defaultSettings.useOledTheme -> AndroidColor.BLACK
+            defaultSettings.useDarkTheme -> theme.darkBg
+            else -> theme.lightBg
+        }
+    }
+
+    /**
+     * The EPUB navigator makes a new WebView for each page it lays out, and a WebView is white
+     * until its page has loaded: swiping to a comic page (or a page with a dark theme) flashed
+     * white. Every page WebView gets the reader background the moment it is added.
+     */
+    private fun keepPageBackgroundOnTheme() {
+        val container = binding.novelReaderFragmentContainer
+        container.viewTreeObserver.addOnGlobalLayoutListener {
+            // nothing to paint while the book is still loading (the screen stays dark then)
+            if (currentPublication == null) return@addOnGlobalLayoutListener
+            val bg = readerBackgroundColor()
+            if (container.getTag(R.id.novelReaderFragmentContainer) != bg) {
+                container.setTag(R.id.novelReaderFragmentContainer, bg)
+                container.setBackgroundColor(bg)
+            }
+            for (webView in findAllWebViews(container)) {
+                if (webView.getTag(R.id.novelReaderFragmentContainer) != bg) {
+                    webView.setTag(R.id.novelReaderFragmentContainer, bg)
+                    webView.setBackgroundColor(bg)
+                }
+            }
+        }
+    }
+
     private fun buildEpubPreferences(): EpubPreferences {
         val theme = themes.firstOrNull { it.name.equals(defaultSettings.currentThemeName, ignoreCase = true) }
             ?: themes.first()
@@ -1159,11 +1203,7 @@ class NovelReaderActivity : AppCompatActivity() {
         val useDark = defaultSettings.useDarkTheme
         val isOled = defaultSettings.useOledTheme
 
-        val bgInt = when {
-            isOled -> AndroidColor.BLACK
-            useDark -> theme.darkBg
-            else -> theme.lightBg
-        }
+        val bgInt = readerBackgroundColor()
 
         val fgInt = when {
             isOled -> AndroidColor.WHITE
