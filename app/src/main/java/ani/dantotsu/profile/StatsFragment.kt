@@ -4,6 +4,8 @@ import ani.dantotsu.ui.components.nestedScrollToViews
 import androidx.compose.foundation.layout.height
 import android.os.Bundle
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -55,6 +57,12 @@ class StatsFragment :
     private lateinit var user: Query.UserProfile
     private val activity: ProfileActivity get() = requireActivity() as ProfileActivity
 
+    /** UI settings: the old dropdowns and full-size charts, or the compact page (with or without cards). */
+    private val classic = ani.dantotsu.settings.saving.PrefManager.getVal<Boolean>(ani.dantotsu.settings.saving.PrefName.ClassicLayout)
+    private val containers = ani.dantotsu.settings.saving.PrefManager.getVal<Boolean>(ani.dantotsu.settings.saving.PrefName.LayoutContainers)
+    private val charts = androidx.compose.runtime.mutableStateListOf<StatChart>()
+    private var section by androidx.compose.runtime.mutableStateOf(StatSection.OVERVIEW)
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
@@ -82,7 +90,7 @@ class StatsFragment :
         }
         return androidx.compose.ui.platform.ComposeView(requireContext()).apply {
             setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { ani.dantotsu.ui.theme.DantotsuTheme { StatsContent() } }
+            setContent { ani.dantotsu.ui.theme.DantotsuTheme { if (classic) StatsContent() else CompactStatsContent() } }
         }
     }
 
@@ -162,6 +170,144 @@ class StatsFragment :
         }
     }
 
+    /** Adds a chart: a full-size card on the classic page, a compact chart (opening [full]) on the new one. */
+    private fun emit(title: String, section: StatSection, kind: StatKind, packets: List<ChartPacket>, full: com.github.aachartmodel.aainfographics.aachartcreator.AAOptions) {
+        if (classic) adapter.add(ChartItem(title, full, activity))
+        else charts.add(StatChart(title, section, kind, packets, full))
+    }
+
+    private fun openFull(chart: StatChart) {
+        SingleStatActivity.chartOptions = chart.full
+        startActivity(android.content.Intent(activity, SingleStatActivity::class.java))
+    }
+
+    // ---- compact page ---------------------------------------------------------------------------
+
+    @androidx.compose.runtime.Composable
+    private fun CompactStatsContent() {
+        val text = androidx.compose.material3.MaterialTheme.colorScheme
+        androidx.compose.foundation.lazy.LazyColumn(
+            androidx.compose.ui.Modifier.fillMaxSize().nestedScrollToViews(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp),
+        ) {
+            item {
+                androidx.compose.foundation.layout.Spacer(
+                    androidx.compose.ui.Modifier.height(with(androidx.compose.ui.platform.LocalDensity.current) { statusBarHeight.toDp() + 8.dp })
+                )
+            }
+            if (loading && charts.isEmpty()) {
+                item {
+                    androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().padding(64.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        androidx.compose.material3.CircularProgressIndicator()
+                    }
+                }
+            }
+            if (!showFilters) return@LazyColumn
+            item { Filters() }
+            item { Summary() }
+            val sections = StatSection.entries.filter { s -> charts.any { it.section == s } }
+            if (sections.size > 1) item { SectionChips(sections) }
+            val shown = if (section in sections) section else sections.firstOrNull()
+            charts.filter { it.section == shown }.forEach { chart ->
+                item(key = "${chart.section}:${chart.title}") {
+                    StatChartCard(chart, containers, { openFull(chart) })
+                }
+            }
+        }
+    }
+
+    @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+    @androidx.compose.runtime.Composable
+    private fun Filters() {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+            androidx.compose.material3.SingleChoiceSegmentedButtonRow(androidx.compose.ui.Modifier.fillMaxWidth()) {
+                MediaType.entries.forEachIndexed { i, t ->
+                    SegmentedButton(
+                        selected = typeLabel == t.name,
+                        onClick = {
+                            if (type != t) {
+                                type = t
+                                typeLabel = t.name
+                                loadStats(type == MediaType.ANIME)
+                            }
+                        },
+                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, MediaType.entries.size),
+                        label = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(if (t == MediaType.ANIME) R.string.anime else R.string.manga), maxLines = 1) },
+                    )
+                }
+            }
+            androidx.compose.foundation.layout.Row(
+                androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                StatType.entries.forEach { st ->
+                    val label = when (st) {
+                        StatType.COUNT -> "Count"
+                        StatType.TIME -> if (type == MediaType.ANIME) "Hours" else "Chapters"
+                        StatType.AVG_SCORE -> "Mean Score"
+                    }
+                    androidx.compose.material3.FilterChip(
+                        selected = statTypeLabel == st.name,
+                        onClick = {
+                            if (statType != st) {
+                                statType = st
+                                statTypeLabel = st.name
+                                loadStats(type == MediaType.ANIME)
+                            }
+                        },
+                        label = { androidx.compose.material3.Text(label, fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 12.sp) },
+                    )
+                }
+                if (user.id != Anilist.userid) {
+                    androidx.compose.foundation.layout.Spacer(androidx.compose.ui.Modifier.weight(1f))
+                    androidx.compose.material3.Checkbox(compareChecked, { compareChecked = it; onCompare(it) })
+                    androidx.compose.material3.Text(
+                        androidx.compose.ui.res.stringResource(R.string.compare),
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 12.sp,
+                        fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+
+    /** The viewed user's totals for the chosen type. */
+    @androidx.compose.runtime.Composable
+    private fun Summary() {
+        val s = stats.firstOrNull()?.statistics ?: return
+        val tiles = if (type == MediaType.ANIME) listOf(
+            ani.dantotsu.ui.components.StatTile(getString(R.string.stats_entries), s.anime.count.toString()),
+            ani.dantotsu.ui.components.StatTile(getString(R.string.episodes_watched), s.anime.episodesWatched.toString()),
+            ani.dantotsu.ui.components.StatTile(getString(R.string.days_watched), String.format(Locale.getDefault(), "%.1f", s.anime.minutesWatched / 1440.0)),
+        ) else listOf(
+            ani.dantotsu.ui.components.StatTile(getString(R.string.stats_entries), s.manga.count.toString()),
+            ani.dantotsu.ui.components.StatTile(getString(R.string.chapters_read), s.manga.chaptersRead.toString()),
+            ani.dantotsu.ui.components.StatTile(getString(R.string.volume_read), s.manga.volumesRead.toString()),
+        )
+        ani.dantotsu.ui.components.StatTileGrid(
+            tiles, containers,
+            androidx.compose.ui.Modifier.padding(horizontal = if (containers) 16.dp else 24.dp, vertical = 8.dp),
+        )
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun SectionChips(sections: List<StatSection>) {
+        androidx.compose.foundation.layout.Row(
+            androidx.compose.ui.Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(horizontal = 16.dp).padding(bottom = 4.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            val current = if (section in sections) section else sections.first()
+            sections.forEach { s ->
+                androidx.compose.material3.FilterChip(
+                    selected = s == current, onClick = { section = s },
+                    label = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(s.title), fontFamily = ani.dantotsu.ui.theme.PoppinsFamily, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 12.sp) },
+                )
+            }
+        }
+    }
+
     private fun onCompare(isChecked: Boolean) {
         if (isChecked && Anilist.userid != null) {
             loading = true
@@ -207,6 +353,7 @@ class StatsFragment :
         loading = true
         recycler.visibility = View.GONE
         adapter.clear()
+        charts.clear()
         loadFormatChart(anime)
         loadScoreChart(anime)
         loadStatusChart(anime)
@@ -256,10 +403,10 @@ class StatsFragment :
                 AAChartType.Pie,
                 statType,
                 type,
-                chartPackets,
+                chartPackets.map { it.copy() },
                 xAxisName = "Format",
             )
-            adapter.add(ChartItem("Format", formatChart, activity))
+            emit("Format", StatSection.OVERVIEW, StatKind.DONUT, chartPackets, formatChart)
         }
     }
 
@@ -296,10 +443,10 @@ class StatsFragment :
                 AAChartType.Funnel,
                 statType,
                 type,
-                chartPackets,
+                chartPackets.map { it.copy() },
                 xAxisName = "Status",
             )
-            adapter.add(ChartItem("Status", statusChart, activity))
+            emit("Status", StatSection.OVERVIEW, StatKind.STATUS, chartPackets, statusChart)
         }
     }
 
@@ -346,10 +493,10 @@ class StatsFragment :
                 AAChartType.Column,
                 statType,
                 type,
-                chartPackets,
+                chartPackets.map { it.copy() },
                 xAxisName = "Score",
             )
-            adapter.add(ChartItem("Score", scoreChart, activity))
+            emit("Score", StatSection.OVERVIEW, StatKind.COLUMNS, chartPackets, scoreChart)
         }
     }
 
@@ -388,10 +535,10 @@ class StatsFragment :
                 AAChartType.Pyramid,
                 statType,
                 type,
-                chartPackets,
+                chartPackets.map { it.copy() },
                 xAxisName = "Length",
             )
-            adapter.add(ChartItem("Length", lengthChart, activity))
+            emit("Length", StatSection.OVERVIEW, StatKind.COLUMNS, chartPackets, lengthChart)
         }
     }
 
@@ -430,11 +577,11 @@ class StatsFragment :
                 AAChartType.Bubble,
                 statType,
                 type,
-                chartPackets,
+                chartPackets.map { it.copy() },
                 xAxisName = "Year",
                 scrollPos = 0.0f
             )
-            adapter.add(ChartItem("Release Year", releaseYearChart, activity))
+            emit("Release Year", StatSection.YEARS, StatKind.LINE, chartPackets, releaseYearChart)
         }
     }
 
@@ -471,10 +618,10 @@ class StatsFragment :
                 AAChartType.Bar,
                 statType,
                 type,
-                chartPackets,
+                chartPackets.map { it.copy() },
                 xAxisName = "Year",
             )
-            adapter.add(ChartItem("Start Year", startYearChart, activity))
+            emit("Start Year", StatSection.YEARS, StatKind.LINE, chartPackets, startYearChart)
         }
     }
 
@@ -523,13 +670,13 @@ class StatsFragment :
                 AAChartType.Areaspline,
                 statType,
                 type,
-                chartPackets,
+                chartPackets.map { it.copy() },
                 xAxisName = "Genre",
                 polar = true,
                 passedCategories = chartPackets[0].names as List<String>,
                 normalize = true
             )
-            adapter.add(ChartItem("Genre", genreChart, activity))
+            emit("Genre", StatSection.GENRES, StatKind.RADAR, chartPackets, genreChart)
         }
     }
 
@@ -578,13 +725,13 @@ class StatsFragment :
                 AAChartType.Areaspline,
                 statType,
                 type,
-                chartPackets,
+                chartPackets.map { it.copy() },
                 xAxisName = "Tag",
                 polar = false,
                 passedCategories = chartPackets[0].names as List<String>,
                 scrollPos = 0.0f
             )
-            adapter.add(ChartItem("Tag", tagChart, activity))
+            emit("Tag", StatSection.GENRES, StatKind.BARS, chartPackets, tagChart)
         }
     }
 
@@ -633,13 +780,13 @@ class StatsFragment :
                 AAChartType.Pie,
                 statType,
                 type,
-                chartPackets,
+                chartPackets.map { it.copy() },
                 xAxisName = "Country",
                 polar = false,
                 passedCategories = chartPackets[0].names as List<String>,
                 scrollPos = null
             )
-            adapter.add(ChartItem("Country", countryChart, activity))
+            emit("Country", StatSection.OVERVIEW, StatKind.DONUT, chartPackets, countryChart)
         }
     }
 
@@ -690,13 +837,13 @@ class StatsFragment :
                 AAChartType.Column,
                 statType,
                 type,
-                chartPackets,
+                chartPackets.map { it.copy() },
                 xAxisName = "Voice Actor",
                 polar = false,
                 passedCategories = chartPackets[0].names as List<String>,
                 scrollPos = 0.0f
             )
-            adapter.add(ChartItem("Voice Actor", voiceActorsChart, activity))
+            emit("Voice Actor", StatSection.PEOPLE, StatKind.BARS, chartPackets, voiceActorsChart)
         }
     }
 
@@ -745,14 +892,14 @@ class StatsFragment :
                 AAChartType.Spline,
                 statType,
                 type,
-                chartPackets,
+                chartPackets.map { it.copy() },
                 xAxisName = "Studio",
                 polar = true,
                 passedCategories = chartPackets[0].names as List<String>,
                 scrollPos = null,
                 normalize = true
             )
-            adapter.add(ChartItem("Studio", studioChart, activity))
+            emit("Studio", StatSection.PEOPLE, StatKind.BARS, chartPackets, studioChart)
         }
     }
 
@@ -803,13 +950,13 @@ class StatsFragment :
                 AAChartType.Line,
                 statType,
                 type,
-                chartPackets,
+                chartPackets.map { it.copy() },
                 xAxisName = "Staff",
                 polar = false,
                 passedCategories = chartPackets[0].names as List<String>,
                 scrollPos = 0.0f
             )
-            adapter.add(ChartItem("Staff", staffChart, activity))
+            emit("Staff", StatSection.PEOPLE, StatKind.BARS, chartPackets, staffChart)
         }
     }
 
