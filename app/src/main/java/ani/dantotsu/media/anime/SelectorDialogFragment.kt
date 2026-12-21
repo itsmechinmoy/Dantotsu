@@ -1121,10 +1121,17 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         private fun onDownloadClick(position: Int) {
             run {
                 val currentEp = selectVideoForEpisode(position)
-                if (PrefManager.getVal<Int>(PrefName.DownloadManager) != 0 && onEpisodeDownloadHandler != null && currentEp != null) {
-                    // Same prompt as the built-in downloader, so 1DM also gets the subtitles
-                    // and every episode picked in the download menu.
-                    promptSubtitlesAndAudioTracks()
+                val manager = PrefManager.getVal<Int>(PrefName.DownloadManager)
+                if (manager != 0 && onEpisodeDownloadHandler != null && currentEp != null) {
+                    // Through the handler so every episode picked in the download menu is sent.
+                    // Only 1DM takes subtitles and audio, so ADM skips the prompt.
+                    if (manager == 2) {
+                        onEpisodeDownloadHandler.onFinishingUserSelection(
+                            extractor.server.name, mutableListOf(), mutableListOf()
+                        )
+                    } else {
+                        promptSubtitlesAndAudioTracks()
+                    }
                 } else if (PrefManager.getVal<Int>(PrefName.DownloadManager) != 0) {
                     val act = activity ?: currActivity()
                     if (act != null && currentEp != null && media != null) {
