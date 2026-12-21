@@ -471,11 +471,15 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         if (PrefManager.getVal<Int>(PrefName.DownloadManager) != 0) {
             val act = activity ?: currActivity()
             if (act != null) {
+                val subtitles = selectedSubtitlesFor(extractor, currentEp, selectedSubtitles)
+                val audioTracks = extractor.audioTracks.filter { it.lang in selectedAudioTracks }
                 withContext(Dispatchers.Main) {
                     download(
                         act,
                         currentEp,
-                        media!!.userPreferredName
+                        media!!.userPreferredName,
+                        subtitles,
+                        audioTracks
                     )
                 }
             }
@@ -578,21 +582,26 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         extractor: VideoExtractor,
         currentEp: Episode,
         selectedSubtitles: List<String>
-    ): MutableList<Pair<String, String>> {
-        val subtitlesToDownload: MutableList<Pair<String, String>> = mutableListOf()
+    ): MutableList<Pair<String, String>> =
+        selectedSubtitlesFor(extractor, currentEp, selectedSubtitles)
+            .mapTo(mutableListOf()) { Pair(it.file.url, it.language) }
+
+    /** The subtitles picked in the prompt, with relative links resolved against the episode. */
+    private fun selectedSubtitlesFor(
+        extractor: VideoExtractor,
+        currentEp: Episode,
+        selectedSubtitles: List<String>
+    ): List<Subtitle> {
         val embedUrl = extractor.server.embed.url
         val selectedVideoUrl = if (extractor.videos.isNotEmpty()) {
             if (currentEp.selectedVideo in extractor.videos.indices) extractor.videos[currentEp.selectedVideo].file.url else extractor.videos[0].file.url
         } else ""
-        extractor.subtitles.forEach {
-            if (it.language in selectedSubtitles) {
-                val resolvedUrl = ani.dantotsu.media.anime.player.PlayerSubtitleManager.resolveSubtitleUrl(
-                    it.file.url, embedUrl, selectedVideoUrl
-                )
-                subtitlesToDownload.add(Pair(resolvedUrl, it.language))
-            }
+        return extractor.subtitles.filter { it.language in selectedSubtitles }.map {
+            val resolvedUrl = ani.dantotsu.media.anime.player.PlayerSubtitleManager.resolveSubtitleUrl(
+                it.file.url, embedUrl, selectedVideoUrl
+            )
+            it.copy(file = it.file.copy(url = resolvedUrl))
         }
-        return subtitlesToDownload
     }
 
     private fun collectAudioTracksToDownload(
@@ -1112,7 +1121,11 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         private fun onDownloadClick(position: Int) {
             run {
                 val currentEp = selectVideoForEpisode(position)
-                if (PrefManager.getVal<Int>(PrefName.DownloadManager) != 0) {
+                if (PrefManager.getVal<Int>(PrefName.DownloadManager) != 0 && onEpisodeDownloadHandler != null && currentEp != null) {
+                    // Same prompt as the built-in downloader, so 1DM also gets the subtitles
+                    // and every episode picked in the download menu.
+                    promptSubtitlesAndAudioTracks()
+                } else if (PrefManager.getVal<Int>(PrefName.DownloadManager) != 0) {
                     val act = activity ?: currActivity()
                     if (act != null && currentEp != null && media != null) {
                         download(
