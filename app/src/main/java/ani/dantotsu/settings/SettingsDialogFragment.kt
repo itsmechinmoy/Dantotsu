@@ -260,25 +260,21 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
     }
 
     /**
-     * The new sheet: the same header actions, the two modes and the places as small tiles in
-     * labelled groups. Same actions as the classic rows below, which "Classic layout" brings back.
+     * The new sheet: the same header actions, the two modes side by side, then the places as one
+     * list of full-width rows. Same actions as the classic rows below, which "Classic layout" brings back.
      */
     @Composable
     private fun CompactBody(
         service: MediaServiceType, isAnilist: Boolean, loggedIn: Boolean, unread: Int,
-        serviceName: String, serviceIcon: Int, containers: Boolean,
+        serviceName: String, serviceIcon: Int, @Suppress("UNUSED_PARAMETER") containers: Boolean,
         incognito: Boolean, offline: Boolean, onIncognito: () -> Unit, onOffline: () -> Unit,
     ) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
             CompactHeader(service, loggedIn, unread, serviceName, serviceIcon)
-            GroupLabel(stringResource(R.string.sheet_modes))
-            TileGroup(containers) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SheetTile(R.drawable.ic_incognito_24, stringResource(R.string.incognito_mode), Modifier.weight(1f), toggle = incognito, onClick = onIncognito)
-                    SheetTile(R.drawable.ic_download_24, stringResource(R.string.offline_mode), Modifier.weight(1f), toggle = offline, onClick = onOffline)
-                }
+            Row(Modifier.padding(top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SheetTile(R.drawable.ic_incognito_24, stringResource(R.string.incognito_mode), Modifier.weight(1f), toggle = incognito, onClick = onIncognito)
+                SheetTile(R.drawable.ic_download_24, stringResource(R.string.offline_mode), Modifier.weight(1f), toggle = offline, onClick = onOffline)
             }
-            GroupLabel(stringResource(R.string.sheet_go_to))
             val places = buildList<Triple<Int, Int, () -> Unit>> {
                 if (isAnilist) add(Triple(R.drawable.inbox_empty, R.string.activities) {
                     if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
@@ -290,20 +286,18 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                 add(Triple(R.drawable.ic_extension, R.string.extension_settings) { startActivity(Intent(activity, ExtensionsActivity::class.java)); dismiss() })
                 add(Triple(R.drawable.ic_download_24, R.string.download_queue) { startActivity(Intent(activity, DownloadQueueActivity::class.java)); dismiss() })
                 add(Triple(R.drawable.ic_round_groups_24, R.string.watch_rooms) { startActivity(Intent(activity, ani.dantotsu.together.WatchRoomActivity::class.java)); dismiss() })
+                add(Triple(R.drawable.ic_round_settings_24, R.string.settings) { startActivity(Intent(activity, SettingsActivity::class.java)); dismiss() })
             }
-            TileGroup(containers) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    places.chunked(2).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            // an odd last tile fills its row
-                            row.forEach { (icon, text, click) -> SheetTile(icon, stringResource(text), Modifier.weight(1f), onClick = click) }
-                        }
-                    }
-                }
-            }
-            TileGroup(containers, Modifier.padding(top = 2.dp)) {
-                SheetTile(R.drawable.ic_round_settings_24, stringResource(R.string.settings), Modifier.fillMaxWidth(), chevron = true) {
-                    startActivity(Intent(activity, SettingsActivity::class.java)); dismiss()
+            // one list: rounded outer corners, small inner ones, a 2dp gap between rows
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                places.forEachIndexed { i, (icon, text, click) ->
+                    val top = if (i == 0) 12.dp else 4.dp
+                    val bottom = if (i == places.lastIndex) 12.dp else 4.dp
+                    SheetTile(
+                        icon, stringResource(text), Modifier.fillMaxWidth(), height = 44.dp,
+                        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                        onClick = click,
+                    )
                 }
             }
         }
@@ -312,7 +306,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
     @Composable
     private fun CompactHeader(service: MediaServiceType, loggedIn: Boolean, unread: Int, serviceName: String, serviceIcon: Int) {
         val bold = { size: Int -> TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = size.sp) }
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
@@ -368,36 +362,17 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
         }
     }
 
+    /** A small tile (38dp by default): icon and label, with a small on/off pill for the modes or an arrow. */
     @Composable
-    private fun GroupLabel(text: String) {
-        Text(
-            text.uppercase(), color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 9.sp, letterSpacing = 0.8.sp),
-            modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 3.dp),
-        )
-    }
-
-    /** One group: a small box around its tiles, or just the tiles without containers. */
-    @Composable
-    private fun TileGroup(containers: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-        val shape = RoundedCornerShape(12.dp)
-        Box(
-            modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
-                .then(
-                    if (containers) Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).padding(4.dp)
-                    else Modifier
-                )
-        ) { content() }
-    }
-
-    /** A 38dp tile: icon and label, with a small on/off pill for the modes or an arrow. */
-    @Composable
-    private fun SheetTile(icon: Int, text: String, modifier: Modifier, toggle: Boolean? = null, chevron: Boolean = false, onClick: () -> Unit) {
+    private fun SheetTile(
+        icon: Int, text: String, modifier: Modifier, toggle: Boolean? = null, chevron: Boolean = false,
+        height: androidx.compose.ui.unit.Dp = 38.dp, shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(9.dp),
+        onClick: () -> Unit,
+    ) {
         val on = toggle == true
         val primary = MaterialTheme.colorScheme.primary
         Row(
-            modifier.height(38.dp).clip(RoundedCornerShape(9.dp))
+            modifier.height(height).clip(shape)
                 .background(if (on) primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh)
                 .clickable(onClick = onClick).padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
