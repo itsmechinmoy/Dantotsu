@@ -1540,7 +1540,7 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="show_unread_count">Show Unread/Unwatched Count</string>
     <string name="show_unread_count_desc">Display unread chapters and unwatched episodes count badge on continue reading/watching cards</string>
     <string name="classic_layout">Classic Profile, Stats and Info Layout</string>
-    <string name="classic_layout_desc">Use the old layout for the profile stats, the statistics charts and the media Info tab</string>
+    <string name="classic_layout_desc">Use the old layout for the profile stats, the statistics charts, the media Info tab and the account sheet</string>
     <string name="layout_containers">Containers</string>
     <string name="layout_containers_desc">Group the profile stats, statistics charts and media Info facts in small cards</string>
     <string name="names">Names</string>
@@ -1549,6 +1549,8 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="stats_years">Years</string>
     <string name="stats_people">People</string>
     <string name="stats_entries">Entries</string>
+    <string name="sheet_modes">Modes</string>
+    <string name="sheet_go_to">Go to</string>
     <string name="info_sections">Info tab sections</string>
     <string name="info_sections_desc">Reorder or hide the sections of the media Info tab</string>
     <string name="edit_sections">Edit sections</string>
