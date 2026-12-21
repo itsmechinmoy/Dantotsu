@@ -36,6 +36,13 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.platform.findViewTreeCompositionContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.findViewTreeViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.findViewTreeSavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -142,6 +149,10 @@ fun Context.offlineCell(convertView: View?, parent: ViewGroup?, large: Boolean, 
     // GridView measures a cell before attaching it (to size its rows). A detached ComposeView has no
     // window recomposer and threw, crashing the offline page; it composes under the page instead.
     parent?.findViewTreeCompositionContext()?.let { view.setParentCompositionContext(it) }
+    // Compose also asks the detached cell for its lifecycle owner; it takes the page's.
+    (parent?.findViewTreeLifecycleOwner() ?: this as? LifecycleOwner)?.let { view.setViewTreeLifecycleOwner(it) }
+    parent?.findViewTreeSavedStateRegistryOwner()?.let { view.setViewTreeSavedStateRegistryOwner(it) }
+    parent?.findViewTreeViewModelStoreOwner()?.let { view.setViewTreeViewModelStoreOwner(it) }
     view.setContent { DantotsuTheme { if (large) OfflineLargeCard(data) else OfflineCompactCard(data) } }
     return view
 }
