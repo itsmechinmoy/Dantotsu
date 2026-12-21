@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -64,8 +67,9 @@ fun StatTileGrid(
 ) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (containers) gap else 8.dp)) {
         tiles.chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                row.forEach { StatTileCell(it, containers, Modifier.weight(1f)) }
+            // every tile of a row as tall as the tallest one
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                row.forEach { StatTileCell(it, containers, Modifier.weight(1f).fillMaxHeight()) }
                 repeat(columns - row.size) { Box(Modifier.weight(1f)) }
             }
         }
@@ -83,15 +87,18 @@ private fun StatTileCell(tile: StatTile, containers: Boolean, modifier: Modifier
         modifier.clip(shape)
             .then(if (containers) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier)
             .then(click)
-            .padding(horizontal = if (containers) 10.dp else 2.dp, vertical = if (containers) 6.dp else 2.dp),
+            .padding(horizontal = if (containers) 9.dp else 2.dp, vertical = if (containers) 5.dp else 2.dp),
     ) {
-        tile.content?.invoke() ?: Text(
-            tile.value, maxLines = 2, overflow = TextOverflow.Ellipsis, style = TileValue,
-            color = if (tile.accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        // one line, shrinking long values (dates, studio names) instead of wrapping the tile taller
+        tile.content?.invoke() ?: androidx.compose.foundation.text.BasicText(
+            tile.value, maxLines = if (tile.value.contains('\n')) 3 else 1, overflow = TextOverflow.Ellipsis,
+            style = TileValue.copy(color = if (tile.accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface),
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),
         )
-        Text(
-            tile.label, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1,
-            overflow = TextOverflow.Ellipsis, style = TileLabel,
+        androidx.compose.foundation.text.BasicText(
+            tile.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            style = TileLabel.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+            autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 10.sp, stepSize = 0.5.sp),
         )
     }
 }
