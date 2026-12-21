@@ -228,7 +228,7 @@ class Stories @JvmOverloads constructor(
     @Composable
     override fun Content() {
         DantotsuTheme {
-            @Suppress("UNUSED_VARIABLE") val version = interactionVersion
+            val version = interactionVersion
             val story = activityList.getOrNull(storyIndex - 1) ?: return@DantotsuTheme
             val isList = story.typename == "ListActivity"
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -250,7 +250,7 @@ class Stories @JvmOverloads constructor(
                         color = colorResource(R.color.bg_opp), fontSize = 16.sp, maxLines = 3, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                     )
-                    StoryActions(story)
+                    StoryActions(story, version)
                 }
             }
         }
@@ -385,7 +385,9 @@ class Stories @JvmOverloads constructor(
     }
 
     @Composable
-    private fun StoryActions(story: Activity) {
+    @Suppress("UNUSED_PARAMETER")
+    private fun StoryActions(story: Activity, version: Int) {
+        // [version] changes with the like and reply counts: [story] is the same object, so without it this is skipped
         val userList = remember(story.id) {
             arrayListOf<User>().also { list ->
                 story.likes?.forEach { i ->
@@ -414,6 +416,12 @@ class Stories @JvmOverloads constructor(
         val host = context as? FragmentActivity ?: return
         pause()
         RepliesBottomDialog.newInstance(story.id).apply {
+            onRepliesLoaded = { count ->
+                if (story.replyCount != count) {
+                    story.replyCount = count
+                    interactionVersion++
+                }
+            }
             onDialogClosed = {
                 host.window?.decorView?.post {
                     if (!host.isFinishing && !host.isDestroyed && host.hasWindowFocus()) resume()

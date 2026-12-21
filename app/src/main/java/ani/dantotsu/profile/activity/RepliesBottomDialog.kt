@@ -37,6 +37,9 @@ class RepliesBottomDialog : ComposeBottomSheetFragment() {
     private var subscribed by mutableStateOf(false)
     var onDialogClosed: (() -> Unit)? = null
 
+    /** Called with the reply count each time the replies load, so the opener can show it. */
+    var onRepliesLoaded: ((Int) -> Unit)? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         activityId = requireArguments().getInt("activityId")
@@ -96,6 +99,7 @@ class RepliesBottomDialog : ComposeBottomSheetFragment() {
             if (response != null) {
                 replies.clear()
                 replies.addAll(response.data.page.activityReplies)
+                onRepliesLoaded?.invoke(replies.size)
                 adapter.update(
                     replies.map {
                         ActivityReplyItem(it, activityId, requireActivity(), adapter) { i, _ -> onClick(i) }

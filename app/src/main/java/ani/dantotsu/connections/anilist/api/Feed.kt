@@ -38,7 +38,7 @@ data class Activity(
     @SerialName("type")
     val type: String,
     @SerialName("replyCount")
-    val replyCount: Int = 0,
+    var replyCount: Int = 0,
     @SerialName("status")
     val status: String?,
     @SerialName("progress")
