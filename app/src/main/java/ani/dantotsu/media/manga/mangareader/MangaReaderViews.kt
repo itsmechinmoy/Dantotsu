@@ -331,7 +331,10 @@ private fun Modifier.upright(inset: androidx.compose.ui.unit.Dp): Modifier = thi
 
 @Composable
 private fun MangaBottomBar(v: MangaReaderViews) {
-    Box(Modifier.fillMaxWidth().margins(bottom = (-48).dp)) {
+    // The XML bar had marginBottom -48dp, but LinearLayout leaves negative margins out of its
+    // total, so that -48dp only cancelled the middle panel's -24dp/-24dp and the bar sat on the
+    // screen's bottom edge. Compose's Column counts it, which pushed the bar 48dp off screen.
+    Box(Modifier.fillMaxWidth()) {
         ReaderGradient(top = false, modifier = Modifier.matchParentSize())
         ReaderGradient(top = false, modifier = Modifier.matchParentSize())
         Row(

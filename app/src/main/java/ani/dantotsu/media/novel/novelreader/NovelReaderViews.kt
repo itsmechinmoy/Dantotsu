@@ -244,7 +244,10 @@ private fun NovelTtsCard(v: NovelReaderViews, modifier: Modifier) {
 @Composable
 private fun NovelBottomBar(v: NovelReaderViews) {
     if (!v.novelReaderBottomCont.shown) return
-    Box(Modifier.fillMaxWidth().margins(bottom = (-48).dp).handleLayer(v.novelReaderBottomCont)) {
+    // The XML bar had marginBottom -48dp, but LinearLayout leaves negative margins out of its
+    // total, so that -48dp only cancelled the middle panel's -24dp/-24dp and the bar sat on the
+    // screen's bottom edge. Compose's Column counts it, which pushed the bar 48dp off screen.
+    Box(Modifier.fillMaxWidth().handleLayer(v.novelReaderBottomCont)) {
         ReaderGradient(top = false, modifier = Modifier.matchParentSize())
         ReaderGradient(top = false, modifier = Modifier.matchParentSize())
         Row(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = 8.dp).padding(8.dp).height(IntrinsicSize.Min)) {
