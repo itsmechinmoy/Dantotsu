@@ -13,7 +13,6 @@ import idm.internet.download.manager.sdk.OneDmResult
 
 /**
  * Sends downloads to 1DM / 1DM+ through 1DM's SDK (https://www.apps2sd.info/idm/sdk_help.html).
- * The F-Droid build has no SDK, so its copy of this object always reports 1DM as unavailable.
  */
 object OneDmSdk {
     /** Header names 1DM refuses in a request. */
