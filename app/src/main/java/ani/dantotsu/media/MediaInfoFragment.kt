@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -498,7 +499,7 @@ class MediaInfoFragment : Fragment() {
                         SectionsBelow(m)
                     } else {
                         CompactMainInfo(m, look.containers)
-                        CompactSectionsBelow(m)
+                        CompactSectionsBelow(m, look.containers)
                     }
                 }
             }
@@ -751,8 +752,11 @@ class MediaInfoFragment : Fragment() {
                 ani.dantotsu.ui.components.StatTileGrid(people, containers, Modifier.padding(top = 6.dp), columns = 2)
             }
         }
-        CompactDescription(m, containers)
-        CompactNames(m, containers)
+    }
+
+    /** Next chapter prediction and anime adaptation, as they load. */
+    @Composable
+    private fun UpcomingTiles() {
         val late = listOfNotNull(
             prediction.value?.let { ani.dantotsu.ui.components.StatTile(stringResource(R.string.next_chapter_prediction), it) },
             adaptation.value?.let { ani.dantotsu.ui.components.StatTile(stringResource(R.string.anime_adaptation), it) },
@@ -799,8 +803,8 @@ class MediaInfoFragment : Fragment() {
         m.anime?.let { tile(stringResource(R.string.ep_duration), formatEpisodeDuration(it.episodeDuration)) }
         tile(stringResource(R.string.source), m.source)
         m.anime?.let { tile(stringResource(R.string.season), "${it.season ?: "??"} ${it.seasonYear ?: "??"}") }
-        tile(stringResource(R.string.start_date), m.startDate?.toString() ?: "??")
-        tile(stringResource(R.string.end_date), m.endDate?.toString() ?: "??")
+        tile(stringResource(R.string.start_date), m.startDate?.toShortString() ?: "??")
+        tile(stringResource(R.string.end_date), m.endDate?.toShortString() ?: "??")
         m.popularity?.let { tile(stringResource(R.string.popularity), it.toString()) }
         m.favourites?.let { tile(stringResource(R.string.favourites), it.toString()) }
     }
@@ -893,29 +897,63 @@ class MediaInfoFragment : Fragment() {
 
     /** The sections under the top, most needed first. Each hides exactly when it hid before. */
     @Composable
-    private fun CompactSectionsBelow(m: Media) {
+    private fun CompactSectionsBelow(m: Media, containers: Boolean) {
         val offline = offlineMode
         val context = LocalContext.current
-        Spacer(Modifier.height(8.dp))
-        GenresSection(m)
-        if (m.tags.isNotEmpty() && !offline) TagsSection(m, context)
-        if (!offline) PrequelSequel(m)
-        if (!offline) PeopleAndRelations(m)
-        if (!offline) UsersSection(m)
-        MediaAndThemes(m)
-        if (!offline) Recommended(m)
-        if (!offline) WatchOrderAndNews(m)
-        ReviewsSection(m)
-        RankingAndLinks(m)
-        if (!offline) StacksSection(m)
+        val sections = remember(mediaRevision.intValue) { InfoSectionPrefs.shown() }
+        sections.forEach { section ->
+            when (section) {
+                InfoSection.SYNOPSIS -> CompactDescription(m, containers)
+                InfoSection.NAMES -> CompactNames(m, containers)
+                InfoSection.UPCOMING -> UpcomingTiles()
+                InfoSection.GENRES -> { Spacer(Modifier.height(8.dp)); GenresSection(m) }
+                InfoSection.TAGS -> if (m.tags.isNotEmpty() && !offline) TagsSection(m, context)
+                InfoSection.PREQUEL_SEQUEL -> if (!offline) PrequelSequel(m)
+                InfoSection.RELATIONS -> if (!offline) RelationsSection(m)
+                InfoSection.CHARACTERS -> if (!offline) CharactersSection(m)
+                InfoSection.STAFF -> if (!offline) StaffSection(m)
+                InfoSection.FOLLOWING -> if (!offline) UsersSection(m)
+                InfoSection.TRAILER -> TrailerOnly(m)
+                InfoSection.THEMES -> ThemesOnly(m)
+                InfoSection.RECOMMENDED -> if (!offline) Recommended(m)
+                InfoSection.WATCH_ORDER_NEWS -> if (!offline) WatchOrderAndNews(m)
+                InfoSection.REVIEWS -> ReviewsSection(m)
+                InfoSection.RANKINGS -> RankingsSection(m)
+                InfoSection.EXTERNAL_LINKS -> LinksSection(m)
+                InfoSection.PRODUCERS -> ProducersSection(m)
+                InfoSection.STACKS -> if (!offline) StacksSection(m)
+            }
+        }
+        // the same list as in UI settings, from where users look at the sections
+        Text(
+            stringResource(R.string.edit_sections), color = MaterialTheme.colorScheme.primary,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp),
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp).wrapContentWidth(Alignment.CenterHorizontally)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable {
+                    (activity as? androidx.appcompat.app.AppCompatActivity)?.let { act ->
+                        ani.dantotsu.settings.UserInterfaceScreen.showInfoSectionsDialog(act) { mediaRevision.intValue++ }
+                    }
+                }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
     }
 
     @Composable
     private fun MediaAndThemes(m: Media) {
-        val offline = offlineMode
+        TrailerOnly(m)
+        ThemesOnly(m)
+    }
+
+    @Composable
+    private fun TrailerOnly(m: Media) {
         val trailer = m.trailer
-        if (trailer != null && !offline) TrailerSection(trailer, remember { MediaWebChromeClient() })
-        if (m.anime != null && !offline) ThemesSection(m, nowPlaying.value, remember(m.id) { themeActions(m) })
+        if (trailer != null && !offlineMode) TrailerSection(trailer, remember { MediaWebChromeClient() })
+    }
+
+    @Composable
+    private fun ThemesOnly(m: Media) {
+        if (m.anime != null && !offlineMode) ThemesSection(m, nowPlaying.value, remember(m.id) { themeActions(m) })
     }
 
     @Composable
@@ -939,6 +977,13 @@ class MediaInfoFragment : Fragment() {
 
     @Composable
     private fun RankingAndLinks(m: Media) {
+        RankingsSection(m)
+        LinksSection(m)
+        ProducersSection(m)
+    }
+
+    @Composable
+    private fun RankingsSection(m: Media) {
         val offline = offlineMode
         val rankings = m.rankings
         if (!rankings.isNullOrEmpty() && !offline) {
@@ -953,6 +998,11 @@ class MediaInfoFragment : Fragment() {
                 InfoChip("#${rank.rank} " + if (period.isNotEmpty()) "$formatted $period" else formatted)
             })
         }
+    }
+
+    @Composable
+    private fun LinksSection(m: Media) {
+        val offline = offlineMode
         val links = m.externalLinks
         if (!links.isNullOrEmpty() && !offline) {
             ChipSection(stringResource(R.string.external_links), links.mapNotNull { link ->
@@ -960,6 +1010,10 @@ class MediaInfoFragment : Fragment() {
                 InfoChip(link.site, onClick = { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }, onLongClick = { copyToClipboard(url) })
             })
         }
+    }
+
+    @Composable
+    private fun ProducersSection(m: Media) {
         val producers = m.anime?.producers?.filter { it.id != "null" }
         if (!producers.isNullOrEmpty()) {
             ChipSection(stringResource(R.string.producers), producers.map { p ->
@@ -1024,8 +1078,23 @@ class MediaInfoFragment : Fragment() {
 
     @Composable
     private fun PeopleAndRelations(m: Media) {
+        RelationsSection(m)
+        CharactersSection(m)
+        StaffSection(m)
+    }
+
+    @Composable
+    private fun RelationsSection(m: Media) {
         if (!m.relations.isNullOrEmpty()) TitledRecycler(stringResource(R.string.relations), m.relations) { MediaAdaptor(0, m.relations!!, requireActivity()) }
+    }
+
+    @Composable
+    private fun CharactersSection(m: Media) {
         if (!m.characters.isNullOrEmpty()) TitledRecycler(stringResource(R.string.characters), m.characters) { CharacterAdapter(m.characters!!) }
+    }
+
+    @Composable
+    private fun StaffSection(m: Media) {
         if (!m.staff.isNullOrEmpty()) TitledRecycler(stringResource(R.string.staff), m.staff) {
             // Comick and MangaBaka staff have no AniList page to open.
             AuthorAdapter(m.staff!!, clickEnabled = m.origin == null || m.origin == "mal")

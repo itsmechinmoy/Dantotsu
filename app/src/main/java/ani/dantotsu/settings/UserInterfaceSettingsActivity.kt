@@ -103,6 +103,17 @@ private fun InterfaceSettingsPage(activity: AppCompatActivity) {
                 modifier = Modifier.weight(1f).padding(start = 16.dp),
             )
         }
+        Row(
+            Modifier.fillMaxWidth().height(64.dp).clickable { UserInterfaceScreen.showInfoSectionsDialog(activity) }.padding(horizontal = 32.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_round_sort_24), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(24.dp))
+            Text(
+                stringResource(R.string.info_sections), color = MaterialTheme.colorScheme.onBackground,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                modifier = Modifier.weight(1f).padding(start = 16.dp),
+            )
+        }
         ListDivider(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp))
         Toggle(PrefName.SmallView, R.string.small_view, R.drawable.ic_round_art_track_24, restart)
         Toggle(PrefName.CarouselClearLogo, R.string.carousel_clearlogo, R.drawable.ic_round_auto_awesome_24, restart)
@@ -242,6 +253,8 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
             switchRow(PrefName.ShowUnreadCount, R.string.show_unread_count, null, R.drawable.format_list_numbered_24),
             switchRow(PrefName.ClassicLayout, R.string.classic_layout, R.string.classic_layout_desc, R.drawable.ic_round_view_list_24),
             switchRow(PrefName.LayoutContainers, R.string.layout_containers, R.string.layout_containers_desc, R.drawable.ic_round_art_track_24),
+            actionRow("ui_info_sections", R.string.info_sections, R.string.info_sections_desc, R.drawable.ic_round_sort_24,
+                onClick = { host, _ -> showInfoSectionsDialog(host.activity) }),
         )),
         Section(R.string.animations, listOf(
             switchRow(PrefName.BannerAnimations, R.string.banner_animations, null,
@@ -300,6 +313,37 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
                 HomeLayoutPrefs.save(service, currentVisibility, displayList.drop(if (hasFixed) 1 else 0))
                 // Another service's layout applies when it is next switched to.
                 if (service == ani.dantotsu.connections.MediaServiceType.current()) activity.restartApp()
+            }
+            setNegButton(R.string.cancel, null)
+            show()
+        }
+    }
+
+    /** Order and show/hide of the new Info tab's sections, with the same drag list as the home layout. */
+    fun showInfoSectionsDialog(activity: AppCompatActivity, onSaved: () -> Unit = {}) {
+        val saved = ani.dantotsu.media.InfoSectionPrefs.load()
+        val all = ani.dantotsu.media.InfoSection.entries
+        val titles = all.map { activity.getString(it.title) }.toTypedArray()
+        val order = saved.map { it.first.ordinal }.toMutableList()
+        val shown = all.map { s -> saved.first { it.first == s }.second }.toMutableList()
+        val recyclerView = RecyclerView(activity).apply {
+            layoutManager = LinearLayoutManager(activity)
+            setPadding(0, 32, 0, 0)
+            clipToPadding = false
+        }
+        val adapter = HomeLayoutAdapter(order, titles, shown, false)
+        recyclerView.adapter = adapter
+        ItemTouchHelper(HomeLayoutDragCallback(order, adapter, false)).attachToRecyclerView(recyclerView)
+        activity.customAlertDialog().apply {
+            setTitle(R.string.info_sections)
+            setCustomView(recyclerView)
+            setPosButton(R.string.ok) {
+                ani.dantotsu.media.InfoSectionPrefs.save(order.map { all[it] }) { shown[it.ordinal] }
+                onSaved()
+            }
+            setNeutralButton(R.string.reset) {
+                ani.dantotsu.media.InfoSectionPrefs.reset()
+                onSaved()
             }
             setNegButton(R.string.cancel, null)
             show()

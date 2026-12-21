@@ -1549,6 +1549,13 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="stats_years">Years</string>
     <string name="stats_people">People</string>
     <string name="stats_entries">Entries</string>
+    <string name="info_sections">Info tab sections</string>
+    <string name="info_sections_desc">Reorder or hide the sections of the media Info tab</string>
+    <string name="edit_sections">Edit sections</string>
+    <string name="info_upcoming">Next chapter &amp; adaptation</string>
+    <string name="prequel_sequel">Prequel &amp; Sequel</string>
+    <string name="watch_order_news">Watch Order &amp; News</string>
+    <string name="rankings">Rankings</string>
     <string name="stats_show_more">Show more</string>
     <string name="stats_show_less">Show less</string>
     <string name="use_offline_cache">Use Offline Cache</string>
