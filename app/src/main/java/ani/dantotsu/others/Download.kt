@@ -14,12 +14,17 @@ import ani.dantotsu.currContext
 import ani.dantotsu.defaultHeaders
 import ani.dantotsu.media.anime.Episode
 import ani.dantotsu.parsers.Book
+import ani.dantotsu.parsers.Subtitle
+import ani.dantotsu.parsers.SubtitleType
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.toast
+import eu.kanade.tachiyomi.animesource.model.Track
 import java.io.File
 
 object Download {
+    private val INVALID_CHARS = "[\\\\/:*?\"<>|]".toRegex()
+
     @Suppress("DEPRECATION")
     private fun isPackageInstalled(packageName: String, packageManager: PackageManager): Boolean {
         return try {
@@ -36,38 +41,64 @@ object Download {
         return direct
     }
 
-    fun download(context: Context, episode: Episode, animeTitle: String) {
+    /**
+     * Sends [episode]'s selected video to the external downloader. 1DM's SDK also gets the
+     * chosen [subtitles], saved next to the video under a matching name, and the first of
+     * [audioTracks] as a separate audio link for 1DM to merge.
+     */
+    fun download(
+        context: Context,
+        episode: Episode,
+        animeTitle: String,
+        subtitles: List<Subtitle> = emptyList(),
+        audioTracks: List<Track> = emptyList(),
+    ) {
         toast(context.getString(R.string.downloading))
         val extractor =
             episode.extractors?.find { it.server.name == episode.selectedExtractor } ?: return
         val video =
             if (extractor.videos.size > episode.selectedVideo) extractor.videos[episode.selectedVideo] else return
-        val regex = "[\\\\/:*?\"<>|]".toRegex()
-        val aTitle = animeTitle.replace(regex, "")
+        val aTitle = animeTitle.replace(INVALID_CHARS, "")
         val title =
             "Episode ${episode.number}${if (episode.title != null) " - ${episode.title}" else ""}".replace(
-                regex,
+                INVALID_CHARS,
                 ""
             )
 
-        val notif = "$title : $aTitle"
         val folder = "/Anime/${aTitle}/"
-        val fileName = "$title${if (video.size != null) "(${video.size}p)" else ""}.mp4"
-        val file = video.file
-        download(context, file, fileName, folder, notif)
+        val baseName = "$title${if (video.size != null) "(${video.size}p)" else ""}"
+        val extras = subtitleItems(baseName, subtitles)
+        download(context, video.file, "$baseName.mp4", folder, extras, audioTracks.firstOrNull()?.url)
+    }
+
+    /** One item per subtitle, named `<video name>.<language>.<ext>` so players pick it up. */
+    private fun subtitleItems(baseName: String, subtitles: List<Subtitle>): List<ExternalDownloadItem> {
+        val used = mutableSetOf<String>()
+        return subtitles.filter { it.file.url.startsWith("http") }.map { sub ->
+            val lang = sub.language.replace(INVALID_CHARS, "").trim().ifEmpty { "sub" }
+            val ext = when (sub.type) {
+                SubtitleType.VTT -> "vtt"
+                SubtitleType.ASS -> "ass"
+                SubtitleType.SRT -> "srt"
+                SubtitleType.UNKNOWN -> sub.file.url.substringBefore('?').substringAfterLast('.', "")
+                    .lowercase().takeIf { it in setOf("vtt", "srt", "ass", "ssa") } ?: "srt"
+            }
+            var name = "$baseName.$lang.$ext"
+            var n = 2
+            while (!used.add(name)) name = "$baseName.$lang ${n++}.$ext"
+            ExternalDownloadItem(sub.file, name)
+        }
     }
 
     fun download(context: Context, book: Book, pos: Int, novelTitle: String) {
         toast(currContext()?.getString(R.string.downloading))
-        val regex = "[\\\\/:*?\"<>|]".toRegex()
-        val nTitle = novelTitle.replace(regex, "")
-        val title = book.name.replace(regex, "")
+        val nTitle = novelTitle.replace(INVALID_CHARS, "")
+        val title = book.name.replace(INVALID_CHARS, "")
 
-        val notif = "$title : $nTitle"
         val folder = "/Novel/${nTitle}/"
         val fileName = "$title.epub"
         val file = book.links[pos]
-        download(context, file, fileName, folder, notif)
+        download(context, file, fileName, folder)
     }
 
     fun download(
@@ -75,7 +106,8 @@ object Download {
         file: FileUrl,
         fileName: String,
         folder: String,
-        notif: String? = null
+        extras: List<ExternalDownloadItem> = emptyList(),
+        audioUrl: String? = null,
     ) {
         if (PrefManager.getVal<Boolean>(PrefName.DownloadWifiOnly) && !ani.dantotsu.isWifiConnected(context)) {
             toast(context.getString(R.string.download_wifi_only_warning))
@@ -85,13 +117,31 @@ object Download {
             toast(context.getString(R.string.invalid_url))
         else
             when (PrefManager.getVal(PrefName.DownloadManager) as Int) {
-                1 -> oneDM(context, file, notif ?: fileName)
                 2 -> adm(context, file, fileName, folder)
-                else -> oneDM(context, file, notif ?: fileName)
+                else -> oneDM(context, file, fileName, folder, extras, audioUrl)
             }
     }
 
-    private fun oneDM(context: Context, file: FileUrl, notif: String) {
+    private fun oneDM(
+        context: Context,
+        file: FileUrl,
+        fileName: String,
+        folder: String,
+        extras: List<ExternalDownloadItem>,
+        audioUrl: String?,
+    ) {
+        val video = ExternalDownloadItem(file.withDefaultHeaders(), fileName, audioUrl)
+        val subfolder = "Dantotsu/" + folder.trim('/')
+        val wifiOnly = PrefManager.getVal<Boolean>(PrefName.DownloadWifiOnly)
+        OneDmSdk.add(context, subfolder, listOf(video) + extras.map { it.copy(file = it.file.withDefaultHeaders()) }, wifiOnly) {
+            oneDMIntent(context, file, fileName)
+        }
+    }
+
+    private fun FileUrl.withDefaultHeaders() = FileUrl(url, defaultHeaders + headers)
+
+    /** The pre-SDK way in: older 1DM builds and ADM Lite. Sends only the link and its headers. */
+    private fun oneDMIntent(context: Context, file: FileUrl, fileName: String) {
         val appName =
             if (isPackageInstalled("idm.internet.download.manager.plus", context.packageManager)) {
                 "idm.internet.download.manager.plus"
@@ -119,7 +169,7 @@ object Download {
                 component = ComponentName(appName, "idm.internet.download.manager.Downloader")
                 data = Uri.parse(file.url)
                 putExtra("extra_headers", bundle)
-                putExtra("extra_filename", notif)
+                putExtra("extra_filename", fileName)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

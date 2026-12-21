@@ -580,6 +580,8 @@
     <string name="started_downloading">Started Downloading\n%1$s</string>
     <string name="install_1dm">Please install 1DM</string>
     <string name="install_adm">Please install ADM</string>
+    <string name="sent_to_1dm">Sent to 1DM</string>
+    <string name="onedm_error">1DM: %1$s</string>
     <string name="error_getting_image_data">Error getting image data</string>
     <string name="loading_image_failed">Loading Image Failed</string>
     <string name="copied_device_info">Copied device info</string>

@@ -180,6 +180,9 @@ dependencies {
     add("googleImplementation", platform(libs.firebase.bom))
     add("googleImplementation", libs.bundles.firebase)
 
+    // 1DM SDK: prebuilt AAR from 1DM's own Maven, so the F-Droid build keeps the old intent
+    add("googleImplementation", libs.onedm.sdk)
+
     // AndroidX
     implementation(libs.bundles.androidx)
     implementation(libs.androidx.webkit)
