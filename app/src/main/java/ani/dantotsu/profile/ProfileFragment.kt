@@ -291,16 +291,22 @@ class ProfileFragment : Fragment() {
     /*
      * An animated SVG in the bio (SMIL or CSS) is redrawn every frame on the app's render thread,
      * which made scrolling lag. As in AniSequel (NovaDynamicSvg), it animates only while it can be
-     * seen: paused off screen, while the list scrolls, on another tab and in the background.
+     * seen: the WebView is paused off screen, on another tab and in the background. While the list
+     * scrolls only the bio's SVGs are hidden (dtSetSvgPaused in AniMarkdown): pausing the whole
+     * WebView then left the rest of the bio, its text and pictures, undrawn.
      * AniSequel, https://github.com/orintarotsumugi/AniSequel, Copyright (c) 2026
      * Rintarotsumugi, MIT License (full notice in ui/components/ActivityHeatmap.kt).
      */
     @Composable
     private fun BioAnimationGate(list: LazyListState) {
         val bioVisible by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.any { it.key == BIO_KEY } } }
-        val animate = bioVisible && !list.isScrollInProgress && active
-        LaunchedEffect(animate) {
-            bioWebView?.let { if (animate) it.onResume() else it.onPause() }
+        val shown = bioVisible && active
+        val scrolling = list.isScrollInProgress
+        LaunchedEffect(shown) {
+            bioWebView?.let { if (shown) it.onResume() else it.onPause() }
+        }
+        LaunchedEffect(scrolling) {
+            bioWebView?.evaluateJavascript("window.dtSetSvgPaused && window.dtSetSvgPaused($scrolling)", null)
         }
     }
 
