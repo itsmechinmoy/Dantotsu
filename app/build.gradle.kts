@@ -176,6 +176,9 @@ dependencies {
     // QR codes for signing in on a TV from a phone
     implementation(libs.qrcodegen)
 
+    // 1DM SDK, for sending downloads to 1DM: https://www.apps2sd.info/idm/sdk_help.html
+    implementation(libs.onedm.sdk)
+
     // Firebase
     add("googleImplementation", platform(libs.firebase.bom))
     add("googleImplementation", libs.bundles.firebase)
