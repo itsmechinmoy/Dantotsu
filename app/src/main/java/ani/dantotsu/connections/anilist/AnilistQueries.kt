@@ -2328,9 +2328,8 @@ Page(page:$page,perPage:50) {
         )
     }
 
-    private fun userFavMediaQuery(anime: Boolean, id: Int): String {
-        return """User(id:${id}){id favourites{${if (anime) "anime" else "manga"}(page:1){$standardPageInformation edges{favouriteOrder node{id idMal isAdult mediaListEntry{ progress private score(format:POINT_100) status } chapters isFavourite format episodes nextAiringEpisode{episode}meanScore isFavourite format startDate{year month day} title{english romaji userPreferred}type status(version:2)bannerImage coverImage{large}}}}}}"""
-    }
+    private fun userFavMediaFields(anime: Boolean): String =
+        """${if (anime) "anime" else "manga"}(page:1){$standardPageInformation edges{favouriteOrder node{id idMal isAdult mediaListEntry{ progress private score(format:POINT_100) status } chapters isFavourite format episodes nextAiringEpisode{episode}meanScore isFavourite format startDate{year month day} title{english romaji userPreferred}type status(version:2)bannerImage coverImage{large}}}}"""
 
     suspend fun userFollowing(id: Int): List<ani.dantotsu.connections.anilist.api.User> {
         val result = mutableListOf<ani.dantotsu.connections.anilist.api.User>()
@@ -2382,10 +2381,9 @@ Page(page:$page,perPage:50) {
 
     suspend fun initProfilePage(id: Int): Query.ProfilePageMedia? {
         return executeQuery<Query.ProfilePageMedia>(
-            """{
-            favoriteAnime:${userFavMediaQuery(true, id)}
-            favoriteManga:${userFavMediaQuery(false, id)}
-            }""".prepare(), force = true
+            // one User field for both lists: AniList counts each top-level field against the rate limit
+            """{user:User(id:$id){id favourites{${userFavMediaFields(true)} ${userFavMediaFields(false)}}}}""".prepare(),
+            force = true
         )
     }
 
