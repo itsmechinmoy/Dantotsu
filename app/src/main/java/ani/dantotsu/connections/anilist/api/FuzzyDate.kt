@@ -29,6 +29,16 @@ data class FuzzyDate(
         ).joinToString(" ")
     }
 
+    /** Like [toString] with the short month name ("21 Dec 2026"), for tight spaces. */
+    fun toShortString(): String {
+        if (isEmpty()) return "??"
+        return listOfNotNull(
+            day?.toString(),
+            month?.let { DateFormatSymbols().shortMonths.elementAt(it - 1) },
+            year?.toString()
+        ).joinToString(" ")
+    }
+
     fun getToday(): FuzzyDate {
         val cal = Calendar.getInstance()
         return FuzzyDate(

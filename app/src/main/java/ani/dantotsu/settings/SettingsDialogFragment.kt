@@ -48,6 +48,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -124,6 +125,29 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
             MediaServiceType.COMICK -> R.drawable.ic_comick
         }
         val card = colorResource(R.color.nav_bg_inv)
+        val look = ani.dantotsu.ui.components.rememberInfoLayout()
+
+        if (!look.classic) {
+            CompactBody(service, isAnilist, loggedIn, unread, serviceName, serviceIcon, look.containers,
+                incognito, offline, onIncognito = {
+                    incognito = !incognito
+                    PrefManager.setVal(PrefName.Incognito, incognito)
+                    if (isAdded) incognitoNotification(requireContext())
+                }, onOffline = {
+                    offline = !offline
+                    val checked = offline
+                    scope.launch {
+                        delay(300)
+                        val currentActivity = activity
+                        if (currentActivity != null && isAdded) {
+                            startActivity(buildOfflineSwitchIntent(currentActivity))
+                            dismiss()
+                            PrefManager.setVal(PrefName.OfflineMode, checked)
+                        }
+                    }
+                })
+            return
+        }
 
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
             AccountHeader(service, loggedIn, unread, card)
@@ -232,6 +256,172 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                 )
             }
             if (unread > 0) NotificationBadge(unread, Modifier.align(Alignment.BottomEnd))
+        }
+    }
+
+    /**
+     * The new sheet: the same header actions, the two modes and the places as small tiles in
+     * labelled groups. Same actions as the classic rows below, which "Classic layout" brings back.
+     */
+    @Composable
+    private fun CompactBody(
+        service: MediaServiceType, isAnilist: Boolean, loggedIn: Boolean, unread: Int,
+        serviceName: String, serviceIcon: Int, containers: Boolean,
+        incognito: Boolean, offline: Boolean, onIncognito: () -> Unit, onOffline: () -> Unit,
+    ) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
+            CompactHeader(service, loggedIn, unread, serviceName, serviceIcon)
+            GroupLabel(stringResource(R.string.sheet_modes))
+            TileGroup(containers) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SheetTile(R.drawable.ic_incognito_24, stringResource(R.string.incognito_mode), Modifier.weight(1f), toggle = incognito, onClick = onIncognito)
+                    SheetTile(R.drawable.ic_download_24, stringResource(R.string.offline_mode), Modifier.weight(1f), toggle = offline, onClick = onOffline)
+                }
+            }
+            GroupLabel(stringResource(R.string.sheet_go_to))
+            val places = buildList<Triple<Int, Int, () -> Unit>> {
+                if (isAnilist) add(Triple(R.drawable.inbox_empty, R.string.activities) {
+                    if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+                        snackString(getString(R.string.rescue_mode_active))
+                    } else {
+                        startActivity(Intent(activity, FeedActivity::class.java)); dismiss()
+                    }
+                })
+                add(Triple(R.drawable.ic_extension, R.string.extension_settings) { startActivity(Intent(activity, ExtensionsActivity::class.java)); dismiss() })
+                add(Triple(R.drawable.ic_download_24, R.string.download_queue) { startActivity(Intent(activity, DownloadQueueActivity::class.java)); dismiss() })
+                add(Triple(R.drawable.ic_round_groups_24, R.string.watch_rooms) { startActivity(Intent(activity, ani.dantotsu.together.WatchRoomActivity::class.java)); dismiss() })
+            }
+            TileGroup(containers) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    places.chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            // an odd last tile fills its row
+                            row.forEach { (icon, text, click) -> SheetTile(icon, stringResource(text), Modifier.weight(1f), onClick = click) }
+                        }
+                    }
+                }
+            }
+            TileGroup(containers, Modifier.padding(top = 2.dp)) {
+                SheetTile(R.drawable.ic_round_settings_24, stringResource(R.string.settings), Modifier.fillMaxWidth(), chevron = true) {
+                    startActivity(Intent(activity, SettingsActivity::class.java)); dismiss()
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun CompactHeader(service: MediaServiceType, loggedIn: Boolean, unread: Int, serviceName: String, serviceIcon: Int) {
+        val bold = { size: Int -> TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = size.sp) }
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(42.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                    .clickable { openActiveServiceProfile(service) },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (loggedIn) NetworkImage(serviceAvatarUrl(service), Modifier.size(42.dp))
+                else Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
+            }
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                if (loggedIn) Text(
+                    serviceDisplayName(service).orEmpty(), color = MaterialTheme.colorScheme.onSurface, style = bold(14), maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                )
+                // the old "Service: X" row: opens the same switcher
+                Row(
+                    Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                        .clickable { val act = activity ?: return@clickable; dismiss(); ServiceSwitcherDialog.show(act) }
+                        .padding(horizontal = 7.dp, vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(painterResource(serviceIcon), null, tint = Color.Unspecified, modifier = Modifier.size(12.dp))
+                    Text(" $serviceName ▾", color = MaterialTheme.colorScheme.primary, style = bold(11))
+                }
+            }
+            Text(
+                stringResource(if (loggedIn) R.string.logout else R.string.login), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = bold(11),
+                modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                    .clickable { if (loggedIn) promptLogout(service) else { dismiss(); startServiceLogin(service) } }
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
+            )
+            if (service == MediaServiceType.ANILIST) Box(Modifier.padding(start = 8.dp)) {
+                Box(
+                    Modifier.size(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable {
+                        if (PrefManager.getVal<Boolean>(PrefName.RescueMode)) {
+                            snackString(getString(R.string.rescue_mode_active))
+                        } else {
+                            startActivity(Intent(activity, NotificationActivity::class.java)); dismiss()
+                        }
+                    },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(if (unread > 0) R.drawable.ic_round_notifications_active_24 else R.drawable.ic_round_notifications_none_24),
+                        null, tint = colorResource(R.color.bg_opp), modifier = Modifier.size(20.dp),
+                    )
+                }
+                if (unread > 0) NotificationBadge(unread, Modifier.align(Alignment.BottomEnd))
+            }
+        }
+    }
+
+    @Composable
+    private fun GroupLabel(text: String) {
+        Text(
+            text.uppercase(), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 9.sp, letterSpacing = 0.8.sp),
+            modifier = Modifier.padding(start = 20.dp, top = 8.dp, bottom = 3.dp),
+        )
+    }
+
+    /** One group: a small box around its tiles, or just the tiles without containers. */
+    @Composable
+    private fun TileGroup(containers: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+        val shape = RoundedCornerShape(12.dp)
+        Box(
+            modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp)
+                .then(
+                    if (containers) Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape).padding(4.dp)
+                    else Modifier
+                )
+        ) { content() }
+    }
+
+    /** A 38dp tile: icon and label, with a small on/off pill for the modes or an arrow. */
+    @Composable
+    private fun SheetTile(icon: Int, text: String, modifier: Modifier, toggle: Boolean? = null, chevron: Boolean = false, onClick: () -> Unit) {
+        val on = toggle == true
+        val primary = MaterialTheme.colorScheme.primary
+        Row(
+            modifier.height(38.dp).clip(RoundedCornerShape(9.dp))
+                .background(if (on) primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable(onClick = onClick).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(icon), null, tint = primary, modifier = Modifier.size(18.dp))
+            androidx.compose.foundation.text.BasicText(
+                text, Modifier.weight(1f).padding(start = 8.dp), maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
+                autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = 12.sp, stepSize = 0.5.sp),
+            )
+            if (toggle != null) {
+                // a small switch: track and thumb, the state reads at a glance
+                Box(
+                    Modifier.padding(start = 6.dp).size(width = 26.dp, height = 15.dp).clip(CircleShape)
+                        .background(if (on) primary else Color.Transparent)
+                        .border(1.5.dp, if (on) primary else MaterialTheme.colorScheme.outline, CircleShape)
+                        .padding(2.5.dp),
+                    contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+                ) {
+                    Box(Modifier.size(9.dp).clip(CircleShape).background(if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.outline))
+                }
+            }
+            if (chevron) Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 16.sp)
         }
     }
 

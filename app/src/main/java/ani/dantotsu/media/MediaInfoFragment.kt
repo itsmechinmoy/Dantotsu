@@ -11,7 +11,9 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -479,6 +482,7 @@ class MediaInfoFragment : Fragment() {
         LaunchedEffect(scrollTop.intValue) { if (scrollTop.intValue > 0) scroll.scrollTo(0) }
         val radius by animateDpAsState(if (scroll.value == 0) 32.dp else 0.dp, label = "corner")
         val density = LocalDensity.current
+        val look = ani.dantotsu.ui.components.rememberInfoLayout()
         Box(
             Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = radius, topEnd = radius))
                 .background(MaterialTheme.colorScheme.surface),
@@ -490,8 +494,13 @@ class MediaInfoFragment : Fragment() {
             Column(Modifier.fillMaxSize().nestedScrollToViews().verticalScroll(scroll).padding(bottom = with(density) { bottomPad.intValue.toDp() })) {
                 // rebuilt on each post, as the old screen re-bound every view
                 key(mediaRevision.intValue) {
-                    MainInfo(m)
-                    SectionsBelow(m)
+                    if (look.classic) {
+                        MainInfo(m)
+                        SectionsBelow(m)
+                    } else {
+                        CompactMainInfo(m, look.containers)
+                        CompactSectionsBelow(m, look.containers)
+                    }
                 }
             }
         }
@@ -723,12 +732,228 @@ class MediaInfoFragment : Fragment() {
         }
     }
 
+
+    // ---- compact layout (UI settings: Classic layout off) ------------------------------------
+
+    /**
+     * The top of the Info tab: score, status and format on one line, then the facts as a grid of
+     * small tiles, studio and author, the synopsis, the names and the late manga extras.
+     * Rows hide where the old rows hid; empty values are left out instead of shown blank.
+     */
+    @Composable
+    private fun CompactMainInfo(m: Media, containers: Boolean) {
+        Spacer(Modifier.height(12.dp))
+        if (m.anime != null) Box(Modifier.padding(bottom = 4.dp)) { CountdownIfAiring(m) }
+        ani.dantotsu.ui.components.SmallCard(containers) {
+            ScoreLine(m)
+            ani.dantotsu.ui.components.StatTileGrid(factTiles(m), containers, Modifier.padding(top = 8.dp))
+            val people = peopleTiles(m)
+            if (people.isNotEmpty()) {
+                ani.dantotsu.ui.components.StatTileGrid(people, containers, Modifier.padding(top = 6.dp), columns = 2)
+            }
+        }
+    }
+
+    /** Next chapter prediction and anime adaptation, as they load. */
+    @Composable
+    private fun UpcomingTiles() {
+        val late = listOfNotNull(
+            prediction.value?.let { ani.dantotsu.ui.components.StatTile(stringResource(R.string.next_chapter_prediction), it) },
+            adaptation.value?.let { ani.dantotsu.ui.components.StatTile(stringResource(R.string.anime_adaptation), it) },
+        )
+        androidx.compose.animation.AnimatedVisibility(
+            late.isNotEmpty(),
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(250)) +
+                androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(250)) { 20 },
+        ) {
+            ani.dantotsu.ui.components.StatTileGrid(
+                late, true, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), columns = 2,
+            )
+        }
+    }
+
+    @Composable
+    private fun ScoreLine(m: Media) {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                m.meanScore?.let { (it / 10.0).toString() } ?: "??", color = MaterialTheme.colorScheme.primary,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 26.sp, lineHeight = 28.sp),
+            )
+            Text(
+                stringResource(R.string.score_suffix) + "  " + stringResource(R.string.mean_score), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 11.sp),
+                modifier = Modifier.weight(1f).padding(start = 4.dp, bottom = 4.dp), maxLines = 1,
+            )
+            val right = listOfNotNull(m.status?.takeIf { it.isNotBlank() }, m.format?.takeIf { it.isNotBlank() }).joinToString(" · ")
+            if (right.isNotEmpty()) Text(
+                right, color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                modifier = Modifier.padding(start = 8.dp, bottom = 4.dp),
+            )
+        }
+    }
+
+    @Composable
+    private fun factTiles(m: Media): List<ani.dantotsu.ui.components.StatTile> = buildList {
+        val tile = { label: String, value: String? -> value?.takeIf { it.isNotBlank() && it != "null" }?.let { add(ani.dantotsu.ui.components.StatTile(label, it)) } }
+        tile(stringResource(if (m.anime != null) R.string.total_eps else R.string.total_chaps), totalCount(m))
+        subDub.value?.takeIf { (sub, dub) -> sub > 0 || dub > 0 }?.let { (sub, dub) ->
+            add(ani.dantotsu.ui.components.StatTile(stringResource(R.string.sub_dub_label), content = { SubDubValue(sub, dub) }))
+        }
+        m.anime?.let { tile(stringResource(R.string.ep_duration), formatEpisodeDuration(it.episodeDuration)) }
+        tile(stringResource(R.string.source), m.source)
+        m.anime?.let { tile(stringResource(R.string.season), "${it.season ?: "??"} ${it.seasonYear ?: "??"}") }
+        tile(stringResource(R.string.start_date), m.startDate?.toShortString() ?: "??")
+        tile(stringResource(R.string.end_date), m.endDate?.toShortString() ?: "??")
+        m.popularity?.let { tile(stringResource(R.string.popularity), it.toString()) }
+        m.favourites?.let { tile(stringResource(R.string.favourites), it.toString()) }
+    }
+
+    @Composable
+    private fun SubDubValue(sub: Int, dub: Int) {
+        val color = MaterialTheme.colorScheme.onSurface
+        val style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp, lineHeight = 18.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (sub > 0) {
+                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_sub_cc_outline_24), null, tint = color, modifier = Modifier.size(15.dp))
+                Text(sub.toString(), color = color, style = style, modifier = Modifier.padding(start = 3.dp, end = 6.dp))
+            }
+            if (dub > 0) {
+                androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_dub_mic_outline_24), null, tint = color, modifier = Modifier.size(15.dp))
+                Text(dub.toString(), color = color, style = style, modifier = Modifier.padding(start = 3.dp))
+            }
+        }
+    }
+
+    /** Main studio and author, tappable as the old rows were. */
+    @Composable
+    private fun peopleTiles(m: Media): List<ani.dantotsu.ui.components.StatTile> = buildList {
+        m.anime?.mainStudio?.let { studio ->
+            add(ani.dantotsu.ui.components.StatTile(stringResource(R.string.main_studio), studio.name, accent = true, onClick = {
+                ContextCompat.startActivity(requireActivity(), Intent(requireContext(), StudioActivity::class.java).putExtra("studio", studio as Serializable), null)
+            }))
+        }
+        val author = m.anime?.author ?: m.manga?.author
+        if (author != null) {
+            val slug = author.slug
+            val hasAuthorPage = m.origin == null || m.origin == MediaServiceType.MAL.id
+            val open = (hasAuthorPage || slug != null) && (m.anime != null || !offlineMode)
+            val onClick: (() -> Unit)? = if (!open) null
+            else if (slug != null) { { ani.dantotsu.media.comick.ComickPersonActivity.open(requireContext(), slug, author.name) } }
+            else { { openAuthor(author) } }
+            add(ani.dantotsu.ui.components.StatTile(stringResource(R.string.author), author.name ?: "", accent = onClick != null, onClick = onClick))
+        }
+    }
+
+    @Composable
+    private fun CompactDescription(m: Media, containers: Boolean) {
+        val html = (m.description ?: "null").replace("\\n", "<br>").replace("\\\"", "\"")
+        val text = if (html == "null") AnnotatedString(stringResource(R.string.no_description_available)) else AnnotatedString.fromHtml(html)
+        var expanded by remember(m.id) { mutableStateOf(false) }
+        ani.dantotsu.ui.components.SmallCard(containers, Modifier.clickable { expanded = !expanded }, title = stringResource(R.string.description)) {
+            Text(
+                text, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp, lineHeight = 19.sp,
+                maxLines = if (expanded) 100 else 5, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.animateContentSize(),
+            )
+        }
+    }
+
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
+    @Composable
+    private fun CompactNames(m: Media, containers: Boolean) {
+        val label = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+        val value = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp)
+        @Composable
+        fun Name(title: String, name: String) {
+            Column(Modifier.fillMaxWidth().combinedClickable(onClick = {}, onLongClick = { copyToClipboard(name) }).padding(vertical = 2.dp)) {
+                Text(title, color = MaterialTheme.colorScheme.onSurfaceVariant, style = label)
+                Text(name, color = MaterialTheme.colorScheme.onSurface, style = value)
+            }
+        }
+        ani.dantotsu.ui.components.SmallCard(containers, title = stringResource(R.string.names)) {
+            if (m.name != null) Name(stringResource(R.string.name_romaji), m.nameRomaji)
+            Name(stringResource(R.string.name), m.name ?: m.nameRomaji)
+            if (m.manga != null && m.synonyms.isNotEmpty()) {
+                Text(stringResource(R.string.synonyms), color = MaterialTheme.colorScheme.onSurfaceVariant, style = label, modifier = Modifier.padding(top = 4.dp))
+                androidx.compose.foundation.layout.FlowRow(
+                    Modifier.padding(top = 4.dp),
+                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                ) {
+                    m.synonyms.forEach { syn ->
+                        Text(
+                            syn, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp),
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
+                                .combinedClickable(onClick = {}, onLongClick = { copyToClipboard(syn) })
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** The sections under the top, most needed first. Each hides exactly when it hid before. */
+    @Composable
+    private fun CompactSectionsBelow(m: Media, containers: Boolean) {
+        val offline = offlineMode
+        val context = LocalContext.current
+        val sections = remember(mediaRevision.intValue) { InfoSectionPrefs.shown() }
+        sections.forEach { section ->
+            when (section) {
+                InfoSection.SYNOPSIS -> CompactDescription(m, containers)
+                InfoSection.NAMES -> CompactNames(m, containers)
+                InfoSection.UPCOMING -> UpcomingTiles()
+                InfoSection.GENRES -> { Spacer(Modifier.height(8.dp)); GenresSection(m) }
+                InfoSection.TAGS -> if (m.tags.isNotEmpty() && !offline) TagsSection(m, context)
+                InfoSection.PREQUEL_SEQUEL -> if (!offline) PrequelSequel(m)
+                InfoSection.RELATIONS -> if (!offline) RelationsSection(m)
+                InfoSection.CHARACTERS -> if (!offline) CharactersSection(m)
+                InfoSection.STAFF -> if (!offline) StaffSection(m)
+                InfoSection.FOLLOWING -> if (!offline) UsersSection(m)
+                InfoSection.TRAILER -> TrailerOnly(m)
+                InfoSection.THEMES -> ThemesOnly(m)
+                InfoSection.RECOMMENDED -> if (!offline) Recommended(m)
+                InfoSection.WATCH_ORDER_NEWS -> if (!offline) WatchOrderAndNews(m)
+                InfoSection.REVIEWS -> ReviewsSection(m)
+                InfoSection.RANKINGS -> RankingsSection(m)
+                InfoSection.EXTERNAL_LINKS -> LinksSection(m)
+                InfoSection.PRODUCERS -> ProducersSection(m)
+                InfoSection.STACKS -> if (!offline) StacksSection(m)
+            }
+        }
+        // the same list as in UI settings, from where users look at the sections
+        Text(
+            stringResource(R.string.edit_sections), color = MaterialTheme.colorScheme.primary,
+            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 13.sp),
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp).wrapContentWidth(Alignment.CenterHorizontally)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable {
+                    (activity as? androidx.appcompat.app.AppCompatActivity)?.let { act ->
+                        ani.dantotsu.settings.UserInterfaceScreen.showInfoSectionsDialog(act) { mediaRevision.intValue++ }
+                    }
+                }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
+
     @Composable
     private fun MediaAndThemes(m: Media) {
-        val offline = offlineMode
+        TrailerOnly(m)
+        ThemesOnly(m)
+    }
+
+    @Composable
+    private fun TrailerOnly(m: Media) {
         val trailer = m.trailer
-        if (trailer != null && !offline) TrailerSection(trailer, remember { MediaWebChromeClient() })
-        if (m.anime != null && !offline) ThemesSection(m, nowPlaying.value, remember(m.id) { themeActions(m) })
+        if (trailer != null && !offlineMode) TrailerSection(trailer, remember { MediaWebChromeClient() })
+    }
+
+    @Composable
+    private fun ThemesOnly(m: Media) {
+        if (m.anime != null && !offlineMode) ThemesSection(m, nowPlaying.value, remember(m.id) { themeActions(m) })
     }
 
     @Composable
@@ -752,6 +977,13 @@ class MediaInfoFragment : Fragment() {
 
     @Composable
     private fun RankingAndLinks(m: Media) {
+        RankingsSection(m)
+        LinksSection(m)
+        ProducersSection(m)
+    }
+
+    @Composable
+    private fun RankingsSection(m: Media) {
         val offline = offlineMode
         val rankings = m.rankings
         if (!rankings.isNullOrEmpty() && !offline) {
@@ -766,6 +998,11 @@ class MediaInfoFragment : Fragment() {
                 InfoChip("#${rank.rank} " + if (period.isNotEmpty()) "$formatted $period" else formatted)
             })
         }
+    }
+
+    @Composable
+    private fun LinksSection(m: Media) {
+        val offline = offlineMode
         val links = m.externalLinks
         if (!links.isNullOrEmpty() && !offline) {
             ChipSection(stringResource(R.string.external_links), links.mapNotNull { link ->
@@ -773,6 +1010,10 @@ class MediaInfoFragment : Fragment() {
                 InfoChip(link.site, onClick = { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }, onLongClick = { copyToClipboard(url) })
             })
         }
+    }
+
+    @Composable
+    private fun ProducersSection(m: Media) {
         val producers = m.anime?.producers?.filter { it.id != "null" }
         if (!producers.isNullOrEmpty()) {
             ChipSection(stringResource(R.string.producers), producers.map { p ->
@@ -785,12 +1026,22 @@ class MediaInfoFragment : Fragment() {
 
     @Composable
     private fun QuelSections(m: Media) {
+        PrequelSequel(m)
+        WatchOrderAndNews(m)
+    }
+
+    @Composable
+    private fun PrequelSequel(m: Media) {
         if (m.sequel != null || m.prequel != null) {
             QuelRow(
                 m.prequel?.let { p -> Triple(getString(R.string.prequel), p.banner ?: p.cover, { openMedia(p) }) },
                 m.sequel?.let { s -> Triple(getString(R.string.sequel), s.banner ?: s.cover, { openMedia(s) }) },
             )
         }
+    }
+
+    @Composable
+    private fun WatchOrderAndNews(m: Media) {
         run {
             if (m.anime != null) {
                 val watchImage = m.banner ?: m.cover
@@ -821,15 +1072,38 @@ class MediaInfoFragment : Fragment() {
 
     @Composable
     private fun RecyclerSections(m: Media) {
-        run {
-            if (!m.relations.isNullOrEmpty()) TitledRecycler(stringResource(R.string.relations), m.relations) { MediaAdaptor(0, m.relations!!, requireActivity()) }
-            if (!m.characters.isNullOrEmpty()) TitledRecycler(stringResource(R.string.characters), m.characters) { CharacterAdapter(m.characters!!) }
-            if (!m.staff.isNullOrEmpty()) TitledRecycler(stringResource(R.string.staff), m.staff) {
-                // Comick and MangaBaka staff have no AniList page to open.
-                AuthorAdapter(m.staff!!, clickEnabled = m.origin == null || m.origin == "mal")
-            }
-            if (!m.recommendations.isNullOrEmpty()) TitledRecycler(stringResource(R.string.recommended), m.recommendations) { MediaAdaptor(0, m.recommendations!!, requireActivity()) }
+        PeopleAndRelations(m)
+        Recommended(m)
+    }
+
+    @Composable
+    private fun PeopleAndRelations(m: Media) {
+        RelationsSection(m)
+        CharactersSection(m)
+        StaffSection(m)
+    }
+
+    @Composable
+    private fun RelationsSection(m: Media) {
+        if (!m.relations.isNullOrEmpty()) TitledRecycler(stringResource(R.string.relations), m.relations) { MediaAdaptor(0, m.relations!!, requireActivity()) }
+    }
+
+    @Composable
+    private fun CharactersSection(m: Media) {
+        if (!m.characters.isNullOrEmpty()) TitledRecycler(stringResource(R.string.characters), m.characters) { CharacterAdapter(m.characters!!) }
+    }
+
+    @Composable
+    private fun StaffSection(m: Media) {
+        if (!m.staff.isNullOrEmpty()) TitledRecycler(stringResource(R.string.staff), m.staff) {
+            // Comick and MangaBaka staff have no AniList page to open.
+            AuthorAdapter(m.staff!!, clickEnabled = m.origin == null || m.origin == "mal")
         }
+    }
+
+    @Composable
+    private fun Recommended(m: Media) {
+        if (!m.recommendations.isNullOrEmpty()) TitledRecycler(stringResource(R.string.recommended), m.recommendations) { MediaAdaptor(0, m.recommendations!!, requireActivity()) }
     }
 
     private fun showContentSheet(tag: String, create: () -> androidx.fragment.app.DialogFragment) {

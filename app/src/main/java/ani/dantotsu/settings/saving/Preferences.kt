@@ -130,6 +130,9 @@ enum class PrefName(val data: Pref) {
         )
     ),
     BannerAnimations(Pref(Location.UI, Boolean::class, true)),
+    ClassicLayout(Pref(Location.UI, Boolean::class, false)),
+    LayoutContainers(Pref(Location.UI, Boolean::class, true)),
+    InfoSections(Pref(Location.UI, String::class, "")),
     TrailerBanner(Pref(Location.UI, Boolean::class, false)),
     LayoutAnimations(Pref(Location.UI, Boolean::class, true)),
     TrendingScroller(Pref(Location.UI, Boolean::class, true)),
