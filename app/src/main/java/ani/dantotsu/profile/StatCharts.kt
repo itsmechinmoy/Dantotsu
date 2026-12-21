@@ -304,7 +304,7 @@ private fun LineChart(packets: List<ChartPacket>) {
             listOf(0f, 0.5f, 1f).forEach { f ->
                 drawLine(grid, Offset(0f, size.height * f), Offset(size.width, size.height * f), 1f)
             }
-            packets.indices.reversed().forEach { s ->
+            for (s in packets.indices.reversed()) {
                 val line = Path()
                 data.forEachIndexed { i, p ->
                     val x = i * step
@@ -358,12 +358,15 @@ private fun RadarChart(packets: List<ChartPacket>) {
         }
         listOf(0.33f, 0.66f, 1f).forEach { f ->
             val ring = Path()
-            (0 until n).forEach { i -> val o = at(i, f); if (i == 0) ring.moveTo(o.x, o.y) else ring.lineTo(o.x, o.y) }
+            for (i in 0 until n) {
+                val o = at(i, f)
+                if (i == 0) ring.moveTo(o.x, o.y) else ring.lineTo(o.x, o.y)
+            }
             ring.close()
             drawPath(ring, web, style = Stroke(1f))
         }
-        (0 until n).forEach { i -> drawLine(web, c, at(i, 1f), 1f) }
-        packets.indices.reversed().forEach { s ->
+        for (i in 0 until n) drawLine(web, c, at(i, 1f), 1f)
+        for (s in packets.indices.reversed()) {
             val shape = Path()
             data.forEachIndexed { i, p ->
                 val o = at(i, (p.values[s] / maxes[s]).toFloat().coerceIn(0.04f, 1f))
