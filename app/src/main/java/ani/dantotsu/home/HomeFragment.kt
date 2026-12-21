@@ -69,6 +69,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
@@ -467,17 +468,23 @@ class HomeFragment : Fragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 // collectLatest: a new state stops the previous countdown
-                Anilist.rateLimitState.collectLatest { state ->
+                // follows service switches too: the banner is AniList's, so other services never show it
+                Anilist.rateLimitState.combine(MediaServiceType.selections) { state, _ -> state }.collectLatest { state ->
                     if (!viewCreated) return@collectLatest
-                    val inRescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
-                    val showBanner = !inRescueMode && (state.waiting || state.exhausted)
+                    val onAnilist = MediaServiceType.current() == MediaServiceType.ANILIST
+                    val showBanner = onAnilist && (state.waiting || state.exhausted)
                     ui.rateLimitVisible = showBanner
                     if (!showBanner) return@collectLatest
                     ui.rateLimitProgress = state.waiting
                     // redrawn every second, so the seconds count down while AniList is waited on
                     while (true) {
                         val remainingSec = ((state.retryAtEpochMs - System.currentTimeMillis() + 999L) / 1000L).coerceAtLeast(0L)
+                        // AniList's own words when it sent some, else the generic ones
+                        val apiMessage = state.message
                         ui.rateLimitText = when {
+                            apiMessage != null && state.waiting && remainingSec > 0L ->
+                                getString(R.string.anilist_rate_limit_api_waiting, apiMessage, remainingSec)
+                            apiMessage != null -> getString(R.string.anilist_rate_limit_api, apiMessage)
                             state.waiting && remainingSec > 0L ->
                                 getString(R.string.anilist_rate_limit_waiting, remainingSec)
                             state.waiting ->

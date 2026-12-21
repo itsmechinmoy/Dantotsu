@@ -80,6 +80,9 @@ class AnimeWatchAdapter(
             updateScanlatorDropdown()
         }
     var hiddenScanlators: MutableList<String> = mutableListOf()
+
+    /** True once a season was picked or restored; until then the first season is shown. */
+    var seasonChosen = false
     var scanlatorSelectionListener: ScanlatorSelectionListener? = null
 
     fun updateSelectedSource(newIndex: Int) {
@@ -594,7 +597,8 @@ class AnimeWatchAdapter(
     }
 
     private fun ensureInitialHiddenScanlators() {
-        if (media.selected?.scanlators == null && hiddenScanlators.isEmpty()) {
+        // [media] here can be an older copy than the fragment's, so its saved selection is not checked
+        if (!seasonChosen && hiddenScanlators.isEmpty()) {
             val defaultSeason = options.firstOrNull()
             if (defaultSeason != null) {
                 hiddenScanlators.addAll(options.filter { it != defaultSeason })
@@ -618,7 +622,8 @@ class AnimeWatchAdapter(
                 hiddenScanlators.addAll(options.filter { it != selectedOption })
             }
         }
-        fragment.onScanlatorChange(hiddenScanlators)
+        seasonChosen = true
+        fragment.onScanlatorChange(hiddenScanlators.toList())
         scanlatorSelectionListener?.onScanlatorsSelected()
     }
 

@@ -269,6 +269,10 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
 
     private fun initializeAdaptersAndLoad(it: Media) {
         model.mangaReadSources = if (media.isAdult) HMangaSources else MangaSources
+        // the saved index points at another extension after an extension install or update
+        if (media.format != "LOCAL") {
+            media.selected = SubscriptionHelper.alignSource(media.id, media.selected!!, model.mangaReadSources!!)
+        }
 
         headerAdapter = MangaReadAdapter(it, this, model.mangaReadSources!!)
         headerAdapter.scanlatorSelectionListener = this
@@ -490,6 +494,7 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
         model.mangaReadSources?.get(selected.sourceIndex)?.showUserTextListener = null
         selected.sourceIndex = i
         selected.server = null
+        SubscriptionHelper.rememberSource(media.id, model.mangaReadSources?.names?.getOrNull(i))
         model.saveSelected(media.id, selected)
         media.selected = selected
         return model.mangaReadSources?.get(i)!!

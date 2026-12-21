@@ -586,6 +586,8 @@
     <string name="anilist_down">Seems like Anilist is down, maybe try using a VPN or you can wait for it to come back.</string>
     <string name="anilist_rate_limit_waiting">AniList is busy — retrying in %1$ds…</string>
     <string name="anilist_rate_limit_waiting_short">AniList is busy — retrying shortly…</string>
+    <string name="anilist_rate_limit_api_waiting">AniList: %1$s — retrying in %2$ds…</string>
+    <string name="anilist_rate_limit_api">AniList: %1$s</string>
     <string name="anilist_rate_limit_exhausted">AniList rate limit reached — showing saved data</string>
     <string name="rescue_mode">Rescue Mode (MAL)</string>
     <string name="rescue_mode_prompt_title">AniList Unavailable</string>

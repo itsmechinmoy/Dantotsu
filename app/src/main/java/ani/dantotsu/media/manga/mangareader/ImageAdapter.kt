@@ -22,7 +22,10 @@ import com.davemorrissey.labs.subscaleview.ImageSource
 import com.davemorrissey.labs.subscaleview.SubsamplingScaleImageView
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -109,10 +112,40 @@ open class ImageAdapter(
      * awaited from outside: a request that never answers gives up instead of spinning forever.
      */
     private suspend fun loadBitmapOrTimeout(position: Int, parent: View): Bitmap? {
-        val load = activity.lifecycleScope.async { loadBitmap(position, parent) }
+        val item = items.getOrNull(position) ?: return null
+        // a page being read ahead and the same page being shown share one fetch
+        val load = inFlight[item]?.takeIf { it.isActive }
+            ?: activity.lifecycleScope.async { loadBitmap(position, parent) }.also { started ->
+                inFlight[item] = started
+                started.invokeOnCompletion { inFlight.remove(item, started) }
+            }
         return withTimeoutOrNull(PAGE_TIMEOUT_MS) { load.await() } ?: run {
             load.cancel()
             null
+        }
+    }
+
+    private val inFlight = java.util.concurrent.ConcurrentHashMap<ReaderItem, Deferred<Bitmap?>>()
+    private var preloadJob: Job? = null
+    private var preloadFrom = -1
+
+    /**
+     * Fetches the pages after [position] into the bitmap cache, as many as the "Preload" setting
+     * asks, so they show at once when reached. RecyclerView's own prefetch only binds pages while
+     * there is time left in a frame, so it alone does not keep that many ready.
+     */
+    private fun preloadAfter(position: Int, parent: View) {
+        if (position == preloadFrom && preloadJob?.isActive == true) return
+        preloadFrom = position
+        preloadJob?.cancel()
+        val last = (position + settings.preloadAmount).coerceAtMost(items.lastIndex)
+        if (last <= position) return
+        preloadJob = activity.lifecycleScope.launch {
+            for (next in position + 1..last) {
+                if (!isActive) return@launch
+                if (items.getOrNull(next) is ReaderItem.Transition) continue
+                loadBitmapOrTimeout(next, parent)
+            }
         }
     }
 
@@ -164,6 +197,7 @@ open class ImageAdapter(
             .setDuration((400 * PrefManager.getVal<Float>(PrefName.AnimationSpeed)).toLong())
             .start()
         progress.visibility = View.GONE
+        preloadAfter(position, parent)
 
         return true
     }

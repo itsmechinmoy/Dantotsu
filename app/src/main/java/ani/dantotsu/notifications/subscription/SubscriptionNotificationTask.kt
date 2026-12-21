@@ -276,7 +276,7 @@ class SubscriptionNotificationTask : Task {
         progressCallback: (Int, String) -> Unit
     ): Pair<String, FileUrl?>? {
         return if (media.isAnime) {
-            val parser = SubscriptionHelper.getAnimeParser(media.id)
+            val parser = SubscriptionHelper.getAnimeParser(media.id, media.isAdult)
             progressCallback(index[subKey]!!, parser.name)
             val ep: Episode? = SubscriptionHelper.getEpisode(parser, media)
             if (ep != null) {
@@ -285,7 +285,7 @@ class SubscriptionNotificationTask : Task {
                 context.getString(R.string.episode) + "${ep.number}$title$filler " + context.getString(R.string.just_released) to ep.thumbnail
             } else null
         } else {
-            val parser = SubscriptionHelper.getMangaParser(media.id)
+            val parser = SubscriptionHelper.getMangaParser(media.id, media.isAdult)
             progressCallback(index[subKey]!!, parser.name)
             val ep: MangaChapter? = SubscriptionHelper.getChapter(parser, media)
             if (ep != null) ep.number + " " + context.getString(R.string.just_released) to null

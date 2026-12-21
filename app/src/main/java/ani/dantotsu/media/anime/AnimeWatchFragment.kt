@@ -308,6 +308,10 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
 
     private fun setupInitialMediaAdapters(mediaItem: Media) {
         model.watchSources = if (mediaItem.isAdult) HAnimeSources else AnimeSources
+        // the saved index points at another extension after an extension install or update
+        if (media.format != "LOCAL") {
+            media.selected = SubscriptionHelper.alignSource(media.id, media.selected!!, model.watchSources!!)
+        }
         val offlineMode = model.watchSources!!.isDownloadedSource(media.selected!!.sourceIndex)
 
         headerAdapter = AnimeWatchAdapter(mediaItem, this, model.watchSources!!)
@@ -339,14 +343,16 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
             enrichEpisode(episode, i, isTorrentSource, metadataPriority)
         }
         media.anime?.episodes = episodes.toMutableMap()
-        headerAdapter.options = getScanlators(episodes)
-        if (headerAdapter.options.size > 1) {
-            if (media.selected!!.scanlators != null) {
-                headerAdapter.hiddenScanlators = media.selected!!.scanlators!!.toMutableList()
-            }
+        // Restore the saved season before the options go in, so the header never picks its own default over it
+        val seasons = getScanlators(episodes)
+        val savedHidden = media.selected!!.scanlators
+        headerAdapter.seasonChosen = seasons.size > 1 && savedHidden != null
+        headerAdapter.hiddenScanlators = if (headerAdapter.seasonChosen) {
+            savedHidden!!.filter { it in seasons }.toMutableList()
         } else {
-            headerAdapter.hiddenScanlators.clear()
+            mutableListOf()
         }
+        headerAdapter.options = seasons
         updateEpisodes()
     }
 
@@ -481,7 +487,7 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
     private fun filterHiddenScanlators(episodes: Map<String, Episode>): Map<String, Episode> {
         return if (headerAdapter.options.size > 1 && headerAdapter.hiddenScanlators.isNotEmpty()) {
             episodes.filterNot { (_, episode) ->
-                (episode.sEpisode?.scanlator ?: "Unknown") in headerAdapter.hiddenScanlators
+                (episode.sEpisode?.scanlator?.trim() ?: "Unknown") in headerAdapter.hiddenScanlators
             }
         } else {
             episodes
@@ -646,6 +652,7 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
         model.watchSources?.get(selected.sourceIndex)?.showUserTextListener = null
         selected.sourceIndex = i
         selected.server = null
+        SubscriptionHelper.rememberSource(media.id, model.watchSources?.names?.getOrNull(i))
         selected.scanlators = null
         model.saveSelected(media.id, selected)
         media.selected = selected

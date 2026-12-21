@@ -73,8 +73,8 @@ class SubscriptionsBottomDialog : ComposeBottomSheetFragment() {
         val groups: SnapshotStateMap<String, SnapshotStateList<Subscription>> = remember {
             mutableStateMapOf<String, SnapshotStateList<Subscription>>().apply {
                 subscriptions.values.groupBy {
-                    if (it.isAnime) SubscriptionHelper.getAnimeParser(it.id).name
-                    else SubscriptionHelper.getMangaParser(it.id).name
+                    if (it.isAnime) SubscriptionHelper.getAnimeParser(it.id, it.isAdult).name
+                    else SubscriptionHelper.getMangaParser(it.id, it.isAdult).name
                 }.forEach { (name, list) -> put(name, mutableStateListOf<Subscription>().apply { addAll(list) }) }
             }
         }

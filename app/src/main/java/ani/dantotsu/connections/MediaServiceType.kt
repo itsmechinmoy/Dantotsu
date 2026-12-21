@@ -2,6 +2,9 @@ package ani.dantotsu.connections
 
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 enum class MediaServiceType(val id: String) {
     ANILIST("anilist"),
@@ -32,9 +35,15 @@ enum class MediaServiceType(val id: String) {
         fun of(media: ani.dantotsu.media.Media): MediaServiceType =
             media.origin?.let { fromId(it) } ?: current().let { if (it == MAL || it == ANILIST) it else ANILIST }
 
+        private val selectedFlow = MutableStateFlow(0)
+
+        /** Bumped on every [select], so screens can follow a service switch. */
+        val selections: StateFlow<Int> = selectedFlow.asStateFlow()
+
         fun select(type: MediaServiceType) {
             PrefManager.setVal(PrefName.SelectedMediaService, type.id)
             PrefManager.setVal(PrefName.RescueMode, type == MAL)
+            selectedFlow.value++
         }
     }
 }
