@@ -23,7 +23,7 @@ object SubtitleTranslator {
     private const val ENDPOINT = "https://translate.googleapis.com/translate_a/single"
     private const val BATCH_CHARS = 2500
     private const val PARALLEL = 6
-    private val TAG_REGEX = Regex("""\{[^}]*}|<[^>]+>""")
+    private val TAG_REGEX = Regex("""\{[^}]*\}|<[^>]+>""")
     private val TIMING_REGEX = Regex("""\d{1,2}:\d{2}(:\d{2})?[.,]\d{1,3}\s*-->""")
 
     val languages: List<Pair<String, String>> = listOf(
@@ -97,7 +97,7 @@ object SubtitleTranslator {
                 if (cut < 0) return@forEachIndexed
                 val body = l.substring(cut)
                 // keep leading override tags (positioning like {\\an8}) so the line renders where it did
-                val lead = Regex("""^(\{[^}]*})+""").find(body)?.value.orEmpty()
+                val lead = Regex("""^(\{[^}]*\})+""").find(body)?.value.orEmpty()
                 val plain = body.substring(lead.length).replace(TAG_REGEX, "").replace("\\N", " ").replace("\\n", " ").trim()
                 if (plain.isNotEmpty()) out.add(Line(i, l.substring(0, cut) + lead, plain))
             }
