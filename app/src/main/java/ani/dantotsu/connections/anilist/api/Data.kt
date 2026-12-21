@@ -176,11 +176,14 @@ class Query {
         @SerialName("data")
         val data: Data?
     ) {
+        /** One `User` field carries both lists: each top-level field costs a rate-limit point. */
         @Serializable
         data class Data(
-            @SerialName("favoriteAnime") val favoriteAnime: ani.dantotsu.connections.anilist.api.User?,
-            @SerialName("favoriteManga") val favoriteManga: ani.dantotsu.connections.anilist.api.User?
-        )
+            @SerialName("user") val user: ani.dantotsu.connections.anilist.api.User?
+        ) {
+            val favoriteAnime: ani.dantotsu.connections.anilist.api.User? get() = user
+            val favoriteManga: ani.dantotsu.connections.anilist.api.User? get() = user
+        }
     }
 
     /** `User.stats.activityHistory`: one entry per day with activity, `date` in unix seconds. */

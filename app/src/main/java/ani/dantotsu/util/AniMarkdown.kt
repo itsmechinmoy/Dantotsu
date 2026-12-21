@@ -243,6 +243,40 @@ class AniMarkdown { //istg anilist has the worst api
         });
     }
 })();
+// While the profile list scrolls, only the bio's SVGs are hidden (their animation is redrawn every
+// frame); text, pictures and GIFs stay. visibility keeps the layout, so nothing jumps.
+(function() {
+    var style = document.createElement('style');
+    style.textContent = 'html.dt-svg-paused .dt-svg { visibility: hidden !important; }';
+    document.head.appendChild(style);
+    function isSvgUrl(u) { return !!u && /svg/i.test(u); }
+    function isAnimatedInline(svg) {
+        return !!svg.querySelector('animate, animateTransform, animateMotion, set') ||
+            /animation|@keyframes/i.test(svg.innerHTML);
+    }
+    function mark() {
+        var imgs = document.querySelectorAll('img, object, embed');
+        for (var i = 0; i < imgs.length; i++) {
+            var el = imgs[i];
+            if (isSvgUrl(el.currentSrc || el.src || el.data || el.getAttribute('src'))) el.classList.add('dt-svg');
+        }
+        var svgs = document.querySelectorAll('svg');
+        for (var j = 0; j < svgs.length; j++) {
+            if (!svgs[j].parentNode.closest || !svgs[j].parentNode.closest('svg')) {
+                if (isAnimatedInline(svgs[j])) svgs[j].classList.add('dt-svg');
+            }
+        }
+    }
+    window.dtSetSvgPaused = function(paused) {
+        mark();
+        document.documentElement.classList.toggle('dt-svg-paused', paused);
+        var svgs = document.querySelectorAll('svg.dt-svg');
+        for (var k = 0; k < svgs.length; k++) {
+            try { if (paused) svgs[k].pauseAnimations(); else svgs[k].unpauseAnimations(); } catch (e) {}
+        }
+    };
+    mark();
+})();
 </script>
                 """.trimIndent()
             } else {
