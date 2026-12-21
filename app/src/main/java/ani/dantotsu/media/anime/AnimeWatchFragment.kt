@@ -339,14 +339,16 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
             enrichEpisode(episode, i, isTorrentSource, metadataPriority)
         }
         media.anime?.episodes = episodes.toMutableMap()
-        headerAdapter.options = getScanlators(episodes)
-        if (headerAdapter.options.size > 1) {
-            if (media.selected!!.scanlators != null) {
-                headerAdapter.hiddenScanlators = media.selected!!.scanlators!!.toMutableList()
-            }
+        // Restore the saved season before the options go in, so the header never picks its own default over it
+        val seasons = getScanlators(episodes)
+        val savedHidden = media.selected!!.scanlators
+        headerAdapter.seasonChosen = seasons.size > 1 && savedHidden != null
+        headerAdapter.hiddenScanlators = if (headerAdapter.seasonChosen) {
+            savedHidden!!.filter { it in seasons }.toMutableList()
         } else {
-            headerAdapter.hiddenScanlators.clear()
+            mutableListOf()
         }
+        headerAdapter.options = seasons
         updateEpisodes()
     }
 
@@ -481,7 +483,7 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
     private fun filterHiddenScanlators(episodes: Map<String, Episode>): Map<String, Episode> {
         return if (headerAdapter.options.size > 1 && headerAdapter.hiddenScanlators.isNotEmpty()) {
             episodes.filterNot { (_, episode) ->
-                (episode.sEpisode?.scanlator ?: "Unknown") in headerAdapter.hiddenScanlators
+                (episode.sEpisode?.scanlator?.trim() ?: "Unknown") in headerAdapter.hiddenScanlators
             }
         } else {
             episodes
