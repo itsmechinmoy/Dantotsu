@@ -226,7 +226,7 @@ fun IconChoiceLine(
     end: Int = 0,
     card: Color? = colorResource(R.color.nav_bg_inv),
     corner: Int = 14,
-    iconSize: Int = size,
+    iconSize: Int? = null,
     titleOnTop: Boolean = false,
 ) {
     Row(
@@ -253,8 +253,8 @@ fun IconChoiceLine(
                     painterResource(icon), descriptions.getOrNull(index),
                     tint = tint,
                     modifier = Modifier
-                        // a padding-free ImageButton fits its icon to the whole button
-                        .size(iconSize.dp)
+                        // an ImageButton draws its icon at its own size (scaleType center), not stretched to the button
+                        .then(if (iconSize != null) Modifier.size(iconSize.dp) else Modifier)
                         .graphicsLayer(scaleX = if (icon == R.drawable.ic_round_amp_stories_24) -1f else 1f, rotationZ = iconRotation)
                         .alpha(if (icons.size == 1 || index == selected) 1f else 0.33f),
                 )
@@ -379,13 +379,13 @@ fun StepperLine(
 
 @Composable
 private fun StepButton(icon: Int, onClick: () -> Unit) {
-    // a padding-free 48dp ImageButton, its icon fitted to it, on a nav_bg_inv CardView
+    // a padding-free 48dp ImageButton on a nav_bg_inv CardView; scaleType center keeps the icon at its own size
     Box(
         Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(colorResource(R.color.nav_bg_inv))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(48.dp))
+        Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurface)
     }
 }
 
