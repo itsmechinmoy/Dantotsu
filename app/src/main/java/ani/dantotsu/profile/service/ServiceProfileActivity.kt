@@ -299,38 +299,57 @@ class ServiceProfileActivity : AppCompatActivity() {
     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
     @Composable
     private fun StatCard(group: ProfileStatGroup) {
+        val look = ani.dantotsu.ui.components.rememberInfoLayout()
+        val body: @Composable () -> Unit = { StatCardBody(group, look) }
+        if (!look.classic && !look.containers) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 16.dp)) { body() }
+            return
+        }
         Surface(
-            shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(if (look.classic) 16.dp else 12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 16.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = if (look.classic) 16.dp else 10.dp),
         ) {
-            Column(Modifier.padding(16.dp)) {
-                Text(
-                    group.title, color = MaterialTheme.colorScheme.onSurface,
-                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
-                )
-                val total = group.statuses.sumOf { it.count }
-                if (total > 0) {
-                    Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))) {
-                        group.statuses.forEach { s ->
-                            Box(Modifier.weight(s.count.toFloat()).fillMaxHeight().background(Color(s.color)))
-                        }
+            Box(Modifier.padding(if (look.classic) 16.dp else 12.dp)) { body() }
+        }
+    }
+
+    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+    @Composable
+    private fun StatCardBody(group: ProfileStatGroup, look: ani.dantotsu.ui.components.InfoLayout) {
+        Column {
+            Text(
+                group.title, color = MaterialTheme.colorScheme.onSurface,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+            )
+            val total = group.statuses.sumOf { it.count }
+            if (total > 0) {
+                Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))) {
+                    group.statuses.forEach { s ->
+                        Box(Modifier.weight(s.count.toFloat()).fillMaxHeight().background(Color(s.color)))
                     }
-                    FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        group.statuses.forEach { s ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(8.dp).clip(CircleShape).background(Color(s.color)))
-                                Text(
-                                    "${s.label} ${s.count}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
-                                    modifier = Modifier.padding(start = 4.dp),
-                                )
-                            }
+                }
+                FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    group.statuses.forEach { s ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(8.dp).clip(CircleShape).background(Color(s.color)))
+                            Text(
+                                "${s.label} ${s.count}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
+                                modifier = Modifier.padding(start = 4.dp),
+                            )
                         }
                     }
                 }
+            }
+            if (look.classic) {
                 Column(Modifier.padding(top = 8.dp)) {
                     group.stats.forEach { InfoRow(it.label, it.value) }
                 }
+            } else {
+                ani.dantotsu.ui.components.StatTileGrid(
+                    group.stats.map { ani.dantotsu.ui.components.StatTile(it.label, it.value, accent = it.label.contains("score", true)) },
+                    look.containers, Modifier.padding(top = 10.dp),
+                )
             }
         }
     }

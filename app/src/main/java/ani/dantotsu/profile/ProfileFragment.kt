@@ -223,13 +223,24 @@ class ProfileFragment : Fragment() {
                     SectionTitle(stringResource(R.string.stats), Modifier.padding(start = 8.dp, top = 8.dp))
                     val anime = user.statistics?.anime
                     val manga = user.statistics?.manga
-                    Column(Modifier.padding(horizontal = 32.dp, vertical = 16.dp)) {
-                        StatRow(stringResource(R.string.episodes_watched), (anime?.episodesWatched ?: 0).toString())
-                        StatRow(stringResource(R.string.days_watched), ((anime?.minutesWatched ?: 0) / (24 * 60)).toString())
-                        StatRow(stringResource(R.string.anime_mean_score), (anime?.meanScore ?: 0f).toString())
-                        StatRow(stringResource(R.string.chapters_read), (manga?.chaptersRead ?: 0).toString())
-                        StatRow(stringResource(R.string.volume_read), (manga?.volumesRead ?: 0).toString())
-                        StatRow(stringResource(R.string.manga_mean_score), (manga?.meanScore ?: 0f).toString())
+                    val stats = listOf(
+                        ani.dantotsu.ui.components.StatTile(stringResource(R.string.episodes_watched), (anime?.episodesWatched ?: 0).toString()),
+                        ani.dantotsu.ui.components.StatTile(stringResource(R.string.days_watched), ((anime?.minutesWatched ?: 0) / (24 * 60)).toString()),
+                        ani.dantotsu.ui.components.StatTile(stringResource(R.string.anime_mean_score), (anime?.meanScore ?: 0f).toString(), accent = true),
+                        ani.dantotsu.ui.components.StatTile(stringResource(R.string.chapters_read), (manga?.chaptersRead ?: 0).toString()),
+                        ani.dantotsu.ui.components.StatTile(stringResource(R.string.volume_read), (manga?.volumesRead ?: 0).toString()),
+                        ani.dantotsu.ui.components.StatTile(stringResource(R.string.manga_mean_score), (manga?.meanScore ?: 0f).toString(), accent = true),
+                    )
+                    val look = ani.dantotsu.ui.components.rememberInfoLayout()
+                    if (look.classic) {
+                        Column(Modifier.padding(horizontal = 32.dp, vertical = 16.dp)) {
+                            stats.forEach { StatRow(it.label, it.value) }
+                        }
+                    } else {
+                        ani.dantotsu.ui.components.StatTileGrid(
+                            stats, look.containers,
+                            Modifier.padding(horizontal = if (look.containers) 16.dp else 24.dp, vertical = 8.dp),
+                        )
                     }
                 }
                 activityDays?.takeIf { it.isNotEmpty() }?.let { days ->
