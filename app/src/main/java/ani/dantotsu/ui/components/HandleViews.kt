@@ -370,7 +370,7 @@ fun HandleSpinner(
             .onSizeChanged { widthPx = it.width }
             .handleLayer(h)
             .combinedClickable(
-                interactionSource = interaction,
+                interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 enabled = h.isEnabled,
                 onClick = { h.performClickToOpen() },
@@ -390,14 +390,20 @@ fun HandleSpinner(
             overflow = TextOverflow.Clip,
             modifier = Modifier.align(Alignment.TopStart).padding(top = 16.dp, end = 48.dp),
         )
-        // the background's control_background_40dp: a 20dp colorPrimary ripple over the end 48dp
+        // the background's control_background_40dp: a 20dp colorPrimary ripple over the end 48dp. Only a
+        // tap on the icon lights it, so opening the list from the title does not look like the icon was pressed
         CompositionLocalProvider(LocalRippleConfiguration provides rippleOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))) {
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
                     .width(48.dp)
                     .height(height)
-                    .indication(interaction, ripple(bounded = false, radius = 20.dp)),
+                    .combinedClickable(
+                        interactionSource = interaction,
+                        indication = ripple(bounded = false, radius = 20.dp),
+                        enabled = h.isEnabled,
+                        onClick = { h.performClickToOpen() },
+                    ),
             )
         }
         Box(
