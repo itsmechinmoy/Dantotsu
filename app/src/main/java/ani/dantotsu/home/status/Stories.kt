@@ -228,7 +228,7 @@ class Stories @JvmOverloads constructor(
     @Composable
     override fun Content() {
         DantotsuTheme {
-            val version = interactionVersion
+            interactionVersion // read here, so a like or a new reply count redraws the story
             val story = activityList.getOrNull(storyIndex - 1) ?: return@DantotsuTheme
             val isList = story.typename == "ListActivity"
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -250,7 +250,9 @@ class Stories @JvmOverloads constructor(
                         color = colorResource(R.color.bg_opp), fontSize = 16.sp, maxLines = 3, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                     )
-                    StoryActions(story, version)
+                    // the counts go in as values: [story] is the same object after a like, and an unused
+                    // version argument is ignored by the Compose compiler, so the buttons kept the old state
+                    StoryActions(story, story.replyCount, story.isLiked == true, story.likeCount ?: 0)
                 }
             }
         }
@@ -385,9 +387,7 @@ class Stories @JvmOverloads constructor(
     }
 
     @Composable
-    @Suppress("UNUSED_PARAMETER")
-    private fun StoryActions(story: Activity, version: Int) {
-        // [version] changes with the like and reply counts: [story] is the same object, so without it this is skipped
+    private fun StoryActions(story: Activity, replyCount: Int, liked: Boolean, likeCount: Int) {
         val userList = remember(story.id) {
             arrayListOf<User>().also { list ->
                 story.likes?.forEach { i ->
@@ -401,14 +401,14 @@ class Stories @JvmOverloads constructor(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Icon(painterResource(R.drawable.ic_round_comment_24), null, tint = opp)
-            Text(story.replyCount.toString(), color = opp, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+            Text(replyCount.toString(), color = opp, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
         }
         Column(
             Modifier.combinedClickable(onClick = { like() }, onLongClick = { showLikes(story, userList) }).padding(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Icon(painterResource(R.drawable.ic_round_favorite_24), null, tint = if (story.isLiked == true) colorResource(R.color.yt_red) else opp)
-            Text((story.likeCount ?: 0).toString(), color = opp, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+            Icon(painterResource(R.drawable.ic_round_favorite_24), null, tint = if (liked) colorResource(R.color.yt_red) else opp)
+            Text(likeCount.toString(), color = opp, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
         }
     }
 
