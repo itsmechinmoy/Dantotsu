@@ -97,8 +97,10 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
 
     @Composable
     override fun Content() {
-        // old bottom_sheet_background: the theme surface, not the window's background
-        SheetSurface(handle = false) { Body() }
+        // old bottom_sheet_background: the theme surface, not the window's background.
+        // The new layout gets the theme-coloured drag handle; the classic one stays as the XML had it.
+        val classic = ani.dantotsu.ui.components.rememberInfoLayout().classic
+        SheetSurface(handle = !classic) { Body() }
     }
 
     @Composable
