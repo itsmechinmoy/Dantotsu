@@ -130,7 +130,16 @@ internal fun EditorDropdown(label: String, icon: Int, options: List<String>, sel
             textStyle = EditorTextStyle.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
             modifier = Modifier.fillMaxWidth().onSizeChanged { anchorWidth = it.width }.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
-        DropdownMenu(open, { open = false }, modifier = Modifier.width(with(LocalDensity.current) { anchorWidth.toDp() })) {
+        // Follows the theme (black on OLED), with the field's outline so it does not blend into the sheet.
+        DropdownMenu(
+            open, { open = false },
+            modifier = Modifier.width(with(LocalDensity.current) { anchorWidth.toDp() }),
+            // a small gap so the menu's outline does not touch the field's
+            offset = androidx.compose.ui.unit.DpOffset(0.dp, 4.dp),
+            shape = EditorShape,
+            containerColor = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+        ) {
             options.forEach { option ->
                 DropdownMenuItem(text = { Text(option, style = EditorTextStyle) }, onClick = { open = false; onSelect(option) })
             }
