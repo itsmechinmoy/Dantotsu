@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
@@ -240,11 +241,12 @@ class ActivityItem(
                 AndroidView(
                     factory = { ctx -> android.widget.ImageView(ctx).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP } },
                     update = { blurImage(it, banner ?: cover) },
-                    modifier = Modifier.fillMaxWidth().height(152.dp),
+                    // the blurred image draws past its 152 dp without a clip, as on the media and notification cards
+                    modifier = Modifier.fillMaxWidth().height(152.dp).clipToBounds(),
                 )
                 AndroidView(
                     factory = { ctx -> android.widget.ImageView(ctx).apply { setImageResource(R.drawable.linear_gradient_nav) } },
-                    modifier = Modifier.fillMaxWidth().height(153.dp),
+                    modifier = Modifier.fillMaxWidth().height(153.dp).clipToBounds(),
                 )
                 Box(
                     Modifier.align(Alignment.CenterStart).padding(16.dp).clip(RoundedCornerShape(16.dp))
