@@ -17,7 +17,16 @@ data class AnilistRateLimitState(
     val waiting: Boolean = false,
     val retryAtEpochMs: Long = 0L,
     val exhausted: Boolean = false,
+    /** The error AniList sent with its 429, when it sent one. */
+    val message: String? = null,
 )
+
+private val graphqlErrorMessage = Regex("\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")
+
+/** The first GraphQL error message in an AniList error body, if any. */
+internal fun anilistErrorMessage(body: String): String? =
+    graphqlErrorMessage.find(body)?.groupValues?.get(1)
+        ?.replace("\\\"", "\"")?.trim()?.takeIf { it.isNotEmpty() }
 
 /** Minimal HTTP response envelope passed through [AnilistRateLimiter]. */
 data class AnilistHttpResponse(
@@ -331,6 +340,7 @@ class AnilistRateLimiter(
                     waiting = false,
                     retryAtEpochMs = blockedUntil,
                     exhausted = true,
+                    message = _state.value.message,
                 )
             }
             throw AnilistRateLimitException(
@@ -342,6 +352,7 @@ class AnilistRateLimiter(
             waiting = true,
             retryAtEpochMs = blockedUntil,
             exhausted = false,
+            message = _state.value.message,
         )
         sleeper(waitMs)
         return waitMs
@@ -438,6 +449,7 @@ class AnilistRateLimiter(
         onBlockedUntilChanged?.invoke(newBlockedUntil)
 
         val waitSec = (waitMs + 999L) / 1000L
+        val apiMessage = anilistErrorMessage(response.text)
         val canRetry = !isMutation &&
             attempt < maxRetriesForReads &&
             waitMs <= maxRetryWaitMs &&
@@ -448,10 +460,12 @@ class AnilistRateLimiter(
                 waiting = false,
                 retryAtEpochMs = newBlockedUntil,
                 exhausted = true,
+                message = apiMessage,
             )
             throw AnilistRateLimitException(
                 waitSeconds = waitSec,
-                message = "Rate limited. Try after $waitSec seconds",
+                message = apiMessage?.let { "$it Try after $waitSec seconds" }
+                    ?: "Rate limited. Try after $waitSec seconds",
             )
         }
 
@@ -459,6 +473,7 @@ class AnilistRateLimiter(
             waiting = true,
             retryAtEpochMs = newBlockedUntil,
             exhausted = false,
+            message = apiMessage,
         )
     }
 
