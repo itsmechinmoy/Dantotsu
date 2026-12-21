@@ -111,12 +111,16 @@ private fun seriesColors(): List<Color> {
     return remember(primary) { listOf(primary, Color(ColorEditor.oppositeColor(primary.toArgb()))) }
 }
 
+/** Slice colours from the theme: primary through tertiary, every other one deeper, so any theme reads the same way. */
 @Composable
 private fun slicePalette(size: Int): List<Color> {
-    val primary = MaterialTheme.colorScheme.primary
-    return remember(primary, size) {
-        ColorEditor.generateColorPalette(primary.toArgb(), size, hueDelta = (300f / max(size, 1)).coerceAtMost(40f))
-            .map { Color(it) }
+    val scheme = MaterialTheme.colorScheme
+    return remember(scheme.primary, scheme.tertiary, scheme.surface, size) {
+        List(size) { i ->
+            val t = if (size <= 1) 0f else i / (size - 1f)
+            val c = androidx.compose.ui.graphics.lerp(scheme.primary, scheme.tertiary, t)
+            if (i % 2 == 1) androidx.compose.ui.graphics.lerp(c, scheme.surface, 0.35f) else c
+        }
     }
 }
 
@@ -250,9 +254,10 @@ private fun ColumnChart(packets: List<ChartPacket>) {
     if (data.isEmpty()) return
     val colors = seriesColors()
     val maxValue = data.maxOf { it.values.max() }.takeIf { it > 0 } ?: 1.0
-    val group = if (packets.size > 1) 30.dp else 28.dp
+    val group = if (packets.size > 1) 30.dp else 24.dp
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val wide = group * data.size > maxWidth
+        // squeeze the columns to fit the card first; scroll only when they would get too thin to read
+        val wide = 18.dp * data.size * packets.size.coerceAtMost(2) > maxWidth
         Row(
             Modifier.then(if (wide) Modifier.horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth()),
             verticalAlignment = Alignment.Bottom,
@@ -262,9 +267,7 @@ private fun ColumnChart(packets: List<ChartPacket>) {
                     Modifier.then(if (wide) Modifier.width(group) else Modifier.weight(1f)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(
-                        p.values[0].fmt(), color = MaterialTheme.colorScheme.onSurfaceVariant, style = Small, maxLines = 1,
-                    )
+                    FitText(p.values[0].fmt(), MaterialTheme.colorScheme.onSurfaceVariant, Small)
                     Row(Modifier.height(110.dp).padding(horizontal = 3.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         p.values.forEachIndexed { s, v ->
                             Box(
@@ -273,10 +276,7 @@ private fun ColumnChart(packets: List<ChartPacket>) {
                             )
                         }
                     }
-                    Text(
-                        prettyName(p.name), color = MaterialTheme.colorScheme.onSurface, style = Small, maxLines = 1,
-                        overflow = TextOverflow.Clip, modifier = Modifier.padding(top = 2.dp),
-                    )
+                    FitText(prettyName(p.name), MaterialTheme.colorScheme.onSurface, Small, Modifier.padding(top = 2.dp))
                 }
             }
         }
@@ -397,8 +397,9 @@ private fun BarList(packets: List<ChartPacket>, initial: Int) {
         shown.forEach { p ->
             Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    prettyName(p.name), color = MaterialTheme.colorScheme.onSurface, style = Label, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.width(104.dp),
+                    prettyName(p.name), color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.width(112.dp),
+                    style = Label, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = Label.fontSize, stepSize = 0.5.sp),
                 )
                 Column(Modifier.weight(1f).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     p.values.forEachIndexed { s, v ->
@@ -425,5 +426,14 @@ private fun MoreToggle(expanded: Boolean, onClick: () -> Unit) {
         stringResource(if (expanded) R.string.stats_show_less else R.string.stats_show_more),
         color = MaterialTheme.colorScheme.primary, style = Label,
         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 4.dp),
+    )
+}
+
+/** One line that shrinks (down to 7sp) to fit its column instead of being cut. */
+@Composable
+private fun FitText(text: String, color: Color, style: TextStyle, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.text.BasicText(
+        text, modifier, style = style.copy(color = color, textAlign = TextAlign.Center), maxLines = 1,
+        autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = style.fontSize, stepSize = 0.5.sp),
     )
 }

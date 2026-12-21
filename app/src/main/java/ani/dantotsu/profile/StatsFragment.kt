@@ -208,7 +208,9 @@ class StatsFragment :
             val sections = StatSection.entries.filter { s -> charts.any { it.section == s } }
             if (sections.size > 1) item { SectionChips(sections) }
             val shown = if (section in sections) section else sections.firstOrNull()
-            charts.filter { it.section == shown }.forEach { chart ->
+            // status first, then the shares, then the distributions and ranked lists
+            val order = listOf(StatKind.STATUS, StatKind.DONUT, StatKind.RADAR, StatKind.COLUMNS, StatKind.LINE, StatKind.BARS)
+            charts.filter { it.section == shown }.sortedBy { order.indexOf(it.kind) }.forEach { chart ->
                 item(key = "${chart.section}:${chart.title}") {
                     StatChartCard(chart, containers, { openFull(chart) })
                 }
