@@ -108,6 +108,8 @@ private fun InterfaceSettingsPage(activity: AppCompatActivity) {
         Toggle(PrefName.CarouselClearLogo, R.string.carousel_clearlogo, R.drawable.ic_round_auto_awesome_24, restart)
         Toggle(PrefName.HideSpoilerTags, R.string.hide_spoiler_tags, R.drawable.format_spoiler_24)
         Toggle(PrefName.ShowUnreadCount, R.string.show_unread_count, R.drawable.format_list_numbered_24)
+        Toggle(PrefName.ClassicLayout, R.string.classic_layout, R.drawable.ic_round_view_list_24)
+        Toggle(PrefName.LayoutContainers, R.string.layout_containers, R.drawable.ic_round_art_track_24)
 
         SectionTitle(stringResource(R.string.animations))
         Toggle(PrefName.BannerAnimations, R.string.banner_animations, R.drawable.ic_round_photo_size_select_actual_24, restart)
@@ -238,6 +240,8 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
                 onChange = { host, _ -> host.activity.restartApp() }),
             switchRow(PrefName.HideSpoilerTags, R.string.hide_spoiler_tags, null, R.drawable.format_spoiler_24),
             switchRow(PrefName.ShowUnreadCount, R.string.show_unread_count, null, R.drawable.format_list_numbered_24),
+            switchRow(PrefName.ClassicLayout, R.string.classic_layout, R.string.classic_layout_desc, R.drawable.ic_round_view_list_24),
+            switchRow(PrefName.LayoutContainers, R.string.layout_containers, R.string.layout_containers_desc, R.drawable.ic_round_art_track_24),
         )),
         Section(R.string.animations, listOf(
             switchRow(PrefName.BannerAnimations, R.string.banner_animations, null,
