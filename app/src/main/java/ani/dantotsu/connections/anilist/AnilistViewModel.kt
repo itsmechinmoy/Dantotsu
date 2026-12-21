@@ -1708,29 +1708,34 @@ class ProfileViewModel : ViewModel() {
         cached?.favAnime?.let { animeFav.postValue(it) }
         cached?.favManga?.let { mangaFav.postValue(it) }
         cached?.activity?.let { activity.postValue(it) }
-        kotlinx.coroutines.coroutineScope {
-            launch { loadActivity(id, cached?.activity != null) }
-            loadFavourites(id, cached?.favAnime != null)
-        }
+        // One after the other: sent together with the profile request, the favourites request could
+        // be refused by AniList's rate limit, and the rows were then left empty.
+        loadFavourites(id, cached?.favAnime != null)
+        loadActivity(id, cached?.activity != null)
+    }
+
+    private suspend fun fetchFavourites(id: Int): ani.dantotsu.connections.anilist.api.Query.ProfilePageMedia? = try {
+        Anilist.query.initProfilePage(id)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.log(e)
+        null
     }
 
     private suspend fun loadFavourites(id: Int, hasCache: Boolean) {
-        val res = try {
-            Anilist.query.initProfilePage(id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.log(e)
-            null
-        }
+        val res = fetchFavourites(id)?.takeIf { it.data != null }
+            ?: run { kotlinx.coroutines.delay(1500); fetchFavourites(id) }
         // offline: keep the saved favourites rather than emptying the rows
         if (res?.data == null && hasCache) return
-        val mangaList = ArrayList(res?.data?.favoriteManga?.favourites?.manga?.edges?.mapNotNull {
+        // AniList can answer one half and fail the other; a failed half keeps its saved copy
+        val saved = ProfileCache.load(id)
+        val mangaList = res?.data?.favoriteManga?.favourites?.manga?.edges?.mapNotNull {
             it.node?.let { i -> Media(i) }
-        } ?: emptyList())
-        val animeList = ArrayList(res?.data?.favoriteAnime?.favourites?.anime?.edges?.mapNotNull {
+        }?.let { ArrayList(it) } ?: saved?.favManga ?: arrayListOf()
+        val animeList = res?.data?.favoriteAnime?.favourites?.anime?.edges?.mapNotNull {
             it.node?.let { i -> Media(i) }
-        } ?: emptyList())
+        }?.let { ArrayList(it) } ?: saved?.favAnime ?: arrayListOf()
         mangaFav.postValue(mangaList)
         animeFav.postValue(animeList)
         if (res?.data != null) ProfileCache.update(id) { it.copy(favAnime = animeList, favManga = mangaList) }
