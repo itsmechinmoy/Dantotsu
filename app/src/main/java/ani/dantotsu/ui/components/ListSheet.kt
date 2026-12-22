@@ -1,5 +1,7 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.wrapContentHeight
 import ani.dantotsu.ui.theme.padding
@@ -87,10 +89,7 @@ fun ListSheetFrame(
             when {
                 loading -> Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) { ProgressSpinner() }
                 emptyText != null -> Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        painterResource(R.drawable.ic_round_help_outline), null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp),
-                    )
+                    EmptyStateIcon(R.drawable.ic_round_help_outline, MaterialTheme.colorScheme.onSurfaceVariant, size = 48.dp)
                     Text(
                         emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                         style = TextStyle(fontFamily = PoppinsFamily, fontSize = 15.sp), modifier = Modifier.padding(top = 12.dp),
@@ -124,9 +123,14 @@ fun SheetRowCard(
 ) {
     if (ani.dantotsu.ui.theme.LocalExpressive.current && index in 0 until count) {
         val outer = 24.dp
-        val inner = 6.dp
         val first = index == 0
         val last = index == count - 1
+        // Pressed, a row's inner corners round out towards the group's outer ones.
+        val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        val inner by androidx.compose.animation.core.animateDpAsState(
+            if (pressed) 18.dp else 6.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "corner",
+        )
         Card(
             onClick = onClick,
             shape = RoundedCornerShape(
@@ -134,7 +138,8 @@ fun SheetRowCard(
                 bottomStart = if (last) outer else inner, bottomEnd = if (last) outer else inner,
             ),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-            modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = if (first) 0.dp else 2.dp),
+            interactionSource = interaction,
+            modifier = modifier.springEntrance(index).fillMaxWidth().padding(horizontal = 16.dp).padding(top = if (first) 0.dp else 2.dp),
         ) { content() }
         return
     }

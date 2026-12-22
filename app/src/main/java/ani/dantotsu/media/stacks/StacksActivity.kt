@@ -1,5 +1,6 @@
 package ani.dantotsu.media.stacks
 
+import ani.dantotsu.ui.components.AppTabIndicator
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -155,7 +156,7 @@ class StacksActivity : AppCompatActivity() {
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                     ScreenTopBar(fixedTitle ?: getString(R.string.stacks), onBack = { onBackPressedDispatcher.onBackPressed() })
                     if (tabs.size > 1) {
-                        PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 16.dp, containerColor = MaterialTheme.colorScheme.background) {
+                        PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 16.dp, indicator = { AppTabIndicator(tab) }, containerColor = MaterialTheme.colorScheme.background) {
                             tabs.forEachIndexed { i, s ->
                                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(getString(tabLabel(s))) })
                             }

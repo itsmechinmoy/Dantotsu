@@ -419,6 +419,22 @@ private fun SettingRow(
 
 @Composable
 private fun RowIcon(row: Row, iconSlot: Boolean, contentAlpha: Float) {
+    if (ani.dantotsu.ui.theme.LocalExpressive.current) {
+        // M3 Expressive: the icon on a tonal rounded-square tile.
+        if (row.icon != null) {
+            Box(
+                Modifier.padding(end = 14.dp).size(40.dp).alpha(contentAlpha)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(row.icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            }
+        } else if (iconSlot) {
+            Spacer(Modifier.width(40.dp + 14.dp))
+        }
+        return
+    }
     if (row.icon != null) {
         Icon(
             painterResource(row.icon),

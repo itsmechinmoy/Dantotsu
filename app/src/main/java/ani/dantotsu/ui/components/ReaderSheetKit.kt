@@ -80,6 +80,21 @@ fun SheetHandle() {
 
 @Composable
 fun SheetTabs(titles: List<String>, selected: Int, onSelect: (Int) -> Unit) {
+    if (LocalExpressive.current && titles.size in 2..4) {
+        // M3 Expressive: the tabs as one connected button group; the open one grows and fills.
+        ExpressiveButtonGroup(
+            count = titles.size, selected = selected, onSelect = onSelect,
+            selectedWeight = 1.4f,
+            modifier = Modifier.fillMaxWidth().padding(start = 14.dp, top = 2.dp, end = 14.dp, bottom = 8.dp),
+        ) { i, on ->
+            Text(
+                titles[i], color = androidx.compose.material3.LocalContentColor.current,
+                style = poppins(12, if (on) FontWeight.Bold else FontWeight.SemiBold), maxLines = 1,
+                textAlign = TextAlign.Center,
+            )
+        }
+        return
+    }
     Row(
         Modifier.fillMaxWidth().padding(start = 14.dp, top = 2.dp, end = 14.dp, bottom = 8.dp).clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),

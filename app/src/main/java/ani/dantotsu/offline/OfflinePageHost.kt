@@ -1,5 +1,6 @@
 package ani.dantotsu.offline
 
+import ani.dantotsu.ui.components.AppTabIndicator
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.WindowInsets
@@ -154,7 +155,7 @@ class OfflinePageHost(
                     // the old TabLayout: 48dp, 16dp from the top, primary when picked
                     PrimaryTabRow(
                         selectedTabIndex = selectedTab,
-                        modifier = Modifier.padding(top = 16.dp),
+                        modifier = Modifier.padding(top = 16.dp), indicator = { AppTabIndicator(selectedTab) },
                         containerColor = androidx.compose.ui.graphics.Color.Transparent,
                     ) {
                         tabNames.forEachIndexed { i, name ->

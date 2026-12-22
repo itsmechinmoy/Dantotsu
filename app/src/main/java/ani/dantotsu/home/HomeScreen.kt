@@ -217,10 +217,10 @@ private fun EmptyState(row: HomeMediaRow) {
     val favourites = row.emptyText == R.string.empty_fav
     val wideText = row.emptyText == R.string.no_missing_sequels || row.emptyText == R.string.get_recommendations
     Column(Modifier.fillMaxWidth().height(250.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(
-            painterResource(row.emptyIcon), null,
+        ani.dantotsu.ui.components.EmptyStateIcon(
+            row.emptyIcon,
             tint = if (favourites) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.size(32.dp).alpha(if (favourites) 1f else 0.58f),
+            alpha = if (favourites) 1f else 0.58f,
         )
         Text(
             stringResource(row.emptyText), color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,

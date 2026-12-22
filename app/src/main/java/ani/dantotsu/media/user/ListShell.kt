@@ -1,5 +1,6 @@
 package ani.dantotsu.media.user
 
+import ani.dantotsu.ui.components.AppTabIndicator
 import ani.dantotsu.ui.theme.padding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -77,7 +78,7 @@ fun ListShell(
                 if (tabs.isNotEmpty()) {
                     PrimaryScrollableTabRow(
                         selectedTabIndex = selectedTab.coerceIn(0, tabs.size - 1),
-                        containerColor = surface,
+                        containerColor = surface, indicator = { AppTabIndicator(selectedTab.coerceIn(0, tabs.size - 1)) },
                         edgePadding = 16.dp,
                     ) {
                         tabs.forEachIndexed { i, name ->

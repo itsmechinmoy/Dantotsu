@@ -1,5 +1,6 @@
 package ani.dantotsu.settings
 
+import ani.dantotsu.ui.components.AppTabIndicator
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -113,7 +114,7 @@ class ExtensionsActivity : AppCompatActivity() {
                             if (!prefShown) {
                                 PrimaryScrollableTabRow(
                                     selectedTabIndex = selectedTab,
-                                    containerColor = MaterialTheme.colorScheme.background,
+                                    containerColor = MaterialTheme.colorScheme.background, indicator = { AppTabIndicator(selectedTab) },
                                     edgePadding = 16.dp,
                                 ) {
                                     tabs.forEachIndexed { i, name ->
