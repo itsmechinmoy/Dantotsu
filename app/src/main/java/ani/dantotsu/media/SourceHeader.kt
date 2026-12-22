@@ -353,7 +353,12 @@ private fun HeaderDropdown(
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         // like the old AutoCompleteTextView popup: under the field, only as tall as the room there
-        ExposedDropdownMenu(expanded, { expanded = false }, containerColor = MaterialTheme.colorScheme.surface) {
+        // Outlined like the List Editor's menu, so it stands off an OLED-black page.
+        ExposedDropdownMenu(
+            expanded, { expanded = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+        ) {
             items.forEachIndexed { i, name ->
                 DropdownMenuItem(text = { DropdownLabel(name) }, onClick = { expanded = false; onSelect(i) })
             }

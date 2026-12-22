@@ -1,6 +1,5 @@
 package ani.dantotsu.settings
 
-import ani.dantotsu.ui.components.AppTabIndicator
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import ani.dantotsu.ui.components.fadingEdges
@@ -146,7 +145,7 @@ class DownloadQueueActivity : AppCompatActivity() {
                         }
                     }
                     PrimaryTabRow(
-                        selectedTabIndex = viewModel.selectedTabPosition, containerColor = MaterialTheme.colorScheme.background, indicator = { AppTabIndicator(viewModel.selectedTabPosition) },
+                        selectedTabIndex = viewModel.selectedTabPosition, containerColor = MaterialTheme.colorScheme.background,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
                     ) {
                         listOf("Anime", "Manga", "Novel").forEachIndexed { i, name ->

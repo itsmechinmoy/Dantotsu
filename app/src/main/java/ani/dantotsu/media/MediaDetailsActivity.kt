@@ -367,6 +367,10 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 binding.mediaFav.setImageDrawable(
                     AppCompatResources.getDrawable(this, R.drawable.ic_round_favorite_24)
                 )
+                // Expressive: a favourite already on lights its segment of the button group.
+                (binding.mediaFav.background as? ani.dantotsu.ui.components.GroupSegmentDrawable)?.setOn(
+                    true, androidx.core.graphics.ColorUtils.setAlphaComponent(ContextCompat.getColor(this, R.color.violet_400), 0x55)
+                )
             }
             PopImageButton(
                 scope,

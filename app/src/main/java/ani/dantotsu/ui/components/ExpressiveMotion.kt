@@ -10,7 +10,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,8 +17,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TabIndicatorScope
-import androidx.compose.material3.TabRowDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -117,23 +114,4 @@ fun Modifier.springEntrance(order: Int = 0): Modifier {
         this.alpha = alpha.value
         translationY = shift.value * 28.dp.toPx()
     }
-}
-
-/**
- * A tab row's indicator. Classic: Material's line under the label. M3 Expressive: a tinted pill
- * behind the selected tab, as on the media page tabs.
- */
-@Composable
-fun TabIndicatorScope.AppTabIndicator(selected: Int) {
-    if (!LocalExpressive.current) {
-        TabRowDefaults.PrimaryIndicator(Modifier.tabIndicatorOffset(selected, matchContentSize = true), width = Dp.Unspecified)
-        return
-    }
-    Box(
-        Modifier.tabIndicatorOffset(selected, matchContentSize = false)
-            .fillMaxHeight()
-            .padding(horizontal = 4.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(percent = 50))
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)),
-    )
 }
