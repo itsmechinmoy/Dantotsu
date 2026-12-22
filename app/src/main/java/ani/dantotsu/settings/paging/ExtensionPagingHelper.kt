@@ -6,6 +6,8 @@ import androidx.paging.PagingSource
 import ani.dantotsu.R
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
+import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
+import eu.kanade.tachiyomi.extension.manga.model.MangaExtension
 import eu.kanade.tachiyomi.extension.model.BaseExtension
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +17,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 object ExtensionPagingHelper {
+
+    /** Every language [extension] has a source in, plus the one it is listed under. */
+    private fun languagesOf(extension: BaseExtension): Set<String> {
+        val sourceLangs = when (extension) {
+            is AnimeExtension.Available -> extension.sources.map { it.lang }
+            is MangaExtension.Available -> extension.sources.map { it.lang }
+            else -> emptyList()
+        }
+        return (sourceLangs + extension.lang.orEmpty()).filterTo(mutableSetOf()) { it.isNotBlank() }
+    }
+
+    /** The languages the filter can offer for [available], leaving out extensions the list hides. */
+    fun availableLanguages(available: List<BaseExtension>): Set<String> {
+        val isNsfwEnabled: Boolean = PrefManager.getVal(PrefName.NSFWExtension)
+        return available.filter { isNsfwEnabled || !it.isNsfw }.flatMapTo(mutableSetOf()) { languagesOf(it) }
+    }
 
     fun <T : BaseExtension> filterAndPaginate(
         availableList: List<T>,
@@ -33,7 +51,7 @@ object ExtensionPagingHelper {
         }
         val lang: String = PrefManager.getVal(PrefName.LangSort)
         val langFilter =
-            if (lang != "all") filteredExtensions.filter { it.lang == lang } else filteredExtensions
+            if (lang != "all") filteredExtensions.filter { lang in languagesOf(it) } else filteredExtensions
         val filternsfw = if (isNsfwEnabled) langFilter else langFilter.filterNot { it.isNsfw }
 
         return try {

@@ -147,8 +147,8 @@ class NovelExtensionPagingSource(
         val lang: String = PrefManager.getVal(PrefName.LangSort)
         val langFilter = if (lang != "all") {
             filteredExtensions.filter { ext ->
-                val extLangCode = LanguageMapper.getLanguageCode(ext.lang)
-                extLangCode.equals(lang, ignoreCase = true) || ext.lang.equals(lang, ignoreCase = true)
+                LanguageMapper.getFilterCode(ext.lang).equals(lang, ignoreCase = true) ||
+                    ext.lang.equals(lang, ignoreCase = true)
             }
         } else {
             filteredExtensions

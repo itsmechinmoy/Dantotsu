@@ -50,6 +50,8 @@ import ani.dantotsu.initActivity
 import ani.dantotsu.media.MediaType
 import ani.dantotsu.others.LanguageMapper
 import ani.dantotsu.parsers.ParserTestActivity
+import ani.dantotsu.parsers.novel.NovelExtensionManager
+import ani.dantotsu.settings.paging.ExtensionPagingHelper
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
@@ -59,7 +61,10 @@ import ani.dantotsu.ui.tv.keepFocusOnCurrentPage
 import ani.dantotsu.ui.tv.rememberTvEditState
 import ani.dantotsu.ui.tv.tvClickToEdit
 import ani.dantotsu.util.customAlertDialog
-import java.util.Locale
+import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
+import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 
 class ExtensionsActivity : AppCompatActivity() {
     private val tabs = listOf(
@@ -221,17 +226,39 @@ class ExtensionsActivity : AppCompatActivity() {
         else -> AnimeExtensionsFragment()
     }
 
+    private fun selectedMediaType(): MediaType {
+        val name = tabs[selectedTab]
+        return when {
+            name.contains("Manga") -> MediaType.MANGA
+            name.contains("Novels") -> MediaType.NOVEL
+            else -> MediaType.ANIME
+        }
+    }
+
+    /** The languages the added repositories have extensions in, for the selected tab. */
+    private fun repoLanguages(): Set<String> = when (selectedMediaType()) {
+        MediaType.ANIME -> ExtensionPagingHelper.availableLanguages(
+            Injekt.get<AnimeExtensionManager>().availableExtensionsFlow.value
+        )
+        MediaType.MANGA -> ExtensionPagingHelper.availableLanguages(
+            Injekt.get<MangaExtensionManager>().availableExtensionsFlow.value
+        )
+        MediaType.NOVEL -> Injekt.get<NovelExtensionManager>().let { manager ->
+            manager.lnReaderManager.availablePluginsFlow.value.map { it.lang } +
+                manager.tsundokuManager.availableFlow.value.map { it.lang }
+        }.mapTo(mutableSetOf()) { LanguageMapper.getFilterCode(it) }
+    }
+
     private fun pickLanguage() {
-        val languageOptions = LanguageMapper.Companion.Language.entries.map { entry ->
-            entry.name.lowercase().replace("_", " ")
-                .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
-        }.toTypedArray()
-        val listOrder: String = PrefManager.getVal(PrefName.LangSort)
-        val index = LanguageMapper.Companion.Language.entries.toTypedArray().indexOfFirst { it.code == listOrder }
+        val current: String = PrefManager.getVal(PrefName.LangSort)
+        // The tabs share one choice, so it stays listed even where no extension has that language.
+        val languages = listOf("all") + (repoLanguages() + current - "all")
+            .sortedBy { LanguageMapper.getLanguageName(it).lowercase() }
+        val names = languages.map { if (it == "all") getString(R.string.all) else LanguageMapper.getLanguageName(it) }
         customAlertDialog().apply {
-            setTitle("Language")
-            singleChoiceItems(languageOptions, index) { selected ->
-                PrefManager.setVal(PrefName.LangSort, LanguageMapper.Companion.Language.entries[selected].code)
+            setTitle(getString(R.string.language))
+            singleChoiceItems(names.toTypedArray(), languages.indexOf(current)) { selected ->
+                PrefManager.setVal(PrefName.LangSort, languages[selected])
                 (supportFragmentManager.findFragmentByTag("f$selectedTab") as? SearchQueryHandler)?.notifyDataChanged()
             }
             show()
@@ -239,12 +266,7 @@ class ExtensionsActivity : AppCompatActivity() {
     }
 
     private fun openRepositories() {
-        val name = tabs[selectedTab]
-        val type = when {
-            name.contains("Manga") -> MediaType.MANGA
-            name.contains("Novels") -> MediaType.NOVEL
-            else -> MediaType.ANIME
-        }
+        val type = selectedMediaType()
         val repos: Set<String> = when (type) {
             MediaType.ANIME -> PrefManager.getVal(PrefName.AnimeExtensionRepos)
             MediaType.MANGA -> PrefManager.getVal(PrefName.MangaExtensionRepos)
