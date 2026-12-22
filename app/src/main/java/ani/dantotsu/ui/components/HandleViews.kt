@@ -275,6 +275,8 @@ fun HandleSlider(
     showLabel: Boolean = true,
 ) {
     if (!h.shown) return
+    // M3 Expressive: a 12dp rounded track split around a tall, thin handle.
+    val expressive = ani.dantotsu.ui.theme.LocalExpressive.current
     val from = h.valueFrom
     val to = if (h.valueTo > h.valueFrom) h.valueTo else h.valueFrom + 1f
     val steps = if (h.stepSize > 0f) (((to - from) / h.stepSize).toInt() - 1).coerceAtLeast(0) else 0
@@ -299,7 +301,8 @@ fun HandleSlider(
         interactionSource = interaction,
         thumb = { _: SliderState ->
             Box(Modifier.size(thumbRadius * 2), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(thumbRadius * 2).clip(CircleShape).background(thumbColor))
+                if (expressive) Box(Modifier.size(4.dp, 28.dp).clip(RoundedCornerShape(50)).background(thumbColor))
+                else Box(Modifier.size(thumbRadius * 2).clip(CircleShape).background(thumbColor))
                 if (showLabel && h.dragging) {
                     val label = h.formatter?.invoke(h.value) ?: formatSliderValue(h.value)
                     Text(
@@ -320,7 +323,7 @@ fun HandleSlider(
         track = { state: SliderState ->
             SliderDefaults.Track(
                 sliderState = state,
-                modifier = Modifier.height(trackHeight),
+                modifier = Modifier.height(if (expressive) 12.dp else trackHeight),
                 enabled = h.isEnabled,
                 colors = SliderDefaults.colors(
                     activeTrackColor = activeColor,
@@ -330,8 +333,8 @@ fun HandleSlider(
                 ),
                 drawStopIndicator = null,
                 drawTick = { _, _ -> },
-                thumbTrackGapSize = 0.dp,
-                trackInsideCornerSize = 0.dp,
+                thumbTrackGapSize = if (expressive) 6.dp else 0.dp,
+                trackInsideCornerSize = if (expressive) 2.dp else 0.dp,
             )
         },
     )

@@ -1427,7 +1427,11 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 image.setImageDrawable(AppCompatResources.getDrawable(context, d1))
             } else image.setImageDrawable(AppCompatResources.getDrawable(context, d2))
             // M3 Expressive: a toggled-on icon sits on a tinted cookie shape, popping in with it.
-            if (ani.dantotsu.ui.theme.Expressive.enabled) {
+            val segment = image.background as? ani.dantotsu.ui.components.GroupSegmentDrawable
+            if (segment != null) {
+                // In a connected group the segment itself lights up instead of a cookie behind it.
+                segment.setOn(clicked, androidx.core.graphics.ColorUtils.setAlphaComponent(ContextCompat.getColor(context, c2), 0x55))
+            } else if (ani.dantotsu.ui.theme.Expressive.enabled) {
                 image.background = if (clicked) {
                     ani.dantotsu.ui.components.PolygonDrawable(
                         ani.dantotsu.ui.components.AppShapes.toggled,

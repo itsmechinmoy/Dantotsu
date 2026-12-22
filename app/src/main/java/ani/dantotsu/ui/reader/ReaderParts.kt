@@ -102,7 +102,8 @@ fun ReaderSliderPanel(
     Column(
         modifier
             .fillMaxWidth()
-            .background(Color(0xA8000000), RoundedCornerShape(16.dp))
+            // M3 Expressive: the panel's corners round out to a floating toolbar's.
+            .background(Color(0xA8000000), RoundedCornerShape(if (ani.dantotsu.ui.theme.LocalExpressive.current) 28.dp else 16.dp))
             .padding(top = 6.dp, bottom = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -538,3 +538,24 @@ fun AppSlider(
         },
     )
 }
+
+/**
+ * The shape of row [index] of [count] in an M3 Expressive grouped list: [outer] corners at the
+ * group's top and bottom, [inner] ones between rows. Null when grouping does not apply (Expressive
+ * off, or no position known), so the caller keeps its own shape.
+ */
+@Composable
+fun groupedRowShape(index: Int, count: Int, outer: Dp = 24.dp, inner: Dp = 6.dp): androidx.compose.ui.graphics.Shape? {
+    if (!LocalExpressive.current || index !in 0 until count) return null
+    val top = if (index == 0) outer else inner
+    val bottom = if (index == count - 1) outer else inner
+    return RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom)
+}
+
+/** The outer padding of a grouped row: the group's own margin at its ends, a 2dp gap between rows. */
+fun groupedRowPadding(index: Int, count: Int, margin: Dp = 8.dp, gap: Dp = 1.dp) =
+    androidx.compose.foundation.layout.PaddingValues(
+        start = margin, end = margin,
+        top = if (index == 0) margin else gap,
+        bottom = if (index == count - 1) margin else gap,
+    )

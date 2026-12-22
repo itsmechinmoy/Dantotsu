@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -108,6 +109,15 @@ private fun bold(size: Int, lineHeight: Int? = null, italic: Boolean = false) = 
 @Composable
 private fun ProgressLine(progress: Float?, modifier: Modifier, emptyColor: Color = Color(0x80FFFFFF)) {
     if (progress == null) return
+    if (ani.dantotsu.ui.theme.LocalExpressive.current) {
+        // M3 Expressive: a rounded 4dp bar inset from the edges, a gap between watched and the rest.
+        Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).height(4.dp)) {
+            if (progress > 0f) Box(Modifier.weight(progress).fillMaxHeight().clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary))
+            if (progress > 0f && progress < 1f) Spacer(Modifier.width(3.dp))
+            if (progress < 1f) Box(Modifier.weight(1f - progress).fillMaxHeight().clip(RoundedCornerShape(50)).background(Color(0x80FFFFFF)))
+        }
+        return
+    }
     Row(modifier.fillMaxWidth().height(2.dp)) {
         if (progress > 0f) Box(Modifier.weight(progress).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
         if (progress < 1f) Box(Modifier.weight(1f - progress).fillMaxHeight().background(emptyColor))
@@ -130,10 +140,15 @@ fun EpisodeListCard(
     onLongClick: (() -> Unit)?,
     onDownloadClick: () -> Unit,
     onDownloadLongClick: () -> Unit,
+    index: Int = -1,
+    count: Int = 0,
 ) {
     var expanded by remember(s.number) { mutableStateOf(false) }
+    val grouped = ani.dantotsu.ui.components.groupedRowShape(index, count)
     Box(
-        Modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(16.dp))
+        Modifier.fillMaxWidth()
+            .then(if (grouped != null) Modifier.padding(ani.dantotsu.ui.components.groupedRowPadding(index, count)) else Modifier.padding(8.dp))
+            .clip(grouped ?: RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
@@ -324,11 +339,16 @@ fun ChapterListCard(
     onLongClick: (() -> Unit)?,
     onDownloadClick: () -> Unit,
     onDownloadLongClick: () -> Unit,
+    index: Int = -1,
+    count: Int = 0,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val grouped = ani.dantotsu.ui.components.groupedRowShape(index, count, outer = 20.dp, inner = 4.dp)
+    val shape = grouped ?: RoundedCornerShape(12.dp)
     val onBackground = MaterialTheme.colorScheme.onBackground
     Box(
-        Modifier.fillMaxWidth().padding(8.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+        Modifier.fillMaxWidth()
+            .then(if (grouped != null) Modifier.padding(ani.dantotsu.ui.components.groupedRowPadding(index, count)) else Modifier.padding(8.dp))
+            .clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Column(Modifier.fillMaxWidth()) {

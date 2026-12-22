@@ -56,3 +56,28 @@ object AppShapes {
 fun avatarShape(): androidx.compose.ui.graphics.Shape =
     if (ani.dantotsu.ui.theme.LocalExpressive.current) AppShapes.avatar.toShape()
     else androidx.compose.foundation.shape.CircleShape
+
+/**
+ * One button of a connected M3 Expressive group as a View background: [outer] corners on the
+ * group's ends, [inner] ones where it meets its neighbours. [setOn] fills it with a highlight.
+ */
+class GroupSegmentDrawable(
+    private val base: Int,
+    outer: Float,
+    inner: Float,
+    first: Boolean = false,
+    last: Boolean = false,
+) : android.graphics.drawable.GradientDrawable() {
+    init {
+        val s = if (first) outer else inner
+        val e = if (last) outer else inner
+        val rtl = false
+        // GradientDrawable radii run top-left, top-right, bottom-right, bottom-left.
+        val l = if (rtl) e else s
+        val r = if (rtl) s else e
+        cornerRadii = floatArrayOf(l, l, r, r, r, r, l, l)
+        setColor(base)
+    }
+
+    fun setOn(on: Boolean, highlight: Int) = setColor(if (on) highlight else base)
+}
