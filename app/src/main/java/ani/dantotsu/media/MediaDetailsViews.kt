@@ -206,14 +206,6 @@ class MediaDetailsViews(private val context: Context) {
         textSize = 14f
         cornerRadius = dp(16)
         strokeColor = tinted(context.getColor(R.color.bg_opp))
-        if (ani.dantotsu.ui.theme.Expressive.enabled) {
-            // M3 Expressive: a full pill with a drop-down mark, as the list status opens the editor.
-            cornerRadius = dp(24)
-            setIconResource(R.drawable.ic_round_arrow_drop_down_24)
-            iconGravity = MaterialButton.ICON_GRAVITY_TEXT_END
-            iconTint = tinted(themeColor(com.google.android.material.R.attr.colorSecondary))
-            iconPadding = dp(4)
-        }
     }
     val mediaCollapseContainer = LinearLayout(context).apply {
         id = R.id.mediaCollapseContainer
@@ -354,12 +346,12 @@ class MediaDetailsViews(private val context: Context) {
         if (ani.dantotsu.ui.theme.Expressive.enabled) {
             // M3 Expressive: favourite and share as one connected tonal button group.
             val fill = themeColor(com.google.android.material.R.attr.colorSurfaceContainerHigh)
-            mediaFav.background = ani.dantotsu.ui.components.GroupSegmentDrawable(fill, dp(24).toFloat(), dp(6).toFloat(), first = true)
-            mediaNotify.background = ani.dantotsu.ui.components.GroupSegmentDrawable(fill, dp(24).toFloat(), dp(6).toFloat(), last = true)
-            mediaFav.setPadding(dp(12), dp(12), dp(12), dp(12))
-            mediaNotify.setPadding(dp(12), dp(12), dp(12), dp(12))
-            addView(mediaFav, LinearLayout.LayoutParams(dp(56), dp(48)).apply { setMargins(dp(8), dp(8), dp(2), dp(8)) })
-            addView(mediaNotify, LinearLayout.LayoutParams(dp(56), dp(48)))
+            mediaFav.background = ani.dantotsu.ui.components.GroupSegmentDrawable(fill, dp(20).toFloat(), dp(6).toFloat(), first = true)
+            mediaNotify.background = ani.dantotsu.ui.components.GroupSegmentDrawable(fill, dp(20).toFloat(), dp(6).toFloat(), last = true)
+            mediaFav.setPadding(dp(16), dp(9), dp(16), dp(9))
+            mediaNotify.setPadding(dp(16), dp(9), dp(16), dp(9))
+            addView(mediaFav, LinearLayout.LayoutParams(dp(56), dp(40)).apply { setMargins(dp(8), dp(12), dp(2), dp(12)) })
+            addView(mediaNotify, LinearLayout.LayoutParams(dp(56), dp(40)))
         } else {
             addView(mediaFav, LinearLayout.LayoutParams(dp(48), dp(48)).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) })
             addView(mediaNotify, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = -dp(8) })
