@@ -155,6 +155,8 @@ class LanguageMapper {
             "chinese (traditional)" to "zh-Hant",
             "العربية" to "ar",
             "arabic" to "ar",
+            "বাংলা" to "bn",
+            "bengali" to "bn",
             "german" to "de",
             "deutsch" to "de",
             "italian" to "it",
@@ -205,26 +207,17 @@ class LanguageMapper {
             return "all"
         }
 
-        enum class Language(val code: String) {
-            ALL("all"),
-            ARABIC("ar"),
-            GERMAN("de"),
-            ENGLISH("en"),
-            SPANISH("es"),
-            FRENCH("fr"),
-            INDONESIAN("id"),
-            ITALIAN("it"),
-            JAPANESE("ja"),
-            KOREAN("ko"),
-            POLISH("pl"),
-            PORTUGUESE_BRAZIL("pt-BR"),
-            RUSSIAN("ru"),
-            THAI("th"),
-            TURKISH("tr"),
-            UKRAINIAN("uk"),
-            VIETNAMESE("vi"),
-            CHINESE("zh"),
-            CHINESE_SIMPLIFIED("zh-Hans")
+        /** The filter's code for multi-language extensions; "all" there means no filter. */
+        const val MULTI_FILTER = "multi"
+
+        /**
+         * The code the extension language filter compares by. A language [getLanguageCode] doesn't
+         * know keeps its own name, so it can still be picked instead of being counted as multi.
+         */
+        fun getFilterCode(language: String): String {
+            val clean = cleanLangString(language)
+            if (clean.isEmpty() || clean == "all" || clean == "multi") return MULTI_FILTER
+            return getLanguageCode(language).takeIf { it != "all" } ?: language.trim()
         }
     }
 }

@@ -4,6 +4,8 @@ import android.view.animation.LinearInterpolator
 import android.widget.ImageView
 import androidx.paging.PagingSource
 import ani.dantotsu.R
+import ani.dantotsu.others.LanguageMapper
+import ani.dantotsu.parsers.novel.NovelExtensionManager
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import eu.kanade.tachiyomi.extension.model.BaseExtension
@@ -15,6 +17,26 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 object ExtensionPagingHelper {
+
+    /** Whether an extension listed under [extensionLang] passes the picked language filter. */
+    fun matchesLanguage(extensionLang: String?, picked: String): Boolean =
+        picked == "all" || LanguageMapper.getFilterCode(extensionLang.orEmpty()).equals(picked, ignoreCase = true)
+
+    /** The languages the filter can offer for [available], leaving out extensions the list hides. */
+    fun availableLanguages(available: List<BaseExtension>): Set<String> {
+        val isNsfwEnabled: Boolean = PrefManager.getVal(PrefName.NSFWExtension)
+        return available.filter { isNsfwEnabled || !it.isNsfw }
+            .mapTo(mutableSetOf()) { LanguageMapper.getFilterCode(it.lang.orEmpty()) }
+    }
+
+    fun availableLanguages(manager: NovelExtensionManager): Set<String> =
+        (manager.lnReaderManager.availablePluginsFlow.value.map { it.lang } +
+            manager.tsundokuManager.availableFlow.value.map { it.lang })
+            .mapTo(mutableSetOf()) { LanguageMapper.getFilterCode(it) }
+
+    /** The picked language, or "all" where none of the [offered] ones is it: the tabs share one choice. */
+    fun activeLanguage(offered: Set<String>): String =
+        PrefManager.getVal<String>(PrefName.LangSort).takeIf { it in offered } ?: "all"
 
     fun <T : BaseExtension> filterAndPaginate(
         availableList: List<T>,
@@ -31,9 +53,8 @@ object ExtensionPagingHelper {
         } else {
             availableExtensions.filter { it.name.contains(query, ignoreCase = true) }
         }
-        val lang: String = PrefManager.getVal(PrefName.LangSort)
-        val langFilter =
-            if (lang != "all") filteredExtensions.filter { it.lang == lang } else filteredExtensions
+        val lang = activeLanguage(availableLanguages(availableList))
+        val langFilter = filteredExtensions.filter { matchesLanguage(it.lang, lang) }
         val filternsfw = if (isNsfwEnabled) langFilter else langFilter.filterNot { it.isNsfw }
 
         return try {

@@ -144,15 +144,10 @@ class NovelExtensionPagingSource(
         } else {
             uninstalledAvailable.filter { it.name.contains(query, ignoreCase = true) }
         }
-        val lang: String = PrefManager.getVal(PrefName.LangSort)
-        val langFilter = if (lang != "all") {
-            filteredExtensions.filter { ext ->
-                val extLangCode = LanguageMapper.getLanguageCode(ext.lang)
-                extLangCode.equals(lang, ignoreCase = true) || ext.lang.equals(lang, ignoreCase = true)
-            }
-        } else {
-            filteredExtensions
-        }
+        val lang = ExtensionPagingHelper.activeLanguage(
+            ExtensionPagingHelper.availableLanguages(novelExtensionManager)
+        )
+        val langFilter = filteredExtensions.filter { ExtensionPagingHelper.matchesLanguage(it.lang, lang) }
         return try {
             val sublist = langFilter.subList(
                 fromIndex = position,

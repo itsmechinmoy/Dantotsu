@@ -75,7 +75,7 @@ class AnimeExtensionApi {
                     baseUrl = src.homeUrl
                 )
             }
-            val primaryLang = ext.sources.firstOrNull()?.language ?: "all"
+            val primaryLang = ext.sources.map { it.language }.distinct().singleOrNull() ?: "all"
             val cleanName = ext.name.removePrefix("Aniyomi: ").trim()
             val iconUrl = if (ext.resources.iconUrl.isNotBlank()) {
                 ext.resources.iconUrl
