@@ -243,21 +243,18 @@ class ExtensionsActivity : AppCompatActivity() {
         MediaType.MANGA -> ExtensionPagingHelper.availableLanguages(
             Injekt.get<MangaExtensionManager>().availableExtensionsFlow.value
         )
-        MediaType.NOVEL -> Injekt.get<NovelExtensionManager>().let { manager ->
-            manager.lnReaderManager.availablePluginsFlow.value.map { it.lang } +
-                manager.tsundokuManager.availableFlow.value.map { it.lang }
-        }.mapTo(mutableSetOf()) { LanguageMapper.getFilterCode(it) }
+        MediaType.NOVEL -> ExtensionPagingHelper.availableLanguages(Injekt.get<NovelExtensionManager>())
     }
 
     private fun pickLanguage() {
-        val current: String = PrefManager.getVal(PrefName.LangSort)
-        // The tabs share one choice, so it stays listed even where no extension has that language.
-        val languages = listOf("all") + (repoLanguages() + current - "all")
-            .sortedBy { LanguageMapper.getLanguageName(it).lowercase() }
+        val offered = repoLanguages()
+        val languages = listOf("all") + offered.sortedWith(
+            compareBy({ it != LanguageMapper.MULTI_FILTER }, { LanguageMapper.getLanguageName(it).lowercase() })
+        )
         val names = languages.map { if (it == "all") getString(R.string.all) else LanguageMapper.getLanguageName(it) }
         customAlertDialog().apply {
             setTitle(getString(R.string.language))
-            singleChoiceItems(names.toTypedArray(), languages.indexOf(current)) { selected ->
+            singleChoiceItems(names.toTypedArray(), languages.indexOf(ExtensionPagingHelper.activeLanguage(offered))) { selected ->
                 PrefManager.setVal(PrefName.LangSort, languages[selected])
                 (supportFragmentManager.findFragmentByTag("f$selectedTab") as? SearchQueryHandler)?.notifyDataChanged()
             }

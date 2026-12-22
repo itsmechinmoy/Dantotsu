@@ -207,14 +207,17 @@ class LanguageMapper {
             return "all"
         }
 
+        /** The filter's code for multi-language extensions; "all" there means no filter. */
+        const val MULTI_FILTER = "multi"
+
         /**
          * The code the extension language filter compares by. A language [getLanguageCode] doesn't
-         * know keeps its own name, so it can still be picked instead of being counted as "all".
+         * know keeps its own name, so it can still be picked instead of being counted as multi.
          */
         fun getFilterCode(language: String): String {
-            val code = getLanguageCode(language)
-            val isMulti = cleanLangString(language).let { it.isEmpty() || it == "all" || it == "multi" }
-            return if (code == "all" && !isMulti) language.trim() else code
+            val clean = cleanLangString(language)
+            if (clean.isEmpty() || clean == "all" || clean == "multi") return MULTI_FILTER
+            return getLanguageCode(language).takeIf { it != "all" } ?: language.trim()
         }
     }
 }
