@@ -211,7 +211,7 @@ private fun DropdownChip(
             shape = PillShape,
             colors = AssistChipDefaults.assistChipColors(containerColor = MaterialTheme.colorScheme.surface),
         )
-        DropdownMenu(expanded, { expanded = false }, containerColor = MaterialTheme.colorScheme.surface) {
+        ani.dantotsu.ui.components.AppDropdownMenu(expanded, { expanded = false }, containerColor = MaterialTheme.colorScheme.surface) {
             items.forEachIndexed { i, name ->
                 DropdownMenuItem(text = { DropdownLabel(name) }, onClick = { expanded = false; onSelect(i) })
             }

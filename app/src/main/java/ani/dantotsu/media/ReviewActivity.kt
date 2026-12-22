@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.LaunchedEffect
@@ -90,7 +90,7 @@ class ReviewActivity : AppCompatActivity() {
                             itemsIndexed(reviews, key = { i, _ -> keys[i] }) { _, review -> ReviewCard(review) }
                         }
                         if (loading || loadingMore) {
-                            CircularProgressIndicator(
+                            ProgressSpinner(
                                 Modifier.align(if (loading) Alignment.Center else Alignment.BottomCenter).padding(bottom = if (loading) 0.dp else 32.dp)
                             )
                         }

@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryScrollableTabRow
@@ -240,7 +240,7 @@ class StacksActivity : AppCompatActivity() {
             ) {
                 items(state.stacks, key = { it.id }) { s -> StackCard(s, Modifier.fillMaxWidth()) { openStack(this@StacksActivity, s, own) } }
                 if (state.loading) item {
-                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { ProgressSpinner() }
                 }
             }
         }

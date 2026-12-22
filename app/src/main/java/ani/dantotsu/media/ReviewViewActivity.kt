@@ -101,7 +101,7 @@ class ReviewViewActivity : AppCompatActivity() {
                         Row(Modifier.fillMaxWidth().clickable { openProfile() }, verticalAlignment = Alignment.CenterVertically) {
                             NetworkImage(
                                 review.user?.avatar?.medium,
-                                Modifier.padding(12.dp).size(64.dp).clip(CircleShape).clickable { openProfile() },
+                                Modifier.padding(12.dp).size(64.dp).clip(ani.dantotsu.ui.components.avatarShape()).clickable { openProfile() },
                             )
                             Text(
                                 review.user?.name ?: "",

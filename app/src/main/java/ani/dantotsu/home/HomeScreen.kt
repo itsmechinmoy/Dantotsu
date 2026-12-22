@@ -41,7 +41,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -178,7 +178,7 @@ private fun SectionTitle(title: String, onMore: () -> Unit, onLongClick: (() -> 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             title, color = MaterialTheme.colorScheme.onBackground,
-            style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp),
+            style = ani.dantotsu.ui.components.emphasized(TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp)),
             modifier = Modifier.weight(1f).padding(start = 24.dp)
                 .combinedClickable(onClick = {}, onLongClick = onLongClick).padding(MaterialTheme.padding.small),
         )
@@ -321,17 +321,17 @@ private fun HomeHeader(state: HomeScreenState) {
                             if (state.showEpisodes) {
                                 Row {
                                     Text(stringResource(R.string.episodes_watched), fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.alignByBaseline().alpha(0.58f))
-                                    HomeText(state.episodes, 12, Modifier.alignByBaseline().padding(start = 4.dp), color = MaterialTheme.colorScheme.primary)
+                                    ani.dantotsu.ui.components.RollingText(state.episodes, TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp), MaterialTheme.colorScheme.primary, Modifier.alignByBaseline().padding(start = 4.dp))
                                 }
                             }
                             Row {
                                 Text(stringResource(R.string.chapters_read), fontSize = 12.sp, color = MaterialTheme.colorScheme.onBackground, modifier = Modifier.alignByBaseline().alpha(0.58f))
-                                HomeText(state.chapters, 12, Modifier.alignByBaseline().padding(start = 4.dp), color = MaterialTheme.colorScheme.primary)
+                                ani.dantotsu.ui.components.RollingText(state.chapters, TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp), MaterialTheme.colorScheme.primary, Modifier.alignByBaseline().padding(start = 4.dp))
                             }
                         }
                     }
                     if (state.userDataLoading) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(end = 16.dp).align(Alignment.Center))
+                        ani.dantotsu.ui.components.AppLinearProgress(Modifier.fillMaxWidth().padding(end = 16.dp).align(Alignment.Center))
                     }
                 }
                 Box(Modifier.padding(end = 10.dp, top = 4.dp).size(52.dp).padding(1.dp).clip(CircleShape).background(navBg)
@@ -342,7 +342,7 @@ private fun HomeHeader(state: HomeScreenState) {
                     val haptics = LocalHapticFeedback.current
                     @OptIn(ExperimentalFoundationApi::class)
                     Box(
-                        Modifier.padding(top = 4.dp).size(52.dp).clip(CircleShape).background(navBg)
+                        Modifier.padding(top = 4.dp).size(52.dp).clip(ani.dantotsu.ui.components.avatarShape()).background(navBg)
                             .combinedClickable(
                                 onClick = { state.onSettings() },
                                 onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); state.onProfile() },
@@ -378,7 +378,7 @@ private fun Banner(text: String, progress: Boolean) {
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
     ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (progress) CircularProgressIndicator(Modifier.padding(end = 10.dp).size(16.dp), strokeWidth = 2.dp)
+            if (progress) ProgressSpinner(Modifier.padding(end = 10.dp).size(16.dp), strokeWidth = 2.dp)
             Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, fontFamily = PoppinsFamily)
         }
     }
@@ -391,7 +391,7 @@ fun HomeScreen(state: HomeScreenState, bottomInset: Int) {
     LaunchedEffect(scroll) {
         snapshotFlow { scroll.canScrollForward }.collect { state.onBottomEdge(!it) }
     }
-    PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { state.onRefresh() }, modifier = Modifier.fillMaxSize()) {
+    ani.dantotsu.ui.components.AppPullToRefreshBox(isRefreshing = state.refreshing, onRefresh = { state.onRefresh() }, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
             HomeHeader(state)
             if (state.rateLimitVisible) Banner(state.rateLimitText, state.rateLimitProgress)

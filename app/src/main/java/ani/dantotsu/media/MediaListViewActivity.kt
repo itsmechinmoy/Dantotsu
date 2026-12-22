@@ -24,7 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -103,7 +103,7 @@ class MediaListViewActivity : AppCompatActivity() {
                             }
                         }
                         if (loadingMore) {
-                            CircularProgressIndicator(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
+                            ProgressSpinner(Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp))
                         }
                     }
                 }

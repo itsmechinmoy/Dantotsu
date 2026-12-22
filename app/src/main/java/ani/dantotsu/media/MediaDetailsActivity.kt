@@ -1426,6 +1426,15 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 ).setDuration(120).start()
                 image.setImageDrawable(AppCompatResources.getDrawable(context, d1))
             } else image.setImageDrawable(AppCompatResources.getDrawable(context, d2))
+            // M3 Expressive: a toggled-on icon sits on a tinted cookie shape, popping in with it.
+            if (ani.dantotsu.ui.theme.Expressive.enabled) {
+                image.background = if (clicked) {
+                    ani.dantotsu.ui.components.PolygonDrawable(
+                        ani.dantotsu.ui.components.AppShapes.toggled,
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(ContextCompat.getColor(context, c2), 0x40),
+                    )
+                } else null
+            }
             ObjectAnimator.ofFloat(image, "scaleX", 0f, 1.5f).setDuration(120).start()
             ObjectAnimator.ofFloat(image, "scaleY", 0f, 1.5f).setDuration(100).start()
             delay(120.milliseconds)

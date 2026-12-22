@@ -14,7 +14,7 @@ import android.view.View
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Button
@@ -105,7 +105,7 @@ class ChapterLoaderDialog : ComposeBottomSheetFragment() {
                 )
                 // the platform ProgressBar: 48dp, centred in a 50dp row with 10dp margins
                 Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(48.dp))
+                    ProgressSpinner(Modifier.size(48.dp))
                 }
                 Text(
                     (chapterTitle ?: "").uppercase(),

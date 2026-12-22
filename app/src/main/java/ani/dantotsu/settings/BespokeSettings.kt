@@ -102,7 +102,7 @@ fun BespokeSettingsPage(
 @Composable
 fun SectionTitle(text: String, top: Int = 8) {
     Text(
-        text, style = bold(), color = MaterialTheme.colorScheme.secondary,
+        text, style = ani.dantotsu.ui.components.emphasized(bold()), color = MaterialTheme.colorScheme.secondary,
         modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = top.dp),
     )
 }

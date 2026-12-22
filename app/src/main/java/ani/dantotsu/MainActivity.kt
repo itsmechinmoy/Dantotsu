@@ -48,7 +48,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -1004,7 +1004,7 @@ private fun MainContent(views: MainViews, actions: MainActions) {
     // the badges sit beside the side menu, not on it
     val badgeShift = if (layout.isBigScreen) railContentStart(layout) else 0.dp
     Box(Modifier.fillMaxSize()) {
-        if (views.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
+        if (views.loading) ProgressSpinner(Modifier.align(Alignment.Center))
         if (layout.isBigScreen) BigScreenFrame(views, layout, actions) else PhoneFrame(views)
         val top = with(LocalDensity.current) { views.topMarginPx.toDp() }
         OverlayBadge(

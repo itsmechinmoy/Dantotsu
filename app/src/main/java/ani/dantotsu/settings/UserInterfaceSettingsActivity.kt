@@ -23,7 +23,7 @@ import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import ani.dantotsu.ui.components.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -164,25 +164,17 @@ private fun LayoutModeChoice(activity: AppCompatActivity) {
     val options = listOf(R.string.layout_mode_auto, R.string.layout_mode_phone, R.string.layout_mode_tablet, R.string.layout_mode_tv)
     var selected by remember { mutableStateOf(PrefManager.getVal<Int>(PrefName.LayoutMode)) }
     IconLabel(stringResource(R.string.layout_mode), R.drawable.ic_round_view_list_24)
-    SingleChoiceSegmentedButtonRow(
-        Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 8.dp),
-    ) {
-        options.forEachIndexed { i, label ->
-            SegmentedButton(
-                selected = i == selected,
-                onClick = {
-                    if (i != selected) {
-                        selected = i
-                        PrefManager.setVal(PrefName.LayoutMode, i)
-                        relaunchForLayout(activity)
-                    }
-                },
-                shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                icon = { SegmentedButtonDefaults.Icon(i == selected) },
-                label = { Text(stringResource(label), maxLines = 1) },
-            )
-        }
-    }
+    ani.dantotsu.ui.components.AppSegmentedRow(
+        count = options.size, selected = selected, checkIcon = true,
+        onSelect = { i ->
+            if (i != selected) {
+                selected = i
+                PrefManager.setVal(PrefName.LayoutMode, i)
+                relaunchForLayout(activity)
+            }
+        },
+        modifier = Modifier.fillMaxWidth().padding(start = 32.dp, end = 32.dp, top = 8.dp),
+    ) { i -> Text(stringResource(options[i]), maxLines = 1) }
 }
 
 @Composable
@@ -451,7 +443,7 @@ object UserInterfaceScreen : SettingsScreen("interface", R.string.ui_settings, R
                         style = TextStyle(fontFamily = PoppinsFamily, fontSize = 16.sp),
                         modifier = Modifier.weight(1f).padding(start = 16.dp),
                     )
-                    Switch(checked, { checked = it; currentVisibility[originalIndex] = it }, colors = switchColors())
+                    AppSwitch(checked, { checked = it; currentVisibility[originalIndex] = it }, colors = switchColors())
                 }
             }
         }

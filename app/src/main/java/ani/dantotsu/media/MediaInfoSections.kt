@@ -491,7 +491,7 @@ private fun ThemeSongRow(
                     .clickable(onClick = onPlay).padding(7.dp),
             )
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        ani.dantotsu.ui.components.AppDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
             track.entries.forEachIndexed { entryIdx, entry ->
                 val prefix = entry.version?.let { "v$it" } ?: "v${entryIdx + 1}"
                 entry.videos.forEach { vid ->

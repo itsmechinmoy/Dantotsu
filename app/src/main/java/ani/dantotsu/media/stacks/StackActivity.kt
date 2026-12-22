@@ -23,7 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -165,7 +165,7 @@ class StackActivity : AppCompatActivity() {
                                 getString(R.string.stack_load_failed), color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.align(Alignment.Center).padding(32.dp),
                             )
-                            else -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                            else -> ProgressSpinner(Modifier.align(Alignment.Center))
                         }
                     }
                 }

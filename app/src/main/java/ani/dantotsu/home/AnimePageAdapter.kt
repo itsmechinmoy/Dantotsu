@@ -1,5 +1,7 @@
 package ani.dantotsu.home
 
+import ani.dantotsu.ui.components.SeasonSwitcher
+import ani.dantotsu.ui.theme.LocalExpressive
 import ani.dantotsu.ui.theme.PoppinsFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
@@ -91,7 +93,14 @@ class AnimePageAdapter : RecyclerView.Adapter<ComposeItemHolder>() {
                     }
                 ) else emptyList()
                 TrendingHeader(header, isAnime = true, ready = readyState, actions = actions)
-                Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp)) {
+                if (LocalExpressive.current) {
+                    SeasonSwitcher(
+                        listOf(R.string.previous_season, R.string.this_season, R.string.next_season).map { stringResource(it) },
+                        listOf(R.string.previous, R.string.season_short_current, R.string.next).map { stringResource(it) },
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        onOpen = { onSeasonClick(it) }, onLongClick = { onSeasonLongClick(it) },
+                    )
+                } else Row(Modifier.align(Alignment.CenterHorizontally).horizontalScroll(rememberScrollState()).padding(horizontal = 2.dp)) {
                     listOf(R.string.previous_season, R.string.this_season, R.string.next_season).forEachIndexed { i, res ->
                         // Material chip: 48dp touch height around a 32dp outlined chip
                         Box(Modifier.height(48.dp).padding(end = 8.dp), contentAlignment = Alignment.Center) {

@@ -28,7 +28,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
+import ani.dantotsu.ui.components.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -87,15 +87,11 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
                     modifier = Modifier.fillMaxWidth().height(48.dp).wrapContentHeight(Alignment.Bottom),
                 )
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(start = 24.dp, top = 24.dp, end = 24.dp)) {
-                    listOf("ANIME", "MANGA").forEachIndexed { index, label ->
-                        SegmentedButton(
-                            selected = index == 1 == manga,
-                            onClick = { selectTab(index == 1) },
-                            shape = SegmentedButtonDefaults.itemShape(index, 2),
-                        ) { Text(label, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)) }
-                    }
-                }
+                val tabs = listOf("ANIME", "MANGA")
+                ani.dantotsu.ui.components.AppSegmentedRow(
+                    count = 2, selected = if (manga) 1 else 0, onSelect = { selectTab(it == 1) },
+                    modifier = Modifier.fillMaxWidth().padding(start = 24.dp, top = 24.dp, end = 24.dp),
+                ) { index -> Text(tabs[index], style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)) }
 
                 Column(Modifier.fillMaxWidth().padding(start = 16.dp, top = 32.dp, end = 16.dp)) {
                     Text(
@@ -160,7 +156,7 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                 modifier = Modifier.weight(1f),
             )
-            Switch(checked = checked, onCheckedChange = null, colors = switchColors())
+            AppSwitch(checked = checked, onCheckedChange = null, colors = switchColors())
         }
     }
 

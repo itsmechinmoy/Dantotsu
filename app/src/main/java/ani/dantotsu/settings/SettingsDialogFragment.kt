@@ -52,7 +52,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import ani.dantotsu.ui.components.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -449,7 +449,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                 modifier = Modifier.weight(1f),
             )
-            toggle?.let { Switch(checked = it, onCheckedChange = null, colors = ani.dantotsu.ui.components.switchColors()) }
+            toggle?.let { AppSwitch(checked = it, onCheckedChange = null, colors = ani.dantotsu.ui.components.switchColors()) }
         }
         if (bottomGap) Box(Modifier.height(16.dp))
     }

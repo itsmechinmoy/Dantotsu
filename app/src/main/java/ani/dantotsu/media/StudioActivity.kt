@@ -24,7 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -110,7 +110,7 @@ class StudioActivity : AppCompatActivity() {
                         val map = studio?.yearMedia
                         if (!loaded || map == null) {
                             Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                                if (!loaded) CircularProgressIndicator()
+                                if (!loaded) ProgressSpinner()
                             }
                         } else {
                             LazyVerticalGrid(

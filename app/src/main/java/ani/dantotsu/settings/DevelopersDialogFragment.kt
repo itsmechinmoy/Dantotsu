@@ -22,7 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -79,7 +79,7 @@ internal fun PeopleSheet(title: Int, people: List<Developer>?, loading: Boolean)
         )
         Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), contentAlignment = Alignment.Center) {
             if (loading) {
-                CircularProgressIndicator()
+                ProgressSpinner()
             } else if (people != null) {
                 val state = rememberLazyListState()
                 LazyColumn(Modifier.fadingEdges(state), state, PaddingValues(16.dp)) {

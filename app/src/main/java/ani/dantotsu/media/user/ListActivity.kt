@@ -113,7 +113,7 @@ class ListActivity : AppCompatActivity() {
                                 tint = MaterialTheme.colorScheme.onBackground,
                                 modifier = Modifier.size(40.dp).clickable { filterOpen = true }.padding(8.dp),
                             )
-                            DropdownMenu(filterOpen, { filterOpen = false }) {
+                            ani.dantotsu.ui.components.AppDropdownMenu(filterOpen, { filterOpen = false }) {
                                 DropdownMenuItem(text = { Text("All") }, onClick = { model.unfilterLists(); filterOpen = false })
                                 val genres = model.getAllGenres()
                                 if (genres.isNotEmpty()) {
@@ -139,7 +139,7 @@ class ListActivity : AppCompatActivity() {
                                 tint = MaterialTheme.colorScheme.onBackground,
                                 modifier = Modifier.size(40.dp).clickable { sortOpen = true }.padding(8.dp),
                             )
-                            DropdownMenu(sortOpen, { sortOpen = false }) {
+                            ani.dantotsu.ui.components.AppDropdownMenu(sortOpen, { sortOpen = false }) {
                                 listOf(
                                     R.string.sort_by_score to "score",
                                     R.string.sort_by_title to "title",

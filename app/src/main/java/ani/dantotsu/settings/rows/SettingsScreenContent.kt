@@ -42,7 +42,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
+import ani.dantotsu.ui.components.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -216,7 +216,7 @@ private fun SectionHeader(item: ScreenItem.Header) {
     Text(
         text = item.label?.toString() ?: stringResource(item.title),
         color = MaterialTheme.colorScheme.primary,
-        style = SemiBold14,
+        style = ani.dantotsu.ui.components.emphasized(SemiBold14),
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 32.dp, top = 24.dp, end = 32.dp, bottom = 8.dp)
@@ -470,7 +470,7 @@ private fun rowSummary(row: Row, kind: Kind, context: android.content.Context, o
 @Composable
 private fun RowAccessory(kind: Kind, checked: Boolean, enabled: Boolean, contentAlpha: Float) {
     when (kind) {
-        is Kind.Switch -> Switch(
+        is Kind.Switch -> AppSwitch(
             checked = checked,
             onCheckedChange = null,
             enabled = enabled,
@@ -582,7 +582,7 @@ private fun SliderControl(
     onValue: (Float) -> Unit,
 ) {
     val steps = if (kind.step > 0f) ((kind.to - kind.from) / kind.step).roundToInt() - 1 else 0
-    Slider(
+    ani.dantotsu.ui.components.AppSlider(
         value = value,
         onValueChange = { onValue(RowSnap.snap(it, kind.from, kind.to, kind.step)) },
         // A drag saves once, on release (some sliders restart the app).
@@ -607,6 +607,28 @@ private fun SliderControl(
 private fun SegmentedControl(kind: Kind.Segmented, host: SettingsHost, enabled: Boolean, onPicked: () -> Unit) {
     val context = host.activity
     var selected by remember { mutableIntStateOf(kind.get()) }
+    if (ani.dantotsu.ui.theme.LocalExpressive.current) {
+        ani.dantotsu.ui.components.ExpressiveButtonGroup(
+            count = kind.options.size, selected = selected, enabled = enabled,
+            colors = ani.dantotsu.ui.components.ExpressiveGroupDefaults.segmented(),
+            onSelect = { i ->
+                if (i != kind.get()) {
+                    kind.set(host, i)
+                    selected = i
+                    onPicked()
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(start = 40.dp, top = 8.dp),
+        ) { i, _ ->
+            val option = kind.options[i]
+            if (option.icon != null) {
+                Icon(painterResource(option.icon), contentDescription = option.text(context), modifier = Modifier.size(18.dp))
+            } else {
+                Text(option.text(context), maxLines = 1)
+            }
+        }
+        return
+    }
     SingleChoiceSegmentedButtonRow(
         Modifier
             .fillMaxWidth()

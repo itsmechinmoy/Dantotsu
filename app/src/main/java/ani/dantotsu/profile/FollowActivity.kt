@@ -29,7 +29,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -118,7 +118,7 @@ class FollowActivity : AppCompatActivity() {
                                 }
                             }
                         }
-                        if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                        if (loading) ProgressSpinner(Modifier.align(Alignment.Center))
                     }
                 }
             }
@@ -172,7 +172,7 @@ private fun FollowerRow(user: User, onClick: (Int) -> Unit) {
         )
         NetworkImage(
             user.avatar?.medium,
-            Modifier.align(Alignment.CenterStart).padding(start = 16.dp).size(64.dp).clip(CircleShape),
+            Modifier.align(Alignment.CenterStart).padding(start = 16.dp).size(64.dp).clip(ani.dantotsu.ui.components.avatarShape()),
         )
         Text(
             user.name ?: "Unknown",
@@ -224,7 +224,7 @@ private fun FollowerGridItem(user: User, onClick: (Int) -> Unit) {
         Modifier.padding(MaterialTheme.padding.small).clickable { onClick(user.id) },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        NetworkImage(user.avatar?.medium, Modifier.size(92.dp).clip(CircleShape))
+        NetworkImage(user.avatar?.medium, Modifier.size(92.dp).clip(ani.dantotsu.ui.components.avatarShape()))
         Text(
             user.name ?: "Unknown",
             color = MaterialTheme.colorScheme.onBackground,

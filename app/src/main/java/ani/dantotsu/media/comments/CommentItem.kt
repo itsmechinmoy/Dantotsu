@@ -246,7 +246,7 @@ class CommentItem(
                 comment.profilePictureUrl?.let { view.loadImage(it) }
                 view.openImage(commentsFragment.activity.getString(R.string.avatar, comment.username), comment.profilePictureUrl ?: "")
             },
-            modifier = Modifier.padding(top = 12.dp).size(42.dp).clip(CircleShape),
+            modifier = Modifier.padding(top = 12.dp).size(42.dp).clip(ani.dantotsu.ui.components.avatarShape()),
         )
     }
 
@@ -382,7 +382,7 @@ class CommentItem(
                 painterResource(R.drawable.ic_round_dots_vertical_24), null, tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.size(24.dp).clickable { open = true }.alpha(0.6f),
             )
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            ani.dantotsu.ui.components.AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 if (isUserComment || privileged) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { open = false; confirmDelete() })
                 }

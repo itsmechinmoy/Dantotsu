@@ -38,7 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -435,7 +435,7 @@ private fun OnlineTab(ui: SubtitleSheetUi) {
                     Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    ProgressSpinner(Modifier.size(24.dp), strokeWidth = 2.dp)
                     Text(
                         stringResource(R.string.searching_subtitles), color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = poppins(13), modifier = Modifier.padding(start = 12.dp),

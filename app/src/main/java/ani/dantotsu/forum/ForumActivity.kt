@@ -24,7 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -137,12 +137,12 @@ class ForumActivity : AppCompatActivity() {
                                 }
                             }
                         }
-                        PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; loadThreads(true) }, modifier = Modifier.fillMaxSize()) {
+                        ani.dantotsu.ui.components.AppPullToRefreshBox(isRefreshing = refreshing, onRefresh = { refreshing = true; loadThreads(true) }, modifier = Modifier.fillMaxSize()) {
                             LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 80.dp), modifier = Modifier.fillMaxSize()) {
                                 val keys = threads.uniqueKeys { it.id }
                                 itemsIndexed(threads, key = { i, _ -> keys[i] }) { _, thread -> ForumThreadCard(thread, this@ForumActivity) }
                             }
-                            if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                            if (loading) ProgressSpinner(Modifier.align(Alignment.Center))
                             if (empty && !loading) {
                                 Text(
                                     "No threads found",
@@ -154,7 +154,7 @@ class ForumActivity : AppCompatActivity() {
                         }
                     }
                     if (Anilist.token != null) {
-                        FloatingActionButton(
+                        ani.dantotsu.ui.components.AppFab(
                             onClick = {
                                 startActivity(
                                     Intent(this@ForumActivity, ActivityMarkdownCreator::class.java).apply {

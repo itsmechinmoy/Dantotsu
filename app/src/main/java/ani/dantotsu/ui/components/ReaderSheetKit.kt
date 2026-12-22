@@ -1,5 +1,6 @@
 package ani.dantotsu.ui.components
 
+import ani.dantotsu.ui.theme.LocalExpressive
 import ani.dantotsu.settings.pullUp
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,7 +42,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -164,7 +164,7 @@ fun SwitchLine(text: String, icon: Int?, checked: Boolean, enabled: Boolean = tr
     ) {
         icon?.let { Icon(painterResource(it), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 16.dp).size(24.dp)) }
         Text(text, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled, colors = switchColors())
+        AppSwitch(checked = checked, onCheckedChange = null, enabled = enabled, colors = switchColors())
     }
 }
 
@@ -196,7 +196,7 @@ fun SliderLine(
             Text(label, color = MaterialTheme.colorScheme.onSurface, style = labelStyle, modifier = Modifier.weight(1f).alpha(labelAlpha))
             Text(valueText, color = MaterialTheme.colorScheme.primary, style = poppins(13))
         }
-        Slider(
+        ani.dantotsu.ui.components.AppSlider(
             value = value,
             onValueChange = onChange,
             onValueChangeFinished = onFinished,
@@ -278,6 +278,12 @@ fun ChipChoiceLine(
         if (title.isNotEmpty()) {
             Text(title, color = MaterialTheme.colorScheme.onSurface, style = poppins(14), modifier = Modifier.padding(bottom = 6.dp))
         }
+        if (LocalExpressive.current && labels.size in 2..4) {
+            ExpressiveButtonGroup(labels.size, selected, onSelect, Modifier.fillMaxWidth()) { i, _ ->
+                Text(labels[i], style = labelStyle, maxLines = 1, color = androidx.compose.material3.LocalContentColor.current)
+            }
+            return@Column
+        }
         // Material 3 ChipGroup: 8dp between chips and between rows
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             labels.forEachIndexed { index, label ->
@@ -289,6 +295,7 @@ fun ChipChoiceLine(
                     leadingIcon = if (on) {
                         { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp)) }
                     } else null,
+                    shape = chipShape(on),
                 )
             }
         }
@@ -406,7 +413,7 @@ fun DropdownLine(label: String, options: List<String>, selected: String, onSelec
                     .clickable { open = true }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             )
-            androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            ani.dantotsu.ui.components.AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { option ->
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(option) },

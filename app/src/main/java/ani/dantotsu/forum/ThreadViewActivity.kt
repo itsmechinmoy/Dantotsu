@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -180,7 +180,7 @@ class ThreadViewActivity : AppCompatActivity() {
                                 )
                                 if (commentsLoading) {
                                     Box(Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                                        CircularProgressIndicator()
+                                        ProgressSpinner()
                                     }
                                 }
                             }
@@ -191,7 +191,7 @@ class ThreadViewActivity : AppCompatActivity() {
                         }
                     }
                     if (Anilist.token != null) {
-                        ExtendedFloatingActionButton(
+                        ani.dantotsu.ui.components.AppExtendedFab(
                             onClick = {
                                 startActivity(
                                     Intent(this@ThreadViewActivity, ActivityMarkdownCreator::class.java).apply {

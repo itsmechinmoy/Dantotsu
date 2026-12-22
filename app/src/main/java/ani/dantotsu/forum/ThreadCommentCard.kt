@@ -60,7 +60,7 @@ fun ThreadCommentCard(comment: ThreadComment, threadId: Int, context: Context, o
 
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            NetworkImage(comment.user?.avatar?.medium, Modifier.size(32.dp).clip(CircleShape))
+            NetworkImage(comment.user?.avatar?.medium, Modifier.size(32.dp).clip(ani.dantotsu.ui.components.avatarShape()))
             Text(
                 comment.user?.name ?: "Unknown", color = onBackground,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp),

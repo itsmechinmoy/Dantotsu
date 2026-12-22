@@ -27,7 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -150,7 +150,7 @@ class ImageSearchActivity : AppCompatActivity() {
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     }
-                    if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
+                    if (loading) ProgressSpinner(Modifier.align(Alignment.Center))
                 }
             }
         }

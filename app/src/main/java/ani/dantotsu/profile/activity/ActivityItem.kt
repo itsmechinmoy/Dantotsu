@@ -190,7 +190,7 @@ class ActivityItem(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             NetworkImage(
                 avatar,
-                Modifier.padding(start = 12.dp).size(42.dp).clip(CircleShape).clickable { clickCallback(ownerId ?: -1, "USER") },
+                Modifier.padding(start = 12.dp).size(42.dp).clip(ani.dantotsu.ui.components.avatarShape()).clickable { clickCallback(ownerId ?: -1, "USER") },
             )
             Row(Modifier.weight(1f).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(

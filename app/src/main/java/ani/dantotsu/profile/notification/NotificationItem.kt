@@ -244,7 +244,7 @@ class NotificationItem(
     private fun NotificationCover(look: Look, onLongPress: () -> Unit) {
         if (look.user) {
             Box(
-                Modifier.padding(start = Dp(23f)).size(Dp(64f)).clip(CircleShape)
+                Modifier.padding(start = Dp(23f)).size(Dp(64f)).clip(ani.dantotsu.ui.components.avatarShape())
                     .combinedClickable(onClick = { look.onCover?.invoke() }, onLongClick = onLongPress),
             ) {
                 if (look.comment) {

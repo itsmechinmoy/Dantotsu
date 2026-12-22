@@ -5,7 +5,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.shadow
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
@@ -142,7 +142,7 @@ fun EpisodeListCard(
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
                 // thumbnail card: black, 164 x 109 image, number tab, progress line, eye and rating
                 Box(Modifier.fillMaxHeight().heightIn(min = 109.dp).width(164.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
-                    CircularProgressIndicator(Modifier.align(Alignment.Center).size(32.dp))
+                    ProgressSpinner(Modifier.align(Alignment.Center).size(32.dp))
                     ThumbnailImage(s.thumbnail, Modifier.align(Alignment.Center).size(width = 164.dp, height = 109.dp))
                     Box(
                         Modifier.offset(x = (-10).dp, y = (-18).dp).clip(RoundedCornerShape(16.dp))

@@ -31,7 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Button
@@ -119,7 +119,7 @@ class NovelTranslateDialog : ComposeBottomSheetFragment() {
                         contentAlignment = Alignment.Center,
                     ) {
                         if (loading) {
-                            CircularProgressIndicator(Modifier.size(28.dp))
+                            ProgressSpinner(Modifier.size(28.dp))
                         } else {
                             TextCard(result, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, 16, Modifier)
                         }
@@ -164,7 +164,7 @@ class NovelTranslateDialog : ComposeBottomSheetFragment() {
                 )
                 Icon(painterResource(R.drawable.ic_round_arrow_drop_down_24), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            DropdownMenu(open, { open = false }) {
+            ani.dantotsu.ui.components.AppDropdownMenu(open, { open = false }) {
                 languages.forEach { (code, name) ->
                     DropdownMenuItem(text = { DropdownLabel(name) }, onClick = { open = false; onSelect(code) })
                 }

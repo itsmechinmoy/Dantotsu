@@ -20,7 +20,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -160,7 +160,7 @@ private fun LinkRow(ui: TorrentSheetUi, onLink: () -> Unit) {
 @Composable
 private fun LoadStatus(ui: TorrentSheetUi) {
     if (ui.progress) {
-        Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.medium), contentAlignment = Alignment.Center) { ProgressSpinner() }
     }
     ui.status?.let {
         Text(
@@ -192,7 +192,7 @@ private fun FolderDropdown(ui: TorrentSheetUi) {
             shape = RoundedCornerShape(8.dp),
         )
         Box(Modifier.matchParentSize().clip(RoundedCornerShape(8.dp)).clickable { open = true })
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        ani.dantotsu.ui.components.AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             ui.folderLabels.forEachIndexed { i, label ->
                 DropdownMenuItem(text = { DropdownLabel(label) }, onClick = { open = false; ui.onFolderPick(i) })
             }

@@ -165,7 +165,9 @@ class MediaDetailsViews(private val context: Context) {
         setHorizontallyScrolling(false)
         text = context.getString(R.string.slogan)
         setTextColor(themeColor(com.google.android.material.R.attr.colorOnBackground))
-        textSize = 16f
+        // M3 Expressive: the title in emphasized type, a size up and slightly tighter.
+        textSize = if (ani.dantotsu.ui.theme.Expressive.enabled) 19f else 16f
+        if (ani.dantotsu.ui.theme.Expressive.enabled) letterSpacing = -0.01f
         ViewCompat.setTransitionName(this, "mediaTitle")
     }
     val mediaStatus = TextView(context).apply {

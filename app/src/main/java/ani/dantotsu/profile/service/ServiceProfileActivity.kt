@@ -29,7 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -126,7 +126,7 @@ class ServiceProfileActivity : AppCompatActivity() {
                             getString(R.string.profile_load_failed), color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.align(Alignment.Center).padding(32.dp),
                         )
-                        else -> CircularProgressIndicator(Modifier.align(Alignment.Center))
+                        else -> ProgressSpinner(Modifier.align(Alignment.Center))
                     }
                 }
             }
@@ -222,7 +222,7 @@ class ServiceProfileActivity : AppCompatActivity() {
             )
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(
-                    Modifier.size(82.dp).clip(CircleShape).combinedClickable(
+                    Modifier.size(82.dp).clip(ani.dantotsu.ui.components.avatarShape()).combinedClickable(
                         onClick = {},
                         onLongClick = { ImageViewDialog.newInstance(this@ServiceProfileActivity, getString(R.string.avatar, p.name), p.avatar ?: "") },
                     )
@@ -246,7 +246,7 @@ class ServiceProfileActivity : AppCompatActivity() {
                     painterResource(R.drawable.ic_round_dots_vertical_24), null, tint = colorResource(R.color.bg_opp),
                     modifier = Modifier.size(32.dp).clickable { menuOpen = true },
                 )
-                DropdownMenu(menuOpen, { menuOpen = false }) {
+                ani.dantotsu.ui.components.AppDropdownMenu(menuOpen, { menuOpen = false }) {
                     DropdownMenuItem(
                         text = { Text(getString(R.string.view_on_site, serviceName(p.service))) },
                         onClick = { menuOpen = false; openLinkInBrowser(url) },

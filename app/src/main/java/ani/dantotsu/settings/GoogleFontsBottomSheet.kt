@@ -82,7 +82,7 @@ class GoogleFontsBottomSheet(
                 modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
             )
             if (busy) {
-                LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 6.dp))
+                ani.dantotsu.ui.components.AppLinearProgress(Modifier.fillMaxWidth().padding(top = 6.dp))
             }
             Column(
                 Modifier

@@ -19,7 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import ani.dantotsu.ui.components.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -256,7 +256,7 @@ class AddRepositoryBottomSheet : ComposeBottomSheetFragment() {
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            Switch(checked = enabled, onCheckedChange = null, modifier = Modifier.padding(start = 16.dp))
+            AppSwitch(checked = enabled, onCheckedChange = null, modifier = Modifier.padding(start = 16.dp))
         }
     }
 

@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -98,7 +98,7 @@ class NovelDictionaryDialog : ComposeBottomSheetFragment() {
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp),
             )
             when (val st = state) {
-                Lookup.Loading -> CircularProgressIndicator(
+                Lookup.Loading -> ProgressSpinner(
                     Modifier.align(Alignment.CenterHorizontally).padding(vertical = 24.dp).size(48.dp)
                 )
                 is Lookup.Error -> Text(

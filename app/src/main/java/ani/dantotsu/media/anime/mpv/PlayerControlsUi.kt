@@ -1,5 +1,7 @@
 package ani.dantotsu.media.anime.mpv
 
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,7 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -240,12 +242,49 @@ private fun CenterTransport(c: PlayerControls, modifier: Modifier) {
             MediaButton(c.fastRewindButton, Modifier.margins(end = (-32).dp).handleLayer(c.fastRewindButtonCont))
         }
         if (c.play.shown) {
-            HandleIconButton(c.play, Modifier.padding(32.dp).clip(RoundedCornerShape(16.dp)), size = 72.dp, iconSize = 48.dp)
+            if (ani.dantotsu.ui.theme.LocalExpressive.current) ExpressivePlayButton(c.play)
+            else HandleIconButton(c.play, Modifier.padding(32.dp).clip(RoundedCornerShape(16.dp)), size = 72.dp, iconSize = 48.dp)
         }
         if (c.fastForwardButtonCont.shown) {
             MediaButton(c.fastForwardButton, Modifier.margins(start = (-32).dp).handleLayer(c.fastForwardButtonCont))
         }
         MediaButton(c.nextEp)
+    }
+}
+
+/**
+ * M3 Expressive play/pause: a filled tonal button that is round while paused and a rounded square
+ * while playing, morphing between them on the spring, and squeezing tighter while pressed.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
+@Composable
+private fun ExpressivePlayButton(h: ani.dantotsu.ui.components.IconHandle) {
+    val playing = h.icon == ani.dantotsu.R.drawable.anim_play_to_pause
+    val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val corner by androidx.compose.animation.core.animateFloatAsState(
+        when {
+            pressed -> 22f
+            playing -> 30f
+            else -> 50f
+        },
+        MaterialTheme.motionScheme.fastSpatialSpec(), label = "play",
+    )
+    val shape = RoundedCornerShape(percent = corner.toInt())
+    Box(
+        Modifier.padding(32.dp).size(80.dp)
+            .handleLayer(h)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.secondaryContainer)
+            .combinedClickable(
+                interactionSource = interaction, indication = androidx.compose.material3.ripple(),
+                enabled = h.isEnabled && h.isClickable,
+                onLongClick = h.onLongClick?.let { longClick -> { longClick().let { } } },
+                onClick = { h.onClick?.invoke() },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        ani.dantotsu.ui.components.HandleIcon(h, Modifier.size(44.dp), MaterialTheme.colorScheme.onSecondaryContainer)
     }
 }
 
@@ -283,20 +322,44 @@ private fun SkipCard(c: PlayerControls, modifier: Modifier) {
 
 @Composable
 private fun ToolRow(c: PlayerControls, castButton: CustomCastButton) {
-    Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.Bottom) {
-        HandleIconButton(c.settings, buttonBackground = true)
-        HandleIconButton(c.source, buttonBackground = true)
-        HandleIconButton(c.sub, buttonBackground = true)
-        HandleIconButton(c.audio, buttonBackground = true)
+    val toolbar = ani.dantotsu.ui.theme.LocalExpressive.current
+    Row(Modifier.fillMaxWidth().padding(start = 8.dp, end = if (toolbar) 8.dp else 0.dp), verticalAlignment = Alignment.Bottom) {
+        FloatingToolbarGroup(toolbar) {
+            HandleIconButton(c.settings, buttonBackground = true)
+            HandleIconButton(c.source, buttonBackground = true)
+            HandleIconButton(c.sub, buttonBackground = true)
+            HandleIconButton(c.audio, buttonBackground = true)
+        }
         ChapterPill(c, Modifier.padding(start = 4.dp, bottom = 7.dp))
         Spacer(Modifier.weight(1f))
-        HandleIconButton(c.rotate, buttonBackground = true)
-        CastButtonSlot(c.cast, castButton)
-        HandleIconButton(c.screenshot, buttonBackground = true)
-        HandleIconButton(c.pip, buttonBackground = true)
-        HandleIconButton(c.skipOpEd, buttonBackground = true)
-        HandleIconButton(c.screen, buttonBackground = true)
+        FloatingToolbarGroup(toolbar) {
+            HandleIconButton(c.rotate, buttonBackground = true)
+            CastButtonSlot(c.cast, castButton)
+            HandleIconButton(c.screenshot, buttonBackground = true)
+            HandleIconButton(c.pip, buttonBackground = true)
+            HandleIconButton(c.skipOpEd, buttonBackground = true)
+            HandleIconButton(c.screen, buttonBackground = true)
+        }
     }
+}
+
+/**
+ * With M3 Expressive on, a group of player tools sits on a floating toolbar: a solid pill in the
+ * surface container colour. Off, the buttons sit on the video as before.
+ */
+@Composable
+private fun FloatingToolbarGroup(enabled: Boolean, content: @Composable () -> Unit) {
+    if (!enabled) {
+        content()
+        return
+    }
+    Row(
+        Modifier.padding(bottom = 4.dp)
+            .clip(RoundedCornerShape(percent = 50))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { content() }
 }
 
 /** The current chapter: a bookmark, its start time and, when it has one, its name. */
@@ -501,7 +564,7 @@ private fun BoxScope.VerticalSliderCard(card: MarginsHandle, slider: SliderHandl
 private fun Buffering(h: ViewHandle, modifier: Modifier) {
     if (!h.shown) return
     Box(modifier.size(72.dp).handleLayer(h), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
+        ProgressSpinner(
             modifier = Modifier.size(56.dp),
             color = MaterialTheme.colorScheme.secondary,
             strokeWidth = 4.dp,

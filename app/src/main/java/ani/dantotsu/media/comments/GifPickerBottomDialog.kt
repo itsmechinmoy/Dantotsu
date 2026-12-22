@@ -18,7 +18,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -103,7 +103,7 @@ class GifPickerBottomDialog : ComposeBottomSheetFragment() {
                 modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
             )
             if (loading) {
-                CircularProgressIndicator(
+                ProgressSpinner(
                     Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp).size(24.dp),
                     strokeWidth = 2.dp,
                 )

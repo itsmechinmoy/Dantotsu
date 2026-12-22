@@ -81,6 +81,7 @@ class ActivityFilterBottomSheet : ComposeBottomSheetFragment() {
                         leadingIcon = if (selected == type) {
                             { Icon(painterResource(R.drawable.ic_check), null, Modifier.size(18.dp)) }
                         } else null,
+                        shape = ani.dantotsu.ui.components.chipShape(selected == type),
                     )
                 }
             }
