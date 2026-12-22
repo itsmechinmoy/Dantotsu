@@ -155,64 +155,8 @@ fun EpisodeListCard(
         if (s.filler) Box(Modifier.matchParentSize().background(FillerColor))
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                // thumbnail card: black, 164 x 109 image, number tab, progress line, eye and rating
-                Box(Modifier.fillMaxHeight().heightIn(min = 109.dp).width(164.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
-                    ProgressSpinner(Modifier.align(Alignment.Center).size(32.dp))
-                    ThumbnailImage(s.thumbnail, Modifier.align(Alignment.Center).size(width = 164.dp, height = 109.dp))
-                    Box(
-                        Modifier.offset(x = (-10).dp, y = (-18).dp).clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.onBackground),
-                    ) {
-                        Text(
-                            s.number, color = MaterialTheme.colorScheme.background, style = bold(20),
-                            modifier = Modifier.padding(start = 16.dp, top = 19.dp, end = 8.dp),
-                        )
-                    }
-                    ProgressLine(s.progress, Modifier.align(Alignment.BottomStart))
-                    if (s.viewed) {
-                        Icon(
-                            painterResource(R.drawable.ic_round_remove_red_eye_24), null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp),
-                        )
-                    }
-                    s.rating?.let { RatingChip(it, Modifier.align(Alignment.BottomEnd).padding(4.dp)) }
-                }
-                Column(
-                    Modifier.weight(1f).heightIn(min = 92.dp).padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    if (s.filler) {
-                        Text(
-                            stringFiller(), color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,
-                            style = bold(14, 15, italic = true), modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Text(
-                        s.title, color = MaterialTheme.colorScheme.onBackground, maxLines = 5, overflow = TextOverflow.Ellipsis,
-                        style = bold(14, 15), modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
-                    )
-                    s.date?.let {
-                        Text(
-                            it, color = MaterialTheme.colorScheme.onBackground,
-                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 11.sp),
-                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp).alpha(0.6f),
-                        )
-                    }
-                    if (s.hasSub || s.hasDub) {
-                        Row(Modifier.padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (s.hasSub) Icon(
-                                painterResource(R.drawable.ic_sub_cc_outline_24), null,
-                                tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp).alpha(0.78f),
-                            )
-                            if (s.hasDub) Icon(
-                                painterResource(R.drawable.ic_dub_mic_outline_24), null,
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(start = if (s.hasSub) 6.dp else 0.dp).size(17.dp).alpha(0.78f),
-                            )
-                        }
-                    }
-                }
+                EpisodeThumbnail(s)
+                EpisodeInfo(s, Modifier.weight(1f))
                 DownloadButton(s.download, onDownloadClick, onDownloadLongClick)
             }
             if (!s.downloadStatus.isNullOrEmpty()) {
@@ -231,6 +175,74 @@ fun EpisodeListCard(
             }
         }
         if (s.viewed) Box(Modifier.matchParentSize().alpha(0.33f).background(MaterialTheme.colorScheme.background))
+    }
+}
+
+/** The episode card's thumbnail: black, 164 x 109 image, number tab, progress line, eye and rating. */
+@Composable
+private fun EpisodeThumbnail(s: EpisodeCardState) {
+    // thumbnail card: black, 164 x 109 image, number tab, progress line, eye and rating
+    Box(Modifier.fillMaxHeight().heightIn(min = 109.dp).width(164.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
+        ProgressSpinner(Modifier.align(Alignment.Center).size(32.dp))
+        ThumbnailImage(s.thumbnail, Modifier.align(Alignment.Center).size(width = 164.dp, height = 109.dp))
+        Box(
+            Modifier.offset(x = (-10).dp, y = (-18).dp).clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.onBackground),
+        ) {
+            Text(
+                s.number, color = MaterialTheme.colorScheme.background, style = bold(20),
+                modifier = Modifier.padding(start = 16.dp, top = 19.dp, end = 8.dp),
+            )
+        }
+        ProgressLine(s.progress, Modifier.align(Alignment.BottomStart))
+        if (s.viewed) {
+            Icon(
+                painterResource(R.drawable.ic_round_remove_red_eye_24), null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp),
+            )
+        }
+        s.rating?.let { RatingChip(it, Modifier.align(Alignment.BottomEnd).padding(4.dp)) }
+    }
+}
+
+/** The episode card's filler mark, title, date and sub/dub icons. */
+@Composable
+private fun EpisodeInfo(s: EpisodeCardState, modifier: Modifier) {
+    Column(
+        modifier.heightIn(min = 92.dp).padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (s.filler) {
+            Text(
+                stringFiller(), color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,
+                style = bold(14, 15, italic = true), modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Text(
+            s.title, color = MaterialTheme.colorScheme.onBackground, maxLines = 5, overflow = TextOverflow.Ellipsis,
+            style = bold(14, 15), modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+        )
+        s.date?.let {
+            Text(
+                it, color = MaterialTheme.colorScheme.onBackground,
+                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 11.sp),
+                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp).alpha(0.6f),
+            )
+        }
+        if (s.hasSub || s.hasDub) {
+            Row(Modifier.padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (s.hasSub) Icon(
+                    painterResource(R.drawable.ic_sub_cc_outline_24), null,
+                    tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp).alpha(0.78f),
+                )
+                if (s.hasDub) Icon(
+                    painterResource(R.drawable.ic_dub_mic_outline_24), null,
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(start = if (s.hasSub) 6.dp else 0.dp).size(17.dp).alpha(0.78f),
+                )
+            }
+        }
     }
 }
 

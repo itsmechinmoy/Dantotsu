@@ -299,27 +299,7 @@ fun HandleSlider(
         },
         onValueChangeFinished = { h.stopTouch() },
         interactionSource = interaction,
-        thumb = { _: SliderState ->
-            Box(Modifier.size(thumbRadius * 2), contentAlignment = Alignment.Center) {
-                if (expressive) Box(Modifier.size(4.dp, 28.dp).clip(RoundedCornerShape(50)).background(thumbColor))
-                else Box(Modifier.size(thumbRadius * 2).clip(CircleShape).background(thumbColor))
-                if (showLabel && h.dragging) {
-                    val label = h.formatter?.invoke(h.value) ?: formatSliderValue(h.value)
-                    Text(
-                        label,
-                        color = MaterialTheme.colorScheme.inverseOnSurface,
-                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                        maxLines = 1,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .wrapContentSize(unbounded = true)
-                            .offset(y = -(thumbRadius * 2 + 12.dp))
-                            .background(MaterialTheme.colorScheme.inverseSurface, RoundedCornerShape(4.dp))
-                            .padding(8.dp),
-                    )
-                }
-            }
-        },
+        thumb = { _: SliderState -> SliderThumb(h, expressive, thumbColor, thumbRadius, showLabel) },
         track = { state: SliderState ->
             SliderDefaults.Track(
                 sliderState = state,
@@ -338,6 +318,30 @@ fun HandleSlider(
             )
         },
     )
+}
+
+/** The slider handle: a dot, or a tall bar in M3 Expressive, with the value bubble while dragging. */
+@Composable
+private fun SliderThumb(h: SliderHandle, expressive: Boolean, thumbColor: Color, thumbRadius: Dp, showLabel: Boolean) {
+    Box(Modifier.size(thumbRadius * 2), contentAlignment = Alignment.Center) {
+        if (expressive) Box(Modifier.size(4.dp, 28.dp).clip(RoundedCornerShape(50)).background(thumbColor))
+        else Box(Modifier.size(thumbRadius * 2).clip(CircleShape).background(thumbColor))
+        if (showLabel && h.dragging) {
+            val label = h.formatter?.invoke(h.value) ?: formatSliderValue(h.value)
+            Text(
+                label,
+                color = MaterialTheme.colorScheme.inverseOnSurface,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .wrapContentSize(unbounded = true)
+                    .offset(y = -(thumbRadius * 2 + 12.dp))
+                    .background(MaterialTheme.colorScheme.inverseSurface, RoundedCornerShape(4.dp))
+                    .padding(8.dp),
+            )
+        }
+    }
 }
 
 private fun formatSliderValue(value: Float): String =

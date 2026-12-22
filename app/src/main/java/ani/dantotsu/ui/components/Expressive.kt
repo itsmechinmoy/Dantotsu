@@ -190,8 +190,10 @@ private fun androidx.compose.foundation.layout.RowScope.GroupButton(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val motion = MaterialTheme.motionScheme
+    val baseWeight = if (picked) selectedWeight else 1f
+    val pressBoost = if (pressed) 0.15f else 0f
     val weight by animateFloatAsState(
-        (if (picked) selectedWeight else 1f) + (if (pressed) 0.15f else 0f),
+        baseWeight + pressBoost,
         motion.defaultSpatialSpec(), label = "weight",
     )
     // Inner corners: tight where buttons meet, rounder while pressed; the pick is a full pill.
@@ -440,10 +442,11 @@ fun RollingText(text: String, style: androidx.compose.ui.text.TextStyle, color: 
                     ch,
                     transitionSpec = {
                         val up = targetState.isDigit() && initialState.isDigit() && targetState > initialState
-                        (androidx.compose.animation.slideInVertically(spec) { if (up) it else -it } +
-                            androidx.compose.animation.fadeIn()) togetherWith
-                            (androidx.compose.animation.slideOutVertically(spec) { if (up) -it else it } +
-                                androidx.compose.animation.fadeOut())
+                        val enter = androidx.compose.animation.slideInVertically(spec) { if (up) it else -it } +
+                            androidx.compose.animation.fadeIn()
+                        val exit = androidx.compose.animation.slideOutVertically(spec) { if (up) -it else it } +
+                            androidx.compose.animation.fadeOut()
+                        enter togetherWith exit
                     },
                     label = "digit",
                 ) { Text(it.toString(), color = color, style = style) }
