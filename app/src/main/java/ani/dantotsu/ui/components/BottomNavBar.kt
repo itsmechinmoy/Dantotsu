@@ -97,7 +97,18 @@ class BottomNavBar(context: Context) : LinearLayout(context) {
     var indicatorAppearance: IndicatorAppearance by redraw(IndicatorAppearance.SQUARE)
     var indicatorLocation: IndicatorLocation by redraw(IndicatorLocation.TOP)
     private val indicatorHeight = 3.navDp.toFloat()
-    private val expressive = ani.dantotsu.ui.theme.Expressive.enabled
+    private val expressiveUi = ani.dantotsu.ui.theme.Expressive.enabled
+
+    /**
+     * Whether M3 Expressive draws its pill behind the selected tab. Off, the bar keeps its classic
+     * indicator even with Expressive on (the main floating bar does).
+     */
+    var pillIndicator = true
+        set(value) {
+            field = value
+            invalidate()
+        }
+    private val expressive get() = expressiveUi && pillIndicator
 
     var isVerticalBar = false
         set(value) {
