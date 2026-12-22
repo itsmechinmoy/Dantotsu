@@ -329,21 +329,21 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                 if (loggedIn) NetworkImage(serviceAvatarUrl(service), Modifier.size(42.dp))
                 else Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
             }
-            // the service switch moved to the icon tiles below
-            Box(Modifier.weight(1f).padding(start = 10.dp)) {
+            // the service switch moved to the icon tiles below. Logout sits under the name, as in
+            // the XML sheet, so it is not next to the bell.
+            Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 if (loggedIn) Text(
                     serviceDisplayName(service).orEmpty(), color = MaterialTheme.colorScheme.onSurface, style = bold(15), maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
+                Text(
+                    stringResource(if (loggedIn) R.string.logout else R.string.login), color = MaterialTheme.colorScheme.secondary,
+                    style = bold(13),
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                        .clickable { if (loggedIn) promptLogout(service) else { dismiss(); startServiceLogin(service) } }
+                        .padding(vertical = 2.dp),
+                )
             }
-            Text(
-                stringResource(if (loggedIn) R.string.logout else R.string.login), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = bold(11),
-                modifier = Modifier.clip(RoundedCornerShape(8.dp))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                    .clickable { if (loggedIn) promptLogout(service) else { dismiss(); startServiceLogin(service) } }
-                    .padding(horizontal = 9.dp, vertical = 3.dp),
-            )
             if (service == MediaServiceType.ANILIST) Box(Modifier.padding(start = 8.dp)) {
                 Box(
                     Modifier.size(38.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh).clickable {
