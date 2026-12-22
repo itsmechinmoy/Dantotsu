@@ -63,6 +63,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
@@ -77,6 +79,9 @@ import ani.dantotsu.ui.theme.PoppinsFamily
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+
+/** Height of every button in the new account sheet: the icon tiles and the list rows. */
+private val SheetButtonHeight = 48.dp
 
 /** The account/quick-actions sheet opened from the home screens' avatar. */
 class SettingsDialogFragment : ComposeBottomSheetFragment() {
@@ -262,8 +267,9 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
     }
 
     /**
-     * The new sheet: the same header actions, the two modes side by side, then the places as one
-     * list of full-width rows. Same actions as the classic rows below, which "Classic layout" brings back.
+     * The new sheet: the header, three icon tiles (Incognito, service switch, Offline), then the
+     * places as one list of full-width rows. Same actions as the classic rows below, which
+     * "Classic layout" brings back.
      */
     @Composable
     private fun CompactBody(
@@ -272,10 +278,15 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
         incognito: Boolean, offline: Boolean, onIncognito: () -> Unit, onOffline: () -> Unit,
     ) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 12.dp)) {
-            CompactHeader(service, loggedIn, unread, serviceName, serviceIcon)
+            CompactHeader(service, loggedIn, unread)
             Row(Modifier.padding(top = 8.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SheetTile(R.drawable.ic_incognito_24, stringResource(R.string.incognito_mode), Modifier.weight(1f), toggle = incognito, onClick = onIncognito)
-                SheetTile(R.drawable.ic_download_24, stringResource(R.string.offline_mode), Modifier.weight(1f), toggle = offline, onClick = onOffline)
+                QuickTile(R.drawable.ic_incognito_24, stringResource(R.string.sheet_incognito), Modifier.weight(1f), toggle = incognito, onClick = onIncognito)
+                // the old "Service: X" row: opens the same switcher, with the service's own logo
+                QuickTile(serviceIcon, serviceName, Modifier.weight(1f), tint = false) {
+                    val act = activity ?: return@QuickTile
+                    dismiss(); ServiceSwitcherDialog.show(act)
+                }
+                QuickTile(R.drawable.ic_round_wifi_off_24, stringResource(R.string.sheet_offline), Modifier.weight(1f), toggle = offline, onClick = onOffline)
             }
             val places = buildList<Triple<Int, Int, () -> Unit>> {
                 if (isAnilist) add(Triple(R.drawable.inbox_empty, R.string.activities) {
@@ -296,7 +307,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                     val top = if (i == 0) 12.dp else 4.dp
                     val bottom = if (i == places.lastIndex) 12.dp else 4.dp
                     SheetTile(
-                        icon, stringResource(text), Modifier.fillMaxWidth(), height = 44.dp,
+                        icon, stringResource(text), Modifier.fillMaxWidth(), height = SheetButtonHeight,
                         shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
                         onClick = click,
                     )
@@ -306,7 +317,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
     }
 
     @Composable
-    private fun CompactHeader(service: MediaServiceType, loggedIn: Boolean, unread: Int, serviceName: String, serviceIcon: Int) {
+    private fun CompactHeader(service: MediaServiceType, loggedIn: Boolean, unread: Int) {
         val bold = { size: Int -> TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = size.sp) }
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -318,22 +329,12 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                 if (loggedIn) NetworkImage(serviceAvatarUrl(service), Modifier.size(42.dp))
                 else Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
             }
-            Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            // the service switch moved to the icon tiles below
+            Box(Modifier.weight(1f).padding(start = 10.dp)) {
                 if (loggedIn) Text(
-                    serviceDisplayName(service).orEmpty(), color = MaterialTheme.colorScheme.onSurface, style = bold(14), maxLines = 1,
+                    serviceDisplayName(service).orEmpty(), color = MaterialTheme.colorScheme.onSurface, style = bold(15), maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
-                // the old "Service: X" row: opens the same switcher
-                Row(
-                    Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp))
-                        .border(1.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
-                        .clickable { val act = activity ?: return@clickable; dismiss(); ServiceSwitcherDialog.show(act) }
-                        .padding(horizontal = 7.dp, vertical = 1.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(painterResource(serviceIcon), null, tint = Color.Unspecified, modifier = Modifier.size(12.dp))
-                    Text(" $serviceName ▾", color = MaterialTheme.colorScheme.primary, style = bold(11))
-                }
             }
             Text(
                 stringResource(if (loggedIn) R.string.logout else R.string.login), color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -361,6 +362,36 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                 }
                 if (unread > 0) NotificationBadge(unread, Modifier.align(Alignment.BottomEnd))
             }
+        }
+    }
+
+    /**
+     * An icon-only tile as tall as the list rows. [text] is what screen readers say. A mode that is
+     * on gets the theme colour behind it and on its icon, so the state reads at a glance.
+     */
+    @Composable
+    private fun QuickTile(icon: Int, text: String, modifier: Modifier, toggle: Boolean? = null, tint: Boolean = true, onClick: () -> Unit) {
+        val on = toggle == true
+        val primary = MaterialTheme.colorScheme.primary
+        val state = when (toggle) {
+            null -> null
+            true -> stringResource(R.string.sheet_state_on)
+            false -> stringResource(R.string.sheet_state_off)
+        }
+        val shape = RoundedCornerShape(12.dp)
+        Box(
+            modifier.height(SheetButtonHeight).clip(shape)
+                .background(if (on) primary.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh)
+                .then(if (on) Modifier.border(1.dp, primary, shape) else Modifier)
+                .clickable(onClick = onClick)
+                .semantics { if (state != null) stateDescription = state },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(icon), text,
+                tint = if (!tint) Color.Unspecified else if (on || toggle == null) primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 

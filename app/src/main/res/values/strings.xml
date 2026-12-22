@@ -1551,8 +1551,10 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="stats_years">Years</string>
     <string name="stats_people">People</string>
     <string name="stats_entries">Entries</string>
-    <string name="sheet_modes">Modes</string>
-    <string name="sheet_go_to">Go to</string>
+    <string name="sheet_incognito">Incognito</string>
+    <string name="sheet_offline">Offline</string>
+    <string name="sheet_state_on">On</string>
+    <string name="sheet_state_off">Off</string>
     <string name="info_sections">Info tab sections</string>
     <string name="info_sections_desc">Reorder or hide the sections of the media Info tab</string>
     <string name="edit_sections">Edit sections</string>
