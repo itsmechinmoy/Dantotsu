@@ -167,6 +167,7 @@ class EpisodeAdapter(
                     s, click, long,
                     onDownloadClick = { onDownloadClick(ep.number) },
                     onDownloadLongClick = { onDownloadLongClick(ep.number, holder.bindingAdapterPosition) },
+                    index = position, count = arr.size,
                 )
                 1 -> EpisodeGridCard(s, click, long)
                 else -> EpisodeCompactCard(s, click, long)

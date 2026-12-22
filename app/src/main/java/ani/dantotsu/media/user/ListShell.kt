@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
@@ -113,6 +113,6 @@ fun ListShell(
                 modifier = Modifier.fillMaxSize(),
             )
         }
-        if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
+        if (loading) ProgressSpinner(Modifier.align(Alignment.Center))
     }
 }

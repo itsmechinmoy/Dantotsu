@@ -1,5 +1,7 @@
 package ani.dantotsu.ui.components
 
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.foundation.layout.wrapContentHeight
 import ani.dantotsu.ui.theme.padding
@@ -23,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -67,7 +68,7 @@ fun ListSheetFrame(
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title, color = MaterialTheme.colorScheme.onSurface,
-                    style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp),
+                    style = emphasized(TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 20.sp)),
                     modifier = Modifier.weight(1f).height(48.dp).wrapCenter(),
                 )
                 if (showSubscribe) {
@@ -86,12 +87,9 @@ fun ListSheetFrame(
                 }
             }
             when {
-                loading -> Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                loading -> Box(Modifier.fillMaxWidth().padding(top = 32.dp), contentAlignment = Alignment.Center) { ProgressSpinner() }
                 emptyText != null -> Column(Modifier.fillMaxWidth().padding(MaterialTheme.padding.extraLarge), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        painterResource(R.drawable.ic_round_help_outline), null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp),
-                    )
+                    EmptyStateIcon(R.drawable.ic_round_help_outline, MaterialTheme.colorScheme.onSurfaceVariant, size = 48.dp)
                     Text(
                         emptyText, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                         style = TextStyle(fontFamily = PoppinsFamily, fontSize = 15.sp), modifier = Modifier.padding(top = 12.dp),
@@ -105,7 +103,11 @@ fun ListSheetFrame(
 
 private fun Modifier.wrapCenter(): Modifier = this.wrapContentHeight(Alignment.CenterVertically)
 
-/** A rounded outlined row card used by the content sheets. */
+/**
+ * A rounded outlined row card used by the content sheets. Given its [index] in a list of [count],
+ * with M3 Expressive on the rows join into one group: large outer corners, small inner ones, 2dp
+ * gaps and no outline.
+ */
 @Composable
 fun SheetRowCard(
     modifier: Modifier = Modifier,
@@ -114,9 +116,33 @@ fun SheetRowCard(
     borderColor: Color = MaterialTheme.colorScheme.outline,
     borderWidth: Dp = 0.5.dp,
     verticalMargin: Dp = 5.dp,
+    index: Int = -1,
+    count: Int = 0,
     onClick: () -> Unit,
     content: @Composable () -> Unit,
 ) {
+    if (ani.dantotsu.ui.theme.LocalExpressive.current && index in 0 until count) {
+        val outer = 24.dp
+        val first = index == 0
+        val last = index == count - 1
+        // Pressed, a row's inner corners round out towards the group's outer ones.
+        val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+        val pressed by interaction.collectIsPressedAsState()
+        val inner by androidx.compose.animation.core.animateDpAsState(
+            if (pressed) 18.dp else 6.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "corner",
+        )
+        Card(
+            onClick = onClick,
+            shape = RoundedCornerShape(
+                topStart = if (first) outer else inner, topEnd = if (first) outer else inner,
+                bottomStart = if (last) outer else inner, bottomEnd = if (last) outer else inner,
+            ),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            interactionSource = interaction,
+            modifier = modifier.springEntrance(index).fillMaxWidth().padding(horizontal = 16.dp).padding(top = if (first) 0.dp else 2.dp),
+        ) { content() }
+        return
+    }
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(corner),
@@ -128,8 +154,8 @@ fun SheetRowCard(
 
 /** Icon tile + title/subtitle + chevron row, as in the news and related-media sheets. */
 @Composable
-fun InfoRow(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
-    SheetRowCard(onClick = onClick, corner = 14.dp) {
+fun InfoRow(icon: Int, title: String, subtitle: String, index: Int = -1, count: Int = 0, onClick: () -> Unit) {
+    SheetRowCard(onClick = onClick, corner = 14.dp, index = index, count = count) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(40.dp).clip10().background10(MaterialTheme.colorScheme.primaryContainer),
@@ -157,8 +183,8 @@ fun InfoRow(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
 
 /** Icon + title/subtitle + chevron card, as the old item_media_info_card (28dp icon, 12dp corners, 1dp outline). */
 @Composable
-fun MediaInfoCard(icon: Int, title: String, subtitle: String, onClick: () -> Unit) {
-    SheetRowCard(onClick = onClick, corner = 12.dp, borderWidth = 1.dp, verticalMargin = 6.dp) {
+fun MediaInfoCard(icon: Int, title: String, subtitle: String, index: Int = -1, count: Int = 0, onClick: () -> Unit) {
+    SheetRowCard(onClick = onClick, corner = 12.dp, borderWidth = 1.dp, verticalMargin = 6.dp, index = index, count = count) {
         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 14.dp).size(28.dp))
             Column(Modifier.weight(1f)) {
@@ -225,7 +251,7 @@ fun SearchSheet(
                 modifier = Modifier.fillMaxWidth().padding(16.dp).height(56.dp).tvClickToEdit(editState),
             )
             if (loading) {
-                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { ProgressSpinner() }
             } else {
                 content()
             }

@@ -28,7 +28,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -488,7 +488,7 @@ class MediaInfoFragment : Fragment() {
                 .background(MaterialTheme.colorScheme.surface),
         ) {
             if (m == null) {
-                CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(MaterialTheme.padding.extraLarge))
+                ProgressSpinner(Modifier.align(Alignment.TopCenter).padding(MaterialTheme.padding.extraLarge))
                 return@Box
             }
             Column(Modifier.fillMaxSize().nestedScrollToViews().verticalScroll(scroll).padding(bottom = with(density) { bottomPad.intValue.toDp() })) {
@@ -970,7 +970,7 @@ class MediaInfoFragment : Fragment() {
                         repeat(cols - row.size) { Box(Modifier.weight(1f)) }
                     }
                 }
-                if (!genresDone.value) CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally).padding(MaterialTheme.padding.small).size(24.dp))
+                if (!genresDone.value) ProgressSpinner(Modifier.align(Alignment.CenterHorizontally).padding(MaterialTheme.padding.small).size(24.dp))
             }
         }
     }

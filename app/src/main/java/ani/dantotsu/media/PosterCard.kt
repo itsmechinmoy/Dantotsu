@@ -96,7 +96,7 @@ fun StoryBubble(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(78.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(64.dp).clip(CircleShape)) { NetworkImage(avatar, Modifier.fillMaxSize()) }
+            Box(Modifier.size(64.dp).clip(ani.dantotsu.ui.components.avatarShape())) { NetworkImage(avatar, Modifier.fillMaxSize()) }
             AndroidView({ ctx -> CircleView(ctx, null) }, Modifier.fillMaxSize(), update = { it.setParts(parts, seen, isUser) })
         }
         Text(

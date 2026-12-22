@@ -45,7 +45,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -128,7 +128,7 @@ class ProfileActivity : AppCompatActivity() {
                 val profile = profileState.user
                 val body: @Composable (Modifier) -> Unit = { modifier ->
                     if (profile == null) {
-                        Box(modifier, contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                        Box(modifier, contentAlignment = Alignment.Center) { ProgressSpinner() }
                     } else {
                         ProfileBody(profile, modifier)
                     }
@@ -281,7 +281,7 @@ class ProfileActivity : AppCompatActivity() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(
-                        Modifier.size(82.dp).clip(CircleShape).combinedClickable(
+                        Modifier.size(82.dp).clip(ani.dantotsu.ui.components.avatarShape()).combinedClickable(
                             onClick = {},
                             onLongClick = {
                                 ImageViewDialog.newInstance(context, getString(R.string.avatar, user.name), user.avatar?.medium ?: "")
@@ -324,7 +324,7 @@ class ProfileActivity : AppCompatActivity() {
                         painterResource(R.drawable.ic_round_dots_vertical_24), null, tint = colorResource(R.color.bg_opp),
                         modifier = Modifier.size(32.dp).clickable { menuOpen = true },
                     )
-                    DropdownMenu(menuOpen, { menuOpen = false }) {
+                    ani.dantotsu.ui.components.AppDropdownMenu(menuOpen, { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.view_on_anilist)) },
                             onClick = { menuOpen = false; openLinkInBrowser(getString(R.string.anilist_link, user.name)) },

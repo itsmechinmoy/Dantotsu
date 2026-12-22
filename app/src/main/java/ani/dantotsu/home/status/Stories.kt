@@ -293,7 +293,7 @@ class Stories @JvmOverloads constructor(
             Modifier.fillMaxWidth().clickable { openProfile(story) }.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            NetworkImage(story.user?.avatar?.large ?: story.user?.avatar?.medium, Modifier.size(32.dp).clip(CircleShape))
+            NetworkImage(story.user?.avatar?.large ?: story.user?.avatar?.medium, Modifier.size(32.dp).clip(ani.dantotsu.ui.components.avatarShape()))
             Text(story.user?.name.orEmpty(), color = colorResource(R.color.bg_opp), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.padding(start = 12.dp, end = 4.dp))
             Text("•", color = colorResource(R.color.bg_opp), fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 4.dp).alpha(0.6f))
             Text(

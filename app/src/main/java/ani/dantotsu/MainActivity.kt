@@ -48,7 +48,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -375,7 +375,15 @@ class MainActivity : AppCompatActivity() {
             if (mainViewPager.currentItem != selectedOption) {
                 mainViewPager.setCurrentItem(selectedOption, false)
             }
-            binding.navbarBottomPx = navBarHeight
+            // Lift the bar by only the part of the system nav bar the window draws under: when the
+            // window already stops above it, adding navBarHeight again floated the bar ~24dp too high.
+            binding.root.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val loc = IntArray(2).also { v.getLocationInWindow(it) }
+                val covered = navBarHeight - (v.rootView.height - loc[1] - v.height)
+                val pad = covered.coerceIn(0, navBarHeight)
+                if (binding.navbarBottomPx != pad) binding.navbarBottomPx = pad
+            }
+            binding.root.requestLayout()
             if (layout.isBigScreen) railFocus.takeBack(binding.root) else barFocus.takeBack()
         }
     }
@@ -1004,7 +1012,7 @@ private fun MainContent(views: MainViews, actions: MainActions) {
     // the badges sit beside the side menu, not on it
     val badgeShift = if (layout.isBigScreen) railContentStart(layout) else 0.dp
     Box(Modifier.fillMaxSize()) {
-        if (views.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
+        if (views.loading) ProgressSpinner(Modifier.align(Alignment.Center))
         if (layout.isBigScreen) BigScreenFrame(views, layout, actions) else PhoneFrame(views)
         val top = with(LocalDensity.current) { views.topMarginPx.toDp() }
         OverlayBadge(

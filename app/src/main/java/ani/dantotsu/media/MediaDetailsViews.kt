@@ -165,7 +165,9 @@ class MediaDetailsViews(private val context: Context) {
         setHorizontallyScrolling(false)
         text = context.getString(R.string.slogan)
         setTextColor(themeColor(com.google.android.material.R.attr.colorOnBackground))
-        textSize = 16f
+        // M3 Expressive: the title in emphasized type, a size up and slightly tighter.
+        textSize = if (ani.dantotsu.ui.theme.Expressive.enabled) 19f else 16f
+        if (ani.dantotsu.ui.theme.Expressive.enabled) letterSpacing = -0.01f
         ViewCompat.setTransitionName(this, "mediaTitle")
     }
     val mediaStatus = TextView(context).apply {
@@ -341,8 +343,19 @@ class MediaDetailsViews(private val context: Context) {
         addView(mediaTotal, LinearLayout.LayoutParams(0, wrap, 1f))
         // the landscape layout has no mapping button; it stays detached so its click wiring still works
         if (!landscape) addView(mediaMapping, LinearLayout.LayoutParams(dp(36), dp(36)).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) })
-        addView(mediaFav, LinearLayout.LayoutParams(dp(48), dp(48)).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) })
-        addView(mediaNotify, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = -dp(8) })
+        if (ani.dantotsu.ui.theme.Expressive.enabled) {
+            // M3 Expressive: favourite and share as one connected tonal button group.
+            val fill = themeColor(com.google.android.material.R.attr.colorSurfaceContainerHigh)
+            mediaFav.background = ani.dantotsu.ui.components.GroupSegmentDrawable(fill, dp(20).toFloat(), dp(6).toFloat(), first = true)
+            mediaNotify.background = ani.dantotsu.ui.components.GroupSegmentDrawable(fill, dp(20).toFloat(), dp(6).toFloat(), last = true)
+            mediaFav.setPadding(dp(16), dp(9), dp(16), dp(9))
+            mediaNotify.setPadding(dp(16), dp(9), dp(16), dp(9))
+            addView(mediaFav, LinearLayout.LayoutParams(dp(56), dp(40)).apply { setMargins(dp(8), dp(12), dp(2), dp(12)) })
+            addView(mediaNotify, LinearLayout.LayoutParams(dp(56), dp(40)))
+        } else {
+            addView(mediaFav, LinearLayout.LayoutParams(dp(48), dp(48)).apply { setMargins(dp(8), dp(8), dp(8), dp(8)) })
+            addView(mediaNotify, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = -dp(8) })
+        }
     }
     val mediaTitleContainer = FrameLayout(context).apply {
         id = R.id.mediaTitleContainer

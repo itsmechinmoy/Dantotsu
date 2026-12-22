@@ -135,6 +135,7 @@ class MediaContentBottomSheet : ComposeBottomSheetFragment() {
                     R.drawable.ic_round_notifications_active_24,
                     Parser.unescapeEntities(item.title, false),
                     if (timeAgo != null) "$timeAgo • $readArticle" else readArticle,
+                    index = i, count = items.size,
                 ) {
                     if (item.url.isNotEmpty()) {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }

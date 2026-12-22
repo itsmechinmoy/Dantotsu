@@ -38,7 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -239,7 +239,7 @@ class CastScreenView(
             IconAction(R.drawable.ic_round_fast_rewind_24, 48) { onSeekTo((castManager.currentPositionMs - 10_000L).coerceAtLeast(0L)) }
             Box(Modifier.padding(horizontal = playMargin.dp).size(playSize.dp).clip(CircleShape).clickable { onPlayPauseClick() }, contentAlignment = Alignment.Center) {
                 if (buffering) {
-                    CircularProgressIndicator(Modifier.size(if (playPadding > 0) 36.dp else 34.dp))
+                    ProgressSpinner(Modifier.size(if (playPadding > 0) 36.dp else 34.dp))
                 } else {
                     Icon(
                         painterResource(if (playing) R.drawable.ic_round_pause_24 else R.drawable.ic_round_play_arrow_24), null,

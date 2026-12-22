@@ -492,7 +492,7 @@ class ActivityMarkdownCreator : AppCompatActivity() {
                 modifier = Modifier.fillMaxWidth(),
             )
             Box(Modifier.matchParentSizeClickable { open = true })
-            DropdownMenu(open, { open = false }) {
+            ani.dantotsu.ui.components.AppDropdownMenu(open, { open = false }) {
                 FORUM_CATEGORIES.forEach { (id, name) ->
                     DropdownMenuItem(text = { Text(name) }, onClick = { threadCategoryId = id; open = false })
                 }

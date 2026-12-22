@@ -48,7 +48,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,7 +93,7 @@ class OcrTranslationBottomSheet : ComposeBottomSheetFragment() {
                 )
                 if (loading) {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        CircularProgressIndicator(Modifier.padding(top = 24.dp, bottom = 8.dp).size(48.dp))
+                        ProgressSpinner(Modifier.padding(top = 24.dp, bottom = 8.dp).size(48.dp))
                         Text(
                             statusText, color = MaterialTheme.colorScheme.secondary,
                             style = TextStyle(fontFamily = PoppinsFamily, fontSize = 13.sp),

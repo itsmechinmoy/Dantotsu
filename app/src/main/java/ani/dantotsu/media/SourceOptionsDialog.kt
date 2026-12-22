@@ -1,6 +1,6 @@
 package ani.dantotsu.media
 
-import androidx.compose.material3.Switch
+import ani.dantotsu.ui.components.AppSwitch
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -117,7 +117,7 @@ private fun SourceOptionsContent(state: SourceOptionsState, spec: SourceOptionsS
                 stringResource(R.string.chapter_cover_thumbnails),
                 if (state.coverThumbnails) "On" else "Off",
                 onClick = toggle,
-            ) { Switch(state.coverThumbnails, { toggle() }) }
+            ) { AppSwitch(state.coverThumbnails, { toggle() }) }
         }
         spec.metadata?.let { metadata ->
             OptionLine("Metadata Source", if (state.metadataApi == 0) "Kitsu" else "AniZip") {

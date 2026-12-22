@@ -29,7 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -285,7 +285,7 @@ class ProfileFragment : Fragment() {
             if (list == null) {
                 // the heading held its place, unseen, while the favourites loaded
                 SectionTitle(stringResource(title), Modifier.padding(start = 8.dp).alpha(0f))
-                Box(Modifier.fillMaxWidth().padding(90.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                Box(Modifier.fillMaxWidth().padding(90.dp), contentAlignment = Alignment.Center) { ProgressSpinner() }
             } else if (list.isNotEmpty()) {
                 SectionTitle(stringResource(title), Modifier.slideEntrance().padding(start = 8.dp))
                 val row = rememberLazyListState()

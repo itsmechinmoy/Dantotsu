@@ -102,6 +102,7 @@ enum class PrefName(val data: Pref) {
     Theme(Pref(Location.UI, String::class, "PURPLE")),
     SkipExtensionIcons(Pref(Location.UI, Boolean::class, false)),
     BounceEffect(Pref(Location.UI, Boolean::class, true)),
+    ExpressiveUi(Pref(Location.UI, Boolean::class, false)),
     BlurAdultCovers(Pref(Location.UI, Boolean::class, false)),
     DarkMode(Pref(Location.UI, Int::class, 0)),
     ShowYtButton(Pref(Location.UI, Boolean::class, true)),

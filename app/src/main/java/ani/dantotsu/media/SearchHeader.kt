@@ -243,7 +243,7 @@ private fun ActionRow(ui: SearchHeaderUi) {
             var menu by rememberSaveable { mutableStateOf(false) }
             Box {
                 PillButton(ui.filterIcon, stringResource(R.string.filter), ui.onFilter, onLongClick = { menu = true })
-                DropdownMenu(menu, { menu = false }) {
+                ani.dantotsu.ui.components.AppDropdownMenu(menu, { menu = false }) {
                     sortLabels.forEachIndexed { i, label ->
                         DropdownMenuItem(text = { Text(label) }, onClick = { menu = false; ui.onSort(i) })
                     }

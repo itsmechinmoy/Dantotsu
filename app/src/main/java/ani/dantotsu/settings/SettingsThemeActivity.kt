@@ -93,6 +93,8 @@ object ThemeScreen : SettingsScreen("theme", R.string.theme, R.drawable.ic_palet
         Section(R.string.settings_section_appearance, listOf(
             switchRow(PrefName.BounceEffect, R.string.bounce_effect, R.string.bounce_effect_desc,
                 R.drawable.ic_round_swipe_vertical_24),
+            switchRow(PrefName.ExpressiveUi, R.string.expressive_ui, R.string.expressive_ui_desc,
+                R.drawable.ic_round_new_releases_24, onChange = { host, _ -> reload(host) }),
             switchRow(PrefName.BlurAdultCovers, R.string.blur_adult_covers, R.string.blur_adult_covers_desc,
                 R.drawable.ic_round_nsfw_24),
             segmentedRow(PrefName.DarkMode, R.string.theme_mode, R.drawable.ic_round_brightness_auto_24,

@@ -78,6 +78,8 @@ fun Context.createFloatingBottomBar(menuRes: Int, widthDp: Int): BottomNavBar {
         }
         setBackgroundResource(R.drawable.bottom_nav)
         elevation = 8f.px.toFloat()
+        // The Home, Anime and Manga bar keeps its classic indicator; the pill is for in-page tabs.
+        pillIndicator = false
         setPadding(6f.px, 6f.px, 6f.px, 6f.px)
         animationDuration = 300
         animationInterpolatorRes = R.anim.over_shoot

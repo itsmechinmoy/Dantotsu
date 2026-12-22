@@ -32,7 +32,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
@@ -43,7 +43,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import ani.dantotsu.ui.components.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -177,13 +177,14 @@ fun SourceHeader(ui: SourceHeaderUi) {
                             labelColor = onBackground, selectedLabelColor = onBackground, selectedLeadingIconColor = onBackground,
                         ),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+                        shape = ani.dantotsu.ui.components.chipShape(selected),
                     )
                 }
             }
         }
         if (ui.progressVisible) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.padding(bottom = 8.dp).size(48.dp).padding(4.dp))
+                ProgressSpinner(Modifier.padding(bottom = 8.dp).size(48.dp).padding(4.dp))
             }
         }
         ui.notFoundText?.let { text ->
@@ -245,7 +246,7 @@ private fun SourceRows(ui: SourceHeaderUi) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (ui.dubVisible) {
-            Switch(ui.dubChecked, { ui.dubChecked = it; ui.onDub(it) }, Modifier.scale(0.8f))
+            AppSwitch(ui.dubChecked, { ui.dubChecked = it; ui.onDub(it) }, Modifier.scale(0.8f))
             Text(
                 stringResource(if (ui.dubChecked) R.string.dubbed else R.string.subbed), color = onBackground,
                 style = headerBold(14), maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -352,7 +353,12 @@ private fun HeaderDropdown(
             modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
         )
         // like the old AutoCompleteTextView popup: under the field, only as tall as the room there
-        ExposedDropdownMenu(expanded, { expanded = false }, containerColor = MaterialTheme.colorScheme.surface) {
+        // Outlined like the List Editor's menu, so it stands off an OLED-black page.
+        ExposedDropdownMenu(
+            expanded, { expanded = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+        ) {
             items.forEachIndexed { i, name ->
                 DropdownMenuItem(text = { DropdownLabel(name) }, onClick = { expanded = false; onSelect(i) })
             }

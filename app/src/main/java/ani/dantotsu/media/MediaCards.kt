@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import ani.dantotsu.ui.components.bouncyPress
 import androidx.compose.foundation.layout.defaultMinSize
 import android.view.ViewOutlineProvider
 import android.graphics.Outline
@@ -239,10 +240,14 @@ fun MediaCompactCard(
     val skeleton = media.isSkeleton
     var cover: ImageView? = null
     val ongoing = media.status == stringResource(R.string.status_releasing)
+    val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Column(
         modifier
             .width(114.dp) // item_media_compact: 146dp frame with -16dp side margins
+            .bouncyPress(press)
             .combinedClickable(
+                interactionSource = press,
+                indication = androidx.compose.foundation.LocalIndication.current,
                 enabled = !skeleton,
                 onClick = { openMediaDetails(activity, media, cover) },
                 onLongClick = { if (!isOtherUser) openMediaListEditor(activity, media) },
@@ -373,11 +378,15 @@ fun MediaLargeCard(
     val ongoing = media.status == stringResource(R.string.status_releasing)
     val context = LocalContext.current
     val navBg = androidx.compose.ui.res.colorResource(R.color.nav_bg)
+    val press = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     Surface(
         modifier
             .fillMaxWidth()
             .padding(MaterialTheme.padding.small)
+            .bouncyPress(press)
             .combinedClickable(
+                interactionSource = press,
+                indication = androidx.compose.foundation.LocalIndication.current,
                 onClick = { openMediaDetails(activity, media, cover) },
                 onLongClick = { if (!isOtherUser) openMediaListEditor(activity, media) },
             ),

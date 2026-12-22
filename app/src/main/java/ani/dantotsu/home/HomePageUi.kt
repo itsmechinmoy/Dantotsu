@@ -34,10 +34,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
+import ani.dantotsu.ui.components.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -123,7 +123,7 @@ fun HomeRowSection(row: HomeRow) {
             }
         }
         if (adapter == null) {
-            Box(Modifier.fillMaxWidth().height(250.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(48.dp)) }
+            Box(Modifier.fillMaxWidth().height(250.dp), contentAlignment = Alignment.Center) { ProgressSpinner(Modifier.size(48.dp)) }
         } else {
             AndroidView(
                 factory = { ctx ->
@@ -205,7 +205,7 @@ fun PopularHeader(title: String, includeList: Boolean, visible: Boolean, onChang
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp),
                 modifier = Modifier.padding(end = 8.dp),
             )
-            Switch(checked, onCheckedChange = { checked = it; onChange(it) })
+            AppSwitch(checked, onCheckedChange = { checked = it; onChange(it) })
         }
     }
 }
@@ -276,7 +276,7 @@ fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean, act
             }
             Box {
                 Box(
-                    Modifier.padding(top = 4.dp).size(52.dp).clip(CircleShape).background(glass)
+                    Modifier.padding(top = 4.dp).size(52.dp).clip(ani.dantotsu.ui.components.avatarShape()).background(glass)
                         .combinedClickable(
                             onClick = {
                                 SettingsDialogFragment.newInstance(
@@ -307,7 +307,7 @@ fun TrendingHeader(state: HomeHeaderState, isAnime: Boolean, ready: Boolean, act
             }
         }
         if (state.trendingAdapter == null) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center).padding(top = 64.dp))
+            ProgressSpinner(Modifier.align(Alignment.Center).padding(top = 64.dp))
         }
     }
 }

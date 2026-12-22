@@ -1,5 +1,6 @@
 package ani.dantotsu.media
 
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.ui.unit.dp
 import android.content.Intent
 import android.net.Uri
@@ -39,8 +40,8 @@ class MediaInfoBottomDialog : ComposeBottomSheetFragment() {
         ListSheetFrame(title = dialogTitle) {
             LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 16.dp)) {
                 watchOrders?.let { list ->
-                    items(list) { item ->
-                        MediaInfoCard(R.drawable.ic_round_movie_filter_24, item.name, item.relationType.ifBlank { "Anime" }) {
+                    itemsIndexed(list) { i, item ->
+                        MediaInfoCard(R.drawable.ic_round_movie_filter_24, item.name, item.relationType.ifBlank { "Anime" }, i, list.size) {
                             val anilistId = item.anilistId.toIntOrNull()
                             if (anilistId != null && anilistId > 0) {
                                 context.startActivity(
@@ -51,12 +52,13 @@ class MediaInfoBottomDialog : ComposeBottomSheetFragment() {
                         }
                     }
                 } ?: newsItems?.let { list ->
-                    items(list) { item ->
+                    itemsIndexed(list) { i, item ->
                         val dateStr = item.date?.let { dateFormat.format(it) } ?: ""
                         val read = context.getString(R.string.read_article)
                         MediaInfoCard(
                             R.drawable.ic_round_menu_book_24, item.title,
                             if (dateStr.isNotEmpty()) "$dateStr • $read" else read,
+                            i, list.size,
                         ) {
                             if (item.url.isNotBlank()) {
                                 runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }

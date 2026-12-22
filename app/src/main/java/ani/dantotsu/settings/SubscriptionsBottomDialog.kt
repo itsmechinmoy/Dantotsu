@@ -102,7 +102,7 @@ class SubscriptionsBottomDialog : ComposeBottomSheetFragment() {
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(36.dp).clickable { menuOpen = true }.padding(6.dp),
                     )
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    ani.dantotsu.ui.components.AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(text = { Text(allLabel) }, onClick = { filter = null; menuOpen = false })
                         groups.keys.sorted().forEach { name ->
                             DropdownMenuItem(text = { Text(name) }, onClick = { filter = name; menuOpen = false })

@@ -275,6 +275,8 @@ fun HandleSlider(
     showLabel: Boolean = true,
 ) {
     if (!h.shown) return
+    // M3 Expressive: a 12dp rounded track split around a tall, thin handle.
+    val expressive = ani.dantotsu.ui.theme.LocalExpressive.current
     val from = h.valueFrom
     val to = if (h.valueTo > h.valueFrom) h.valueTo else h.valueFrom + 1f
     val steps = if (h.stepSize > 0f) (((to - from) / h.stepSize).toInt() - 1).coerceAtLeast(0) else 0
@@ -297,30 +299,11 @@ fun HandleSlider(
         },
         onValueChangeFinished = { h.stopTouch() },
         interactionSource = interaction,
-        thumb = { _: SliderState ->
-            Box(Modifier.size(thumbRadius * 2), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(thumbRadius * 2).clip(CircleShape).background(thumbColor))
-                if (showLabel && h.dragging) {
-                    val label = h.formatter?.invoke(h.value) ?: formatSliderValue(h.value)
-                    Text(
-                        label,
-                        color = MaterialTheme.colorScheme.inverseOnSurface,
-                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
-                        maxLines = 1,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .wrapContentSize(unbounded = true)
-                            .offset(y = -(thumbRadius * 2 + 12.dp))
-                            .background(MaterialTheme.colorScheme.inverseSurface, RoundedCornerShape(4.dp))
-                            .padding(8.dp),
-                    )
-                }
-            }
-        },
+        thumb = { _: SliderState -> SliderThumb(h, expressive, thumbColor, thumbRadius, showLabel) },
         track = { state: SliderState ->
             SliderDefaults.Track(
                 sliderState = state,
-                modifier = Modifier.height(trackHeight),
+                modifier = Modifier.height(if (expressive) 12.dp else trackHeight),
                 enabled = h.isEnabled,
                 colors = SliderDefaults.colors(
                     activeTrackColor = activeColor,
@@ -330,11 +313,35 @@ fun HandleSlider(
                 ),
                 drawStopIndicator = null,
                 drawTick = { _, _ -> },
-                thumbTrackGapSize = 0.dp,
-                trackInsideCornerSize = 0.dp,
+                thumbTrackGapSize = if (expressive) 6.dp else 0.dp,
+                trackInsideCornerSize = if (expressive) 2.dp else 0.dp,
             )
         },
     )
+}
+
+/** The slider handle: a dot, or a tall bar in M3 Expressive, with the value bubble while dragging. */
+@Composable
+private fun SliderThumb(h: SliderHandle, expressive: Boolean, thumbColor: Color, thumbRadius: Dp, showLabel: Boolean) {
+    Box(Modifier.size(thumbRadius * 2), contentAlignment = Alignment.Center) {
+        if (expressive) Box(Modifier.size(4.dp, 28.dp).clip(RoundedCornerShape(50)).background(thumbColor))
+        else Box(Modifier.size(thumbRadius * 2).clip(CircleShape).background(thumbColor))
+        if (showLabel && h.dragging) {
+            val label = h.formatter?.invoke(h.value) ?: formatSliderValue(h.value)
+            Text(
+                label,
+                color = MaterialTheme.colorScheme.inverseOnSurface,
+                style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                maxLines = 1,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .wrapContentSize(unbounded = true)
+                    .offset(y = -(thumbRadius * 2 + 12.dp))
+                    .background(MaterialTheme.colorScheme.inverseSurface, RoundedCornerShape(4.dp))
+                    .padding(8.dp),
+            )
+        }
+    }
 }
 
 private fun formatSliderValue(value: Float): String =

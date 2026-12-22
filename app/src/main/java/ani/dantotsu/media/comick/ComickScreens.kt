@@ -27,7 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Tab
@@ -87,7 +87,7 @@ private fun ago(ms: Long?): String? =
     ms?.let { DateUtils.getRelativeTimeSpanString(it, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() }
 
 @Composable
-private fun Loading() = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+private fun Loading() = Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { ProgressSpinner() }
 
 @Composable
 private fun Message(text: String) = Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
@@ -166,7 +166,7 @@ class ComickPersonActivity : AppCompatActivity() {
         ) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (p.image != null) Box(Modifier.size(72.dp).clip(CircleShape)) { NetworkImage(p.image, Modifier.fillMaxSize()) }
+                    if (p.image != null) Box(Modifier.size(72.dp).clip(ani.dantotsu.ui.components.avatarShape())) { NetworkImage(p.image, Modifier.fillMaxSize()) }
                     Column(Modifier.padding(start = if (p.image != null) 16.dp else 0.dp).weight(1f)) {
                         Text(
                             p.name, color = MaterialTheme.colorScheme.primary,
@@ -335,7 +335,7 @@ class ComickChaptersActivity : AppCompatActivity() {
                             items(state.items) { u -> ChapterRow(u) }
                             item {
                                 LaunchedEffect(state.items.size) { model.more() }
-                                if (state.loading) Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                                if (state.loading) Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) { ProgressSpinner() }
                             }
                         }
                     }

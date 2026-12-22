@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +51,7 @@ class ProgressAdapter(private val horizontal: Boolean = true, searched: Boolean)
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(Modifier.size(48.dp).offset { IntOffset(shift.value.toInt(), 0) })
+                    ProgressSpinner(Modifier.size(48.dp).offset { IntOffset(shift.value.toInt(), 0) })
                 }
             }
         }

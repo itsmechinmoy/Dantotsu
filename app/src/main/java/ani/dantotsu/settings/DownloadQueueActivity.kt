@@ -32,7 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.Switch
+import ani.dantotsu.ui.components.AppSwitch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -141,7 +141,7 @@ class DownloadQueueActivity : AppCompatActivity() {
                                     modifier = Modifier.padding(top = 2.dp).alpha(0.7f),
                                 )
                             }
-                            Switch(viewModel.autoDelete, onCheckedChange = viewModel::updateAutoDelete)
+                            AppSwitch(viewModel.autoDelete, onCheckedChange = viewModel::updateAutoDelete)
                         }
                     }
                     PrimaryTabRow(
@@ -259,9 +259,9 @@ class DownloadQueueActivity : AppCompatActivity() {
                     if (showProgress) {
                         Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (progress != null) {
-                                LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.weight(1f).height(6.dp), trackColor = MaterialTheme.colorScheme.surface, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+                                ani.dantotsu.ui.components.AppLinearProgress(progress = { progress / 100f }, modifier = Modifier.weight(1f).height(6.dp), trackColor = MaterialTheme.colorScheme.surface, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
                             } else {
-                                LinearProgressIndicator(Modifier.weight(1f).height(6.dp), trackColor = MaterialTheme.colorScheme.surface, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
+                                ani.dantotsu.ui.components.AppLinearProgress(Modifier.weight(1f).height(6.dp), trackColor = MaterialTheme.colorScheme.surface, strokeCap = androidx.compose.ui.graphics.StrokeCap.Round)
                             }
                             Text(
                                 "${progress ?: 0}%", color = MaterialTheme.colorScheme.primary,

@@ -367,6 +367,10 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 binding.mediaFav.setImageDrawable(
                     AppCompatResources.getDrawable(this, R.drawable.ic_round_favorite_24)
                 )
+                // Expressive: a favourite already on lights its segment of the button group.
+                (binding.mediaFav.background as? ani.dantotsu.ui.components.GroupSegmentDrawable)?.setOn(
+                    true, androidx.core.graphics.ColorUtils.setAlphaComponent(ContextCompat.getColor(this, R.color.violet_400), 0x55)
+                )
             }
             PopImageButton(
                 scope,
@@ -1426,6 +1430,19 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 ).setDuration(120).start()
                 image.setImageDrawable(AppCompatResources.getDrawable(context, d1))
             } else image.setImageDrawable(AppCompatResources.getDrawable(context, d2))
+            // M3 Expressive: a toggled-on icon sits on a tinted cookie shape, popping in with it.
+            val segment = image.background as? ani.dantotsu.ui.components.GroupSegmentDrawable
+            if (segment != null) {
+                // In a connected group the segment itself lights up instead of a cookie behind it.
+                segment.setOn(clicked, androidx.core.graphics.ColorUtils.setAlphaComponent(ContextCompat.getColor(context, c2), 0x55))
+            } else if (ani.dantotsu.ui.theme.Expressive.enabled) {
+                image.background = if (clicked) {
+                    ani.dantotsu.ui.components.PolygonDrawable(
+                        ani.dantotsu.ui.components.AppShapes.toggled,
+                        androidx.core.graphics.ColorUtils.setAlphaComponent(ContextCompat.getColor(context, c2), 0x40),
+                    )
+                } else null
+            }
             ObjectAnimator.ofFloat(image, "scaleX", 0f, 1.5f).setDuration(120).start()
             ObjectAnimator.ofFloat(image, "scaleY", 0f, 1.5f).setDuration(100).start()
             delay(120.milliseconds)

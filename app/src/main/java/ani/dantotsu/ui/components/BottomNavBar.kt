@@ -26,6 +26,7 @@
 
 package ani.dantotsu.ui.components
 
+import androidx.core.graphics.ColorUtils
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
@@ -96,6 +97,18 @@ class BottomNavBar(context: Context) : LinearLayout(context) {
     var indicatorAppearance: IndicatorAppearance by redraw(IndicatorAppearance.SQUARE)
     var indicatorLocation: IndicatorLocation by redraw(IndicatorLocation.TOP)
     private val indicatorHeight = 3.navDp.toFloat()
+    private val expressiveUi = ani.dantotsu.ui.theme.Expressive.enabled
+
+    /**
+     * Whether M3 Expressive draws its pill behind the selected tab. Off, the bar keeps its classic
+     * indicator even with Expressive on (the main floating bar does).
+     */
+    var pillIndicator = true
+        set(value) {
+            field = value
+            invalidate()
+        }
+    private val expressive get() = expressiveUi && pillIndicator
 
     var isVerticalBar = false
         set(value) {
@@ -221,15 +234,19 @@ class BottomNavBar(context: Context) : LinearLayout(context) {
     }
 
     override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
-        val view = tabs.getOrNull(selectedIndex)?.view ?: return
-        val innerWidth = width - paddingLeft - paddingRight
-        val innerHeight = height - paddingTop - paddingBottom
-        val save = canvas.save()
-        canvas.clipRect(paddingLeft, paddingTop, paddingLeft + innerWidth, paddingTop + innerHeight)
-        canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
-        drawIndicator(canvas, view, innerWidth.toFloat(), innerHeight.toFloat())
-        canvas.restoreToCount(save)
+        // The expressive pill sits behind the selected tab, so it is drawn before the tabs.
+        if (!expressive) super.dispatchDraw(canvas)
+        val view = tabs.getOrNull(selectedIndex)?.view
+        if (view != null) {
+            val innerWidth = width - paddingLeft - paddingRight
+            val innerHeight = height - paddingTop - paddingBottom
+            val save = canvas.save()
+            canvas.clipRect(paddingLeft, paddingTop, paddingLeft + innerWidth, paddingTop + innerHeight)
+            canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
+            drawIndicator(canvas, view, innerWidth.toFloat(), innerHeight.toFloat())
+            canvas.restoreToCount(save)
+        }
+        if (expressive) super.dispatchDraw(canvas)
     }
 
     private fun drawIndicator(canvas: Canvas, view: BottomNavTab, innerWidth: Float, innerHeight: Float) {
@@ -241,6 +258,10 @@ class BottomNavBar(context: Context) : LinearLayout(context) {
             length = lengthOf(lastView) + (newLength - lengthOf(lastView)) * running.animatedFraction
         } else {
             indicatorStart = startOf(view)
+        }
+        if (expressive) {
+            drawPill(canvas, length, innerWidth, innerHeight)
+            return
         }
         paint.color = indicatorColor
         val round = indicatorAppearance == IndicatorAppearance.ROUND
@@ -254,6 +275,19 @@ class BottomNavBar(context: Context) : LinearLayout(context) {
         } else {
             canvas.drawRect(indicatorRect, paint)
         }
+    }
+
+    // M3 Expressive: a tinted pill around the selected tab, like the navigation bar's active indicator.
+    private fun drawPill(canvas: Canvas, length: Float, innerWidth: Float, innerHeight: Float) {
+        paint.color = ColorUtils.setAlphaComponent(indicatorColor, PILL_ALPHA)
+        val inset = 6.navDp.toFloat()
+        if (isVerticalBar) {
+            indicatorRect.set(inset, indicatorStart + inset, innerWidth - inset, indicatorStart + length - inset)
+        } else {
+            indicatorRect.set(indicatorStart + inset, inset, indicatorStart + length - inset, innerHeight - inset)
+        }
+        val radius = minOf(indicatorRect.width(), indicatorRect.height()) / 2f
+        canvas.drawRoundRect(indicatorRect, radius, radius, paint)
     }
 
     // A round indicator reaches past the edge by its height, so only its inner corners show.
@@ -316,6 +350,7 @@ class BottomNavBar(context: Context) : LinearLayout(context) {
 
     private companion object {
         const val NONE = -1
+        const val PILL_ALPHA = 0x3D
         const val STATE_SUPER = "super"
         const val STATE_SELECTED = "selected"
     }

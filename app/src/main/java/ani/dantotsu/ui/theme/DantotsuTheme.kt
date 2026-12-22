@@ -6,6 +6,9 @@ import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -37,7 +40,7 @@ import com.google.android.material.color.MaterialColors
  * Compose theme that reads its colours from the activity's XML theme (ThemeManager, Material You
  * and the custom colour all end up there), so Compose screens look exactly like the View ones.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DantotsuTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -46,15 +49,31 @@ fun DantotsuTheme(content: @Composable () -> Unit) {
     val bounce = remember(context) { PrefManager.getVal<Boolean>(PrefName.BounceEffect) }
     val configuration = LocalConfiguration.current
     val layout = remember(context, configuration) { context.screenLayout(configuration) }
-    MaterialTheme(colorScheme = colors, typography = typography) {
+    val expressive = remember(context) { Expressive.enabled }
+    val body: @Composable () -> Unit = {
         // the "Bounce effect" setting also covers the Compose scrollers (home tab, lists, rows)
         // MaterialTheme hands every Text a 24sp line height and 0.5sp tracking; the XML TextViews had
         // neither, so text sat lower than its neighbours and overflowed small badges.
         ProvideTextStyle(TextStyle(fontFamily = PoppinsFamily)) {
-            CompositionLocalProvider(LocalRippleConfiguration provides noFocusFill(), LocalScreenLayout provides layout) {
+            CompositionLocalProvider(
+                LocalRippleConfiguration provides noFocusFill(),
+                LocalScreenLayout provides layout,
+                LocalExpressive provides expressive,
+            ) {
                 if (bounce) content() else CompositionLocalProvider(LocalOverscrollFactory provides null, content = content)
             }
         }
+    }
+    if (expressive) {
+        MaterialExpressiveTheme(
+            colorScheme = colors,
+            motionScheme = MotionScheme.expressive(),
+            shapes = ExpressiveShapes,
+            typography = typography,
+            content = body,
+        )
+    } else {
+        MaterialTheme(colorScheme = colors, typography = typography, content = body)
     }
 }
 

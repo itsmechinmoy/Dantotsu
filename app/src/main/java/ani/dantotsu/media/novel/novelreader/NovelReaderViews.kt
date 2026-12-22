@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -148,7 +148,7 @@ private fun NovelReaderOverlay(v: NovelReaderViews) = ViewHighlightRipple {
             }
         }
         if (v.progress.shown) {
-            CircularProgressIndicator(Modifier.align(Alignment.Center).size(48.dp).handleLayer(v.progress))
+            ProgressSpinner(Modifier.align(Alignment.Center).size(48.dp).handleLayer(v.progress))
         }
         ReaderAutoScrollBar(
             v.novelReaderAutoScrollPlayBar, v.autoScrollSpeedUp, v.autoScrollPlayPause, v.autoScrollSpeedDown,

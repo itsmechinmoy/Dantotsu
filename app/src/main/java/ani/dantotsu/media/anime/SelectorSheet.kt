@@ -26,7 +26,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -87,7 +87,7 @@ fun SelectorHeader(ui: SelectorUi) {
     Column(Modifier.fillMaxWidth()) {
         if (ui.autoVisible) {
             SheetLine(ui.title ?: stringResource(R.string.auto_select_server), 20)
-            Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(48.dp)) }
+            Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { ProgressSpinner(Modifier.size(48.dp)) }
             SheetLine(ui.autoText, 14)
             if (ui.cancelVisible) {
                 Button(
@@ -124,7 +124,7 @@ fun SelectorHeader(ui: SelectorUi) {
 @Composable
 fun SelectorProgress(ui: SelectorUi) {
     if (ui.listVisible && ui.progress) {
-        Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(48.dp)) }
+        Box(Modifier.fillMaxWidth().padding(10.dp).height(50.dp), contentAlignment = Alignment.Center) { ProgressSpinner(Modifier.size(48.dp)) }
     }
 }
 

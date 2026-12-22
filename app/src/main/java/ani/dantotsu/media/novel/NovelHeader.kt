@@ -24,7 +24,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenu
@@ -153,7 +153,7 @@ fun NovelHeader(ui: NovelHeaderUi) {
         if (ui.showSearch) SearchBox(ui)
         if (ui.progressVisible) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(Modifier.padding(MaterialTheme.padding.small).size(32.dp))
+                ProgressSpinner(Modifier.padding(MaterialTheme.padding.small).size(32.dp))
             }
         }
         ui.continueText?.let { ContinueCard(ui, it) }
@@ -177,6 +177,7 @@ fun NovelHeader(ui: NovelHeaderUi) {
                             selectedLabelColor = MaterialTheme.colorScheme.onSurface,
                         ),
                         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+                        shape = ani.dantotsu.ui.components.chipShape(ui.chipSelected == index),
                     )
                 }
             }

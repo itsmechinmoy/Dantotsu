@@ -112,7 +112,8 @@ fun SheetSurface(handle: Boolean = true, content: @Composable () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp))
+            // M3 Expressive sheets round their top corners out to 28dp.
+            .clip(RoundedCornerShape(topStart = sheetCorner(), topEnd = sheetCorner()))
             .background(MaterialTheme.colorScheme.surface),
     ) {
         if (handle) {
@@ -287,3 +288,7 @@ fun ListDivider(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxWidth().height(1.dp),
     )
 }
+
+/** A sheet's top corners: 16dp, or 28dp with M3 Expressive on. */
+@Composable
+fun sheetCorner(): androidx.compose.ui.unit.Dp = if (ani.dantotsu.ui.theme.LocalExpressive.current) 28.dp else 16.dp

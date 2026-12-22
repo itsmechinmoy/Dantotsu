@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,7 +70,7 @@ class CommentsUi(val list: RecyclerView) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommentsScreen(ui: CommentsUi) {
-    PullToRefreshBox(
+    ani.dantotsu.ui.components.AppPullToRefreshBox(
         isRefreshing = ui.refreshing,
         onRefresh = ui.onRefresh,
         modifier = Modifier.fillMaxSize().nestedScrollToViews().background(MaterialTheme.colorScheme.background),
@@ -88,9 +88,9 @@ fun CommentsScreen(ui: CommentsUi) {
                 )
             } else {
                 AndroidView({ ui.list.also { (it.parent as? android.view.ViewGroup)?.removeView(it); it.clipChildren = true; it.clipToPadding = true } }, Modifier.fillMaxSize())
-                if (ui.loading) CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
+                if (ui.loading) ProgressSpinner(Modifier.align(Alignment.TopCenter).padding(top = 64.dp))
                 if (ui.bottomRefresh) {
-                    CircularProgressIndicator(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp))
+                    ProgressSpinner(Modifier.align(Alignment.BottomCenter).padding(bottom = 32.dp))
                 }
             }
         }
@@ -143,7 +143,7 @@ private fun SortMenu(tint: Color, onSort: (String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
     Box {
         ToolbarIcon(R.drawable.ic_round_sort_24, tint) { open = true }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        ani.dantotsu.ui.components.AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             listOf(
                 R.string.newest to "newest",
                 R.string.oldest to "oldest",

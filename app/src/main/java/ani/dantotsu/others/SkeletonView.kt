@@ -1,5 +1,6 @@
 package ani.dantotsu.others
 
+import androidx.graphics.shapes.toPath
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.LinearGradient
@@ -30,6 +31,10 @@ class SkeletonView @JvmOverloads constructor(
     private val shineColor = ColorUtils.compositeColors(ColorUtils.setAlphaComponent(ink, 8), surface)
 
     private val blockPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cookie: android.graphics.Path? =
+        if (ani.dantotsu.ui.theme.Expressive.enabled) ani.dantotsu.ui.components.AppShapes.avatar.toPath() else null
+    private val cookiePath = android.graphics.Path()
+    private val cookieMatrix = Matrix()
     private val shift = Matrix()
     private var shader: LinearGradient? = null
     private var shown = false
@@ -86,7 +91,15 @@ class SkeletonView @JvmOverloads constructor(
         blockPaint.alpha = 255
         for (i in 0 until ceil(width / (size + gap)).toInt()) {
             val left = 24 * dp + i * (size + gap)
-            canvas.drawRoundRect(left, 4 * dp, left + size, 4 * dp + size, size / 2, size / 2, blockPaint)
+            if (cookie != null) {
+                // M3 Expressive: the avatars load as the same cookie shape they show in.
+                cookieMatrix.setScale(size, size)
+                cookieMatrix.postTranslate(left, 4 * dp)
+                cookie.transform(cookieMatrix, cookiePath)
+                canvas.drawPath(cookiePath, blockPaint)
+            } else {
+                canvas.drawRoundRect(left, 4 * dp, left + size, 4 * dp + size, size / 2, size / 2, blockPaint)
+            }
             pill(canvas, left + 6 * dp, size + 14 * dp, left + size - 6 * dp, 10 * dp)
         }
     }

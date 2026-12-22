@@ -47,7 +47,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -137,7 +137,7 @@ class ImageViewDialog : ComposeBottomSheetFragment() {
         val status = context.sheetCompose {
             Box(Modifier.fillMaxWidth().height(240.dp), contentAlignment = Alignment.Center) {
                 if (failed) Icon(painterResource(R.drawable.ic_round_heart_broken_24), stringResource(R.string.no_internet), tint = MaterialTheme.colorScheme.onSurface)
-                else if (bitmap == null) CircularProgressIndicator()
+                else if (bitmap == null) ProgressSpinner()
             }
         }
         val page = ZoomablePageFrame(context, image).apply {

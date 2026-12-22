@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -67,7 +67,7 @@ fun ChapterTransition(ui: TransitionUi) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    CircularProgressIndicator(Modifier.size(20.dp), color = Dim, strokeWidth = 2.dp)
+                    ProgressSpinner(Modifier.size(20.dp), color = Dim, strokeWidth = 2.dp)
                     Text(it, color = Dim, style = label(13, FontWeight.Normal))
                 }
             }

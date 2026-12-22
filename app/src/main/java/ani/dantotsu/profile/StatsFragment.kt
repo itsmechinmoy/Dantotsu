@@ -115,7 +115,7 @@ class StatsFragment :
             androidx.compose.foundation.layout.Box(
                 androidx.compose.ui.Modifier.matchParentSize().clickable { open = true }
             )
-            androidx.compose.material3.DropdownMenu(open, { open = false }) {
+            ani.dantotsu.ui.components.AppDropdownMenu(open, { open = false }) {
                 options.forEachIndexed { i, name ->
                     androidx.compose.material3.DropdownMenuItem(text = { ani.dantotsu.ui.components.DropdownLabel(name) }, onClick = { open = false; onPick(i) })
                 }
@@ -165,7 +165,7 @@ class StatsFragment :
             }
             androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
                 androidx.compose.ui.viewinterop.AndroidView({ recycler }, androidx.compose.ui.Modifier.fillMaxSize())
-                if (loading) androidx.compose.material3.CircularProgressIndicator(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.Center))
+                if (loading) ani.dantotsu.ui.components.ProgressSpinner(androidx.compose.ui.Modifier.align(androidx.compose.ui.Alignment.Center))
             }
         }
     }
@@ -198,7 +198,7 @@ class StatsFragment :
             if (loading && charts.isEmpty()) {
                 item {
                     androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxWidth().padding(64.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                        androidx.compose.material3.CircularProgressIndicator()
+                        ani.dantotsu.ui.components.ProgressSpinner()
                     }
                 }
             }
@@ -222,21 +222,21 @@ class StatsFragment :
     @androidx.compose.runtime.Composable
     private fun Filters() {
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            androidx.compose.material3.SingleChoiceSegmentedButtonRow(androidx.compose.ui.Modifier.fillMaxWidth()) {
-                MediaType.entries.forEachIndexed { i, t ->
-                    SegmentedButton(
-                        selected = typeLabel == t.name,
-                        onClick = {
-                            if (type != t) {
-                                type = t
-                                typeLabel = t.name
-                                loadStats(type == MediaType.ANIME)
-                            }
-                        },
-                        shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(i, MediaType.entries.size),
-                        label = { androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(if (t == MediaType.ANIME) R.string.anime else R.string.manga), maxLines = 1) },
-                    )
-                }
+            ani.dantotsu.ui.components.AppSegmentedRow(
+                count = MediaType.entries.size,
+                selected = MediaType.entries.indexOfFirst { it.name == typeLabel },
+                onSelect = { i ->
+                    val t = MediaType.entries[i]
+                    if (type != t) {
+                        type = t
+                        typeLabel = t.name
+                        loadStats(type == MediaType.ANIME)
+                    }
+                },
+                modifier = androidx.compose.ui.Modifier.fillMaxWidth(),
+            ) { i ->
+                val t = MediaType.entries[i]
+                androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(if (t == MediaType.ANIME) R.string.anime else R.string.manga), maxLines = 1)
             }
             androidx.compose.foundation.layout.Row(
                 androidx.compose.ui.Modifier.fillMaxWidth().padding(top = 6.dp),

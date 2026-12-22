@@ -249,6 +249,7 @@ class MangaChapterAdapter(
                     onClick = { fragment.onMangaChapterClick(ep) }, onLongClick = long,
                     onDownloadClick = { onDownloadClick(ep) },
                     onDownloadLongClick = { onDownloadLongClick(ep, holderCompose.bindingAdapterPosition) },
+                    index = position, count = arr.size,
                 )
             }
         }

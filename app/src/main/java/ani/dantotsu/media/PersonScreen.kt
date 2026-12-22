@@ -52,7 +52,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -178,7 +178,7 @@ fun PersonScreen(
             }
             if (loading) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.large), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    Box(Modifier.fillMaxWidth().padding(MaterialTheme.padding.large), contentAlignment = Alignment.Center) { ProgressSpinner() }
                 }
             }
             content()
@@ -236,7 +236,7 @@ fun YearTitle(text: String) {
 fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text, color = MaterialTheme.colorScheme.onBackground,
-        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp),
+        style = ani.dantotsu.ui.components.emphasized(TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp)),
         modifier = modifier.padding(MaterialTheme.padding.small),
     )
 }

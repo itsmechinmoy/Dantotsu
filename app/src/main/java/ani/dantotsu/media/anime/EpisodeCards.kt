@@ -5,7 +5,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.draw.shadow
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.heightIn
@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -108,6 +109,15 @@ private fun bold(size: Int, lineHeight: Int? = null, italic: Boolean = false) = 
 @Composable
 private fun ProgressLine(progress: Float?, modifier: Modifier, emptyColor: Color = Color(0x80FFFFFF)) {
     if (progress == null) return
+    if (ani.dantotsu.ui.theme.LocalExpressive.current) {
+        // M3 Expressive: a rounded 4dp bar inset from the edges, a gap between watched and the rest.
+        Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).height(4.dp)) {
+            if (progress > 0f) Box(Modifier.weight(progress).fillMaxHeight().clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary))
+            if (progress > 0f && progress < 1f) Spacer(Modifier.width(3.dp))
+            if (progress < 1f) Box(Modifier.weight(1f - progress).fillMaxHeight().clip(RoundedCornerShape(50)).background(Color(0x80FFFFFF)))
+        }
+        return
+    }
     Row(modifier.fillMaxWidth().height(2.dp)) {
         if (progress > 0f) Box(Modifier.weight(progress).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
         if (progress < 1f) Box(Modifier.weight(1f - progress).fillMaxHeight().background(emptyColor))
@@ -130,74 +140,23 @@ fun EpisodeListCard(
     onLongClick: (() -> Unit)?,
     onDownloadClick: () -> Unit,
     onDownloadLongClick: () -> Unit,
+    index: Int = -1,
+    count: Int = 0,
 ) {
     var expanded by remember(s.number) { mutableStateOf(false) }
+    val grouped = ani.dantotsu.ui.components.groupedRowShape(index, count)
     Box(
-        Modifier.fillMaxWidth().padding(8.dp).clip(RoundedCornerShape(16.dp))
+        Modifier.fillMaxWidth()
+            .then(if (grouped != null) Modifier.padding(ani.dantotsu.ui.components.groupedRowPadding(index, count)) else Modifier.padding(8.dp))
+            .clip(grouped ?: RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         if (s.filler) Box(Modifier.matchParentSize().background(FillerColor))
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                // thumbnail card: black, 164 x 109 image, number tab, progress line, eye and rating
-                Box(Modifier.fillMaxHeight().heightIn(min = 109.dp).width(164.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
-                    CircularProgressIndicator(Modifier.align(Alignment.Center).size(32.dp))
-                    ThumbnailImage(s.thumbnail, Modifier.align(Alignment.Center).size(width = 164.dp, height = 109.dp))
-                    Box(
-                        Modifier.offset(x = (-10).dp, y = (-18).dp).clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.onBackground),
-                    ) {
-                        Text(
-                            s.number, color = MaterialTheme.colorScheme.background, style = bold(20),
-                            modifier = Modifier.padding(start = 16.dp, top = 19.dp, end = 8.dp),
-                        )
-                    }
-                    ProgressLine(s.progress, Modifier.align(Alignment.BottomStart))
-                    if (s.viewed) {
-                        Icon(
-                            painterResource(R.drawable.ic_round_remove_red_eye_24), null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp),
-                        )
-                    }
-                    s.rating?.let { RatingChip(it, Modifier.align(Alignment.BottomEnd).padding(4.dp)) }
-                }
-                Column(
-                    Modifier.weight(1f).heightIn(min = 92.dp).padding(vertical = 8.dp),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    if (s.filler) {
-                        Text(
-                            stringFiller(), color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,
-                            style = bold(14, 15, italic = true), modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Text(
-                        s.title, color = MaterialTheme.colorScheme.onBackground, maxLines = 5, overflow = TextOverflow.Ellipsis,
-                        style = bold(14, 15), modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
-                    )
-                    s.date?.let {
-                        Text(
-                            it, color = MaterialTheme.colorScheme.onBackground,
-                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 11.sp),
-                            modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp).alpha(0.6f),
-                        )
-                    }
-                    if (s.hasSub || s.hasDub) {
-                        Row(Modifier.padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (s.hasSub) Icon(
-                                painterResource(R.drawable.ic_sub_cc_outline_24), null,
-                                tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp).alpha(0.78f),
-                            )
-                            if (s.hasDub) Icon(
-                                painterResource(R.drawable.ic_dub_mic_outline_24), null,
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.padding(start = if (s.hasSub) 6.dp else 0.dp).size(17.dp).alpha(0.78f),
-                            )
-                        }
-                    }
-                }
+                EpisodeThumbnail(s)
+                EpisodeInfo(s, Modifier.weight(1f))
                 DownloadButton(s.download, onDownloadClick, onDownloadLongClick)
             }
             if (!s.downloadStatus.isNullOrEmpty()) {
@@ -216,6 +175,74 @@ fun EpisodeListCard(
             }
         }
         if (s.viewed) Box(Modifier.matchParentSize().alpha(0.33f).background(MaterialTheme.colorScheme.background))
+    }
+}
+
+/** The episode card's thumbnail: black, 164 x 109 image, number tab, progress line, eye and rating. */
+@Composable
+private fun EpisodeThumbnail(s: EpisodeCardState) {
+    // thumbnail card: black, 164 x 109 image, number tab, progress line, eye and rating
+    Box(Modifier.fillMaxHeight().heightIn(min = 109.dp).width(164.dp).clip(RoundedCornerShape(16.dp)).background(Color.Black)) {
+        ProgressSpinner(Modifier.align(Alignment.Center).size(32.dp))
+        ThumbnailImage(s.thumbnail, Modifier.align(Alignment.Center).size(width = 164.dp, height = 109.dp))
+        Box(
+            Modifier.offset(x = (-10).dp, y = (-18).dp).clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.onBackground),
+        ) {
+            Text(
+                s.number, color = MaterialTheme.colorScheme.background, style = bold(20),
+                modifier = Modifier.padding(start = 16.dp, top = 19.dp, end = 8.dp),
+            )
+        }
+        ProgressLine(s.progress, Modifier.align(Alignment.BottomStart))
+        if (s.viewed) {
+            Icon(
+                painterResource(R.drawable.ic_round_remove_red_eye_24), null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp),
+            )
+        }
+        s.rating?.let { RatingChip(it, Modifier.align(Alignment.BottomEnd).padding(4.dp)) }
+    }
+}
+
+/** The episode card's filler mark, title, date and sub/dub icons. */
+@Composable
+private fun EpisodeInfo(s: EpisodeCardState, modifier: Modifier) {
+    Column(
+        modifier.heightIn(min = 92.dp).padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (s.filler) {
+            Text(
+                stringFiller(), color = MaterialTheme.colorScheme.onBackground, textAlign = TextAlign.Center,
+                style = bold(14, 15, italic = true), modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        Text(
+            s.title, color = MaterialTheme.colorScheme.onBackground, maxLines = 5, overflow = TextOverflow.Ellipsis,
+            style = bold(14, 15), modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
+        )
+        s.date?.let {
+            Text(
+                it, color = MaterialTheme.colorScheme.onBackground,
+                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 11.sp),
+                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp).alpha(0.6f),
+            )
+        }
+        if (s.hasSub || s.hasDub) {
+            Row(Modifier.padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (s.hasSub) Icon(
+                    painterResource(R.drawable.ic_sub_cc_outline_24), null,
+                    tint = MaterialTheme.colorScheme.onBackground, modifier = Modifier.size(17.dp).alpha(0.78f),
+                )
+                if (s.hasDub) Icon(
+                    painterResource(R.drawable.ic_dub_mic_outline_24), null,
+                    tint = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.padding(start = if (s.hasSub) 6.dp else 0.dp).size(17.dp).alpha(0.78f),
+                )
+            }
+        }
     }
 }
 
@@ -324,11 +351,16 @@ fun ChapterListCard(
     onLongClick: (() -> Unit)?,
     onDownloadClick: () -> Unit,
     onDownloadLongClick: () -> Unit,
+    index: Int = -1,
+    count: Int = 0,
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val grouped = ani.dantotsu.ui.components.groupedRowShape(index, count, outer = 20.dp, inner = 4.dp)
+    val shape = grouped ?: RoundedCornerShape(12.dp)
     val onBackground = MaterialTheme.colorScheme.onBackground
     Box(
-        Modifier.fillMaxWidth().padding(8.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
+        Modifier.fillMaxWidth()
+            .then(if (grouped != null) Modifier.padding(ani.dantotsu.ui.components.groupedRowPadding(index, count)) else Modifier.padding(8.dp))
+            .clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
         Column(Modifier.fillMaxWidth()) {

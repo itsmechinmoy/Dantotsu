@@ -1,5 +1,6 @@
 package ani.dantotsu.media.anime.mpv
 
+import androidx.compose.animation.core.animateFloat
 import android.view.KeyEvent as AndroidKeyEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
@@ -149,6 +150,7 @@ private val MarkerWidth = 2.dp
 fun PlayerTimeBar(bar: DantotsuTimeBar, modifier: Modifier = Modifier) {
     if (!bar.shown) return
     val played = MaterialTheme.colorScheme.primary
+    val wave = if (ani.dantotsu.ui.theme.LocalExpressive.current) rememberWave(bar) else null
     Canvas(
         modifier
             .fillMaxWidth()
@@ -161,8 +163,38 @@ fun PlayerTimeBar(bar: DantotsuTimeBar, modifier: Modifier = Modifier) {
             .focusable(enabled = bar.isEnabled)
             .scrubbing(bar),
     ) {
-        drawTimeBar(bar, played)
+        if (wave != null) drawWavyTimeBar(bar, played, wave.amplitude.value, wave.phase.value)
+        else drawTimeBar(bar, played)
     }
+}
+
+/** The M3 Expressive wave: how tall it is (0 when paused or scrubbing) and where it has travelled. */
+private class WaveState(val amplitude: androidx.compose.runtime.State<Float>, val phase: androidx.compose.runtime.State<Float>)
+
+/**
+ * The bar has no play state, so a position that keeps moving counts as playing; the wave flattens
+ * a moment after it stops, and while the user scrubs.
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun rememberWave(bar: DantotsuTimeBar): WaveState {
+    val moving by androidx.compose.runtime.produceState(false, bar.position) {
+        value = true
+        kotlinx.coroutines.delay(1500)
+        value = false
+    }
+    val amplitude = androidx.compose.animation.core.animateFloatAsState(
+        if (moving && !bar.scrubbing) 1f else 0f,
+        MaterialTheme.motionScheme.slowEffectsSpec(), label = "amplitude",
+    )
+    val phase = androidx.compose.animation.core.rememberInfiniteTransition(label = "wave").animateFloat(
+        0f, (2 * Math.PI).toFloat(),
+        androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.LinearEasing),
+        ),
+        label = "phase",
+    )
+    return androidx.compose.runtime.remember(amplitude, phase) { WaveState(amplitude, phase) }
 }
 
 /** Where along the bar, between the thumb's padding on either side, [x] points, as a time. */
@@ -237,4 +269,57 @@ private fun DrawScope.drawMarkers(bar: DantotsuTimeBar, top: Float, barHeight: F
         val color = if (bar.playedAdGroups?.getOrNull(index) == true) Color(0x66FFFFFF) else Color(0xA9FFFFFF)
         drawRect(color, Offset(x - marker / 2f, top), Size(marker, barHeight))
     }
+}
+
+private val WaveStroke = 4.dp
+private val WaveHeight = 3.dp
+private val WaveLength = 28.dp
+private val TrackGap = 4.dp
+private val ThumbWidth = 4.dp
+private val ThumbHeight = 20.dp
+
+/**
+ * The M3 Expressive bar, as in Material's media player: the played part a travelling wave, a gap,
+ * then a thicker rounded track; the thumb a short upright bar.
+ */
+private fun DrawScope.drawWavyTimeBar(bar: DantotsuTimeBar, played: Color, amplitude: Float, phase: Float) {
+    val pad = ThumbRadiusScrub.toPx()
+    val stroke = WaveStroke.toPx()
+    val barWidth = (size.width - pad * 2).coerceAtLeast(1f)
+    val mid = size.height / 2f
+    fun xOf(timeMs: Long) = pad + barWidth * (timeMs.toFloat() / bar.duration).coerceIn(0f, 1f)
+    fun track(from: Float, to: Float, color: Color) {
+        if (to - from < 1f) return
+        drawLine(color, Offset(from, mid), Offset(to, mid), stroke, androidx.compose.ui.graphics.StrokeCap.Round)
+    }
+    val playEnd = if (bar.duration <= 0L) pad else xOf(if (bar.scrubbing) bar.scrubPosition else bar.position)
+    val gap = TrackGap.toPx() + ThumbWidth.toPx() / 2f
+    val rest = playEnd + gap
+    track(rest, pad + barWidth, Color(0x55FFFFFF))
+    if (bar.duration > 0L) track(rest, maxOf(rest, xOf(bar.bufferedPosition)), Color(0x99FFFFFF))
+    val waveEnd = playEnd - gap
+    if (waveEnd > pad) {
+        val path = androidx.compose.ui.graphics.Path()
+        val height = WaveHeight.toPx() * amplitude
+        val length = WaveLength.toPx()
+        var x = pad
+        path.moveTo(x, mid + height * kotlin.math.sin(phase))
+        while (x < waveEnd) {
+            x = minOf(x + 2f, waveEnd)
+            // The wave grows in over its first length so it leaves the start of the bar flat.
+            val ramp = ((x - pad) / length).coerceIn(0f, 1f)
+            path.lineTo(x, mid + height * ramp * kotlin.math.sin(2f * Math.PI.toFloat() * (x - pad) / length - phase))
+        }
+        drawPath(
+            path, played,
+            style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+        )
+    }
+    if (bar.duration > 0L) drawMarkers(bar, mid - stroke / 2f, stroke, ::xOf)
+    val thumbH = (if (bar.scrubbing) ThumbHeight * 1.2f else ThumbHeight).toPx()
+    val thumbW = ThumbWidth.toPx()
+    drawRoundRect(
+        played, Offset(playEnd - thumbW / 2f, mid - thumbH / 2f), Size(thumbW, thumbH),
+        CornerRadius(thumbW / 2f, thumbW / 2f),
+    )
 }

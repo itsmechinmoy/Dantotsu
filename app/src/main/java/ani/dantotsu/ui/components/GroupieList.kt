@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,7 +51,7 @@ fun GroupieList(
     Column(modifier.fillMaxSize().nestedScroll(rememberNestedScrollInteropConnection())) {
         header?.invoke()
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
-            PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
+            ani.dantotsu.ui.components.AppPullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
                 AndroidView(
                     factory = { ctx ->
                         FadingEdgeRecyclerView(ctx).apply {
@@ -79,10 +78,10 @@ fun GroupieList(
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
-            if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
+            if (loading) ProgressSpinner(Modifier.align(Alignment.Center))
         }
         if (loadingMore) {
-            Box(Modifier.fillMaxWidth().padding(bottom = moreBottom), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            Box(Modifier.fillMaxWidth().padding(bottom = moreBottom), contentAlignment = Alignment.Center) { ProgressSpinner() }
         }
     }
 }

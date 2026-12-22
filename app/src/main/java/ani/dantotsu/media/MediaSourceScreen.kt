@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
+import ani.dantotsu.ui.components.ProgressSpinner
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -108,7 +108,7 @@ fun MediaSourceScreen(ui: MediaSourceUi) {
                 openAtTouch = details.headerOpen
             }
         } else Modifier
-        PullToRefreshBox(
+        ani.dantotsu.ui.components.AppPullToRefreshBox(
             isRefreshing = ui.isRefreshing, onRefresh = ui::refresh,
             modifier = Modifier.fillMaxSize().then(pullTracking).nestedScroll(openHeader),
             enabled = headerOpen && (!phone || openAtTouch),
@@ -123,7 +123,7 @@ fun MediaSourceScreen(ui: MediaSourceUi) {
             )
         }
         if (ui.progressVisibility == View.VISIBLE) {
-            CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(MaterialTheme.padding.extraLarge))
+            ProgressSpinner(Modifier.align(Alignment.TopCenter).padding(MaterialTheme.padding.extraLarge))
         }
         if (ui.scrollTopVisible) {
             Box(

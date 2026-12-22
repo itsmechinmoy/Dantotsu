@@ -91,7 +91,7 @@ class ActivityReplyItem(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 NetworkImage(
                     reply.user.avatar?.medium,
-                    Modifier.padding(start = 12.dp).size(42.dp).clip(CircleShape).clickable { clickCallback(reply.userId, "USER") },
+                    Modifier.padding(start = 12.dp).size(42.dp).clip(ani.dantotsu.ui.components.avatarShape()).clickable { clickCallback(reply.userId, "USER") },
                 )
                 Row(Modifier.weight(1f).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(

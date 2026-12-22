@@ -253,6 +253,6 @@ internal fun EditorSwitch(text: String, checked: Boolean, onChange: (Boolean) ->
             text, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
             style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
         )
-        androidx.compose.material3.Switch(checked = checked, onCheckedChange = null)
+        ani.dantotsu.ui.components.AppSwitch(checked = checked, onCheckedChange = null)
     }
 }

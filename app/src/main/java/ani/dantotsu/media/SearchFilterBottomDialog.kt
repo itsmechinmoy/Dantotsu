@@ -40,7 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import ani.dantotsu.ui.components.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -291,13 +291,15 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
         val isSel = name in selected
         val isEx = name in excluded
         // item_chip: surface with a primary-container outline, @color/chip when picked, a close icon when excluded
+        // M3 Expressive: a toggle button, its corners rounding to a pill when picked.
+        val shape = if (ani.dantotsu.ui.theme.LocalExpressive.current) ani.dantotsu.ui.components.chipShape(isSel) else RoundedCornerShape(8.dp)
         Surface(
-            shape = RoundedCornerShape(8.dp),
+            shape = shape,
             color = if (isSel) androidx.compose.ui.res.colorResource(R.color.chip) else MaterialTheme.colorScheme.surface,
             modifier = Modifier
                 .padding(horizontal = 4.dp, vertical = 4.dp)
                 .height(32.dp)
-                .border(1.dp, MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
+                .border(1.dp, MaterialTheme.colorScheme.primaryContainer, shape)
                 .combinedClickable(
                     onClick = {
                         if (isSel) {
@@ -349,7 +351,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
             Box(Modifier.size(size.dp).clickable { open = true }, contentAlignment = Alignment.Center) {
                 Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.fillMaxSize().bounceZoom(icon))
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            ani.dantotsu.ui.components.AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 options.forEach { (name, value) ->
                     DropdownMenuItem(text = { Text(name) }, onClick = { open = false; onPick(value) })
                 }
@@ -373,7 +375,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
                 colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer),
             )
             Box(Modifier.matchParentSize().clickable { open = true })
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            ani.dantotsu.ui.components.AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 if (clearable) DropdownMenuItem(text = { DropdownLabel("—") }, onClick = { open = false; onPick("") })
                 options.forEach { o -> DropdownMenuItem(text = { DropdownLabel(o) }, onClick = { open = false; onPick(o) }) }
             }
@@ -389,7 +391,7 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
         Row(Modifier.fillMaxWidth().padding(start = 32.dp, top = 8.dp, end = 32.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp), modifier = Modifier.weight(1f))
             Text(stringResource(R.string.grid), color = MaterialTheme.colorScheme.onSurface, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 14.sp), modifier = Modifier.padding(end = 10.dp))
-            Switch(checked = grid, onCheckedChange = onGrid)
+            AppSwitch(checked = grid, onCheckedChange = onGrid)
         }
         if (grid) {
             // the grid switch swapped the old list for a two-column grid
