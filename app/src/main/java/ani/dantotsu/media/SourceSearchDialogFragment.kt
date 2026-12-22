@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.activityViewModels
@@ -104,7 +105,9 @@ class SourceSearchDialogFragment : ComposeBottomSheetFragment() {
                             else if (anime) AnimeSourceAdapter(j, model, i!!, m.id, this@SourceSearchDialogFragment, scope)
                             else MangaSourceAdapter(j, model, i!!, m.id, this@SourceSearchDialogFragment, scope)
                     },
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+                    // Compose does not clip embedded views: without this the scrolled covers and the
+                    // fading edge paint over the search bar and title above the grid
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp).clipToBounds(),
                 )
             }
         }
