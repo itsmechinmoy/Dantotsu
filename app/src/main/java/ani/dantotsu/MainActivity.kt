@@ -375,7 +375,15 @@ class MainActivity : AppCompatActivity() {
             if (mainViewPager.currentItem != selectedOption) {
                 mainViewPager.setCurrentItem(selectedOption, false)
             }
-            binding.navbarBottomPx = navBarHeight
+            // Lift the bar by only the part of the system nav bar the window draws under: when the
+            // window already stops above it, adding navBarHeight again floated the bar ~24dp too high.
+            binding.root.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                val loc = IntArray(2).also { v.getLocationInWindow(it) }
+                val covered = navBarHeight - (v.rootView.height - loc[1] - v.height)
+                val pad = covered.coerceIn(0, navBarHeight)
+                if (binding.navbarBottomPx != pad) binding.navbarBottomPx = pad
+            }
+            binding.root.requestLayout()
             if (layout.isBigScreen) railFocus.takeBack(binding.root) else barFocus.takeBack()
         }
     }
