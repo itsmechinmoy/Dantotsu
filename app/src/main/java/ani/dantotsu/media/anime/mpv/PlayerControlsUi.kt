@@ -375,7 +375,9 @@ private fun Timeline(c: PlayerControls, modifier: Modifier) {
             .handleLayer(c.timelineCont),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp).margins(bottom = (-8).dp),
+            // the classic thumb is a small dot, so the text tucks 8dp into the bar; the Expressive
+            // thumb is an upright bar as tall as the seek bar, so the text sits just above it
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp).margins(bottom = if (seekLift > 0.dp) 2.dp else (-8).dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HandleText(c.position, poppins(14, bright))
