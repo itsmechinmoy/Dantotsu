@@ -185,6 +185,12 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
         return gridLayoutManager
     }
 
+    /** Redraws the list and the continue card after the stored progress was cleared. */
+    internal fun onStoredProgressCleared() {
+        if (!this::media.isInitialized || _binding == null) return
+        reload()
+    }
+
     /** Reloads the list as a pull to refresh would, with its spinner. */
     internal fun refreshList() {
         _binding?.refresh()

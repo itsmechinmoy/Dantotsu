@@ -143,6 +143,7 @@ class MangaReadAdapter(
                 setPosButton(R.string.ok) {
                     clearCustomValsForMedia("${media.id}", "_Chapter")
                     clearCustomValsForMedia("${media.id}", "_Vol")
+                    fragment.onStoredProgressCleared()
                     snackString("Deleted the progress of Chapters for ${media.nameRomaji}")
                 }
                 setNegButton(R.string.no)
@@ -297,6 +298,7 @@ class MangaReadAdapter(
             setPosButton(R.string.ok) {
                 clearCustomValsForMedia("${media.id}", "_Chapter")
                 clearCustomValsForMedia("${media.id}", "_Vol")
+                fragment.onStoredProgressCleared()
                 snackString("Deleted the progress of Chapters for ${media.nameRomaji}")
             }
             setNegButton(R.string.no)
