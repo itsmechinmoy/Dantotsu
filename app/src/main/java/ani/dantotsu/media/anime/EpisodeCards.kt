@@ -109,15 +109,6 @@ private fun bold(size: Int, lineHeight: Int? = null, italic: Boolean = false) = 
 @Composable
 private fun ProgressLine(progress: Float?, modifier: Modifier, emptyColor: Color = Color(0x80FFFFFF)) {
     if (progress == null) return
-    if (ani.dantotsu.ui.theme.LocalExpressive.current) {
-        // M3 Expressive: a rounded 4dp bar inset from the edges, a gap between watched and the rest.
-        Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp).height(4.dp)) {
-            if (progress > 0f) Box(Modifier.weight(progress).fillMaxHeight().clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.primary))
-            if (progress > 0f && progress < 1f) Spacer(Modifier.width(3.dp))
-            if (progress < 1f) Box(Modifier.weight(1f - progress).fillMaxHeight().clip(RoundedCornerShape(50)).background(Color(0x80FFFFFF)))
-        }
-        return
-    }
     Row(modifier.fillMaxWidth().height(2.dp)) {
         if (progress > 0f) Box(Modifier.weight(progress).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
         if (progress < 1f) Box(Modifier.weight(1f - progress).fillMaxHeight().background(emptyColor))
