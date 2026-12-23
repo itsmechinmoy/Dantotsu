@@ -281,6 +281,7 @@ class AnimeWatchAdapter(
                     .keys
                     .filter { it.matches(regex) }
                     .onEach { key -> PrefManager.removeCustomVal(key) }
+                fragment.onStoredProgressCleared()
                 snackString("Deleted the progress of all Episodes for ${media.nameRomaji}")
             }
             setNegButton(R.string.no)
