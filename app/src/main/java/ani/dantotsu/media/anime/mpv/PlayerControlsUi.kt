@@ -265,8 +265,10 @@ private fun MediaButton(h: IconHandle, modifier: Modifier = Modifier) {
 private fun BottomBar(c: PlayerControls, castButton: CustomCastButton, modifier: Modifier) {
     if (!c.bottomCont.shown) return
     Column(modifier.fillMaxWidth().handleLayer(c.bottomCont)) {
-        // the card's 16dp margins hold their space even while it is hidden
-        Box(Modifier.align(Alignment.End).padding(16.dp)) { SkipCard(c, Modifier) }
+        // the card's 16dp margins hold their space even while it is hidden; with the Expressive
+        // toolbars it rises with the seek bar so the two stay apart
+        val lift = if (ani.dantotsu.ui.theme.LocalExpressive.current) ExpressiveSeekLift else 0.dp
+        Box(Modifier.align(Alignment.End).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 16.dp + lift)) { SkipCard(c, Modifier) }
         ToolRow(c, castButton)
     }
 }
@@ -364,10 +366,12 @@ private fun Timeline(c: PlayerControls, modifier: Modifier) {
     if (!c.timelineCont.shown) return
     val bright = Color(0xFFF1F1F1)
     val dim = Color(0x80FFFFFF)
+    // the Expressive toolbars are solid 52dp pills: lift the bar (and its 3dp wave) clear of them
+    val seekLift = if (ani.dantotsu.ui.theme.LocalExpressive.current) ExpressiveSeekLift else 0.dp
     Column(
         modifier
             .fillMaxWidth()
-            .padding(start = 8.dp, end = 8.dp, bottom = if (c.isCompact) 42.dp else 36.dp)
+            .padding(start = 8.dp, end = 8.dp, bottom = (if (c.isCompact) 42.dp else 36.dp) + seekLift)
             .handleLayer(c.timelineCont),
     ) {
         Row(
@@ -383,6 +387,9 @@ private fun Timeline(c: PlayerControls, modifier: Modifier) {
         PlayerTimeBar(c.progress)
     }
 }
+
+/** How far the seek bar and skip card rise above the Expressive toolbars (36dp + 20dp = 56dp, 4dp above the 52dp pills). */
+private val ExpressiveSeekLift = 20.dp
 
 /** While locked: the one button left, on a dark 16dp card at the top end. */
 @Composable
