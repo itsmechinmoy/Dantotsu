@@ -40,12 +40,12 @@ object ExtensionPagingHelper {
 
     fun <T : BaseExtension> filterAndPaginate(
         availableList: List<T>,
-        installedPkgNames: Set<String>,
+        isInstalled: (T) -> Boolean,
         query: String,
         params: PagingSource.LoadParams<Int>
     ): PagingSource.LoadResult<Int, T> {
         val position = params.key ?: 0
-        val availableExtensions = availableList.filterNot { it.pkgName in installedPkgNames }
+        val availableExtensions = availableList.filterNot(isInstalled)
         val isNsfwEnabled: Boolean = PrefManager.getVal(PrefName.NSFWExtension)
 
         val filteredExtensions = if (query.isEmpty()) {

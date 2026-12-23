@@ -53,6 +53,7 @@ data class ExtensionRepoMeta(
     val githubUrl: String? = null,
     val iconUrl: String? = null,
     val hasFetchedMeta: Boolean = false,
+    val signingKey: String? = null,
 )
 
 object ExtensionRepoMetaHelper {
@@ -372,6 +373,7 @@ object ExtensionRepoMetaHelper {
         discord: String? = null,
         iconUrl: String? = null,
         hasFetchedMeta: Boolean = true,
+        signingKey: String? = null,
     ): ExtensionRepoMeta {
         ensureLoaded()
         val key = cleanRepoKey(repoUrl)
@@ -386,11 +388,18 @@ object ExtensionRepoMetaHelper {
             githubUrl = githubUrl ?: existing?.githubUrl,
             iconUrl = iconUrl?.takeIf { it.isNotBlank() } ?: existing?.iconUrl,
             hasFetchedMeta = hasFetchedMeta || existing?.hasFetchedMeta == true,
+            signingKey = normalizeSigningKey(signingKey) ?: existing?.signingKey,
         )
         metaCache[key] = meta
         persistMetaCache()
         return meta
     }
+
+    /** The SHA-256 digest in the form the signatures are read in, or null when it isn't one. */
+    private fun normalizeSigningKey(key: String?): String? =
+        key?.replace(":", "")?.trim()?.lowercase()?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+
+    fun getSigningKey(repoUrl: String): String? = getCachedMeta(repoUrl)?.signingKey
 
     fun saveInstalledExtensionRepo(pkgName: String, repoUrl: String, repoName: String? = null) {
         ensureLoaded()

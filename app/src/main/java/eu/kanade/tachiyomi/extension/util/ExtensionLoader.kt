@@ -541,6 +541,7 @@ internal object ExtensionLoader {
             icon = context.getApplicationIcon(pkgName),
             repository = savedRepo?.first,
             repoName = savedRepo?.second,
+            signatures = getSignatures(pkgInfo).orEmpty(),
         )
         return AnimeLoadResult.Success(extension)
     }
@@ -773,6 +774,7 @@ internal object ExtensionLoader {
             icon = context.getApplicationIcon(pkgName),
             repository = savedRepo?.first,
             repoName = savedRepo?.second,
+            signatures = getSignatures(pkgInfo).orEmpty(),
         )
         return MangaLoadResult.Success(extension)
     }

@@ -130,6 +130,10 @@ object ExtensionRepoFetchHelper {
         return "https://gcore.jsdelivr.net/gh/$repoOwner/$repoName@$repoBranch"
     }
 
+    /** "Outdated App" / "Update to ..." entries left in the old index of a repo that moved format. */
+    fun isPlaceholder(pkgName: String): Boolean =
+        pkgName.endsWith(".keiyoushi") || pkgName.endsWith(".mihon")
+
     fun resolveApkUrl(apkName: String, repository: String): String {
         return if (apkName.startsWith("http")) {
             apkName
@@ -138,6 +142,7 @@ object ExtensionRepoFetchHelper {
         }
     }
 
+    /** The extensions [repoUrl] lists, or null when none of its indexes could be read. */
     suspend fun <T> fetchExtensionsForRepo(
         networkService: NetworkHelper,
         json: Json,
@@ -146,7 +151,7 @@ object ExtensionRepoFetchHelper {
         originalUrl: String = repoUrl,
         parseLegacyJsonArray: (bytes: ByteArray, cleanBase: String, repository: String) -> List<T>?,
         parseStorePayload: suspend (bytes: ByteArray, cleanBase: String, originalUrl: String, repository: String) -> List<T>?
-    ): List<T> {
+    ): List<T>? {
         val cleanBase = cleanRepoUrl(repoUrl)
         val candidates = buildCandidateUrls(repoUrl, cleanBase)
 
@@ -198,33 +203,37 @@ object ExtensionRepoFetchHelper {
                 Logger.log("Failed candidate $candidate for $repoUrl: $e")
             }
         }
-        return emptyList()
+        return null
     }
 
     suspend fun <T> findExtensionsAcrossRepos(
         repoPref: PrefName,
         kindLabel: String,
-        fetchForRepo: suspend (repoUrl: String, originalUrl: String) -> List<T>
-    ): List<T> {
-        val extensions = mutableListOf<T>()
-        val repos = PrefManager.getVal<Set<String>>(repoPref).toList()
-
-        repos.asyncMap { repo ->
-            try {
-                var repoExts = fetchForRepo(repo, repo)
-                if (repoExts.isEmpty()) {
-                    val fallback = fallbackRepoUrl(repo)
-                    if (fallback != null) {
-                        repoExts = fetchForRepo(fallback, repo)
-                    }
-                }
-                synchronized(extensions) {
-                    extensions.addAll(repoExts)
-                }
+        fetchForRepo: suspend (repoUrl: String, originalUrl: String) -> List<T>?
+    ): RepoFetch<T> {
+        val results = PrefManager.getVal<Set<String>>(repoPref).toList().asyncMap { repo ->
+            val listings = try {
+                fetchWithFallback(repo, fetchForRepo)
             } catch (e: Throwable) {
                 Logger.log("Failed to get $kindLabel extensions for $repo: $e")
+                null
             }
+            ExtensionRepo(repo, ExtensionRepoMetaHelper.getSigningKey(repo)) to listings
         }
-        return extensions
+        val (loaded, failed) = results.partition { it.second != null }
+        return RepoFetch(
+            listings = loaded.flatMap { it.second.orEmpty() },
+            loaded = loaded.map { it.first },
+            failed = failed.map { it.first },
+        )
+    }
+
+    private suspend fun <T> fetchWithFallback(
+        repo: String,
+        fetchForRepo: suspend (repoUrl: String, originalUrl: String) -> List<T>?
+    ): List<T>? {
+        val listings = fetchForRepo(repo, repo)
+        if (!listings.isNullOrEmpty()) return listings
+        return fallbackRepoUrl(repo)?.let { fetchForRepo(it, repo) } ?: listings
     }
 }

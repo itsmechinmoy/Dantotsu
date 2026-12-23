@@ -43,10 +43,10 @@ import kotlinx.coroutines.launch
 import rx.android.schedulers.AndroidSchedulers
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.util.Locale
 
 
 class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), SearchQueryHandler {
+    private var query = ""
     private var _binding: ExtensionListView? = null
     private val binding get() = _binding!!
     private lateinit var extensionsRecyclerView: RecyclerView
@@ -103,9 +103,7 @@ class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         _binding = ExtensionListView(requireContext())
 
         extensionsRecyclerView = binding.recycler
-        setupExtensionsRecyclerView(extensionsRecyclerView, extensionsAdapter) {
-            extensionsAdapter.updatePref()
-        }
+        setupExtensionsRecyclerView(extensionsRecyclerView, extensionsAdapter, ::saveOrder)
         observeFailedExtensions(
             binding,
             animeExtensionManager.failedExtensionsFlow
@@ -116,7 +114,7 @@ class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
 
         lifecycleScope.launch {
             animeExtensionManager.installedExtensionsFlow.collect { extensions ->
-                extensionsAdapter.updateData(sortToAnimeSourcesList(extensions))
+                showExtensions()
                 binding.setUpdateAll(extensions.count { it.hasUpdate }) {
                     animeExtensionManager.installedExtensionsFlow.value.filter { it.hasUpdate }
                         .forEach { update(it.pkgName) { animeExtensionManager.updateExtension(it) } }
@@ -127,12 +125,21 @@ class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
     }
 
 
-    private fun sortToAnimeSourcesList(inpt: List<AnimeExtension.Installed>): List<AnimeExtension.Installed> {
-        val sourcesMap = inpt.associateBy { it.name }
-        val orderedSources = AnimeSources.pinnedAnimeSources.mapNotNull { name ->
-            sourcesMap[name]
-        }
-        return orderedSources + inpt.filter { !AnimeSources.pinnedAnimeSources.contains(it.name) }
+    private fun userOrder(): List<AnimeExtension.Installed> =
+        animeExtensionManager.installedExtensionsFlow.value.inUserOrder(AnimeSources.pinnedAnimeSources)
+
+    private fun showExtensions() {
+        extensionsAdapter.submitList(
+            userOrder().inDisplayOrder().filter { it.name.contains(query, ignoreCase = true) }
+        )
+    }
+
+    private fun saveOrder(moved: AnimeExtension.Installed, displayed: List<AnimeExtension.Installed>) {
+        val names = userOrder().afterDrag(moved, displayed).map { it.name }
+        PrefManager.setVal(PrefName.AnimeSourcesOrder, names)
+        AnimeSources.pinnedAnimeSources = names
+        AnimeSources.performReorderAnimeSources()
+        showExtensions()
     }
 
     override fun onDestroyView() {
@@ -140,10 +147,8 @@ class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
     }
 
     override fun updateContentBasedOnQuery(query: String?) {
-        extensionsAdapter.filter(
-            query ?: "",
-            sortToAnimeSourcesList(animeExtensionManager.installedExtensionsFlow.value)
-        )
+        this.query = query.orEmpty()
+        showExtensions()
     }
 
     override fun notifyDataChanged() { // Do nothing
@@ -158,17 +163,6 @@ class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
     ) : ListAdapter<AnimeExtension.Installed, ComposeItemHolder>(
         DIFF_CALLBACK_INSTALLED
     ) {
-
-        fun updateData(newExtensions: List<AnimeExtension.Installed>) {
-            submitList(newExtensions)
-        }
-
-        fun updatePref() {
-            val map = currentList.map { it.name }
-            PrefManager.setVal(PrefName.AnimeSourcesOrder, map)
-            AnimeSources.pinnedAnimeSources = map
-            AnimeSources.performReorderAnimeSources()
-        }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ComposeItemHolder =
             ComposeItemHolder.create(parent)
@@ -186,21 +180,11 @@ class InstalledAnimeExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
                     name = extension.name, version = versionText, iconUrl = null, iconDrawable = extension.icon,
                     showIcon = !skipIcons, hasUpdate = extension.hasUpdate,
                     updating = extension.pkgName in updating,
+                    orphaned = extension.isObsolete,
                     onUpdate = { onUpdateClicked(extension) }, onDelete = { onUninstallClicked(extension) },
                     onSettings = { onSettingsClicked(extension) },
                 )
             }
-        }
-
-        fun filter(query: String, currentList: List<AnimeExtension.Installed>) {
-            val filteredList = ArrayList<AnimeExtension.Installed>()
-            for (extension in currentList) {
-                if (extension.name.lowercase(Locale.ROOT).contains(query.lowercase(Locale.ROOT))) {
-                    filteredList.add(extension)
-                }
-            }
-            if (filteredList != currentList)
-                submitList(filteredList)
         }
 
         companion object {
