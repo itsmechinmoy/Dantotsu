@@ -295,7 +295,8 @@ private fun ToolRow(c: PlayerControls, castButton: CustomCastButton) {
             HandleIconButton(c.sub, buttonBackground = true)
             HandleIconButton(c.audio, buttonBackground = true)
         }
-        ChapterPill(c, Modifier.padding(start = 4.dp, bottom = 7.dp))
+        // on the Expressive toolbar row the 34dp chip centres on the 48dp pills, which sit 4dp up
+        ChapterPill(c, Modifier.padding(start = 4.dp, bottom = if (toolbar) 11.dp else 7.dp))
         Spacer(Modifier.weight(1f))
         FloatingToolbarGroup(toolbar) {
             HandleIconButton(c.rotate, buttonBackground = true)
@@ -375,7 +376,9 @@ private fun Timeline(c: PlayerControls, modifier: Modifier) {
             .handleLayer(c.timelineCont),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp).margins(bottom = (-8).dp),
+            // the classic thumb is a small dot, so the text tucks 8dp into the bar; the Expressive
+            // thumb is an upright bar as tall as the seek bar, so the text sits just above it
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp).margins(bottom = if (seekLift > 0.dp) 2.dp else (-8).dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HandleText(c.position, poppins(14, bright))
