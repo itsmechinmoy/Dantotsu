@@ -295,7 +295,8 @@ private fun ToolRow(c: PlayerControls, castButton: CustomCastButton) {
             HandleIconButton(c.sub, buttonBackground = true)
             HandleIconButton(c.audio, buttonBackground = true)
         }
-        ChapterPill(c, Modifier.padding(start = 4.dp, bottom = 7.dp))
+        // on the Expressive toolbar row the 34dp chip centres on the 48dp pills, which sit 4dp up
+        ChapterPill(c, Modifier.padding(start = 4.dp, bottom = if (toolbar) 11.dp else 7.dp))
         Spacer(Modifier.weight(1f))
         FloatingToolbarGroup(toolbar) {
             HandleIconButton(c.rotate, buttonBackground = true)
