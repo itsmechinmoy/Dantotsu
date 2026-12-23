@@ -54,19 +54,24 @@ open class BaseInstalledExtensionsFragment : Fragment() {
     fun <T> setupExtensionsRecyclerView(
         recyclerView: RecyclerView,
         adapter: ListAdapter<T, *>,
-        updatePref: () -> Unit
+        onReordered: (moved: T, displayed: List<T>) -> Unit
     ) {
         recyclerView.layoutManager = SafeLinearLayoutManager(requireContext())
         recyclerView.adapter = adapter
+        var reordered: Pair<T, List<T>>? = null
         setupExtensionsDragAndDrop(
             recyclerView,
             onMoveItem = { fromPosition, toPosition ->
                 val newList = adapter.currentList.toMutableList().apply {
                     add(toPosition, removeAt(fromPosition))
                 }
+                reordered = newList[toPosition] to newList
                 adapter.submitList(newList)
             },
-            onClearView = updatePref
+            onClearView = {
+                reordered?.let { (moved, displayed) -> onReordered(moved, displayed) }
+                reordered = null
+            }
         )
     }
 

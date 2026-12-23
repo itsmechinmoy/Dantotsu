@@ -25,6 +25,7 @@ import ani.dantotsu.settings.saving.PrefName
 import com.bumptech.glide.Glide
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
+import eu.kanade.tachiyomi.extension.util.matches
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -90,8 +91,10 @@ class AnimeExtensionPagingSource(
 ) : PagingSource<Int, AnimeExtension.Available>() {
 
     override suspend fun load(params: LoadParams<Int>): LoadResult<Int, AnimeExtension.Available> {
-        val installedPkgs = installedExtensionsFlow.map { it.pkgName }.toSet()
-        return ExtensionPagingHelper.filterAndPaginate(availableExtensionsFlow, installedPkgs, searchQuery, params)
+        val installed = installedExtensionsFlow.associateBy { it.pkgName }
+        return ExtensionPagingHelper.filterAndPaginate(
+            availableExtensionsFlow, { installed[it.pkgName]?.matches(it) == true }, searchQuery, params
+        )
     }
 
     override fun getRefreshKey(state: PagingState<Int, AnimeExtension.Available>): Int? {

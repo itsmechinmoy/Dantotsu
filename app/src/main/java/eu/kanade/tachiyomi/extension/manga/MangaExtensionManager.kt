@@ -3,6 +3,7 @@ package eu.kanade.tachiyomi.extension.manga
 import android.content.Context
 import android.graphics.drawable.Drawable
 import ani.dantotsu.media.MediaType
+import ani.dantotsu.parsers.ExtensionRepoMetaHelper
 import ani.dantotsu.snackString
 import ani.dantotsu.util.Logger
 import eu.kanade.domain.source.service.SourcePreferences
@@ -17,6 +18,11 @@ import eu.kanade.tachiyomi.extension.model.withoutPackage
 import eu.kanade.tachiyomi.extension.util.ExtensionInstallReceiver
 import eu.kanade.tachiyomi.extension.util.ExtensionInstaller
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
+import eu.kanade.tachiyomi.extension.util.RepoFetch
+import eu.kanade.tachiyomi.extension.util.findListing
+import eu.kanade.tachiyomi.extension.util.isOlderThan
+import eu.kanade.tachiyomi.extension.util.isOrphanedIn
+import eu.kanade.tachiyomi.extension.util.mergeSharedKeys
 import eu.kanade.tachiyomi.util.preference.plusAssign
 import eu.kanade.tachiyomi.util.system.getApplicationIcon
 import kotlinx.coroutines.CoroutineScope
@@ -26,6 +32,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import rx.Observable
 import tachiyomi.core.util.lang.launchNow
@@ -99,6 +106,10 @@ class MangaExtensionManager(
     private val _availableExtensionsFlow = MutableStateFlow(emptyList<MangaExtension.Available>())
     val availableExtensionsFlow = _availableExtensionsFlow.asStateFlow()
 
+    // Every repo's listings: the flow above leaves out the ones another repo has too
+    @Volatile
+    private var repoFetch = RepoFetch<MangaExtension.Available>()
+
     private var availableExtensionsSourcesData: Map<Long, MangaSourceData> = emptyMap()
 
     private fun setupAvailableExtensionsSourcesDataMap(extensions: List<MangaExtension.Available>) {
@@ -148,18 +159,20 @@ class MangaExtensionManager(
      * Finds the available extensions in the [api] and updates [availableExtensions].
      */
     suspend fun findAvailableExtensions() {
-        val extensions: List<MangaExtension.Available> = try {
+        val fetch: RepoFetch<MangaExtension.Available> = try {
             api.findMangaExtensions()
         } catch (e: Exception) {
             Logger.log(e)
             withUIContext { snackString("Failed to get manga extensions") }
-            emptyList()
+            RepoFetch()
         }
+        val extensions = fetch.listings
 
         enableAdditionalSubLanguages(extensions)
 
-        _availableExtensionsFlow.value = extensions
-        updatedInstalledExtensionsStatuses(extensions)
+        repoFetch = fetch
+        _availableExtensionsFlow.value = extensions.mergeSharedKeys()
+        updatedInstalledExtensionsStatuses()
         setupAvailableExtensionsSourcesDataMap(extensions)
     }
 
@@ -194,54 +207,14 @@ class MangaExtensionManager(
     }
 
     /**
-     * Sets the update field of the installed extensions with the given [availableExtensions].
-     *
-     * @param availableExtensions The list of extensions given by the [api].
+     * Sets what the repos say about each installed extension: its update, repo and whether it is orphaned.
      */
-    private fun updatedInstalledExtensionsStatuses(availableExtensions: List<MangaExtension.Available>) {
-        if (availableExtensions.isEmpty()) {
+    private fun updatedInstalledExtensionsStatuses() {
+        if (repoFetch.listings.isEmpty()) {
             preferences.mangaExtensionUpdatesCount().set(0)
             return
         }
-
-        val mutInstalledExtensions = _installedExtensionsFlow.value.toMutableList()
-        var changed = false
-
-        for ((index, installedExt) in mutInstalledExtensions.withIndex()) {
-            val pkgName = installedExt.pkgName
-            val availableExt = availableExtensions.find { it.pkgName == pkgName }
-
-            if (!installedExt.isUnofficial && availableExt == null && !installedExt.isObsolete) {
-                mutInstalledExtensions[index] = installedExt.copy(isObsolete = true)
-                changed = true
-            } else if (availableExt != null) {
-                val hasUpdate = installedExt.updateExists(availableExt)
-                val newRepo = availableExt.repository
-                val newRepoName = availableExt.repoName
-
-                if (installedExt.hasUpdate != hasUpdate ||
-                    installedExt.repository != newRepo ||
-                    installedExt.repoName != newRepoName ||
-                    installedExt.isUnofficial
-                ) {
-                    mutInstalledExtensions[index] = installedExt.copy(
-                        hasUpdate = hasUpdate,
-                        isUnofficial = false,
-                        repository = newRepo,
-                        repoName = newRepoName,
-                    )
-                    changed = true
-                    ani.dantotsu.parsers.ExtensionRepoMetaHelper.saveInstalledExtensionRepo(
-                        pkgName,
-                        newRepo,
-                        newRepoName
-                    )
-                }
-            }
-        }
-        if (changed) {
-            _installedExtensionsFlow.value = mutInstalledExtensions
-        }
+        _installedExtensionsFlow.update { installed -> installed.map { it.withRepoStatus() } }
         updatePendingUpdatesCount()
     }
 
@@ -272,7 +245,7 @@ class MangaExtensionManager(
      * @param extension The extension to be updated.
      */
     fun updateExtension(extension: MangaExtension.Installed): Observable<InstallStep> {
-        val availableExt = _availableExtensionsFlow.value.find { it.pkgName == extension.pkgName }
+        val availableExt = extension.findListing(repoFetch.listings)
             ?: return Observable.empty()
         return installExtension(availableExt)
     }
@@ -355,12 +328,12 @@ class MangaExtensionManager(
     private inner class InstallationListener : ExtensionInstallReceiver.MangaListener {
 
         override fun onExtensionInstalled(extension: MangaExtension.Installed) {
-            registerNewExtension(extension.withUpdateCheck())
+            registerNewExtension(extension.withRepoStatus())
             updatePendingUpdatesCount()
         }
 
         override fun onExtensionUpdated(extension: MangaExtension.Installed) {
-            registerUpdatedExtension(extension.withUpdateCheck())
+            registerUpdatedExtension(extension.withRepoStatus())
             updatePendingUpdatesCount()
         }
 
@@ -378,25 +351,23 @@ class MangaExtensionManager(
         }
     }
 
-    /**
-     * Extension method to set the update field of an installed extension.
-     */
-    private fun MangaExtension.Installed.withUpdateCheck(): MangaExtension.Installed {
-        return if (updateExists()) {
-            copy(hasUpdate = true)
-        } else {
-            this
+    private fun MangaExtension.Installed.withRepoStatus(): MangaExtension.Installed {
+        val fetch = repoFetch
+        if (fetch.listings.isEmpty()) return this
+        val listing = findListing(fetch.listings)
+            ?: return copy(hasUpdate = false, isObsolete = isOrphanedIn(fetch))
+
+        val repo = listing.repository to listing.repoName
+        if (ExtensionRepoMetaHelper.getInstalledExtensionRepo(pkgName) != repo) {
+            ExtensionRepoMetaHelper.saveInstalledExtensionRepo(pkgName, repo.first, repo.second)
         }
-    }
-
-    private fun MangaExtension.Installed.updateExists(availableExtension: MangaExtension.Available? = null): Boolean {
-        val availableExt =
-            availableExtension ?: _availableExtensionsFlow.value.find { it.pkgName == pkgName }
-        if (availableExt == null) return false
-
-        if (availableExt.versionName.isNotBlank() && availableExt.versionName == versionName) return false
-
-        return availableExt.versionCode > versionCode || availableExt.libVersion > libVersion + 0.001
+        return copy(
+            hasUpdate = isOlderThan(listing),
+            isObsolete = false,
+            isUnofficial = false,
+            repository = repo.first,
+            repoName = repo.second,
+        )
     }
 
     private fun updatePendingUpdatesCount() {

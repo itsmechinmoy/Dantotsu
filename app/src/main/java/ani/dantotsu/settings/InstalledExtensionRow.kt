@@ -26,9 +26,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -49,6 +53,7 @@ fun InstalledExtensionRow(
     onUpdate: () -> Unit,
     onDelete: () -> Unit,
     onSettings: () -> Unit,
+    orphaned: Boolean = false,
 ) {
     val tint = MaterialTheme.colorScheme.onBackground
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -67,7 +72,16 @@ fun InstalledExtensionRow(
                 name, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
             )
-            Text(version, color = tint, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp))
+            val details = buildAnnotatedString {
+                append(version)
+                if (orphaned) {
+                    append(" ")
+                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.error)) {
+                        append(stringResource(R.string.extension_orphaned))
+                    }
+                }
+            }
+            Text(details, color = tint, style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 10.sp))
         }
         if (updating) {
             // spins like the install icon, and takes no more taps until the update ends

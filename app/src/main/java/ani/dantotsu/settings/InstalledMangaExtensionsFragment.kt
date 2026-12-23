@@ -44,9 +44,9 @@ import kotlinx.coroutines.launch
 import rx.android.schedulers.AndroidSchedulers
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.util.Locale
 
 class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), SearchQueryHandler {
+    private var query = ""
     private var _binding: ExtensionListView? = null
     private val binding get() = _binding!!
     private lateinit var extensionsRecyclerView: RecyclerView
@@ -103,9 +103,7 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         _binding = ExtensionListView(requireContext())
 
         extensionsRecyclerView = binding.recycler
-        setupExtensionsRecyclerView(extensionsRecyclerView, extensionsAdapter) {
-            extensionsAdapter.updatePref()
-        }
+        setupExtensionsRecyclerView(extensionsRecyclerView, extensionsAdapter, ::saveOrder)
         observeFailedExtensions(
             binding,
             mangaExtensionManager.failedExtensionsFlow
@@ -116,7 +114,7 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
 
         lifecycleScope.launch {
             mangaExtensionManager.installedExtensionsFlow.collect { extensions ->
-                extensionsAdapter.updateData(sortToMangaSourcesList(extensions))
+                showExtensions()
                 binding.setUpdateAll(extensions.count { it.hasUpdate }) {
                     mangaExtensionManager.installedExtensionsFlow.value.filter { it.hasUpdate }
                         .forEach { update(it.pkgName) { mangaExtensionManager.updateExtension(it) } }
@@ -126,12 +124,21 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         return binding.root
     }
 
-    private fun sortToMangaSourcesList(inpt: List<MangaExtension.Installed>): List<MangaExtension.Installed> {
-        val sourcesMap = inpt.associateBy { it.name }
-        val orderedSources = MangaSources.pinnedMangaSources.mapNotNull { name ->
-            sourcesMap[name]
-        }
-        return orderedSources + inpt.filter { !MangaSources.pinnedMangaSources.contains(it.name) }
+    private fun userOrder(): List<MangaExtension.Installed> =
+        mangaExtensionManager.installedExtensionsFlow.value.inUserOrder(MangaSources.pinnedMangaSources)
+
+    private fun showExtensions() {
+        extensionsAdapter.submitList(
+            userOrder().inDisplayOrder().filter { it.name.contains(query, ignoreCase = true) }
+        )
+    }
+
+    private fun saveOrder(moved: MangaExtension.Installed, displayed: List<MangaExtension.Installed>) {
+        val names = userOrder().afterDrag(moved, displayed).map { it.name }
+        PrefManager.setVal(PrefName.MangaSourcesOrder, names)
+        MangaSources.pinnedMangaSources = names
+        MangaSources.performReorderMangaSources()
+        showExtensions()
     }
 
     override fun onDestroyView() {
@@ -139,10 +146,8 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
     }
 
     override fun updateContentBasedOnQuery(query: String?) {
-        extensionsAdapter.filter(
-            query ?: "",
-            sortToMangaSourcesList(mangaExtensionManager.installedExtensionsFlow.value)
-        )
+        this.query = query.orEmpty()
+        showExtensions()
     }
 
     override fun notifyDataChanged() { // Do nothing
@@ -157,17 +162,6 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
     ) : ListAdapter<MangaExtension.Installed, ComposeItemHolder>(
         DIFF_CALLBACK_INSTALLED
     ) {
-
-        fun updateData(newExtensions: List<MangaExtension.Installed>) {
-            submitList(newExtensions)
-        }
-
-        fun updatePref() {
-            val map = currentList.map { it.name }
-            PrefManager.setVal(PrefName.MangaSourcesOrder, map)
-            MangaSources.pinnedMangaSources = map
-            MangaSources.performReorderMangaSources()
-        }
 
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ComposeItemHolder =
             ComposeItemHolder.create(parent)
@@ -185,21 +179,11 @@ class InstalledMangaExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
                     name = extension.name, version = versionText, iconUrl = null, iconDrawable = extension.icon,
                     showIcon = !skipIcons, hasUpdate = extension.hasUpdate,
                     updating = extension.pkgName in updating,
+                    orphaned = extension.isObsolete,
                     onUpdate = { onUpdateClicked(extension) }, onDelete = { onUninstallClicked(extension) },
                     onSettings = { onSettingsClicked(extension) },
                 )
             }
-        }
-
-        fun filter(query: String, currentList: List<MangaExtension.Installed>) {
-            val filteredList = ArrayList<MangaExtension.Installed>()
-            for (extension in currentList) {
-                if (extension.name.lowercase(Locale.ROOT).contains(query.lowercase(Locale.ROOT))) {
-                    filteredList.add(extension)
-                }
-            }
-            if (filteredList != currentList)
-                submitList(filteredList)
         }
 
         companion object {

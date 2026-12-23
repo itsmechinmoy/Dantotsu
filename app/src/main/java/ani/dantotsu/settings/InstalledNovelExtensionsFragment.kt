@@ -109,7 +109,7 @@ class InstalledNovelExtensionsFragment : BaseInstalledExtensionsFragment(), Sear
         _binding = ExtensionListView(requireContext())
 
         extensionsRecyclerView = binding.recycler
-        setupExtensionsRecyclerView(extensionsRecyclerView, extensionsAdapter) {
+        setupExtensionsRecyclerView(extensionsRecyclerView, extensionsAdapter) { _, _ ->
             extensionsAdapter.updatePref()
         }
         lifecycleScope.launch {

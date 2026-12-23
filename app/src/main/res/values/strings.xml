@@ -920,6 +920,7 @@
     <string name="no_shows_to_display">No shows to display</string>
     <string name="extension_name">Extension Name</string>
     <string name="extension_version">version</string>
+    <string name="extension_orphaned">ORPHANED</string>
     <string name="enter_password_to_decrypt_file">Enter your password to decrypt the file</string>
     <string name="show_rotate_button">Show Rotate Button</string>
     <string name="default_novel_settings">Default Novel Settings</string>

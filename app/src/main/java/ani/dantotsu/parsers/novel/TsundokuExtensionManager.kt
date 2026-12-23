@@ -163,7 +163,7 @@ class TsundokuExtensionManager(private val context: Context) {
                 originalUrl = repoUrl,
                 parseLegacyJsonArray = { bytes, _, _ -> parseLegacyIndex(bytes, base) },
                 parseStorePayload = { bytes, cleanBase, _, _ -> parseStoreIndex(bytes, cleanBase) },
-            ).forEach { found.putIfAbsent(it.pkgName, it) }
+            )?.forEach { found.putIfAbsent(it.pkgName, it) }
         }
         val avail = found.values.toList()
         _availableFlow.value = avail

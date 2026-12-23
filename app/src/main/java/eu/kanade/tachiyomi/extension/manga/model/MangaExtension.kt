@@ -6,6 +6,8 @@ import tachiyomi.domain.source.manga.model.MangaSourceData
 
 import eu.kanade.tachiyomi.extension.model.BaseExtension
 import eu.kanade.tachiyomi.extension.model.ExtensionContentWarning
+import eu.kanade.tachiyomi.extension.model.InstalledExtension
+import eu.kanade.tachiyomi.extension.model.RepoListing
 
 sealed class MangaExtension : BaseExtension {
 
@@ -22,14 +24,15 @@ sealed class MangaExtension : BaseExtension {
         val pkgFactory: String?,
         val sources: List<MangaSource>,
         val icon: Drawable?,
-        val hasUpdate: Boolean = false,
-        val isObsolete: Boolean = false,
+        override val hasUpdate: Boolean = false,
+        override val isObsolete: Boolean = false,
         val isUnofficial: Boolean = false,
-        val repository: String? = null,
+        override val repository: String? = null,
         val repoName: String? = null,
+        override val signatures: List<String> = emptyList(),
         override val contentWarning: ExtensionContentWarning =
             if (isNsfw) ExtensionContentWarning.NSFW else ExtensionContentWarning.SAFE,
-    ) : MangaExtension()
+    ) : MangaExtension(), InstalledExtension
 
     data class Available(
         override val name: String,
@@ -44,11 +47,12 @@ sealed class MangaExtension : BaseExtension {
         val sources: List<AvailableMangaSources>,
         val apkName: String,
         val iconUrl: String,
-        val repository: String,
+        override val repository: String,
         val repoName: String? = null,
+        override val signingKey: String? = null,
         override val contentWarning: ExtensionContentWarning =
             if (isNsfw) ExtensionContentWarning.NSFW else ExtensionContentWarning.SAFE,
-    ) : MangaExtension()
+    ) : MangaExtension(), RepoListing
 
     data class Untrusted(
         override val name: String,

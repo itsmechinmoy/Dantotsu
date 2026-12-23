@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.extension.api.NetworkAnimeExtensionStore
 import eu.kanade.tachiyomi.extension.model.ExtensionContentWarning
 import eu.kanade.tachiyomi.extension.util.ExtensionLoader
 import eu.kanade.tachiyomi.extension.util.ExtensionRepoFetchHelper
+import eu.kanade.tachiyomi.extension.util.RepoFetch
 import eu.kanade.tachiyomi.network.NetworkHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -57,10 +58,12 @@ class AnimeExtensionApi {
             name = store.name,
             shortName = store.badgeLabel,
             website = store.contact.website,
-            discord = store.contact.discord
+            discord = store.contact.discord,
+            signingKey = store.signingKey
         )
 
         val badge = ExtensionRepoMetaHelper.getRepoBadgeName(repository)
+        val signingKey = ExtensionRepoMetaHelper.getSigningKey(repository)
         val resolvedList = fetchAnimeExtensionList(store, cleanBase) ?: return null
 
         return resolvedList.extensions.filter { ext ->
@@ -102,7 +105,8 @@ class AnimeExtensionApi {
                 apkName = ext.resources.apkUrl,
                 iconUrl = iconUrl,
                 repository = repository,
-                repoName = badge
+                repoName = badge,
+                signingKey = signingKey
             )
         }
     }
@@ -116,6 +120,8 @@ class AnimeExtensionApi {
         val list = runCatching {
             json.decodeFromString<List<LegacyAnimeExtensionJson>>(bodyString)
         }.getOrNull() ?: return null
+        // The real list is in the repo's newer index then
+        if (list.isNotEmpty() && list.all { ExtensionRepoFetchHelper.isPlaceholder(it.pkg) }) return null
 
         val badge = ExtensionRepoMetaHelper.getRepoBadgeName(repository)
         return list.filter { ext ->
@@ -154,7 +160,7 @@ class AnimeExtensionApi {
     private suspend fun fetchExtensionsForRepo(
         repoUrl: String,
         originalUrl: String = repoUrl
-    ): List<AnimeExtension.Available> = ExtensionRepoFetchHelper.fetchExtensionsForRepo(
+    ): List<AnimeExtension.Available>? = ExtensionRepoFetchHelper.fetchExtensionsForRepo(
         networkService = networkService,
         json = json,
         repoUrl = repoUrl,
@@ -164,7 +170,7 @@ class AnimeExtensionApi {
         parseStorePayload = ::parseAnimeStorePayload
     )
 
-    suspend fun findAnimeExtensions(): List<AnimeExtension.Available> = withContext(Dispatchers.IO) {
+    suspend fun findAnimeExtensions(): RepoFetch<AnimeExtension.Available> = withContext(Dispatchers.IO) {
         ExtensionRepoFetchHelper.findExtensionsAcrossRepos(
             repoPref = PrefName.AnimeExtensionRepos,
             kindLabel = "anime"
