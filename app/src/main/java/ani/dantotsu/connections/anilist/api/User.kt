@@ -15,9 +15,6 @@ data class User(
     // The bio written by user (Markdown)
     @SerialName("about") var about: String? = null,
 
-    // Optional note attached to a follow request
-    @SerialName("followRequestNote") var followRequestNote: String? = null,
-
     // The user's avatar images
     @SerialName("avatar") var avatar: UserAvatar? = null,
 

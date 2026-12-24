@@ -131,10 +131,10 @@ class AnilistSettingsActivity : SettingsScreenActivity() {
                 } else {
                     Anilist.mangaCustomLists = Anilist.mangaCustomLists?.filter { it != name }
                 }
-                toast("Custom list deleted")
+                toast(getString(R.string.custom_list_deleted))
                 refresh()
             } else {
-                toast("Failed to delete custom list")
+                toast(getString(R.string.failed_to_delete_custom_list, name))
             }
         }
     }
@@ -152,12 +152,20 @@ class AnilistSettingsActivity : SettingsScreenActivity() {
         }
         val remaining = trimmed.filter { it.currentName.isNotEmpty() }
         val finalNames = remaining.map { it.currentName }
-        val currentSaved = (if (isAnime) Anilist.animeCustomLists else Anilist.mangaCustomLists).orEmpty() - toDelete.toSet()
+        val initialSaved = (if (isAnime) Anilist.animeCustomLists else Anilist.mangaCustomLists).orEmpty()
+        val currentSaved = initialSaved - toDelete.toSet()
 
         lifecycleScope.launch {
+            var committed = initialSaved
             for (name in toDelete) {
-                if (!mutations.deleteCustomList(name, type)) {
-                    toast("Failed to delete custom list: $name")
+                if (mutations.deleteCustomList(name, type)) {
+                    committed = committed - name
+                } else {
+                    if (committed != initialSaved) {
+                        if (isAnime) Anilist.animeCustomLists = committed else Anilist.mangaCustomLists = committed
+                        refresh()
+                    }
+                    toast(getString(R.string.failed_to_delete_custom_list, name))
                     return@launch
                 }
             }
@@ -171,23 +179,25 @@ class AnilistSettingsActivity : SettingsScreenActivity() {
                 }.toMap()
                 val renamedInOriginalOrder = currentSaved.map { renameMap[it] ?: it } +
                     remaining.filter { it.originalName == null }.map { it.currentName }
-                pushCustomLists(mutations, renamedInOriginalOrder, isAnime) &&
-                    pushCustomLists(mutations, finalNames, isAnime)
+                if (pushCustomLists(mutations, renamedInOriginalOrder, isAnime)) {
+                    committed = renamedInOriginalOrder
+                    if (pushCustomLists(mutations, finalNames, isAnime)) {
+                        committed = finalNames
+                        true
+                    } else false
+                } else false
             } else {
-                pushCustomLists(mutations, finalNames, isAnime)
+                if (pushCustomLists(mutations, finalNames, isAnime)) {
+                    committed = finalNames
+                    true
+                } else false
             }
 
-            if (ok) {
-                if (isAnime) Anilist.animeCustomLists = finalNames else Anilist.mangaCustomLists = finalNames
-                toast("Custom lists saved")
+            if (committed != initialSaved) {
+                if (isAnime) Anilist.animeCustomLists = committed else Anilist.mangaCustomLists = committed
                 refresh()
-            } else {
-                if (toDelete.isNotEmpty()) {
-                    if (isAnime) Anilist.animeCustomLists = currentSaved else Anilist.mangaCustomLists = currentSaved
-                    refresh()
-                }
-                toast("Failed to save custom lists")
             }
+            toast(getString(if (ok) R.string.custom_lists_saved else R.string.failed_to_save_custom_lists))
         }
     }
 
@@ -210,12 +220,12 @@ object AnilistScreen : SettingsScreen("anilist", R.string.anilist_settings, R.dr
     private val STAFF_KEYS = listOf("ROMAJI_WESTERN", "ROMAJI", "NATIVE")
     private val SCORE_KEYS = listOf("POINT_100", "POINT_10_DECIMAL", "POINT_10", "POINT_5", "POINT_3")
 
-    /** Runs [save] (an AniList mutation plus the local copy), then confirms. */
-    private fun saveThen(host: SettingsHost, save: suspend (AnilistMutations) -> Unit) {
+    /** Runs [save] (an AniList mutation plus the local copy on success), then refreshes the UI. */
+    private fun saveThen(host: SettingsHost, save: suspend (AnilistMutations) -> Boolean) {
         val activity = host.activity
         activity.lifecycleScope.launch {
-            save(AnilistMutations())
-            snackString(R.string.success)
+            val ok = save(AnilistMutations())
+            snackString(if (ok) R.string.success else R.string.error)
             host.refresh()
         }
     }
@@ -226,7 +236,7 @@ object AnilistScreen : SettingsScreen("anilist", R.string.anilist_settings, R.dr
         icon: Int,
         labels: (android.content.Context) -> List<String>,
         get: () -> Int,
-        save: suspend (AnilistMutations, Int) -> Unit,
+        save: suspend (AnilistMutations, Int) -> Boolean,
     ) = Row(
         id = id, title = title, icon = icon,
         kind = Kind.Choice(labels = labels, get = get, set = { host, i ->
@@ -235,7 +245,7 @@ object AnilistScreen : SettingsScreen("anilist", R.string.anilist_settings, R.dr
     )
 
     private fun accountSwitch(id: String, title: Int, summary: Int, icon: Int, get: () -> Boolean,
-                              save: suspend (AnilistMutations, Boolean) -> Unit) = Row(
+                              save: suspend (AnilistMutations, Boolean) -> Boolean) = Row(
         id = id, title = title, summary = summary, icon = icon,
         kind = Kind.Switch(get = get, set = { host, checked -> saveThen(host) { save(it, checked) } }),
     )
@@ -256,8 +266,9 @@ object AnilistScreen : SettingsScreen("anilist", R.string.anilist_settings, R.dr
                     (UserTitleLanguage.entries.firstOrNull { it.name == Anilist.titleLanguage }
                         ?: UserTitleLanguage.ENGLISH).ordinal
                 }) { m, i ->
-                m.updateSettings(titleLanguage = TITLE_KEYS[i])
-                Anilist.titleLanguage = TITLE_KEYS[i]
+                m.updateSettings(titleLanguage = TITLE_KEYS[i]).also { ok ->
+                    if (ok) Anilist.titleLanguage = TITLE_KEYS[i]
+                }
             },
             accountChoice("anilist_staff_language", R.string.selected_staff_language, R.drawable.ic_round_person_24,
                 labels = { Anilist.staffNameLang },
@@ -265,26 +276,30 @@ object AnilistScreen : SettingsScreen("anilist", R.string.anilist_settings, R.dr
                     (UserStaffNameLanguage.entries.firstOrNull { it.name == Anilist.staffNameLanguage }
                         ?: UserStaffNameLanguage.ROMAJI_WESTERN).ordinal
                 }) { m, i ->
-                m.updateSettings(staffNameLanguage = STAFF_KEYS[i])
-                Anilist.staffNameLanguage = STAFF_KEYS[i]
+                m.updateSettings(staffNameLanguage = STAFF_KEYS[i]).also { ok ->
+                    if (ok) Anilist.staffNameLanguage = STAFF_KEYS[i]
+                }
             },
             accountChoice("anilist_merge_time", R.string.selected_merge_time, R.drawable.ic_round_notifications_active_24,
                 labels = { Anilist.activityMergeTimeMap.keys.toList() },
                 get = { Anilist.activityMergeTimeMap.values.indexOf(Anilist.activityMergeTime).coerceAtLeast(0) }) { m, i ->
                 val minutes = Anilist.activityMergeTimeMap.values.toList()[i]
-                m.updateSettings(activityMergeTime = minutes)
-                Anilist.activityMergeTime = minutes
+                m.updateSettings(activityMergeTime = minutes).also { ok ->
+                    if (ok) Anilist.activityMergeTime = minutes
+                }
             },
             accountSwitch("anilist_airing_notifications", R.string.airing_notifications,
                 R.string.airing_notifications_desc, R.drawable.ic_round_notifications_active_24,
                 { Anilist.airingNotifications }) { m, on ->
-                m.updateSettings(airingNotifications = on)
-                Anilist.airingNotifications = on
+                m.updateSettings(airingNotifications = on).also { ok ->
+                    if (ok) Anilist.airingNotifications = on
+                }
             },
             accountSwitch("anilist_adult", R.string.display_adult_content, R.string.display_adult_content_desc,
                 R.drawable.ic_round_nsfw_24, { Anilist.adult }) { m, on ->
-                m.updateSettings(displayAdultContent = on)
-                Anilist.adult = on
+                m.updateSettings(displayAdultContent = on).also { ok ->
+                    if (ok) Anilist.adult = on
+                }
             },
         )),
         Section(R.string.list_settings, listOf(
@@ -293,15 +308,17 @@ object AnilistScreen : SettingsScreen("anilist", R.string.anilist_settings, R.dr
                 get = {
                     (ScoreFormat.entries.firstOrNull { it.name == Anilist.scoreFormat } ?: ScoreFormat.POINT_100).ordinal
                 }) { m, i ->
-                m.updateSettings(scoreFormat = SCORE_KEYS[i])
-                Anilist.scoreFormat = SCORE_KEYS[i]
+                m.updateSettings(scoreFormat = SCORE_KEYS[i]).also { ok ->
+                    if (ok) Anilist.scoreFormat = SCORE_KEYS[i]
+                }
             },
             accountChoice("anilist_row_order", R.string.selected_row_order, R.drawable.ic_round_sort_24,
                 labels = { Anilist.rowOrderMap.keys.toList() },
                 get = { Anilist.rowOrderMap.values.indexOf(Anilist.rowOrder).coerceAtLeast(0) }) { m, i ->
                 val order = Anilist.rowOrderMap.values.toList()[i]
-                m.updateSettings(rowOrder = order)
-                Anilist.rowOrder = order
+                m.updateSettings(rowOrder = order).also { ok ->
+                    if (ok) Anilist.rowOrder = order
+                }
             },
             customListsRow("anilist_custom_anime_lists", R.string.custom_anime_list, isAnime = true),
             customListsRow("anilist_custom_manga_lists", R.string.custom_manga_list, isAnime = false),
@@ -318,12 +335,17 @@ object AnilistScreen : SettingsScreen("anilist", R.string.anilist_settings, R.dr
                 val zones = Anilist.availableTimezones()
                 val now = Anilist.timezoneName?.let { zones.indexOf(it) }?.takeIf { it >= 0 } ?: -1
                 ChoiceSheet.single(
-                    c, c.getString(R.string.selected_time_zone), zones.map { ChoiceOption(Anilist.formatTimezoneDisplay(it)) }, now,
+                    c,
+                    c.getString(R.string.selected_time_zone),
+                    zones.map { ChoiceOption(Anilist.formatTimezoneDisplay(it)) },
+                    now,
+                    searchable = true,
                 ) { i ->
                     val tzName = zones[i]
                     if (tzName != Anilist.timezoneName) saveThen(host) {
-                        it.updateSettings(timezoneName = tzName)
-                        Anilist.timezoneName = tzName
+                        it.updateSettings(timezoneName = tzName).also { ok ->
+                            if (ok) Anilist.timezoneName = tzName
+                        }
                     }
                 }
             },
@@ -334,8 +356,9 @@ object AnilistScreen : SettingsScreen("anilist", R.string.anilist_settings, R.dr
             },
             accountSwitch("anilist_restrict_messages", R.string.restrict_messages, R.string.restrict_messages_desc,
                 R.drawable.ic_round_lock_open_24, { Anilist.restrictMessagesToFollowing }) { m, on ->
-                m.updateSettings(restrictMessagesToFollowing = on)
-                Anilist.restrictMessagesToFollowing = on
+                m.updateSettings(restrictMessagesToFollowing = on).also { ok ->
+                    if (ok) Anilist.restrictMessagesToFollowing = on
+                }
             },
         )),
     )

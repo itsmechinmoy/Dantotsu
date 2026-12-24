@@ -2368,14 +2368,14 @@ Page(page:$page,perPage:50) {
 
     suspend fun getFollowRequests(page: Int = 1): Query.Page? {
         return executeQuery<Query.Page>(
-            """{Page(page:$page,perPage:50){$standardPageInformation followRequests{id name isFollowing isFollowRequested isFollower followRequestNote avatar{large medium}bannerImage}}}""",
+            """{Page(page:$page,perPage:50){$standardPageInformation followRequests{id name isFollowing isFollowRequested isFollower avatar{large medium}bannerImage}}}""",
             force = true
         )
     }
 
     suspend fun getSentFollowRequests(page: Int = 1): Query.Page? {
         return executeQuery<Query.Page>(
-            """{Page(page:$page,perPage:50){$standardPageInformation sentFollowRequests{id name isFollowing isFollowRequested isFollower followRequestNote avatar{large medium}bannerImage}}}""",
+            """{Page(page:$page,perPage:50){$standardPageInformation sentFollowRequests{id name isFollowing isFollowRequested isFollower avatar{large medium}bannerImage}}}""",
             force = true
         )
     }

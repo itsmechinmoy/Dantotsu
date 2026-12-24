@@ -387,6 +387,10 @@
     <string name="custom_manga_list">Custom Manga Lists</string>
     <string name="delete_custom_list">Delete Custom List</string>
     <string name="delete_custom_list_confirm">Are you sure you want to delete %1$s ?</string>
+    <string name="custom_list_deleted">Custom list deleted</string>
+    <string name="failed_to_delete_custom_list">Failed to delete custom list: %1$s</string>
+    <string name="custom_lists_saved">Custom lists saved</string>
+    <string name="failed_to_save_custom_lists">Failed to save custom lists</string>
     <string name="keep_screen_on">Keep Screen On</string>
     <string name="layout">Layout</string>
     <string name="spaced_pages">Spaced Pages</string>

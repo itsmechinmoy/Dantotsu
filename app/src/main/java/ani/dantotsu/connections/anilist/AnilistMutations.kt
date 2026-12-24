@@ -25,7 +25,7 @@ class AnilistMutations {
         restrictMessagesToFollowing: Boolean? = null,
         scoreFormat: String? = null,
         rowOrder: String? = null,
-    ) {
+    ): Boolean {
         val query = """
             mutation (
                 ${"$"}timezoneName: String,
@@ -81,6 +81,8 @@ class AnilistMutations {
         }.toString()
 
         val res = executeQuery<JsonObject>(query, variables)
+        val ok = res != null && res["errors"] == null
+        if (!ok) return false
         res?.get("data")?.jsonObject
             ?.get("UpdateUser")?.jsonObject
             ?.get("options")?.jsonObject?.let { opts ->
@@ -93,6 +95,7 @@ class AnilistMutations {
             Anilist.responseCache.invalidateCategory(AnilistCacheCategory.CATALOG)
             Anilist.responseCache.invalidateCategory(AnilistCacheCategory.SEARCH)
         }
+        return true
     }
 
     suspend fun toggleFav(anime: Boolean = true, id: Int) {

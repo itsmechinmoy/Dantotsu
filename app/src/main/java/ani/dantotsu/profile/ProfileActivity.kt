@@ -328,6 +328,16 @@ class ProfileActivity : AppCompatActivity() {
                                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                             )
                         }
+                        user.followRequestNote?.trim()?.takeIf { it.isNotEmpty() }?.let { note ->
+                            Text(
+                                "\"$note\"",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp),
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 4.dp, start = 24.dp, end = 24.dp),
+                            )
+                        }
                     }
                 }
                 Box(
