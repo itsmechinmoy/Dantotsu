@@ -11,7 +11,9 @@ data class FeedResponse(
     @Serializable
     data class Data(
         @SerialName("Page")
-        val page: ActivityPage
+        val page: ActivityPage? = null,
+        @SerialName("Activity")
+        val activity: Activity? = null
     ) : java.io.Serializable
 }
 

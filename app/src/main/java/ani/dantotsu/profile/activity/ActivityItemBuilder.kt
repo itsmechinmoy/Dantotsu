@@ -27,7 +27,9 @@ class ActivityItemBuilder {
                 }
 
                 NotificationType.FOLLOW_REQUEST -> {
-                    "${notification.user?.name} requested to follow you"
+                    val note = notification.note?.trim()?.takeIf { it.isNotEmpty() }
+                    if (note != null) "${notification.user?.name} requested to follow you: \"$note\""
+                    else "${notification.user?.name} requested to follow you"
                 }
 
                 NotificationType.FOLLOW_REQUEST_ACCEPTED -> {

@@ -512,6 +512,8 @@ class Query {
         val isLocked: Boolean = false,
         @SerialName("privacy")
         val privacy: String? = null,
+        @SerialName("followRequestNote")
+        val followRequestNote: String? = null,
         @SerialName("favourites")
         val favourites: UserFavourites? = null,
         @SerialName("statistics")

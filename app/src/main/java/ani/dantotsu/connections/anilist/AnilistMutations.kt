@@ -16,7 +16,7 @@ import kotlinx.serialization.json.contentOrNull
 class AnilistMutations {
 
     suspend fun updateSettings(
-        timezone: String? = null,
+        timezoneName: String? = null,
         titleLanguage: String? = null,
         staffNameLanguage: String? = null,
         activityMergeTime: Int? = null,
@@ -25,10 +25,10 @@ class AnilistMutations {
         restrictMessagesToFollowing: Boolean? = null,
         scoreFormat: String? = null,
         rowOrder: String? = null,
-    ) {
+    ): Boolean {
         val query = """
             mutation (
-                ${"$"}timezone: String,
+                ${"$"}timezoneName: String,
                 ${"$"}titleLanguage: UserTitleLanguage,
                 ${"$"}staffNameLanguage: UserStaffNameLanguage,
                 ${"$"}activityMergeTime: Int,
@@ -39,7 +39,7 @@ class AnilistMutations {
                 ${"$"}rowOrder: String
             ) {
                 UpdateUser(
-                    timezone: ${"$"}timezone,
+                    timezoneName: ${"$"}timezoneName,
                     titleLanguage: ${"$"}titleLanguage,
                     staffNameLanguage: ${"$"}staffNameLanguage,
                     activityMergeTime: ${"$"}activityMergeTime,
@@ -47,11 +47,12 @@ class AnilistMutations {
                     displayAdultContent: ${"$"}displayAdultContent,
                     restrictMessagesToFollowing: ${"$"}restrictMessagesToFollowing,
                     scoreFormat: ${"$"}scoreFormat,
-                    rowOrder: ${"$"}rowOrder,
+                    rowOrder: ${"$"}rowOrder
                 ) {
                     id
                     options {
                         timezone
+                        timezoneName
                         titleLanguage
                         staffNameLanguage
                         activityMergeTime
@@ -67,27 +68,33 @@ class AnilistMutations {
             }
         """.trimIndent()
 
-        val variables = """
-            {
-                ${timezone?.let { """"timezone":"$it"""" } ?: ""}
-                ${titleLanguage?.let { """"titleLanguage":"$it"""" } ?: ""}
-                ${staffNameLanguage?.let { """"staffNameLanguage":"$it"""" } ?: ""}
-                ${activityMergeTime?.let { """"activityMergeTime":$it""" } ?: ""}
-                ${airingNotifications?.let { """"airingNotifications":$it""" } ?: ""}
-                ${displayAdultContent?.let { """"displayAdultContent":$it""" } ?: ""}
-                ${restrictMessagesToFollowing?.let { """"restrictMessagesToFollowing":$it""" } ?: ""}
-                ${scoreFormat?.let { """"scoreFormat":"$it"""" } ?: ""}
-                ${rowOrder?.let { """"rowOrder":"$it"""" } ?: ""}
-            }
-        """.trimIndent().replace("\n", "").replace("""    """, "").replace(",}", "}")
+        val variables = org.json.JSONObject().apply {
+            timezoneName?.let { put("timezoneName", it) }
+            titleLanguage?.let { put("titleLanguage", it) }
+            staffNameLanguage?.let { put("staffNameLanguage", it) }
+            activityMergeTime?.let { put("activityMergeTime", it) }
+            airingNotifications?.let { put("airingNotifications", it) }
+            displayAdultContent?.let { put("displayAdultContent", it) }
+            restrictMessagesToFollowing?.let { put("restrictMessagesToFollowing", it) }
+            scoreFormat?.let { put("scoreFormat", it) }
+            rowOrder?.let { put("rowOrder", it) }
+        }.toString()
 
-        executeQuery<JsonObject>(query, variables)
+        val res = executeQuery<JsonObject>(query, variables) ?: return false
+        if (res["errors"] != null) return false
+        res["data"]?.jsonObject
+            ?.get("UpdateUser")?.jsonObject
+            ?.get("options")?.jsonObject?.let { opts ->
+                opts["timezone"]?.jsonPrimitive?.contentOrNull?.let { Anilist.timezone = it }
+                opts["timezoneName"]?.jsonPrimitive?.contentOrNull?.let { Anilist.timezoneName = it }
+            }
         Anilist.responseCache.invalidateCategory(AnilistCacheCategory.USER_PROFILE)
         if (displayAdultContent != null) {
             Anilist.query.invalidateHomePageCache()
             Anilist.responseCache.invalidateCategory(AnilistCacheCategory.CATALOG)
             Anilist.responseCache.invalidateCategory(AnilistCacheCategory.SEARCH)
         }
+        return true
     }
 
     suspend fun toggleFav(anime: Boolean = true, id: Int) {
@@ -159,15 +166,13 @@ class AnilistMutations {
                 }
             }
         """.trimIndent()
-        val variables = """
-            {
-                "name": "$name",
-                "type": "$type"
-            }
-        """.trimIndent()
+        val variables = org.json.JSONObject().apply {
+            put("name", name)
+            put("type", type)
+        }.toString()
         val result = executeQuery<JsonObject>(query, variables)
-        val ok = result?.get("errors") == null
-        if (ok && result != null) {
+        val ok = result != null && result["errors"] == null
+        if (ok) {
             Anilist.responseCache.invalidateCategory(AnilistCacheCategory.USER_PROFILE)
             Anilist.responseCache.invalidateCategory(AnilistCacheCategory.USER_LIST)
         }
@@ -192,17 +197,14 @@ class AnilistMutations {
                 }
             }
         """.trimIndent()
-        val variables = """
-            {
-                ${animeCustomLists?.let { """"animeListOptions": {"customLists": ${Gson().toJson(it)}}""" } ?: ""}
-                ${if (animeCustomLists != null && mangaCustomLists != null) "," else ""}
-                ${mangaCustomLists?.let { """"mangaListOptions": {"customLists": ${Gson().toJson(it)}}""" } ?: ""}
-            }
-        """.trimIndent().replace("\n", "").replace("""    """, "").replace(",}", "}")
+        val variables = org.json.JSONObject().apply {
+            animeCustomLists?.let { put("animeListOptions", org.json.JSONObject().put("customLists", org.json.JSONArray(it))) }
+            mangaCustomLists?.let { put("mangaListOptions", org.json.JSONObject().put("customLists", org.json.JSONArray(it))) }
+        }.toString()
 
         val result = executeQuery<JsonObject>(query, variables)
-        val ok = result?.get("errors") == null
-        if (ok && result != null) {
+        val ok = result != null && result["errors"] == null
+        if (ok) {
             Anilist.responseCache.invalidateCategory(AnilistCacheCategory.USER_PROFILE)
             Anilist.responseCache.invalidateCategory(AnilistCacheCategory.USER_LIST)
         }
@@ -326,11 +328,10 @@ $REVIEW_GRAPHQL_FIELDS
         return executeQuery<Query.RateReviewResponse>(query)
     }
 
-    suspend fun toggleFollow(id: Int): Query.ToggleFollow? {
-        val res = executeQuery<Query.ToggleFollow>(
-            """
-            mutation {
-                ToggleFollow(userId: $id) {
+    suspend fun toggleFollow(id: Int, note: String? = null): Query.ToggleFollow? {
+        val query = """
+            mutation (${"$"}userId: Int, ${"$"}note: String) {
+                ToggleFollow(userId: ${"$"}userId, note: ${"$"}note) {
                     id
                     isFollowing
                     isFollowRequested
@@ -338,7 +339,11 @@ $REVIEW_GRAPHQL_FIELDS
                 }
             }
         """.trimIndent()
-        )
+        val variables = org.json.JSONObject().apply {
+            put("userId", id)
+            note?.trim()?.takeIf { it.isNotEmpty() }?.let { put("note", it) }
+        }.toString()
+        val res = executeQuery<Query.ToggleFollow>(query, variables)
         if (res != null) {
             Anilist.query.invalidateUserStatusCache()
         }

@@ -20,14 +20,19 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -38,13 +43,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.LifecycleOwner
@@ -54,6 +63,8 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import ani.dantotsu.R
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.ui.tv.rememberTvEditState
+import ani.dantotsu.ui.tv.tvClickToEdit
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.color.MaterialColors
@@ -94,6 +105,7 @@ object ChoiceSheet {
         note: CharSequence? = null,
         /** Closed without a pick. */
         onCancel: (() -> Unit)? = null,
+        searchable: Boolean = false,
         onPick: (Int) -> Unit,
     ) {
         val activity = context.findActivity() ?: return
@@ -109,7 +121,7 @@ object ChoiceSheet {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 DantotsuTheme {
-                    SheetContent(title, note, items, selected) { index ->
+                    SheetContent(title, note, items, selected, searchable) { index ->
                         picked = true
                         if (index != selected) onPick(index)
                         dialog.dismiss()
@@ -127,10 +139,15 @@ object ChoiceSheet {
         dialog.setTitle(title)
         dialog.setOnDismissListener { if (!picked) onCancel?.invoke() }
         dialog.behavior.apply {
-            // Short lists open whole; long ones open at 60% and drag up to full height.
-            peekHeight = (metrics.heightPixels * 0.6f).toInt()
-            skipCollapsed = false
-            state = BottomSheetBehavior.STATE_COLLAPSED
+            if (searchable) {
+                skipCollapsed = true
+                state = BottomSheetBehavior.STATE_EXPANDED
+            } else {
+                // Short lists open whole; long ones open at 60% and drag up to full height.
+                peekHeight = (metrics.heightPixels * 0.6f).toInt()
+                skipCollapsed = false
+                state = BottomSheetBehavior.STATE_COLLAPSED
+            }
         }
         dialog.show()
         // The default sheet surface is a tinted container; use the theme's surface so OLED and
@@ -165,15 +182,44 @@ object ChoiceSheet {
         return out
     }
 
+    private fun filterItems(items: List<Item>, rawQuery: String): List<Item> {
+        val query = rawQuery.trim()
+        if (query.isEmpty()) return items
+        val out = ArrayList<Item>(items.size)
+        var pendingGroup: Item.Group? = null
+        for (item in items) {
+            when (item) {
+                is Item.Group -> pendingGroup = item
+                is Item.Option -> {
+                    val matches = item.option.label.contains(query, ignoreCase = true) ||
+                        item.option.detail?.contains(query, ignoreCase = true) == true
+                    if (matches) {
+                        pendingGroup?.let {
+                            out += it
+                            pendingGroup = null
+                        }
+                        out += item
+                    }
+                }
+            }
+        }
+        return out
+    }
+
     @Composable
     private fun SheetContent(
         title: CharSequence,
         note: CharSequence?,
         items: List<Item>,
         initial: Int,
+        searchable: Boolean,
         onPick: (Int) -> Unit,
     ) {
         var selected by remember { mutableIntStateOf(initial) }
+        var searchQuery by remember { mutableStateOf("") }
+        val visibleItems = remember(items, searchQuery) {
+            if (searchable) filterItems(items, searchQuery) else items
+        }
         val scope = rememberCoroutineScope()
         val screenHeight = LocalConfiguration.current.screenHeightDp.dp
         val listState = rememberLazyListState()
@@ -222,32 +268,82 @@ object ChoiceSheet {
                     )
                 }
             }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .heightIn(max = screenHeight)
-                    .padding(top = 12.dp, bottom = 4.dp),
-            ) {
-                itemsIndexed(items) { position, item ->
-                    when (item) {
-                        is Item.Group -> GroupHeader(item)
-                        is Item.Option -> OptionRow(
-                            item = item,
-                            chosen = item.index == selected,
-                            first = items.getOrNull(position - 1) !is Item.Option,
-                            last = items.getOrNull(position + 1) !is Item.Option,
-                        ) {
-                            selected = item.index
-                            // Let the radio animate before the sheet goes.
-                            scope.launch {
-                                delay(PICK_DISMISS_MS)
-                                onPick(item.index)
+            if (searchable) {
+                SheetSearchField(searchQuery) { searchQuery = it }
+            }
+            if (visibleItems.isEmpty()) {
+                Text(
+                    stringResource(R.string.torrent_no_results),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(vertical = 24.dp, horizontal = 32.dp),
+                )
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier
+                        .heightIn(max = screenHeight)
+                        .padding(top = 12.dp, bottom = 4.dp),
+                ) {
+                    itemsIndexed(visibleItems) { position, item ->
+                        when (item) {
+                            is Item.Group -> GroupHeader(item)
+                            is Item.Option -> OptionRow(
+                                item = item,
+                                chosen = item.index == selected,
+                                first = visibleItems.getOrNull(position - 1) !is Item.Option,
+                                last = visibleItems.getOrNull(position + 1) !is Item.Option,
+                            ) {
+                                selected = item.index
+                                // Let the radio animate before the sheet goes.
+                                scope.launch {
+                                    delay(PICK_DISMISS_MS)
+                                    onPick(item.index)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    @Composable
+    private fun SheetSearchField(query: String, onQueryChange: (String) -> Unit) {
+        val editState = rememberTvEditState()
+        val focus = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            readOnly = editState.readOnly,
+            singleLine = true,
+            placeholder = {
+                Text(
+                    stringResource(R.string.search),
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                )
+            },
+            trailingIcon = { Icon(painterResource(R.drawable.ic_round_search_24), null) },
+            textStyle = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = {
+                editState.deactivate()
+                focus.clearFocus()
+                keyboard?.hide()
+            }),
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                .tvClickToEdit(editState),
+        )
     }
 
     @Composable

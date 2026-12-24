@@ -88,6 +88,9 @@ import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.api.Query
 import ani.dantotsu.copyToClipboard
 import ani.dantotsu.initActivity
+import ani.dantotsu.util.TextBoxState
+import ani.dantotsu.util.customAlertDialog
+import ani.dantotsu.util.textBoxView
 import ani.dantotsu.media.user.ListActivity
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.profile.activity.ActivityFragment
@@ -297,7 +300,22 @@ class ProfileActivity : AppCompatActivity() {
                     )
                     if (user.id != Anilist.userid && Anilist.userid != null) {
                         OutlinedButton(
-                            onClick = { viewModel.onFollowClick(user) },
+                            onClick = {
+                                if (viewModel.requiresFollowRequestNote(user)) {
+                                    val noteState = TextBoxState()
+                                    customAlertDialog().apply {
+                                        setTitle(R.string.request_to_follow)
+                                        setCustomView(textBoxView(noteState, getString(R.string.follow_request_note_hint), singleLine = false))
+                                        setPosButton(R.string.send_request) {
+                                            viewModel.onFollowClick(user, noteState.text.trim().ifBlank { null })
+                                        }
+                                        setNegButton(R.string.cancel)
+                                        show()
+                                    }
+                                } else {
+                                    viewModel.onFollowClick(user)
+                                }
+                            },
                             shape = RoundedCornerShape(8.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 containerColor = MaterialTheme.colorScheme.onPrimary,
@@ -308,6 +326,16 @@ class ProfileActivity : AppCompatActivity() {
                             Text(
                                 stringResource(profileState.followLabel),
                                 style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
+                            )
+                        }
+                        user.followRequestNote?.trim()?.takeIf { it.isNotEmpty() }?.let { note ->
+                            Text(
+                                "\"$note\"",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = TextStyle(fontFamily = PoppinsFamily, fontSize = 12.sp),
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(top = 4.dp, start = 24.dp, end = 24.dp),
                             )
                         }
                     }

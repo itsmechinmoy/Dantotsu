@@ -100,6 +100,9 @@ data class UserOptions(
     // The user's timezone offset (Auth user only)
     @SerialName("timezone") var timezone: String? = null,
     //
+    // The user's named IANA timezone (Auth user only)
+    @SerialName("timezoneName") var timezoneName: String? = null,
+    //
     // Minutes between activity for them to be merged together. 0 is Never, Above 2 weeks (20160 mins) is Always.
     @SerialName("activityMergeTime") var activityMergeTime: Int? = null,
     //

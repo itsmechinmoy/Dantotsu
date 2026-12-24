@@ -80,14 +80,18 @@ class UserProfileViewModel : ViewModel() {
         }
     }
 
-    fun onFollowClick(user: Query.UserProfile) {
+    fun requiresFollowRequestNote(user: Query.UserProfile): Boolean =
+        !user.isFollowing && !user.isFollowRequested &&
+            (user.privacy == "FOLLOWER_REQUESTS" || user.isLocked)
+
+    fun onFollowClick(user: Query.UserProfile, note: String? = null) {
         viewModelScope.launch(Dispatchers.IO) {
             if (user.isFollowRequested) {
                 val cancelled = Anilist.mutation.cancelFollowRequest(user.id) ?: return@launch
                 user.isFollowing = cancelled.isFollowing
                 user.isFollowRequested = cancelled.isFollowRequested
             } else {
-                val res = Anilist.mutation.toggleFollow(user.id)?.data?.toggleFollow ?: return@launch
+                val res = Anilist.mutation.toggleFollow(user.id, note)?.data?.toggleFollow ?: return@launch
                 user.isFollowing = res.isFollowing
                 user.isFollowRequested = res.isFollowRequested
             }

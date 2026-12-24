@@ -89,6 +89,7 @@ object Anilist {
     var rowOrder: String? = null
     var activityMergeTime: Int? = null
     var timezone: String? = null
+    var timezoneName: String? = null
     var animeCustomLists: List<String>? = null
     var mangaCustomLists: List<String>? = null
 
@@ -248,6 +249,29 @@ object Anilist {
         else -> 0
     }
 
+    fun availableTimezones(): List<String> {
+        val now = java.time.Instant.now()
+        val allowedPrefixes = listOf(
+            "Africa/", "America/", "Antarctica/", "Asia/",
+            "Atlantic/", "Australia/", "Europe/", "Indian/", "Pacific/"
+        )
+        return java.time.ZoneId.getAvailableZoneIds()
+            .asSequence()
+            .filter { id -> id == "UTC" || allowedPrefixes.any { id.startsWith(it) } }
+            .map { id -> id to java.time.ZoneId.of(id).rules.getOffset(now).totalSeconds }
+            .sortedWith(compareBy({ it.second }, { it.first }))
+            .map { it.first }
+            .toList()
+    }
+
+    fun formatTimezoneDisplay(zoneName: String): String {
+        return runCatching {
+            val offset = java.time.ZoneId.of(zoneName).rules.getOffset(java.time.Instant.now())
+            val id = if (offset.totalSeconds == 0) "+00:00" else offset.id
+            "(GMT$id) $zoneName"
+        }.getOrDefault(zoneName)
+    }
+
     fun getDisplayTimezone(apiTimezone: String, context: Context): String {
         val noTimezone = context.getString(R.string.selected_no_time_zone)
         val parts = apiTimezone.split(":")
@@ -332,6 +356,8 @@ object Anilist {
         bg = null
         episodesWatched = null
         chapterRead = null
+        timezone = null
+        timezoneName = null
         initialized = false
         PrefManager.removeVal(PrefName.AnilistToken)
         PrefManager.removeVal(PrefName.AnilistUserId)

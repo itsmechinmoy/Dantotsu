@@ -158,6 +158,7 @@ data class Media(
         anime = if (apiMedia.type == MediaType.ANIME) Anime(
             totalEpisodes = apiMedia.episodes,
             nextAiringEpisode = apiMedia.nextAiringEpisode?.episode?.minus(1)
+                ?: apiMedia.previousAiringEpisode?.episode
         ) else null,
         manga = if (apiMedia.type == MediaType.MANGA) Manga(
             totalChapters = apiMedia.chapters,

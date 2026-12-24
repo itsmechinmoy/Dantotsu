@@ -146,10 +146,12 @@ class ActivityViewModel : ViewModel() {
         activityId: Int? = null,
         filter: Boolean = false,
     ): List<Activity> {
-        val pageData = Anilist.query.getFeed(userId, global, page, activityId)?.data?.page
-        hasMore = pageData?.pageInfo?.hasNextPage ?: false
+        val data = Anilist.query.getFeed(userId, global, page, activityId)?.data
+        val pageData = data?.page
+        hasMore = if (activityId != null) false else pageData?.pageInfo?.hasNextPage ?: false
         if (hasMore) page += 1
-        return pageData?.activities
+        val activities = data?.activity?.let(::listOf) ?: pageData?.activities
+        return activities
             ?.filter { if (Anilist.adult) true else it.media?.isAdult != true }
             ?.filterNot { it.recipient?.id != null && it.recipient.id != Anilist.userid && filter }
             ?: emptyList()

@@ -100,6 +100,8 @@ data class Notification(
     val context: String? = null,
     @SerialName("pending")
     val pending: Boolean? = null,
+    @SerialName("note")
+    val note: String? = null,
     @SerialName("reason")
     val reason: String? = null,
     @SerialName("deletedMediaTitle")
