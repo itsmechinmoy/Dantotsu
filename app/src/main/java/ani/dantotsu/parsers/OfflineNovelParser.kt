@@ -31,9 +31,10 @@ class OfflineNovelParser : NovelParser() {
                 .sortedBy { MediaNameAdapter.findChapterNumber(it.name.orEmpty()) }
 
             chapterDirs.forEach { chDir ->
-                val epub = chDir.findFile("0.epub")
-                    ?: chDir.listFiles().firstOrNull { it.isFile && it.name?.endsWith(".epub", ignoreCase = true) == true }
-                    ?: chDir.listFiles().firstOrNull { it.isFile && it.length() > 0 && it.name != "cover.jpg" && it.name != "media.json" && !it.name.orEmpty().startsWith(".") }
+                val epub = chDir.findFile("0.epub") ?: chDir.listFiles().let { files ->
+                    files.firstOrNull { it.isFile && it.name?.endsWith(".epub", ignoreCase = true) == true }
+                        ?: files.firstOrNull { it.isFile && it.length() > 0 && it.name != "cover.jpg" && it.name != "media.json" && !it.name.orEmpty().startsWith(".") }
+                }
                 val uriStr = epub?.uri?.toString() ?: chDir.uri.toString()
                 chapters.add(FileUrl(uriStr, mapOf("X-Chapter-Name" to (chDir.name ?: "Unknown"))))
             }
@@ -79,9 +80,10 @@ class OfflineNovelParser : NovelParser() {
                 val chapterDirs = directory.listFiles().filter { it.isDirectory }
                     .sortedBy { MediaNameAdapter.findChapterNumber(it.name.orEmpty()) }
                 for (chDir in chapterDirs) {
-                    val epub = chDir.findFile("0.epub")
-                        ?: chDir.listFiles().firstOrNull { it.isFile && it.name?.endsWith(".epub", ignoreCase = true) == true }
-                        ?: chDir.listFiles().firstOrNull { it.isFile && it.length() > 0 && it.name != "cover.jpg" && it.name != "media.json" && !it.name.orEmpty().startsWith(".") }
+                    val epub = chDir.findFile("0.epub") ?: chDir.listFiles().let { files ->
+                        files.firstOrNull { it.isFile && it.name?.endsWith(".epub", ignoreCase = true) == true }
+                            ?: files.firstOrNull { it.isFile && it.length() > 0 && it.name != "cover.jpg" && it.name != "media.json" && !it.name.orEmpty().startsWith(".") }
+                    }
                     val linkUri = epub?.uri?.toString() ?: chDir.uri.toString()
                     returnList.add(
                         ShowResponse(

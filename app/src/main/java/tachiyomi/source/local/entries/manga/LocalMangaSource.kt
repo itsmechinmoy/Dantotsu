@@ -217,6 +217,10 @@ class LocalMangaSource(
         val chapterEntries = mangaDir.listFiles()
             .filter { !it.name.orEmpty().startsWith('.') && Format.valueOf(it) != null }
 
+        val chaptersDataByBucket = chaptersData?.withIndex()?.groupBy {
+            kotlin.math.floor(it.value.chapter_number * 10000.0).toLong()
+        }
+
         val chapters = chapterEntries.map { chapterEntry ->
             SChapter.create().apply {
                 url = "${manga.url}/${chapterEntry.name.orEmpty()}"
@@ -241,10 +245,19 @@ class LocalMangaSource(
                     ?: Regex("""(\d+(?:\.\d+)?)""").find(this.name)?.value?.toFloatOrNull()
                 chapter_number = parsedNumber ?: -1f
 
-                chaptersData?.let { dataList ->
-                    dataList.firstOrNull {
-                        it.chapter_number.equalsTo(chapter_number)
-                    }?.also { data ->
+                chaptersDataByBucket?.let { buckets ->
+                    val bucket = kotlin.math.floor(chapter_number * 10000.0).toLong()
+                    var best: IndexedValue<ChapterDetails>? = null
+                    for (b in bucket - 1..bucket + 1) {
+                        buckets[b]?.forEach { entry ->
+                            if (entry.value.chapter_number.equalsTo(chapter_number) &&
+                                (best == null || entry.index < best!!.index)
+                            ) {
+                                best = entry
+                            }
+                        }
+                    }
+                    best?.value?.also { data ->
                         data.name?.also { name = it }
                         data.date_upload?.also { date_upload = parseDate(it) }
                         scanlator = data.scanlator

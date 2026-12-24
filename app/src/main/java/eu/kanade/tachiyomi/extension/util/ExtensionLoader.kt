@@ -262,12 +262,7 @@ internal object ExtensionLoader {
         return getExtensionInfoFromPkgName(context, pkgName, type)?.packageInfo
     }
 
-    /**
-     * Return a list of all the installed extensions initialized concurrently.
-     *
-     * @param context The application context.
-     */
-    fun loadAnimeExtensions(context: Context): List<AnimeLoadResult> {
+    private fun loadExtensionPackages(context: Context, type: MediaType): List<ExtensionInfo> {
         val pkgManager = context.packageManager
 
         val installedPkgs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -276,37 +271,49 @@ internal object ExtensionLoader {
             pkgManager.getInstalledPackages(PACKAGE_FLAGS)
         }
 
-        val sharedExtPkgs = installedPkgs
-            .asSequence()
-            .filter { isPackageAnExtension(MediaType.ANIME, it) }
-            .map { ExtensionInfo(packageInfo = it, isShared = true) }
-
-        val privateExtPkgs = getPrivateExtensionDir(context)
+        val privateExtMap = LinkedHashMap<String, ExtensionInfo>()
+        getPrivateExtensionDir(context)
             .listFiles()
-            ?.asSequence()
-            ?.filter { it.isFile && it.extension == PRIVATE_EXTENSION_EXTENSION }
-            ?.mapNotNull {
-                if (it.canWrite()) {
-                    it.setReadOnly()
+            ?.forEach { file ->
+                if (!file.isFile || file.extension != PRIVATE_EXTENSION_EXTENSION) return@forEach
+                if (file.canWrite()) {
+                    file.setReadOnly()
                 }
-                val path = it.absolutePath
-                getPackageArchiveInfoSafe(pkgManager, path)
+                val path = file.absolutePath
+                val pkgInfo = getPackageArchiveInfoSafe(pkgManager, path)
                     ?.apply { applicationInfo?.fixBasePaths(path) }
+                    ?: return@forEach
+                if (!isPackageAnExtension(type, pkgInfo)) return@forEach
+                privateExtMap.putIfAbsent(
+                    pkgInfo.packageName,
+                    ExtensionInfo(packageInfo = pkgInfo, isShared = false),
+                )
             }
-            ?.filter { isPackageAnExtension(MediaType.ANIME, it) }
-            ?.map { ExtensionInfo(packageInfo = it, isShared = false) }
-            ?: emptySequence()
 
-        @Suppress("UnnecessaryParentheses") // Required for operator precedence before .distinctBy
-        val extPkgs = (sharedExtPkgs + privateExtPkgs)
-            .distinctBy { it.packageInfo.packageName }
-            .mapNotNull { sharedPkg ->
-                val privatePkg = privateExtPkgs
-                    .singleOrNull { it.packageInfo.packageName == sharedPkg.packageInfo.packageName }
-                selectExtensionPackage(sharedPkg, privatePkg)
+        val extPkgs = LinkedHashMap<String, ExtensionInfo>()
+        for (pkgInfo in installedPkgs) {
+            if (!isPackageAnExtension(type, pkgInfo)) continue
+            val pkgName = pkgInfo.packageName
+            if (extPkgs.containsKey(pkgName)) continue
+            val sharedPkg = ExtensionInfo(packageInfo = pkgInfo, isShared = true)
+            selectExtensionPackage(sharedPkg, privateExtMap[pkgName])?.let {
+                extPkgs[pkgName] = it
             }
-            .toList()
+        }
+        for ((pkgName, privatePkg) in privateExtMap) {
+            extPkgs.putIfAbsent(pkgName, privatePkg)
+        }
 
+        return extPkgs.values.toList()
+    }
+
+    /**
+     * Return a list of all the installed extensions initialized concurrently.
+     *
+     * @param context The application context.
+     */
+    fun loadAnimeExtensions(context: Context): List<AnimeLoadResult> {
+        val extPkgs = loadExtensionPackages(context, MediaType.ANIME)
         if (extPkgs.isEmpty()) return emptyList()
 
         // Load each extension concurrently and wait for completion
@@ -319,45 +326,7 @@ internal object ExtensionLoader {
     }
 
     fun loadMangaExtensions(context: Context): List<MangaLoadResult> {
-        val pkgManager = context.packageManager
-
-        val installedPkgs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pkgManager.getInstalledPackages(PackageManager.PackageInfoFlags.of(PACKAGE_FLAGS.toLong()))
-        } else {
-            pkgManager.getInstalledPackages(PACKAGE_FLAGS)
-        }
-
-        val sharedExtPkgs = installedPkgs
-            .asSequence()
-            .filter { isPackageAnExtension(MediaType.MANGA, it) }
-            .map { ExtensionInfo(packageInfo = it, isShared = true) }
-
-        val privateExtPkgs = getPrivateExtensionDir(context)
-            .listFiles()
-            ?.asSequence()
-            ?.filter { it.isFile && it.extension == PRIVATE_EXTENSION_EXTENSION }
-            ?.mapNotNull {
-                if (it.canWrite()) {
-                    it.setReadOnly()
-                }
-                val path = it.absolutePath
-                getPackageArchiveInfoSafe(pkgManager, path)
-                    ?.apply { applicationInfo?.fixBasePaths(path) }
-            }
-            ?.filter { isPackageAnExtension(MediaType.MANGA, it) }
-            ?.map { ExtensionInfo(packageInfo = it, isShared = false) }
-            ?: emptySequence()
-
-        @Suppress("UnnecessaryParentheses") // Required for operator precedence before .distinctBy
-        val extPkgs = (sharedExtPkgs + privateExtPkgs)
-            .distinctBy { it.packageInfo.packageName }
-            .mapNotNull { sharedPkg ->
-                val privatePkg = privateExtPkgs
-                    .singleOrNull { it.packageInfo.packageName == sharedPkg.packageInfo.packageName }
-                selectExtensionPackage(sharedPkg, privatePkg)
-            }
-            .toList()
-
+        val extPkgs = loadExtensionPackages(context, MediaType.MANGA)
         if (extPkgs.isEmpty()) return emptyList()
 
         // Load each extension concurrently and wait for completion

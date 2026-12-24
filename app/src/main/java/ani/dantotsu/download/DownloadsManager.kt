@@ -68,6 +68,7 @@ class DownloadsManager(private val context: Context) {
      */
     fun rebuildIndexFromDisk(): Int {
         var added = 0
+        val indexed = downloadsList.mapTo(HashSet()) { Triple(it.type, it.titleName, it.chapterName) }
         for (type in listOf(MediaType.ANIME, MediaType.MANGA, MediaType.NOVEL)) {
             val directory = getBaseDirectory(context, type) ?: continue
             if (!directory.exists() || !directory.isDirectory) continue
@@ -82,10 +83,7 @@ class DownloadsManager(private val context: Context) {
                     // Skip empty shells left behind by a cancelled download.
                     if (chapterDir.listFiles().none { it.isFile && it.length() > 0 }) continue
 
-                    val alreadyIndexed = downloadsList.any {
-                        it.type == type && it.titleName == title && it.chapterName == chapter
-                    }
-                    if (!alreadyIndexed) {
+                    if (indexed.add(Triple(type, title, chapter))) {
                         downloadsList.add(DownloadedType(title, chapter, type))
                         added++
                     }
@@ -185,8 +183,10 @@ class DownloadsManager(private val context: Context) {
             MediaType.ANIME -> animeDownloadedTypes
             else -> novelDownloadedTypes
         }
-        if (directory?.exists() == true && directory.isDirectory) {
-            val files = directory.listFiles()
+        val dirExists = directory?.exists() == true && directory.isDirectory
+        val existingFolderNames = HashSet<String>()
+        if (dirExists) {
+            val files = directory!!.listFiles()
             // An empty index with folders still on disk means the index was lost, not
             // that every folder is orphaned - deleting here would wipe the library.
             if (downloadsSubLists.isEmpty() && files.isNotEmpty()) {
@@ -194,10 +194,17 @@ class DownloadsManager(private val context: Context) {
                     "cleanDownload($type): index empty but ${files.size} folder(s) on disk " +
                         "-- skipping delete, run rebuildIndexFromDisk()"
                 )
-            } else {
                 for (file in files) {
-                    if (!downloadsSubLists.any { it.titleName == file.name }) {
+                    if (file.isDirectory) file.name?.let(existingFolderNames::add)
+                }
+            } else {
+                val indexedTitles = downloadsSubLists.mapTo(HashSet()) { it.titleName }
+                for (file in files) {
+                    val name = file.name
+                    if (name !in indexedTitles) {
                         file.delete()
+                    } else if (file.isDirectory && name != null) {
+                        existingFolderNames.add(name)
                     }
                 }
             }
@@ -206,8 +213,8 @@ class DownloadsManager(private val context: Context) {
         val iterator = downloadsList.iterator()
         while (iterator.hasNext()) {
             val download = iterator.next()
-            val downloadDir = directory?.findFolder(download.titleName)
-            if ((downloadDir?.exists() == false && download.type == type) || download.titleName.isBlank()) {
+            val missingFolder = dirExists && download.type == type && download.titleName !in existingFolderNames
+            if (missingFolder || download.titleName.isBlank()) {
                 iterator.remove()
             }
         }
