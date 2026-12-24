@@ -11,14 +11,16 @@ import ani.dantotsu.media.manga.Manga
 import ani.dantotsu.util.Logger
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
@@ -35,11 +37,29 @@ object MediaIndexClient {
     private const val MAX_CACHE_AGE_MS = 7 * 24 * 60 * 60 * 1000L // 7 days
     private const val CACHE_TIME_MINUTES = (MAX_CACHE_AGE_MS / 60000L).toInt()
 
+    private val lenientJson = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    @Serializable
+    private data class IndexTitleEntry(
+        val id: Int = 0,
+        val romaji: String? = null,
+        val english: String? = null,
+        val native: String? = null,
+    )
+
     private val shardCache = ConcurrentHashMap<String, List<JsonObject>>()
-    private val titleCache = ConcurrentHashMap<String, List<JsonObject>>()
+    private val titleCache = ConcurrentHashMap<String, List<IndexTitleEntry>>()
 
     private fun getCacheDir(context: Context): File {
         return File(context.cacheDir, "media_index").apply { if (!exists()) mkdirs() }
+    }
+
+    fun hasCachedData(context: Context): Boolean {
+        val dir = File(context.cacheDir, "media_index")
+        return dir.isDirectory && (dir.listFiles()?.isNotEmpty() == true)
     }
 
     /**
@@ -93,12 +113,26 @@ object MediaIndexClient {
     ): List<Media> {
         val result = mutableListOf<Media>()
         for (rec in records) {
-            val rId = rec["id"]?.jsonPrimitive?.intOrNull
+            val rId = rec.int("id")
             if (rId != null && targetIds.contains(rId)) {
                 result.add(parseMedia(rec, isAnime = isAnime))
             }
         }
         return result
+    }
+
+    private fun matchRank(entry: IndexTitleEntry, lower: String): Int {
+        val titles = listOfNotNull(
+            entry.english?.trim()?.lowercase(),
+            entry.romaji?.trim()?.lowercase(),
+            entry.native?.trim()?.lowercase(),
+        )
+        return when {
+            titles.any { it == lower } -> 0
+            titles.any { it.startsWith(lower) } -> 1
+            titles.any { it.contains(lower) } -> 2
+            else -> Int.MAX_VALUE
+        }
     }
 
     /**
@@ -117,31 +151,36 @@ object MediaIndexClient {
         val titles = loadTitles(ctx, sub)
         val lower = query.trim().lowercase()
 
-        val matchingIds = titles.asSequence().filter { item ->
-            val romaji = item["romaji"]?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty()
-            val english = item["english"]?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty()
-            val native = item["native"]?.jsonPrimitive?.contentOrNull?.lowercase().orEmpty()
-            romaji.contains(lower) || english.contains(lower) || native.contains(lower)
-        }.mapNotNull { it["id"]?.jsonPrimitive?.intOrNull }.take(limit).toList()
+        val matchingIds = titles.asSequence()
+            .mapNotNull { entry ->
+                val rank = matchRank(entry, lower)
+                if (rank != Int.MAX_VALUE && entry.id > 0) rank to entry.id else null
+            }
+            .sortedWith(compareBy({ it.first }, { it.second }))
+            .map { it.second }
+            .distinct()
+            .take(limit)
+            .toList()
 
         if (matchingIds.isEmpty()) return@withContext emptyList()
 
         val byShard = matchingIds.groupBy { it / SHARD_SIZE }
-        val results = mutableListOf<Media>()
+        val byId = HashMap<Int, Media>(matchingIds.size)
 
         for ((shardIdx, shardIds) in byShard) {
             val shardStr = String.format("%04d", shardIdx)
             val records = loadShard(ctx, sub, shardStr)
-            val idSet = shardIds.toSet()
-            results.addAll(extractMatchingRecords(records, idSet, isAnime = isAnime))
+            for (media in extractMatchingRecords(records, shardIds.toSet(), isAnime = isAnime)) {
+                byId[media.id] = media
+            }
         }
-        results
+        matchingIds.mapNotNull { byId[it] }
     }
 
     private suspend fun findInShard(context: Context, id: Int, sub: String): Media? {
         val shardIndex = String.format("%04d", id / SHARD_SIZE)
         val records = loadShard(context, sub, shardIndex)
-        val json = records.firstOrNull { it["id"]?.jsonPrimitive?.intOrNull == id } ?: return null
+        val json = records.firstOrNull { it.int("id") == id } ?: return null
         return parseMedia(json, isAnime = sub == "anime")
     }
 
@@ -169,11 +208,13 @@ object MediaIndexClient {
         try {
             val url = "$BASE_URL/data/$sub/$shardIndex.json"
             val res = client.get(url, cacheTime = CACHE_TIME_MINUTES)
-            if (res.code == 200 && res.text.startsWith("[")) {
-                cacheFile.writeText(res.text)
+            if (res.code == 200 && res.text.trimStart().startsWith("[")) {
+                runCatching { cacheFile.writeText(res.text) }
                 val parsed = parseJsonArray(res.text)
-                shardCache[key] = parsed
-                return parsed
+                if (parsed.isNotEmpty()) {
+                    shardCache[key] = parsed
+                    return parsed
+                }
             }
         } catch (e: Exception) {
             Logger.log("MediaIndex CDN fetch failed for $key: ${e.message}")
@@ -183,15 +224,17 @@ object MediaIndexClient {
         if (cacheFile.exists()) {
             try {
                 val cached = parseJsonArray(cacheFile.readText())
-                shardCache[key] = cached
-                return cached
+                if (cached.isNotEmpty()) {
+                    shardCache[key] = cached
+                    return cached
+                }
             } catch (_: Exception) {}
         }
 
         return emptyList()
     }
 
-    private suspend fun loadTitles(context: Context, sub: String): List<JsonObject> {
+    private suspend fun loadTitles(context: Context, sub: String): List<IndexTitleEntry> {
         titleCache[sub]?.let { return it }
 
         val cacheFile = File(getCacheDir(context), "${sub}_titles.json")
@@ -200,7 +243,7 @@ object MediaIndexClient {
 
         if (!isExpired) {
             try {
-                val cached = parseJsonArray(cacheFile.readText())
+                val cached = parseTitleEntries(cacheFile.readText())
                 if (cached.isNotEmpty()) {
                     titleCache[sub] = cached
                     return cached
@@ -214,11 +257,13 @@ object MediaIndexClient {
         try {
             val url = "$BASE_URL/search/${sub}_titles.json"
             val res = client.get(url, cacheTime = CACHE_TIME_MINUTES)
-            if (res.code == 200 && res.text.startsWith("[")) {
-                cacheFile.writeText(res.text)
-                val parsed = parseJsonArray(res.text)
-                titleCache[sub] = parsed
-                return parsed
+            if (res.code == 200 && res.text.trimStart().startsWith("[")) {
+                runCatching { cacheFile.writeText(res.text) }
+                val parsed = parseTitleEntries(res.text)
+                if (parsed.isNotEmpty()) {
+                    titleCache[sub] = parsed
+                    return parsed
+                }
             }
         } catch (e: Exception) {
             Logger.log("MediaIndex CDN fetch titles failed for $sub: ${e.message}")
@@ -226,67 +271,89 @@ object MediaIndexClient {
 
         if (cacheFile.exists()) {
             try {
-                val cached = parseJsonArray(cacheFile.readText())
-                titleCache[sub] = cached
-                return cached
+                val cached = parseTitleEntries(cacheFile.readText())
+                if (cached.isNotEmpty()) {
+                    titleCache[sub] = cached
+                    return cached
+                }
             } catch (_: Exception) {}
         }
 
         return emptyList()
     }
 
+    private fun parseTitleEntries(raw: String): List<IndexTitleEntry> =
+        runCatching { lenientJson.decodeFromString<List<IndexTitleEntry>>(raw) }.getOrDefault(emptyList())
+
     private fun parseJsonArray(raw: String): List<JsonObject> {
         return runCatching {
-            Json.parseToJsonElement(raw).jsonArray.mapNotNull { it as? JsonObject }
+            lenientJson.parseToJsonElement(raw).jsonArray.mapNotNull { it as? JsonObject }
         }.getOrDefault(emptyList())
     }
+
+    private fun JsonObject.obj(key: String): JsonObject? = this[key] as? JsonObject
+
+    private fun JsonObject.arr(key: String): JsonArray? = this[key] as? JsonArray
+
+    private fun JsonObject.prim(key: String): JsonPrimitive? =
+        (this[key] as? JsonPrimitive)?.takeIf { it !is JsonNull }
+
+    private fun JsonObject.str(key: String): String? = prim(key)?.contentOrNull
+
+    private fun JsonObject.int(key: String): Int? = prim(key)?.intOrNull
+
+    private fun JsonObject.bool(key: String): Boolean? = prim(key)?.booleanOrNull
 
     private fun parseFuzzyDate(obj: JsonObject?): FuzzyDate? {
         if (obj == null) return null
         return FuzzyDate(
-            obj["year"]?.jsonPrimitive?.intOrNull,
-            obj["month"]?.jsonPrimitive?.intOrNull,
-            obj["day"]?.jsonPrimitive?.intOrNull
+            obj.int("year"),
+            obj.int("month"),
+            obj.int("day"),
         )
     }
 
     private fun parseMedia(json: JsonObject, isAnime: Boolean): Media {
-        val id = json["id"]?.jsonPrimitive?.intOrNull ?: 0
-        val titleObj = json["title"]?.jsonObject
-        val coverObj = json["coverImage"]?.jsonObject
-        val startObj = json["startDate"]?.jsonObject
-        val endObj = json["endDate"]?.jsonObject
-        val airingObj = json["nextAiringEpisode"]?.jsonObject
+        val id = json.int("id") ?: 0
+        val titleObj = json.obj("title")
+        val coverObj = json.obj("coverImage")
+        val startObj = json.obj("startDate")
+        val endObj = json.obj("endDate")
+        val airingObj = json.obj("nextAiringEpisode")
 
-        val english = titleObj?.get("english")?.jsonPrimitive?.contentOrNull
-        val romaji = titleObj?.get("romaji")?.jsonPrimitive?.contentOrNull.orEmpty()
-        val userPreferred = titleObj?.get("userPreferred")?.jsonPrimitive?.contentOrNull
+        val english = titleObj?.str("english")
+        val romaji = titleObj?.str("romaji").orEmpty()
+        val userPreferred = titleObj?.str("userPreferred")
             ?: romaji.ifEmpty { english.orEmpty() }
 
-        val cover = coverObj?.get("extraLarge")?.jsonPrimitive?.contentOrNull
-            ?: coverObj?.get("large")?.jsonPrimitive?.contentOrNull
+        val cover = coverObj?.str("extraLarge")
+            ?: coverObj?.str("large")
+            ?: coverObj?.str("medium")
 
-        val genresList = json["genres"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
+        val genresList = json.arr("genres")
+            ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p !is JsonNull }?.contentOrNull }
+            ?: emptyList()
 
-        val episodes = json["episodes"]?.jsonPrimitive?.intOrNull
-        val chapters = json["chapters"]?.jsonPrimitive?.intOrNull
-        val nextEp = airingObj?.get("episode")?.jsonPrimitive?.intOrNull
+        val episodes = json.int("episodes")
+        val chapters = json.int("chapters")
+        val nextEp = airingObj?.int("episode")
 
         return Media(
             id = id,
-            idMAL = json["idMal"]?.jsonPrimitive?.intOrNull,
+            idMAL = json.int("idMal"),
             name = english,
             nameRomaji = romaji,
             userPreferredName = userPreferred,
             cover = cover,
-            banner = json["bannerImage"]?.jsonPrimitive?.contentOrNull,
-            status = json["status"]?.jsonPrimitive?.contentOrNull,
-            format = json["format"]?.jsonPrimitive?.contentOrNull,
-            isAdult = json["isAdult"]?.jsonPrimitive?.booleanOrNull ?: false,
-            meanScore = json["meanScore"]?.jsonPrimitive?.intOrNull,
-            popularity = json["popularity"]?.jsonPrimitive?.intOrNull,
-            favourites = json["favourites"]?.jsonPrimitive?.intOrNull,
-            countryOfOrigin = json["countryOfOrigin"]?.jsonPrimitive?.contentOrNull,
+            banner = json.str("bannerImage"),
+            status = json.str("status"),
+            format = json.str("format"),
+            description = json.str("description"),
+            isAdult = json.bool("isAdult") ?: false,
+            meanScore = json.int("meanScore"),
+            popularity = json.int("popularity"),
+            favourites = json.int("favourites"),
+            countryOfOrigin = json.str("countryOfOrigin"),
             genres = ArrayList(genresList),
             startDate = parseFuzzyDate(startObj),
             endDate = parseFuzzyDate(endObj),

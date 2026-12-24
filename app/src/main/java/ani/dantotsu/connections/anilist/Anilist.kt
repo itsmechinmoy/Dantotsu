@@ -96,6 +96,10 @@ object Anilist {
     /** Set to true when the AniList API reports a "disabled" error. Reset on next successful call. */
     @Volatile
     var anilistDisabledSignal: Boolean = false
+    @Volatile
+    var offlinePromptShownThisSession: Boolean = false
+    @Volatile
+    var allowOfflineCacheInMain: Boolean = false
     var lastError: String? = null
 
     val sortBy = listOf(
@@ -358,6 +362,9 @@ object Anilist {
         chapterRead = null
         timezone = null
         timezoneName = null
+        anilistDisabledSignal = false
+        offlinePromptShownThisSession = false
+        allowOfflineCacheInMain = false
         initialized = false
         PrefManager.removeVal(PrefName.AnilistToken)
         PrefManager.removeVal(PrefName.AnilistUserId)
@@ -603,6 +610,8 @@ object Anilist {
             throw Exception(downMsg)
         }
         anilistDisabledSignal = false
+        offlinePromptShownThisSession = false
+        allowOfflineCacheInMain = false
         if (r.useToken && token != null) tokenInvalid = false
         if (r.cacheSpec != null && r.cacheKey != null) responseCache.put(r.cacheKey, response.text, r.cacheSpec)
         return response.text

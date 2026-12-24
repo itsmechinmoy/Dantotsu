@@ -231,8 +231,9 @@ class AnilistQueries {
             freshTtlMs = 3 * 60_000L,
             mediaId = media.id,
         )
-        var response =
+        var response = if (!Anilist.anilistDisabledSignal) {
             executeQuery<Query.Media>(fullMediaInformation(media.id), force = true, cacheSpec = mediaCacheSpec)
+        } else null
         if (response != null) {
             val fetchedMedia = response.data?.media
             if (fetchedMedia != null) {
@@ -253,7 +254,8 @@ class AnilistQueries {
                 }
             }
         } else {
-            if (currContext()?.let { isOnline(it) } == true && !Anilist.isRateLimited()) {
+            val enriched = enrichMediaFromIndex(media)
+            if (!enriched && currContext()?.let { isOnline(it) } == true && !Anilist.isRateLimited()) {
                 snackString(currContext()?.getString(R.string.error_getting_data))
             }
         }
@@ -594,8 +596,8 @@ class AnilistQueries {
         }
     }
 
-        private suspend fun enrichMediaFromIndex(media: Media) {
-        val fallback = MediaIndexClient.getMedia(media.id, isAnime = media.anime != null) ?: return
+    private suspend fun enrichMediaFromIndex(media: Media): Boolean {
+        val fallback = MediaIndexClient.getMedia(media.id, isAnime = media.anime != null) ?: return false
         media.idMAL = media.idMAL ?: fallback.idMAL
         media.cover = media.cover ?: fallback.cover
         media.banner = media.banner ?: fallback.banner
@@ -605,6 +607,7 @@ class AnilistQueries {
         media.meanScore = media.meanScore ?: fallback.meanScore
         media.startDate = media.startDate ?: fallback.startDate
         media.endDate = media.endDate ?: fallback.endDate
+        if (media.description.isNullOrBlank()) media.description = fallback.description
         if (media.genres.isEmpty()) media.genres = fallback.genres
         media.anime?.apply {
             totalEpisodes = totalEpisodes ?: fallback.anime?.totalEpisodes
@@ -613,6 +616,7 @@ class AnilistQueries {
         media.manga?.apply {
             totalChapters = totalChapters ?: fallback.manga?.totalChapters ?: IdMapper.getCachedChapters(media.id)
         }
+        return true
     }
 
 fun userMediaDetails(media: Media): Media {
@@ -620,7 +624,9 @@ fun userMediaDetails(media: Media): Media {
             """{Media(id:${media.id}){id mediaListEntry{id status progress progressVolumes private repeat customLists updatedAt startedAt{year month day}completedAt{year month day}}isFavourite idMal}}"""
         runBlocking {
             val anilist = async {
-                var response = executeQuery<Query.Media>(query, force = true, show = true)
+                var response = if (!Anilist.anilistDisabledSignal) {
+                    executeQuery<Query.Media>(query, force = true, show = true)
+                } else null
                 if (response != null) {
                     fun parse() {
                         val fetchedMedia = response?.data?.media ?: return
@@ -658,6 +664,8 @@ fun userMediaDetails(media: Media): Media {
                         if (response?.data?.media != null) parse()
                         else enrichMediaFromIndex(media)
                     }
+                } else {
+                    enrichMediaFromIndex(media)
                 }
             }
             awaitAll(anilist)
@@ -1137,11 +1145,16 @@ fun userMediaDetails(media: Media): Media {
         val sortedHidden = arrayListOf<Media>()
 
         if (allOrders.isNotEmpty()) {
+            val hiddenById = hiddenList.associateBy { it.id }
+            val addedIds = HashSet<Int>()
             allOrders.reversed().forEach { id ->
-                hiddenList.find { it.id == id }?.let { sortedHidden.add(it) }
+                val intId = id as? Int ?: return@forEach
+                hiddenById[intId]?.let { media ->
+                    if (addedIds.add(media.id)) sortedHidden.add(media)
+                }
             }
             hiddenList
-                .filter { it !in sortedHidden }
+                .filter { it.id !in addedIds }
                 .sortedByDescending { it.userUpdatedAt ?: 0L }
                 .forEach { sortedHidden.add(it) }
         } else {
@@ -1291,8 +1304,9 @@ fun userMediaDetails(media: Media): Media {
         sorted["Favourites"] = favMedia(anime, userId)
         sorted["Favourites"]?.sortWith(compareBy { it.userFavOrder })
         //favMedia doesn't fill userProgress, so we need to fill it manually by searching :(
+        val allById = all.associateBy { it.id }
         sorted["Favourites"]?.forEach { fav ->
-            all.find { it.id == fav.id }?.let {
+            allById[fav.id]?.let {
                 fav.userProgress = it.userProgress
                 fav.userProgressVolumes = it.userProgressVolumes
             }
@@ -1536,15 +1550,19 @@ fun userMediaDetails(media: Media): Media {
             id = id,
             adultOnly = adultOnly
         )
-        val response = executeQuery<Query.Page>(
-            aniMangaSearch(perPage),
-            variables,
-            force = true,
-            cacheSpec = AnilistCacheSpec(
-                category = AnilistCacheCategory.SEARCH,
-                freshTtlMs = 2 * 60_000L,
-            )
-        )?.data?.page
+        val response = if (Anilist.anilistDisabledSignal && !search.isNullOrBlank()) {
+            null
+        } else {
+            executeQuery<Query.Page>(
+                aniMangaSearch(perPage),
+                variables,
+                force = true,
+                cacheSpec = AnilistCacheSpec(
+                    category = AnilistCacheCategory.SEARCH,
+                    freshTtlMs = 2 * 60_000L,
+                )
+            )?.data?.page
+        }
         if (response?.media != null) {
             val pageInfo = response.pageInfo ?: return null
             return AniMangaSearchResults(
