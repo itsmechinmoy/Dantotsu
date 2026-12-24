@@ -269,38 +269,7 @@ object ChoiceSheet {
                 }
             }
             if (searchable) {
-                val editState = rememberTvEditState()
-                val focus = LocalFocusManager.current
-                val keyboard = LocalSoftwareKeyboardController.current
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    readOnly = editState.readOnly,
-                    singleLine = true,
-                    placeholder = {
-                        Text(
-                            stringResource(R.string.search),
-                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
-                        )
-                    },
-                    trailingIcon = { Icon(painterResource(R.drawable.ic_round_search_24), null) },
-                    textStyle = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
-                        editState.deactivate()
-                        focus.clearFocus()
-                        keyboard?.hide()
-                    }),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, top = 12.dp)
-                        .tvClickToEdit(editState),
-                )
+                SheetSearchField(searchQuery) { searchQuery = it }
             }
             if (visibleItems.isEmpty()) {
                 Text(
@@ -339,6 +308,42 @@ object ChoiceSheet {
                 }
             }
         }
+    }
+
+    @Composable
+    private fun SheetSearchField(query: String, onQueryChange: (String) -> Unit) {
+        val editState = rememberTvEditState()
+        val focus = LocalFocusManager.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            readOnly = editState.readOnly,
+            singleLine = true,
+            placeholder = {
+                Text(
+                    stringResource(R.string.search),
+                    style = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+                )
+            },
+            trailingIcon = { Icon(painterResource(R.drawable.ic_round_search_24), null) },
+            textStyle = TextStyle(fontFamily = PoppinsFamily, fontSize = 14.sp),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = {
+                editState.deactivate()
+                focus.clearFocus()
+                keyboard?.hide()
+            }),
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp)
+                .tvClickToEdit(editState),
+        )
     }
 
     @Composable

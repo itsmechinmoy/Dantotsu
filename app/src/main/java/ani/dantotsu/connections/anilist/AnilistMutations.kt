@@ -80,10 +80,9 @@ class AnilistMutations {
             rowOrder?.let { put("rowOrder", it) }
         }.toString()
 
-        val res = executeQuery<JsonObject>(query, variables)
-        val ok = res != null && res["errors"] == null
-        if (!ok) return false
-        res?.get("data")?.jsonObject
+        val res = executeQuery<JsonObject>(query, variables) ?: return false
+        if (res["errors"] != null) return false
+        res["data"]?.jsonObject
             ?.get("UpdateUser")?.jsonObject
             ?.get("options")?.jsonObject?.let { opts ->
                 opts["timezone"]?.jsonPrimitive?.contentOrNull?.let { Anilist.timezone = it }

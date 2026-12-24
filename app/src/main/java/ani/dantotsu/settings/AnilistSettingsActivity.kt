@@ -139,6 +139,45 @@ class AnilistSettingsActivity : SettingsScreenActivity() {
         }
     }
 
+    private fun localCustomLists(isAnime: Boolean): List<String> =
+        (if (isAnime) Anilist.animeCustomLists else Anilist.mangaCustomLists).orEmpty()
+
+    private fun updateLocalCustomLists(isAnime: Boolean, names: List<String>) {
+        if (isAnime) Anilist.animeCustomLists = names else Anilist.mangaCustomLists = names
+        refresh()
+    }
+
+    private fun buildCustomListSteps(
+        remaining: List<CustomListEntry>,
+        baseSaved: List<String>,
+    ): List<List<String>> {
+        val finalNames = remaining.map { it.currentName }
+        val remainingOriginals = remaining.mapNotNull { it.originalName }
+        val renamed = remaining.any { it.originalName != null && it.originalName != it.currentName }
+        val reordered = remainingOriginals != baseSaved.filter { it in remainingOriginals }
+        if (!renamed || !reordered) return listOf(finalNames)
+
+        val renameMap = remaining.mapNotNull { entry ->
+            entry.originalName?.let { it to entry.currentName }
+        }.toMap()
+        val renamedInOriginalOrder = baseSaved.map { renameMap[it] ?: it } +
+            remaining.filter { it.originalName == null }.map { it.currentName }
+        return listOf(renamedInOriginalOrder, finalNames)
+    }
+
+    private suspend fun applyCustomListSteps(
+        mutations: AnilistMutations,
+        steps: List<List<String>>,
+        isAnime: Boolean,
+        onCommitted: (List<String>) -> Unit,
+    ): Boolean {
+        for (step in steps) {
+            if (!pushCustomLists(mutations, step, isAnime)) return false
+            onCommitted(step)
+        }
+        return true
+    }
+
     /**
      * Deletes blanked-out existing lists via DeleteCustomList (UpdateUser no longer supports deletion)
      * and splits simultaneous renames + reorders into sequential UpdateUser calls.
@@ -151,52 +190,21 @@ class AnilistSettingsActivity : SettingsScreenActivity() {
             entry.originalName?.takeIf { it.isNotEmpty() && entry.currentName.isEmpty() }
         }
         val remaining = trimmed.filter { it.currentName.isNotEmpty() }
-        val finalNames = remaining.map { it.currentName }
-        val initialSaved = (if (isAnime) Anilist.animeCustomLists else Anilist.mangaCustomLists).orEmpty()
-        val currentSaved = initialSaved - toDelete.toSet()
+        val initialSaved = localCustomLists(isAnime)
+        val steps = buildCustomListSteps(remaining, initialSaved - toDelete.toSet())
 
         lifecycleScope.launch {
             var committed = initialSaved
             for (name in toDelete) {
-                if (mutations.deleteCustomList(name, type)) {
-                    committed = committed - name
-                } else {
-                    if (committed != initialSaved) {
-                        if (isAnime) Anilist.animeCustomLists = committed else Anilist.mangaCustomLists = committed
-                        refresh()
-                    }
+                if (!mutations.deleteCustomList(name, type)) {
+                    if (committed != initialSaved) updateLocalCustomLists(isAnime, committed)
                     toast(getString(R.string.failed_to_delete_custom_list, name))
                     return@launch
                 }
+                committed = committed - name
             }
-            val remainingOriginals = remaining.mapNotNull { it.originalName }
-            val renamed = remaining.any { it.originalName != null && it.originalName != it.currentName }
-            val reordered = remainingOriginals != currentSaved.filter { it in remainingOriginals }
-
-            val ok = if (renamed && reordered) {
-                val renameMap = remaining.mapNotNull { entry ->
-                    entry.originalName?.let { it to entry.currentName }
-                }.toMap()
-                val renamedInOriginalOrder = currentSaved.map { renameMap[it] ?: it } +
-                    remaining.filter { it.originalName == null }.map { it.currentName }
-                if (pushCustomLists(mutations, renamedInOriginalOrder, isAnime)) {
-                    committed = renamedInOriginalOrder
-                    if (pushCustomLists(mutations, finalNames, isAnime)) {
-                        committed = finalNames
-                        true
-                    } else false
-                } else false
-            } else {
-                if (pushCustomLists(mutations, finalNames, isAnime)) {
-                    committed = finalNames
-                    true
-                } else false
-            }
-
-            if (committed != initialSaved) {
-                if (isAnime) Anilist.animeCustomLists = committed else Anilist.mangaCustomLists = committed
-                refresh()
-            }
+            val ok = applyCustomListSteps(mutations, steps, isAnime) { committed = it }
+            if (committed != initialSaved) updateLocalCustomLists(isAnime, committed)
             toast(getString(if (ok) R.string.custom_lists_saved else R.string.failed_to_save_custom_lists))
         }
     }
