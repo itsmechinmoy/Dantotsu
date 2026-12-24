@@ -8,6 +8,7 @@ const val MEDIA_NODE_GRAPHQL_FIELDS = """
           chapters
           episodes
           nextAiringEpisode { episode }
+          previousAiringEpisode { episode }
           type
           meanScore
           startDate{ year }
@@ -130,6 +131,7 @@ fun characterInformation(includeMediaInfo: Boolean) = """
           chapters
           episodes
           nextAiringEpisode { episode }
+          previousAiringEpisode { episode }
           type
           meanScore
           isFavourite
@@ -262,6 +264,9 @@ episodes
 nextAiringEpisode {
   episode
   airingAt
+}
+previousAiringEpisode {
+  episode
 }
 type
 genres

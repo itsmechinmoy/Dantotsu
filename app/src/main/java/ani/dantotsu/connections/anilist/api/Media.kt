@@ -137,6 +137,9 @@ data class Media(
     // The media's next episode airing schedule
     @SerialName("nextAiringEpisode") var nextAiringEpisode: AiringSchedule?,
 
+    // The media's previous episode airing schedule
+    @SerialName("previousAiringEpisode") var previousAiringEpisode: AiringSchedule? = null,
+
     // The media's entire airing schedule
     // @SerialName("airingSchedule") var airingSchedule: AiringScheduleConnection?,
 

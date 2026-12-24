@@ -906,6 +906,8 @@
     <string name="unfollow">Unfollow</string>
     <string name="follows_you">Follows you</string>
     <string name="request_to_follow">Request to Follow</string>
+    <string name="follow_request_note_hint">Optional note (why they should accept)</string>
+    <string name="send_request">Send Request</string>
     <string name="requested_follow">Requested</string>
     <string name="accept">Accept</string>
     <string name="decline">Decline</string>

@@ -442,7 +442,7 @@ class Stories @JvmOverloads constructor(
         pause()
         CoroutineScope(Dispatchers.IO + SupervisorJob()).launch {
             val feed = Anilist.query.getFeed(userId = null, page = 1, activityId = story.id)
-            val fetchedLikes = feed?.data?.page?.activities?.firstOrNull()?.likes
+            val fetchedLikes = (feed?.data?.activity ?: feed?.data?.page?.activities?.firstOrNull())?.likes
             withContext(Dispatchers.Main) {
                 if (host.isFinishing || host.isDestroyed) return@withContext
                 val fetched = arrayListOf<User>()
