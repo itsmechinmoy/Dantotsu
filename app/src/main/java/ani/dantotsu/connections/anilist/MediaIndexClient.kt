@@ -34,8 +34,20 @@ object MediaIndexClient {
     private const val BASE_URL =
         "https://raw.githubusercontent.com/itsmechinmoy/dartotsu-media-index/main"
     private const val SHARD_SIZE = 5000
+    private const val MAX_SEARCH_CANDIDATES = 300
     private const val MAX_CACHE_AGE_MS = 7 * 24 * 60 * 60 * 1000L // 7 days
     private const val CACHE_TIME_MINUTES = (MAX_CACHE_AGE_MS / 60000L).toInt()
+
+    data class IndexSearchFilter(
+        val isAdult: Boolean = false,
+        val adultOnly: Boolean = false,
+        val genres: List<String>? = null,
+        val excludedGenres: List<String>? = null,
+        val format: String? = null,
+        val status: String? = null,
+        val countryOfOrigin: String? = null,
+        val startYear: Int? = null,
+    )
 
     private val lenientJson = Json {
         ignoreUnknownKeys = true
@@ -59,7 +71,7 @@ object MediaIndexClient {
 
     fun hasCachedData(context: Context): Boolean {
         val dir = File(context.cacheDir, "media_index")
-        return dir.isDirectory && (dir.listFiles()?.isNotEmpty() == true)
+        return dir.isDirectory && dir.listFiles()?.isNotEmpty() == true
     }
 
     /**
@@ -136,22 +148,23 @@ object MediaIndexClient {
     }
 
     /**
-     * Offline title search against the flat search index.
+     * Offline title search against the flat search index, filtered by adult flag and supported metadata fields.
      */
     suspend fun searchByTitle(
         query: String,
         isAnime: Boolean,
         limit: Int = 30,
+        filter: IndexSearchFilter = IndexSearchFilter(),
         context: Context? = currContext()
     ): List<Media> = withContext(Dispatchers.IO) {
-        if (query.isBlank()) return@withContext emptyList()
+        if (query.isBlank() || limit <= 0) return@withContext emptyList()
         val ctx = context ?: return@withContext emptyList()
         val sub = if (isAnime) "anime" else "manga"
 
         val titles = loadTitles(ctx, sub)
         val lower = query.trim().lowercase()
 
-        val matchingIds = titles.asSequence()
+        val candidateIds = titles.asSequence()
             .mapNotNull { entry ->
                 val rank = matchRank(entry, lower)
                 if (rank != Int.MAX_VALUE && entry.id > 0) rank to entry.id else null
@@ -159,23 +172,87 @@ object MediaIndexClient {
             .sortedWith(compareBy({ it.first }, { it.second }))
             .map { it.second }
             .distinct()
-            .take(limit)
+            .take(MAX_SEARCH_CANDIDATES)
             .toList()
 
-        if (matchingIds.isEmpty()) return@withContext emptyList()
+        if (candidateIds.isEmpty()) return@withContext emptyList()
+        collectFilteredMatches(ctx, sub, isAnime, candidateIds, limit, filter)
+    }
 
-        val byShard = matchingIds.groupBy { it / SHARD_SIZE }
-        val byId = HashMap<Int, Media>(matchingIds.size)
-
-        for ((shardIdx, shardIds) in byShard) {
-            val shardStr = String.format("%04d", shardIdx)
-            val records = loadShard(ctx, sub, shardStr)
-            for (media in extractMatchingRecords(records, shardIds.toSet(), isAnime = isAnime)) {
-                byId[media.id] = media
+    private suspend fun collectFilteredMatches(
+        ctx: Context,
+        sub: String,
+        isAnime: Boolean,
+        candidateIds: List<Int>,
+        limit: Int,
+        filter: IndexSearchFilter,
+    ): List<Media> {
+        val results = ArrayList<Media>(limit)
+        val batchSize = (limit * 2).coerceAtLeast(40)
+        for (batch in candidateIds.chunked(batchSize)) {
+            val byShard = loadShardsForIds(ctx, sub, batch)
+            for (id in batch) {
+                val json = byShard[id] ?: continue
+                if (matchesFilter(json, filter)) {
+                    results.add(parseMedia(json, isAnime = isAnime))
+                    if (results.size >= limit) return results
+                }
             }
         }
-        matchingIds.mapNotNull { byId[it] }
+        return results
     }
+
+    private suspend fun loadShardsForIds(
+        ctx: Context,
+        sub: String,
+        ids: List<Int>,
+    ): Map<Int, JsonObject> {
+        val byShard = ids.groupBy { it / SHARD_SIZE }
+        val result = HashMap<Int, JsonObject>(ids.size)
+        for ((shardIdx, shardIds) in byShard) {
+            val shardStr = String.format("%04d", shardIdx)
+            val targetIds = shardIds.toSet()
+            for (rec in loadShard(ctx, sub, shardStr)) {
+                val rId = rec.int("id") ?: continue
+                if (rId in targetIds) result[rId] = rec
+            }
+        }
+        return result
+    }
+
+    private fun matchesAdult(json: JsonObject, filter: IndexSearchFilter): Boolean {
+        val targetAdult = filter.adultOnly || filter.isAdult
+        val recordAdult = json.bool("isAdult") ?: false
+        return recordAdult == targetAdult
+    }
+
+    private fun matchesScalarFilters(json: JsonObject, filter: IndexSearchFilter): Boolean {
+        val formatMatch = filter.format == null ||
+            json.str("format")?.equals(filter.format.replace(" ", "_"), ignoreCase = true) == true
+        val statusMatch = filter.status == null ||
+            json.str("status")?.equals(filter.status, ignoreCase = true) == true
+        val countryMatch = filter.countryOfOrigin == null ||
+            json.str("countryOfOrigin")?.equals(filter.countryOfOrigin, ignoreCase = true) == true
+        val yearMatch = filter.startYear == null ||
+            json.obj("startDate")?.int("year") == filter.startYear
+        return formatMatch && statusMatch && countryMatch && yearMatch
+    }
+
+    private fun matchesGenreFilters(json: JsonObject, filter: IndexSearchFilter): Boolean {
+        if (filter.genres.isNullOrEmpty() && filter.excludedGenres.isNullOrEmpty()) return true
+        val recordGenres = json.arr("genres")
+            ?.mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p !is JsonNull }?.contentOrNull?.lowercase() }
+            ?.toSet()
+            ?: emptySet()
+        val requiredOk = filter.genres.isNullOrEmpty() ||
+            filter.genres.all { it.lowercase() in recordGenres }
+        val excludedOk = filter.excludedGenres.isNullOrEmpty() ||
+            filter.excludedGenres.none { it.replace("Not ", "").lowercase() in recordGenres }
+        return requiredOk && excludedOk
+    }
+
+    private fun matchesFilter(json: JsonObject, filter: IndexSearchFilter): Boolean =
+        matchesAdult(json, filter) && matchesScalarFilters(json, filter) && matchesGenreFilters(json, filter)
 
     private suspend fun findInShard(context: Context, id: Int, sub: String): Media? {
         val shardIndex = String.format("%04d", id / SHARD_SIZE)
@@ -348,7 +425,6 @@ object MediaIndexClient {
             banner = json.str("bannerImage"),
             status = json.str("status"),
             format = json.str("format"),
-            description = json.str("description"),
             isAdult = json.bool("isAdult") ?: false,
             meanScore = json.int("meanScore"),
             popularity = json.int("popularity"),

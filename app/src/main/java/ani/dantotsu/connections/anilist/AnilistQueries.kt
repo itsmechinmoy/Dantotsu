@@ -89,6 +89,8 @@ class AnilistQueries {
     fun loadHomePageCacheStale(): Map<String, ArrayList<Media>>? =
         PrefManager.getNullableCustomVal("home_page_cache", null, HomePageCache::class.java)?.data
 
+    fun hasHomePageCache(): Boolean = PrefManager.hasCustomVal("home_page_cache")
+
     fun saveHomePageCache(data: Map<String, ArrayList<Media>>) {
         PrefManager.setCustomVal(
             "home_page_cache",
@@ -156,7 +158,7 @@ class AnilistQueries {
     }
 
     suspend fun getMedia(id: Int, mal: Boolean = false, type: String? = null): Media? {
-        if (!Anilist.anilistDisabledSignal) {
+        if (!Anilist.shouldBypassAnilistForFallback()) {
             try {
                 val typeArg = if (type != null) "type: $type," else ""
                 val response = executeQuery<Query.Media>(
@@ -184,7 +186,7 @@ class AnilistQueries {
     suspend fun getMediaList(ids: List<Int>): List<Media>? {
         if (ids.isEmpty()) return null
 
-        if (!Anilist.anilistDisabledSignal) {
+        if (!Anilist.shouldBypassAnilistForFallback()) {
             try {
                 val idsString = ids.joinToString(",")
                 val response = executeQuery<Query.MediaList>(
@@ -231,7 +233,7 @@ class AnilistQueries {
             freshTtlMs = 3 * 60_000L,
             mediaId = media.id,
         )
-        var response = if (!Anilist.anilistDisabledSignal) {
+        var response = if (!Anilist.shouldBypassAnilistForFallback()) {
             executeQuery<Query.Media>(fullMediaInformation(media.id), force = true, cacheSpec = mediaCacheSpec)
         } else null
         if (response != null) {
@@ -607,7 +609,6 @@ class AnilistQueries {
         media.meanScore = media.meanScore ?: fallback.meanScore
         media.startDate = media.startDate ?: fallback.startDate
         media.endDate = media.endDate ?: fallback.endDate
-        if (media.description.isNullOrBlank()) media.description = fallback.description
         if (media.genres.isEmpty()) media.genres = fallback.genres
         media.anime?.apply {
             totalEpisodes = totalEpisodes ?: fallback.anime?.totalEpisodes
@@ -624,7 +625,7 @@ fun userMediaDetails(media: Media): Media {
             """{Media(id:${media.id}){id mediaListEntry{id status progress progressVolumes private repeat customLists updatedAt startedAt{year month day}completedAt{year month day}}isFavourite idMal}}"""
         runBlocking {
             val anilist = async {
-                var response = if (!Anilist.anilistDisabledSignal) {
+                var response = if (!Anilist.shouldBypassAnilistForFallback()) {
                     executeQuery<Query.Media>(query, force = true, show = true)
                 } else null
                 if (response != null) {
@@ -1145,16 +1146,11 @@ fun userMediaDetails(media: Media): Media {
         val sortedHidden = arrayListOf<Media>()
 
         if (allOrders.isNotEmpty()) {
-            val hiddenById = hiddenList.associateBy { it.id }
-            val addedIds = HashSet<Int>()
             allOrders.reversed().forEach { id ->
-                val intId = id as? Int ?: return@forEach
-                hiddenById[intId]?.let { media ->
-                    if (addedIds.add(media.id)) sortedHidden.add(media)
-                }
+                hiddenList.find { it.id == id }?.let { sortedHidden.add(it) }
             }
             hiddenList
-                .filter { it.id !in addedIds }
+                .filter { it !in sortedHidden }
                 .sortedByDescending { it.userUpdatedAt ?: 0L }
                 .forEach { sortedHidden.add(it) }
         } else {
@@ -1304,9 +1300,8 @@ fun userMediaDetails(media: Media): Media {
         sorted["Favourites"] = favMedia(anime, userId)
         sorted["Favourites"]?.sortWith(compareBy { it.userFavOrder })
         //favMedia doesn't fill userProgress, so we need to fill it manually by searching :(
-        val allById = all.associateBy { it.id }
         sorted["Favourites"]?.forEach { fav ->
-            allById[fav.id]?.let {
+            all.find { it.id == fav.id }?.let {
                 fav.userProgress = it.userProgress
                 fav.userProgressVolumes = it.userProgressVolumes
             }
@@ -1550,7 +1545,16 @@ fun userMediaDetails(media: Media): Media {
             id = id,
             adultOnly = adultOnly
         )
-        val response = if (Anilist.anilistDisabledSignal && !search.isNullOrBlank()) {
+        val canUseIndexFallback = !search.isNullOrBlank() &&
+            (page == null || page <= 1) &&
+            tags.isNullOrEmpty() &&
+            excludedTags.isNullOrEmpty() &&
+            source.isNullOrBlank() &&
+            season.isNullOrBlank() &&
+            seasonYear == null &&
+            onList == null &&
+            id == null
+        val response = if (Anilist.shouldBypassAnilistForFallback() && canUseIndexFallback) {
             null
         } else {
             executeQuery<Query.Page>(
@@ -1588,9 +1592,23 @@ fun userMediaDetails(media: Media): Media {
                 hasNextPage = pageInfo.hasNextPage == true,
             )
         }
-        if (!search.isNullOrBlank()) {
-            val fallbackResults =
-                MediaIndexClient.searchByTitle(search, isAnime = type == "ANIME", limit = perPage ?: 20)
+        if (canUseIndexFallback) {
+            val indexFilter = MediaIndexClient.IndexSearchFilter(
+                isAdult = isAdult,
+                adultOnly = adultOnly,
+                genres = genres,
+                excludedGenres = excludedGenres,
+                format = format,
+                status = status,
+                countryOfOrigin = countryOfOrigin,
+                startYear = if (type == "MANGA") startYear else null,
+            )
+            val fallbackResults = MediaIndexClient.searchByTitle(
+                query = search!!,
+                isAnime = type == "ANIME",
+                limit = perPage ?: 20,
+                filter = indexFilter,
+            )
             if (fallbackResults.isNotEmpty()) {
                 return AniMangaSearchResults(
                     type = type,

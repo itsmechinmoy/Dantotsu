@@ -422,7 +422,7 @@ class HomeFragment : Fragment() {
             }
             setNeutralButton(R.string.rescue_mode_enable) {
                 PrefManager.setVal(PrefName.RescueMode, true)
-                Anilist.anilistDisabledSignal = false
+                Anilist.setAnilistDisabled(false)
                 Anilist.offlinePromptShownThisSession = false
                 (activity as? MainActivity)?.serviceChanged()
                     ?: activity?.let { startMainActivity(it) }
@@ -550,13 +550,12 @@ class HomeFragment : Fragment() {
             val rescueMode: Boolean = PrefManager.getVal(PrefName.RescueMode)
             val isAnilist = MediaServiceType.current() == MediaServiceType.ANILIST
             val isPullToRefresh = ui.refreshing
-            if (isPullToRefresh) {
-                Anilist.offlinePromptShownThisSession = false
-            }
             ensureUserDataLoaded(rescueMode)
 
-            withContext(Dispatchers.Main) {
-                maybeShowOfflineDialog()
+            if (!isPullToRefresh) {
+                withContext(Dispatchers.Main) {
+                    maybeShowOfflineDialog()
+                }
             }
 
             val empty = withContext(Dispatchers.Main) {

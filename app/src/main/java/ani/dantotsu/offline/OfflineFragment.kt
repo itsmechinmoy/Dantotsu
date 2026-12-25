@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.Fragment
 import ani.dantotsu.R
+import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.anilist.Anilist
 import ani.dantotsu.connections.anilist.MediaIndexClient
 import ani.dantotsu.isOnline
@@ -50,6 +51,9 @@ import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.startMainActivity
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class OfflineFragment : Fragment() {
     private var offline = false
@@ -64,9 +68,16 @@ class OfflineFragment : Fragment() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 DantotsuTheme {
-                    val hasCachedOfflineIndex = remember {
-                        MediaIndexClient.hasCachedData(requireContext()) ||
-                            Anilist.query.loadHomePageCacheStale() != null
+                    val ctx = requireContext()
+                    val isAnilist = MediaServiceType.current() == MediaServiceType.ANILIST
+                    val hasCachedOfflineIndex by produceState(initialValue = false, key1 = isAnilist) {
+                        value = if (isAnilist) {
+                            withContext(Dispatchers.IO) {
+                                MediaIndexClient.hasCachedData(ctx) || Anilist.query.hasHomePageCache()
+                            }
+                        } else {
+                            false
+                        }
                     }
                     Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
                         QueueTabs()
@@ -105,11 +116,11 @@ class OfflineFragment : Fragment() {
                                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
                                 )
                             }
-                            if (!offline && hasCachedOfflineIndex) {
+                            if (!offline && isAnilist && hasCachedOfflineIndex) {
                                 OutlinedButton(
                                     onClick = {
                                         Anilist.allowOfflineCacheInMain = true
-                                        Anilist.anilistDisabledSignal = true
+                                        Anilist.setAnilistDisabled(true)
                                         Anilist.offlinePromptShownThisSession = true
                                         startMainActivity(requireActivity())
                                     },

@@ -345,6 +345,8 @@ object PrefManager {
         edit.putBoolean(flag, true).apply()
     }
 
+    fun hasCustomVal(key: String): Boolean = irrelevantPreferences?.contains(key) == true
+
     fun removeCustomVal(key: String) {
         //for custom force irrelevant
         with(irrelevantPreferences!!.edit()) {
