@@ -9,6 +9,7 @@ import ani.dantotsu.connections.anilist.api.MediaEdge
 import ani.dantotsu.connections.anilist.api.MediaExternalLink
 import ani.dantotsu.connections.anilist.api.ExternalLinkType
 import ani.dantotsu.connections.anilist.api.MediaList
+import ani.dantotsu.connections.anilist.api.MediaStatus
 import ani.dantotsu.connections.anilist.api.MediaStreamingEpisode
 import ani.dantotsu.connections.anilist.api.MediaType
 import ani.dantotsu.connections.anilist.api.Query
@@ -157,8 +158,7 @@ data class Media(
         timeUntilAiring = apiMedia.nextAiringEpisode?.timeUntilAiring?.let { it.toLong() * 1000 },
         anime = if (apiMedia.type == MediaType.ANIME) Anime(
             totalEpisodes = apiMedia.episodes,
-            nextAiringEpisode = apiMedia.nextAiringEpisode?.episode?.minus(1)
-                ?: apiMedia.previousAiringEpisode?.episode
+            nextAiringEpisode = resolveNextAiringEpisode(apiMedia),
         ) else null,
         manga = if (apiMedia.type == MediaType.MANGA) Manga(
             totalChapters = apiMedia.chapters,
@@ -887,6 +887,19 @@ fun Media?.deleteFromList(
             }
         }
     }
+}
+
+/**
+ * Uses `previousAiringEpisode` only while the anime is still releasing (and below any known total)
+ * so finished shows don't display `progress | total | total`.
+ */
+private fun resolveNextAiringEpisode(apiMedia: ApiMedia): Int? {
+    val nextEp = apiMedia.nextAiringEpisode?.episode
+    if (nextEp != null) return nextEp - 1
+    val prevEp = apiMedia.previousAiringEpisode?.episode ?: return null
+    if (apiMedia.status != MediaStatus.RELEASING) return null
+    val total = apiMedia.episodes
+    return prevEp.takeIf { total == null || it < total }
 }
 
 fun emptyMedia() = Media(
