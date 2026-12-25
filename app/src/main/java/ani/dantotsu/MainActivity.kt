@@ -516,7 +516,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun initializeAppData(launched: Boolean) {
         val offlineMode: Boolean = PrefManager.getVal(PrefName.OfflineMode)
-        if (!isOnline(this) || offlineMode) {
+        val stayOffline = !isOnline(this) && !Anilist.allowOfflineCacheInMain
+        if (offlineMode || stayOffline) {
             snackString(getString(R.string.no_internet_connection))
             startActivity(Intent(this, NoInternet::class.java))
             return

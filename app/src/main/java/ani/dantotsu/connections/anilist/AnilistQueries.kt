@@ -89,6 +89,8 @@ class AnilistQueries {
     fun loadHomePageCacheStale(): Map<String, ArrayList<Media>>? =
         PrefManager.getNullableCustomVal("home_page_cache", null, HomePageCache::class.java)?.data
 
+    fun hasHomePageCache(): Boolean = PrefManager.hasCustomVal("home_page_cache")
+
     fun saveHomePageCache(data: Map<String, ArrayList<Media>>) {
         PrefManager.setCustomVal(
             "home_page_cache",
@@ -156,7 +158,7 @@ class AnilistQueries {
     }
 
     suspend fun getMedia(id: Int, mal: Boolean = false, type: String? = null): Media? {
-        if (!Anilist.anilistDisabledSignal) {
+        if (!Anilist.shouldBypassAnilistForFallback()) {
             try {
                 val typeArg = if (type != null) "type: $type," else ""
                 val response = executeQuery<Query.Media>(
@@ -184,7 +186,7 @@ class AnilistQueries {
     suspend fun getMediaList(ids: List<Int>): List<Media>? {
         if (ids.isEmpty()) return null
 
-        if (!Anilist.anilistDisabledSignal) {
+        if (!Anilist.shouldBypassAnilistForFallback()) {
             try {
                 val idsString = ids.joinToString(",")
                 val response = executeQuery<Query.MediaList>(
@@ -231,8 +233,9 @@ class AnilistQueries {
             freshTtlMs = 3 * 60_000L,
             mediaId = media.id,
         )
-        var response =
+        var response = if (!Anilist.shouldBypassAnilistForFallback()) {
             executeQuery<Query.Media>(fullMediaInformation(media.id), force = true, cacheSpec = mediaCacheSpec)
+        } else null
         if (response != null) {
             val fetchedMedia = response.data?.media
             if (fetchedMedia != null) {
@@ -253,7 +256,8 @@ class AnilistQueries {
                 }
             }
         } else {
-            if (currContext()?.let { isOnline(it) } == true && !Anilist.isRateLimited()) {
+            val enriched = enrichMediaFromIndex(media)
+            if (!enriched && currContext()?.let { isOnline(it) } == true && !Anilist.isRateLimited()) {
                 snackString(currContext()?.getString(R.string.error_getting_data))
             }
         }
@@ -594,8 +598,8 @@ class AnilistQueries {
         }
     }
 
-        private suspend fun enrichMediaFromIndex(media: Media) {
-        val fallback = MediaIndexClient.getMedia(media.id, isAnime = media.anime != null) ?: return
+    private suspend fun enrichMediaFromIndex(media: Media): Boolean {
+        val fallback = MediaIndexClient.getMedia(media.id, isAnime = media.anime != null) ?: return false
         media.idMAL = media.idMAL ?: fallback.idMAL
         media.cover = media.cover ?: fallback.cover
         media.banner = media.banner ?: fallback.banner
@@ -613,6 +617,7 @@ class AnilistQueries {
         media.manga?.apply {
             totalChapters = totalChapters ?: fallback.manga?.totalChapters ?: IdMapper.getCachedChapters(media.id)
         }
+        return true
     }
 
 fun userMediaDetails(media: Media): Media {
@@ -620,7 +625,9 @@ fun userMediaDetails(media: Media): Media {
             """{Media(id:${media.id}){id mediaListEntry{id status progress progressVolumes private repeat customLists updatedAt startedAt{year month day}completedAt{year month day}}isFavourite idMal}}"""
         runBlocking {
             val anilist = async {
-                var response = executeQuery<Query.Media>(query, force = true, show = true)
+                var response = if (!Anilist.shouldBypassAnilistForFallback()) {
+                    executeQuery<Query.Media>(query, force = true, show = true)
+                } else null
                 if (response != null) {
                     fun parse() {
                         val fetchedMedia = response?.data?.media ?: return
@@ -658,6 +665,8 @@ fun userMediaDetails(media: Media): Media {
                         if (response?.data?.media != null) parse()
                         else enrichMediaFromIndex(media)
                     }
+                } else {
+                    enrichMediaFromIndex(media)
                 }
             }
             awaitAll(anilist)
@@ -1537,15 +1546,28 @@ fun userMediaDetails(media: Media): Media {
             id = id,
             adultOnly = adultOnly
         )
-        val response = executeQuery<Query.Page>(
-            aniMangaSearch(perPage),
-            variables,
-            force = true,
-            cacheSpec = AnilistCacheSpec(
-                category = AnilistCacheCategory.SEARCH,
-                freshTtlMs = 2 * 60_000L,
-            )
-        )?.data?.page
+        val canUseIndexFallback = !search.isNullOrBlank() &&
+            (page == null || page <= 1) &&
+            tags.isNullOrEmpty() &&
+            excludedTags.isNullOrEmpty() &&
+            source.isNullOrBlank() &&
+            season.isNullOrBlank() &&
+            seasonYear == null &&
+            onList == null &&
+            id == null
+        val response = if (Anilist.shouldBypassAnilistForFallback() && canUseIndexFallback) {
+            null
+        } else {
+            executeQuery<Query.Page>(
+                aniMangaSearch(perPage),
+                variables,
+                force = true,
+                cacheSpec = AnilistCacheSpec(
+                    category = AnilistCacheCategory.SEARCH,
+                    freshTtlMs = 2 * 60_000L,
+                )
+            )?.data?.page
+        }
         if (response?.media != null) {
             val pageInfo = response.pageInfo ?: return null
             return AniMangaSearchResults(
@@ -1571,9 +1593,23 @@ fun userMediaDetails(media: Media): Media {
                 hasNextPage = pageInfo.hasNextPage == true,
             )
         }
-        if (!search.isNullOrBlank()) {
-            val fallbackResults =
-                MediaIndexClient.searchByTitle(search, isAnime = type == "ANIME", limit = perPage ?: 20)
+        if (canUseIndexFallback) {
+            val indexFilter = MediaIndexClient.IndexSearchFilter(
+                isAdult = isAdult,
+                adultOnly = adultOnly,
+                genres = genres,
+                excludedGenres = excludedGenres,
+                format = format,
+                status = status,
+                countryOfOrigin = countryOfOrigin,
+                startYear = if (type == "MANGA") startYear else null,
+            )
+            val fallbackResults = MediaIndexClient.searchByTitle(
+                query = search!!,
+                isAnime = type == "ANIME",
+                limit = perPage ?: 20,
+                filter = indexFilter,
+            )
             if (fallbackResults.isNotEmpty()) {
                 return AniMangaSearchResults(
                     type = type,
