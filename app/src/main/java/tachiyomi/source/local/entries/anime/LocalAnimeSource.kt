@@ -157,6 +157,10 @@ class LocalAnimeSource(
             null
         }
 
+        val episodesDataByBucket = episodesData?.withIndex()?.groupBy {
+            kotlin.math.floor(it.value.episode_number * 10000.0).toLong()
+        }
+
         val episodes = animeDir.listFiles()
             .filter { !it.name.orEmpty().startsWith('.') && isSupportedVideo(it) }
             .map { episodeFile ->
@@ -171,10 +175,19 @@ class LocalAnimeSource(
                         ?: Regex("""(\d+(?:\.\d+)?)""").find(this.name)?.value?.toFloatOrNull()
                     episode_number = parsedNumber ?: -1f
 
-                    episodesData?.let { dataList ->
-                        dataList.firstOrNull {
-                            it.episode_number.equalsTo(episode_number)
-                        }?.also { data ->
+                    episodesDataByBucket?.let { buckets ->
+                        val bucket = kotlin.math.floor(episode_number * 10000.0).toLong()
+                        var best: IndexedValue<EpisodeDetails>? = null
+                        for (b in bucket - 1..bucket + 1) {
+                            buckets[b]?.forEach { entry ->
+                                if (entry.value.episode_number.equalsTo(episode_number) &&
+                                    (best == null || entry.index < best!!.index)
+                                ) {
+                                    best = entry
+                                }
+                            }
+                        }
+                        best?.value?.also { data ->
                             data.name?.also { name = it }
                             data.date_upload?.also { date_upload = parseDate(it) }
                             scanlator = data.scanlator

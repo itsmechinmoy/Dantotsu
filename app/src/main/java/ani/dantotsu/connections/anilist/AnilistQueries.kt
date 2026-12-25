@@ -1291,8 +1291,9 @@ fun userMediaDetails(media: Media): Media {
         sorted["Favourites"] = favMedia(anime, userId)
         sorted["Favourites"]?.sortWith(compareBy { it.userFavOrder })
         //favMedia doesn't fill userProgress, so we need to fill it manually by searching :(
+        val allById = all.associateBy { it.id }
         sorted["Favourites"]?.forEach { fav ->
-            all.find { it.id == fav.id }?.let {
+            allById[fav.id]?.let {
                 fav.userProgress = it.userProgress
                 fav.userProgressVolumes = it.userProgressVolumes
             }

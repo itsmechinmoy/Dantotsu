@@ -116,9 +116,9 @@ class LnReaderExtensionManager(private val context: Context) {
         }
 
         _availablePluginsFlow.value = withUpdate
+        val updateIds = withUpdate.filter { it.hasUpdate }.mapTo(HashSet()) { it.id }
         _installedPluginsFlow.value = _installedPluginsFlow.value.map { inst ->
-            val avail = withUpdate.find { it.id == inst.id }
-            if (avail?.hasUpdate == true) inst.copy(hasUpdate = true) else inst
+            if (inst.id in updateIds) inst.copy(hasUpdate = true) else inst
         }
         withUpdate
     }
