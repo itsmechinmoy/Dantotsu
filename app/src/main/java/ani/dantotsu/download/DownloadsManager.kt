@@ -183,39 +183,30 @@ class DownloadsManager(private val context: Context) {
             MediaType.ANIME -> animeDownloadedTypes
             else -> novelDownloadedTypes
         }
-        val dirExists = directory?.exists() == true && directory.isDirectory
-        val existingFolderNames = HashSet<String>()
-        if (dirExists) {
-            val files = directory!!.listFiles()
-            // An empty index with folders still on disk means the index was lost, not
-            // that every folder is orphaned - deleting here would wipe the library.
-            if (downloadsSubLists.isEmpty() && files.isNotEmpty()) {
-                Logger.log(
-                    "cleanDownload($type): index empty but ${files.size} folder(s) on disk " +
-                        "-- skipping delete, run rebuildIndexFromDisk()"
-                )
-                for (file in files) {
-                    if (file.isDirectory) file.name?.let(existingFolderNames::add)
-                }
-            } else {
-                val indexedTitles = downloadsSubLists.mapTo(HashSet()) { it.titleName }
-                for (file in files) {
-                    val name = file.name
-                    if (name !in indexedTitles) {
-                        file.delete()
-                    } else if (file.isDirectory && name != null) {
-                        existingFolderNames.add(name)
-                    }
-                }
-            }
+        deleteOrphanedFolders(type, directory, downloadsSubLists)
+        downloadsList.removeAll { it.titleName.isBlank() }
+    }
+
+    private fun deleteOrphanedFolders(
+        type: MediaType,
+        directory: DocumentFile?,
+        downloadsSubLists: List<DownloadedType>
+    ) {
+        if (directory?.exists() != true || !directory.isDirectory) return
+        val files = directory.listFiles()
+        // An empty index with folders still on disk means the index was lost, not
+        // that every folder is orphaned - deleting here would wipe the library.
+        if (downloadsSubLists.isEmpty() && files.isNotEmpty()) {
+            Logger.log(
+                "cleanDownload($type): index empty but ${files.size} folder(s) on disk " +
+                    "-- skipping delete, run rebuildIndexFromDisk()"
+            )
+            return
         }
-        //now remove all downloads that do not have a folder
-        val iterator = downloadsList.iterator()
-        while (iterator.hasNext()) {
-            val download = iterator.next()
-            val missingFolder = dirExists && download.type == type && download.titleName !in existingFolderNames
-            if (missingFolder || download.titleName.isBlank()) {
-                iterator.remove()
+        val indexedTitles = downloadsSubLists.mapTo(HashSet()) { it.titleName }
+        for (file in files) {
+            if (file.name !in indexedTitles) {
+                file.delete()
             }
         }
     }
