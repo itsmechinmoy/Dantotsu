@@ -1879,5 +1879,15 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
         <item quantity="one">%d update in the last 6 months</item>
         <item quantity="other">%d updates in the last 6 months</item>
     </plurals>
+    <string name="webview_proxy">WebView Proxy</string>
+    <string name="webview_proxy_desc">Routes challenge WebViews through an in-app proxy using the same IP family as OkHttp to prevent 403 loops on dual-stack networks</string>
+    <string name="webview_cloudflare_info_title">Cloudflare &amp; 403 loop help</string>
+    <string name="webview_cloudflare_info_body">Complete any verification here so Dantotsu can save the site cookies. If it keeps looping on 403 errors after solving, your WebView and the app may be using different IPv4/IPv6 addresses — turn on WebView Proxy below and reload.</string>
+    <string name="webview_proxy_toggle_desc">Match OkHttp IP family and disable QUIC for this WebView</string>
+    <string name="webview_clear_cookies">Clear cookies</string>
+    <string name="webview_cookies_cleared">Cleared site cookies</string>
+    <string name="webview_reload">Reload</string>
+    <string name="webview_info">Cloudflare &amp; proxy info</string>
+    <string name="webview_dismiss">Dismiss</string>
     <string name="less">Less</string>
 </resources>

@@ -109,6 +109,7 @@ private fun setupSocks5Proxy() {
             .addInterceptor(UncaughtExceptionInterceptor())
             .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
             .addInterceptor(AnilistInterceptor())
+            .addNetworkInterceptor(WebViewProxy.okHttpAddressRecorder)
 
         class ConsoleLogger : HttpLoggingInterceptor.Logger {
             override fun log(message: String) {

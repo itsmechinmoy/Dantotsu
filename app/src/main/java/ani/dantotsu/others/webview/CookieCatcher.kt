@@ -5,27 +5,73 @@ import android.app.Application
 import android.os.Build
 import android.os.Bundle
 import android.webkit.CookieManager
-import android.webkit.WebResourceRequest
+import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.R
+import ani.dantotsu.initActivity
+import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.snackString
 import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.util.system.getSerializableExtraCompat
 import eu.kanade.tachiyomi.util.system.setDefaultSettings
 import eu.kanade.tachiyomi.util.system.setUserAgent
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 class CookieCatcher : AppCompatActivity() {
+
+    private var webViewRef: WebView? = null
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(this).applyTheme()
+        initActivity(this)
 
-        //get url from intent
-        val url = intent.getStringExtra("url") ?: getString(R.string.cursed_yt)
+        val initialUrl = intent.getStringExtra("url") ?: getString(R.string.cursed_yt)
         val headers = intent
             .getSerializableExtraCompat<HashMap<String, String>>("headers")
             ?: hashMapOf()
@@ -33,25 +79,217 @@ class CookieCatcher : AppCompatActivity() {
             val process = Application.getProcessName()
             if (packageName != process) WebView.setDataDirectorySuffix(process)
         }
-        val webView = WebView(this)
-        setContentView(webView)
 
-        val cookies: CookieManager? = Injekt.get<NetworkHelper>().cookieJar.manager
-        cookies?.setAcceptThirdPartyCookies(webView, true)
-
-        webView.setDefaultSettings()
+        val networkHelper = Injekt.get<NetworkHelper>()
+        val cookies: CookieManager? = networkHelper.cookieJar.manager
         val ua = headers["User-Agent"] ?: NetworkHelper.defaultUserAgentProvider()
-        webView.setUserAgent(ua)
-
         WebView.setWebContentsDebuggingEnabled(true)
-        webView.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(view: WebView?, finishedUrl: String?) {
-                super.onPageFinished(view, finishedUrl)
-                cookies?.flush()
+
+        setContent {
+            DantotsuTheme {
+                CookieCatcherContent(
+                    initialUrl = initialUrl,
+                    headers = headers,
+                    userAgent = ua,
+                    networkHelper = networkHelper,
+                    cookies = cookies,
+                )
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Composable
+    private fun CookieCatcherContent(
+        initialUrl: String,
+        headers: Map<String, String>,
+        userAgent: String,
+        networkHelper: NetworkHelper,
+        cookies: CookieManager?,
+    ) {
+        val scope = rememberCoroutineScope()
+        var currentUrl by remember { mutableStateOf(initialUrl) }
+        var pageTitle by remember { mutableStateOf<String?>(null) }
+        var progress by remember { mutableIntStateOf(0) }
+        var canGoBack by remember { mutableStateOf(false) }
+        var showInfoBanner by remember { mutableStateOf(false) }
+        var infoDismissed by remember { mutableStateOf(false) }
+        var proxyEnabled by remember { mutableStateOf(PrefManager.getVal<Boolean>(PrefName.WebViewProxyEnabled)) }
+        var webViewInitialized by remember { mutableStateOf(false) }
+
+        val isProxyReady = rememberWebViewProxyReady(proxyEnabled) {
+            webViewRef?.reload()
+        }
+        if (isProxyReady) webViewInitialized = true
+
+        fun clearSiteCookiesAndReload() {
+            val targetUrl = currentUrl
+            scope.launch(Dispatchers.IO) {
+                networkHelper.cookieJar.clearForUrl(targetUrl)
+                withContext(Dispatchers.Main) {
+                    snackString(getString(R.string.webview_cookies_cleared))
+                    webViewRef?.reload()
+                }
             }
         }
 
-        webView.loadUrl(url, headers)
+        BackHandler(canGoBack) {
+            webViewRef?.goBack()
+        }
+
+        Column(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .navigationBarsPadding()
+                .imePadding(),
+        ) {
+            WebViewHeaderBar(
+                title = pageTitle?.takeIf { it.isNotBlank() } ?: currentUrl,
+                subtitle = currentUrl,
+                progress = progress,
+                showInfoActive = showInfoBanner || proxyEnabled,
+                onClose = { finish() },
+                onRefresh = { webViewRef?.reload() },
+                onToggleInfo = {
+                    val next = !showInfoBanner
+                    showInfoBanner = next
+                    if (!next) infoDismissed = true
+                },
+            )
+            WebViewProxyInfoBanner(
+                visible = showInfoBanner,
+                proxyEnabled = proxyEnabled,
+                onToggleProxy = { enabled ->
+                    proxyEnabled = enabled
+                    PrefManager.setVal(PrefName.WebViewProxyEnabled, enabled)
+                },
+                onClearCookies = ::clearSiteCookiesAndReload,
+                onDismiss = {
+                    showInfoBanner = false
+                    infoDismissed = true
+                },
+            )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                if (webViewInitialized) {
+                    AndroidView(
+                        factory = { ctx ->
+                            WebView(ctx).apply {
+                                cookies?.setAcceptThirdPartyCookies(this, true)
+                                setDefaultSettings()
+                                setUserAgent(userAgent)
+                                webChromeClient = object : WebChromeClient() {
+                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                        progress = newProgress
+                                    }
+
+                                    override fun onReceivedTitle(view: WebView?, title: String?) {
+                                        pageTitle = title
+                                    }
+                                }
+                                webViewClient = object : WebViewClient() {
+                                    override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+                                        super.onPageFinished(view, finishedUrl)
+                                        finishedUrl?.let { currentUrl = it }
+                                        canGoBack = view?.canGoBack() == true
+                                        cookies?.flush()
+                                        if (!infoDismissed && !showInfoBanner && view != null) {
+                                            detectCloudflareBanner(view) { detected ->
+                                                if (detected && !infoDismissed) showInfoBanner = true
+                                            }
+                                        }
+                                    }
+                                }
+                                loadUrl(initialUrl, headers)
+                                webViewRef = this
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun WebViewHeaderBar(
+        title: String,
+        subtitle: String,
+        progress: Int,
+        showInfoActive: Boolean,
+        onClose: () -> Unit,
+        onRefresh: () -> Unit,
+        onToggleInfo: () -> Unit,
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .statusBarsPadding(),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onClose) {
+                    Icon(
+                        painterResource(R.drawable.ic_round_close_24),
+                        contentDescription = stringResource(R.string.close),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                    Text(
+                        title,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp),
+                    )
+                    if (subtitle != title) {
+                        Text(
+                            subtitle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = TextStyle(fontFamily = PoppinsFamily, fontSize = 11.sp),
+                        )
+                    }
+                }
+                IconButton(onClick = onRefresh) {
+                    Icon(
+                        painterResource(R.drawable.ic_round_refresh_24),
+                        contentDescription = stringResource(R.string.webview_reload),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                IconButton(onClick = onToggleInfo) {
+                    Icon(
+                        painterResource(R.drawable.ic_round_info_24),
+                        contentDescription = stringResource(R.string.webview_info),
+                        tint = if (showInfoActive) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                }
+            }
+            if (progress in 1..99) {
+                LinearProgressIndicator(
+                    progress = { progress / 100f },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+
+    private fun detectCloudflareBanner(view: WebView, onResult: (Boolean) -> Unit) {
+        val script = "(function(){var h=document.documentElement?document.documentElement.innerHTML:'';" +
+            "return h.indexOf('_cf_chl_opt')!==-1||h.indexOf('Ray ID')!==-1||h.indexOf('cf-turnstile')!==-1;})()"
+        view.evaluateJavascript(script) { result ->
+            onResult(result == "true")
+        }
     }
 
     override fun onPause() {
@@ -61,6 +299,14 @@ class CookieCatcher : AppCompatActivity() {
 
     override fun onDestroy() {
         Injekt.get<NetworkHelper>().cookieJar.flush()
+        webViewRef?.apply {
+            stopLoading()
+            loadUrl("about:blank")
+            clearHistory()
+            removeAllViews()
+            destroy()
+        }
+        webViewRef = null
         super.onDestroy()
     }
 }

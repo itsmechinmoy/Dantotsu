@@ -73,6 +73,7 @@ enum class PrefName(val data: Pref) {
     CommentsEnabled(Pref(Location.General, Int::class, 0)),
     EnableSocks5Proxy(Pref(Location.General, Boolean::class, false)),
     ProxyAuthEnabled(Pref(Location.General, Boolean::class, false)),
+    WebViewProxyEnabled(Pref(Location.General, Boolean::class, false)),
     AniMangaSearchDirect(Pref(Location.General, Boolean::class, true)),
     DownloadWifiOnly(Pref(Location.General, Boolean::class, false)),
     DownloadMangaAsCbz(Pref(Location.General, Boolean::class, true)),

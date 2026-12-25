@@ -372,6 +372,8 @@ object CommonScreen : SettingsScreen("common", R.string.common, R.drawable.ic_li
                 }),
             choiceRow(PrefName.DohProvider, R.string.selected_dns, R.drawable.ic_round_dns_24,
                 labels = { DNS }, onChange = { host, _ -> host.activity.restartApp() }),
+            switchRow(PrefName.WebViewProxyEnabled, R.string.webview_proxy, R.string.webview_proxy_desc,
+                R.drawable.ic_round_dns_24),
             switchRow(PrefName.ContinueMedia, R.string.always_continue_content, R.string.always_continue_content_desc,
                 R.drawable.ic_round_delete_24),
             switchRow(PrefName.SearchSources, R.string.search_source_list, R.string.search_source_list_desc,

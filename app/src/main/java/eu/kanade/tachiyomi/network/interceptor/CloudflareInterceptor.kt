@@ -4,7 +4,10 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.webkit.WebView
 import androidx.core.content.ContextCompat
+import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.settings.saving.PrefName
 import eu.kanade.tachiyomi.network.AndroidCookieJar
+import eu.kanade.tachiyomi.network.WebViewProxy
 import eu.kanade.tachiyomi.util.system.WebViewClientCompat
 import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -55,10 +58,17 @@ class CloudflareInterceptor(
     ): Response {
         try {
             response.close()
+            tryExistingClearance(chain, request, response)?.let { return it }
             cookieManager.remove(request.url, COOKIE_NAMES, 0)
             val oldCookie = cookieManager.get(request.url)
                 .firstOrNull { it.name == "cf_clearance" }
-            resolveWithWebView(request, oldCookie)
+            if (PrefManager.getVal<Boolean>(PrefName.WebViewProxyEnabled)) {
+                WebViewProxy.acquireBlocking().use {
+                    resolveWithWebView(request, oldCookie)
+                }
+            } else {
+                resolveWithWebView(request, oldCookie)
+            }
 
             return chain.proceed(request)
         }
@@ -69,6 +79,28 @@ class CloudflareInterceptor(
         } catch (e: Exception) {
             throw IOException(e)
         }
+    }
+
+    private fun tryExistingClearance(
+        chain: Interceptor.Chain,
+        request: Request,
+        response: Response,
+    ): Response? {
+        val sentRequest = response.networkResponse?.request ?: return null
+        val sentClearance = sentRequest.header("Cookie").orEmpty()
+            .split(";")
+            .map { it.trim() }
+            .firstOrNull { it.startsWith("cf_clearance=") }
+            ?.substringAfter("=")
+        val currentClearance = cookieManager.get(request.url)
+            .firstOrNull { it.name == "cf_clearance" }
+            ?.value
+            ?: return null
+        if (currentClearance == sentClearance) return null
+        val retried = chain.proceed(request)
+        if (!shouldIntercept(retried)) return retried
+        retried.close()
+        return null
     }
 
     @SuppressLint("SetJavaScriptEnabled")
