@@ -5,6 +5,7 @@ import ani.dantotsu.snackString
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 class AndroidCookieJar : CookieJar {
 
@@ -49,12 +50,38 @@ class AndroidCookieJar : CookieJar {
         }
 
         val count = cookies.split(";")
-            .map { it.substringBefore("=") }
+            .map { it.substringBefore("=").trim() }
             .filterNames()
-            .onEach { manager.setCookie(urlString, "$it=;Max-Age=$maxAge") }
+            .onEach {
+                manager.setCookie(urlString, "$it=;Max-Age=$maxAge")
+                if (maxAge <= 0) expireOnSite(manager, url, it, maxAge)
+            }
             .count()
         manager.flush()
         return count
+    }
+
+    /**
+     * Sites set cookies like `cf_clearance` on their parent domain and root path, so expiring
+     * only the request URL leaves those intact.
+     */
+    private fun expireOnSite(manager: CookieManager, url: HttpUrl, name: String, maxAge: Int) {
+        val urlString = url.toString()
+        val attributes = "Max-Age=$maxAge;Path=/" + if (url.isHttps) ";Secure" else ""
+        manager.setCookie(urlString, "$name=;$attributes")
+
+        val siteDomain = url.topPrivateDomain() ?: return
+        var domain = url.host
+        while (true) {
+            manager.setCookie(urlString, "$name=;$attributes;Domain=$domain")
+            if (domain == siteDomain || '.' !in domain) break
+            domain = domain.substringAfter('.')
+        }
+    }
+
+    fun clearForUrl(urlString: String): Int {
+        val url = urlString.toHttpUrlOrNull() ?: return 0
+        return remove(url, cookieNames = null, maxAge = 0)
     }
 
     fun removeAll() {
