@@ -164,6 +164,28 @@ class SourceCatalogActivity : AppCompatActivity() {
     }
 }
 
+private data class SourceCatalogMeta(
+    val id: Long,
+    val name: String,
+    val lang: String,
+    val supportsLatest: Boolean,
+)
+
+private fun resolveCatalogMeta(
+    mangaSource: CatalogueSource?,
+    animeSource: AnimeCatalogueSource?,
+): SourceCatalogMeta = when {
+    mangaSource != null -> SourceCatalogMeta(mangaSource.id, mangaSource.name, mangaSource.lang, mangaSource.supportsLatest)
+    animeSource != null -> SourceCatalogMeta(animeSource.id, animeSource.name, animeSource.lang, animeSource.supportsLatest)
+    else -> SourceCatalogMeta(0L, "", "", false)
+}
+
+private fun nextCatalogDisplayMode(current: LibraryDisplayMode): LibraryDisplayMode = when (current) {
+    LibraryDisplayMode.CompactGrid -> LibraryDisplayMode.ComfortableGrid
+    LibraryDisplayMode.ComfortableGrid -> LibraryDisplayMode.List
+    else -> LibraryDisplayMode.CompactGrid
+}
+
 @Composable
 private fun SourceCatalogScreen(
     mangaSource: CatalogueSource?,
@@ -175,13 +197,9 @@ private fun SourceCatalogScreen(
     val scope = rememberCoroutineScope()
     val snapshot by ExtensionLibraryStore.state.collectAsState()
     val inLibIds = remember(snapshot.entries) { snapshot.entries.mapTo(HashSet()) { it.id } }
+    val meta = remember(mangaSource, animeSource) { resolveCatalogMeta(mangaSource, animeSource) }
 
-    val sourceName = mangaSource?.name ?: animeSource?.name.orEmpty()
-    val sourceLang = mangaSource?.lang ?: animeSource?.lang.orEmpty()
-    val sourceId = mangaSource?.id ?: animeSource?.id ?: 0L
-    val supportsLatest = mangaSource?.supportsLatest ?: animeSource?.supportsLatest ?: false
-
-    var modeTab by rememberSaveable { mutableIntStateOf(if (startLatest && supportsLatest) 1 else 0) }
+    var modeTab by rememberSaveable { mutableIntStateOf(if (startLatest && meta.supportsLatest) 1 else 0) }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showFilterDialog by remember { mutableStateOf(false) }
@@ -206,9 +224,9 @@ private fun SourceCatalogScreen(
                 fetchCatalogEntries(
                     mangaSource = mangaSource,
                     animeSource = animeSource,
-                    sourceId = sourceId,
-                    sourceName = sourceName,
-                    sourceLang = sourceLang,
+                    sourceId = meta.id,
+                    sourceName = meta.name,
+                    sourceLang = meta.lang,
                     modeTab = modeTab,
                     targetPage = targetPage,
                     query = searchQuery.trim(),
@@ -228,26 +246,22 @@ private fun SourceCatalogScreen(
         filterCatalogEntries(items, inLibIds, hideInLibrary, maxRating)
     }
 
-    LaunchedEffect(modeTab) {
-        if (modeTab != 2 || searchQuery.isNotBlank() || mangaFilters.isNotEmpty() || animeFilters.isNotEmpty()) {
-            loadPage(1, reset = true)
-        }
-    }
-
     val gridState = rememberLazyGridState()
-    val shouldLoadMore by remember {
-        derivedStateOf {
-            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            hasNextPage && !loading && items.isNotEmpty() && last >= items.size - 6
-        }
-    }
-    LaunchedEffect(shouldLoadMore) {
-        if (shouldLoadMore) loadPage(page + 1, reset = false)
-    }
+    CatalogPaginationEffect(
+        modeTab = modeTab,
+        searchQuery = searchQuery,
+        hasFilters = mangaFilters.isNotEmpty() || animeFilters.isNotEmpty(),
+        hasNextPage = hasNextPage,
+        loading = loading,
+        itemCount = items.size,
+        page = page,
+        gridState = gridState,
+        onLoadPage = ::loadPage,
+    )
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         SourceCatalogTopBar(
-            sourceName = sourceName,
+            sourceName = meta.name,
             hasFilters = mangaFilters.isNotEmpty() || animeFilters.isNotEmpty(),
             searchVisible = searchVisible,
             searchQuery = searchQuery,
@@ -256,23 +270,11 @@ private fun SourceCatalogScreen(
             onSearchQueryChange = { searchQuery = it },
             onSubmitSearch = { modeTab = 2; loadPage(1, reset = true) },
             onOpenFilters = { showFilterDialog = true },
-            onCycleDisplayMode = {
-                displayMode = when (displayMode) {
-                    LibraryDisplayMode.CompactGrid -> LibraryDisplayMode.ComfortableGrid
-                    LibraryDisplayMode.ComfortableGrid -> LibraryDisplayMode.List
-                    else -> LibraryDisplayMode.CompactGrid
-                }
-            },
+            onCycleDisplayMode = { displayMode = nextCatalogDisplayMode(displayMode) },
             onOpenBrowsePrefs = { showBrowsePrefs = true },
         )
 
-        PrimaryTabRow(selectedTabIndex = modeTab) {
-            Tab(modeTab == 0, { modeTab = 0 }, text = { Text(stringResource(R.string.ext_popular), fontFamily = PoppinsFamily) })
-            if (supportsLatest) {
-                Tab(modeTab == 1, { modeTab = 1 }, text = { Text(stringResource(R.string.ext_latest), fontFamily = PoppinsFamily) })
-            }
-            Tab(modeTab == 2, { modeTab = 2 }, text = { Text(stringResource(R.string.search), fontFamily = PoppinsFamily) })
-        }
+        CatalogModeTabs(modeTab = modeTab, supportsLatest = meta.supportsLatest, onSelect = { modeTab = it })
 
         if (loading && items.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
 
@@ -312,6 +314,45 @@ private fun SourceCatalogScreen(
         onApplyFilters = { showFilterDialog = false; modeTab = 2; loadPage(1, reset = true) },
         onDismissFilter = { showFilterDialog = false },
     )
+}
+
+@Composable
+private fun CatalogModeTabs(modeTab: Int, supportsLatest: Boolean, onSelect: (Int) -> Unit) {
+    PrimaryTabRow(selectedTabIndex = modeTab) {
+        Tab(modeTab == 0, { onSelect(0) }, text = { Text(stringResource(R.string.ext_popular), fontFamily = PoppinsFamily) })
+        if (supportsLatest) {
+            Tab(modeTab == 1, { onSelect(1) }, text = { Text(stringResource(R.string.ext_latest), fontFamily = PoppinsFamily) })
+        }
+        Tab(modeTab == 2, { onSelect(2) }, text = { Text(stringResource(R.string.search), fontFamily = PoppinsFamily) })
+    }
+}
+
+@Composable
+private fun CatalogPaginationEffect(
+    modeTab: Int,
+    searchQuery: String,
+    hasFilters: Boolean,
+    hasNextPage: Boolean,
+    loading: Boolean,
+    itemCount: Int,
+    page: Int,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    onLoadPage: (Int, Boolean) -> Unit,
+) {
+    LaunchedEffect(modeTab) {
+        if (modeTab != 2 || searchQuery.isNotBlank() || hasFilters) {
+            onLoadPage(1, true)
+        }
+    }
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            hasNextPage && !loading && itemCount > 0 && last >= itemCount - 6
+        }
+    }
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore) onLoadPage(page + 1, false)
+    }
 }
 
 private data class CatalogFetchResult(
