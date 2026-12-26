@@ -463,14 +463,40 @@ private fun matchesLibraryEntry(
     mediaTypeFilter: Int,
     downloadCounts: Map<String, Int>,
 ): Boolean {
-    if (!entry.favorite) return false
-    if (categoryId != 0 && categoryId !in entry.categoryIds) return false
-    if (queryLower.isNotEmpty() && !entry.title.lowercase().contains(queryLower) && !entry.sourceName.lowercase().contains(queryLower)) return false
+    val basicOk = entry.favorite &&
+        (categoryId == 0 || categoryId in entry.categoryIds) &&
+        matchesLibraryFlags(entry, unreadOnly, startedOnly, downloadedOnly, statusFilter, downloadCounts)
+    return basicOk && matchesQueryAndType(entry, queryLower, mediaTypeFilter)
+}
+
+private fun matchesLibraryFlags(
+    entry: LibraryEntry,
+    unreadOnly: Boolean,
+    startedOnly: Boolean,
+    downloadedOnly: Boolean,
+    statusFilter: Int,
+    downloadCounts: Map<String, Int>,
+): Boolean {
     if (unreadOnly && entry.unreadCount <= 0) return false
     if (startedOnly && entry.lastReadAt <= 0L) return false
     if (downloadedOnly && downloadCountFor(entry, downloadCounts) <= 0) return false
-    if (statusFilter != -1 && entry.status != statusFilter) return false
-    return mediaTypeFilter == 0 || (mediaTypeFilter == 1 && !entry.isAnime) || (mediaTypeFilter == 2 && entry.isAnime)
+    return statusFilter == -1 || entry.status == statusFilter
+}
+
+private fun matchesQueryAndType(
+    entry: LibraryEntry,
+    queryLower: String,
+    mediaTypeFilter: Int,
+): Boolean {
+    val queryOk = queryLower.isEmpty() ||
+        entry.title.lowercase().contains(queryLower) ||
+        entry.sourceName.lowercase().contains(queryLower)
+    if (!queryOk) return false
+    return when (mediaTypeFilter) {
+        1 -> !entry.isAnime
+        2 -> entry.isAnime
+        else -> true
+    }
 }
 
 private fun librarySortComparator(sortMode: LibrarySortMode): Comparator<LibraryEntry> = when (sortMode) {
