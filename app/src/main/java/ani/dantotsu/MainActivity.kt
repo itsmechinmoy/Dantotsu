@@ -269,6 +269,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun determineInitialTab(fragment: String?): Int {
+        val service = MediaServiceType.current()
+        if (service == MediaServiceType.EXTENSIONS) {
+            return 0
+        }
         val shortcutTab = intent.getIntExtra("shortcut_tab", -1).takeIf { it != -1 }
             ?: intent.getStringExtra("shortcut_tab")?.toIntOrNull()
         if (shortcutTab != null && shortcutTab in 0..2) return shortcutTab
@@ -278,12 +282,22 @@ class MainActivity : AppCompatActivity() {
             when (fragment) {
                 AnimeFragment::class.java.name -> 0
                 HomeFragment::class.java.name -> 1
-                MangaFragment::class.java.name -> if (MediaServiceType.current() == MediaServiceType.MANGABAKA) 0 else 2
+                MangaFragment::class.java.name -> if (service == MediaServiceType.MANGABAKA) 0 else 2
                 else -> 1
             }
         } else {
             PrefManager.getVal(PrefName.DefaultStartUpTab)
         }
+    }
+
+    fun navigateToTabIndex(index: Int) {
+        if (!::binding.isInitialized) return
+        val maxIdx = (tabIds.size - 1).coerceAtLeast(0)
+        val clamped = index.coerceIn(0, maxIdx)
+        selectedOption = clamped
+        binding.selectedTab = clamped
+        binding.navbar.selectTabAt(clamped)
+        binding.viewpager.setCurrentItem(clamped, false)
     }
 
     private fun attachNavbarTabListener(navbar: BottomNavBar, mainViewPager: androidx.viewpager2.widget.ViewPager2) {
@@ -305,10 +319,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun syncNavbarTabs(navbar: BottomNavBar, selectIndex: Int) {
-        val isMangaBaka = MediaServiceType.current() == MediaServiceType.MANGABAKA
-        if (navbar.tag == isMangaBaka && navbar.tabCount == 3) {
-            navbar.selectTabAt(selectIndex.coerceIn(0, 2), false)
-            binding.selectedTab = selectIndex.coerceIn(0, 2)
+        val service = MediaServiceType.current()
+        val tabs = mainTabs(service)
+        val maxIdx = (tabs.size - 1).coerceAtLeast(0)
+        if (navbar.tag == service && navbar.tabCount == tabs.size) {
+            val clamped = selectIndex.coerceIn(0, maxIdx)
+            navbar.selectTabAt(clamped, false)
+            binding.selectedTab = clamped
             return
         }
         suppressTabSelection = true
@@ -316,13 +333,17 @@ class MainActivity : AppCompatActivity() {
             while (navbar.tabCount > 0) {
                 navbar.removeTabAt(0)
             }
-            val tabs = mainTabs(isMangaBaka)
             tabIds = tabs.map { it.second }
+            val desiredWidthDp = if (tabs.size > 3) 308f else 240f
+            navbar.updateLayoutParams {
+                width = (desiredWidthDp * resources.displayMetrics.density).toInt()
+            }
             navbar.addTabs(tabs.map { (tab, id) -> navbar.createTab(tab.icon, tab.label, id) })
             binding.tabs = tabs.map { it.first }
-            navbar.tag = isMangaBaka
-            navbar.selectTabAt(selectIndex.coerceIn(0, 2), false)
-            binding.selectedTab = selectIndex.coerceIn(0, 2)
+            navbar.tag = service
+            val clamped = selectIndex.coerceIn(0, maxIdx)
+            navbar.selectTabAt(clamped, false)
+            binding.selectedTab = clamped
         } finally {
             suppressTabSelection = false
         }
@@ -334,15 +355,20 @@ class MainActivity : AppCompatActivity() {
     /** The open tab's id, so the side menu's Search and profile act for that page. */
     private val currentTabId get() = tabIds.getOrNull(binding.selectedTab) ?: R.id.home
 
-    /** The three tabs of the main screen, shared by the bottom bar and the side menu. */
-    private fun mainTabs(isMangaBaka: Boolean): List<Pair<RailTab, Int>> = if (isMangaBaka) {
-        listOf(
+    /** The tabs of the main screen, shared by the bottom bar and the side menu. */
+    private fun mainTabs(service: MediaServiceType): List<Pair<RailTab, Int>> = when (service) {
+        MediaServiceType.EXTENSIONS -> listOf(
+            RailTab(R.drawable.ic_round_video_library_24, R.string.ext_library) to R.id.ext_library,
+            RailTab(R.drawable.ic_round_sync_24, R.string.ext_updates) to R.id.ext_updates,
+            RailTab(R.drawable.ic_round_history_24, R.string.ext_history) to R.id.ext_history,
+            RailTab(R.drawable.ic_extension, R.string.ext_browse) to R.id.ext_browse,
+        )
+        MediaServiceType.MANGABAKA -> listOf(
             RailTab(R.drawable.ic_round_import_contacts_24, R.string.manga) to R.id.manga,
             RailTab(R.drawable.ic_round_home_24, R.string.home) to R.id.home,
             RailTab(R.drawable.ic_round_menu_book_24, R.string.novel) to R.id.anime,
         )
-    } else {
-        listOf(
+        else -> listOf(
             RailTab(R.drawable.ic_round_movie_filter_24, R.string.anime) to R.id.anime,
             RailTab(R.drawable.ic_round_home_24, R.string.home) to R.id.home,
             RailTab(R.drawable.ic_round_import_contacts_24, R.string.manga) to R.id.manga,
@@ -599,9 +625,10 @@ class MainActivity : AppCompatActivity() {
         },
         // the big-screen pages have no header of their own, so the menu opens the open page's search and settings
         onSearch = {
-            when (currentTabId) {
-                R.id.anime -> openPageSearch(this, isAnime = true)
-                R.id.manga -> openPageSearch(this, isAnime = false)
+            when {
+                MediaServiceType.current() == MediaServiceType.EXTENSIONS -> navigateToTabIndex(3)
+                currentTabId == R.id.anime -> openPageSearch(this, isAnime = true)
+                currentTabId == R.id.manga -> openPageSearch(this, isAnime = false)
                 else -> SearchBottomSheet.newInstance().show(supportFragmentManager, "search")
             }
         },
@@ -641,7 +668,10 @@ class MainActivity : AppCompatActivity() {
         tabsStale = false
         if (!::binding.isInitialized || binding.viewpager.adapter == null) return
         val pager = binding.viewpager
-        val current = pager.currentItem
+        val service = MediaServiceType.current()
+        val maxIdx = if (service == MediaServiceType.EXTENSIONS) 3 else 2
+        val current = if (service == MediaServiceType.EXTENSIONS) 0 else pager.currentItem.coerceIn(0, maxIdx)
+        selectedOption = current
         pager.adapter = null
         val tabs = supportFragmentManager.fragments.filter { it.tag?.matches(Regex("f\\d+")) == true }
         if (tabs.isNotEmpty()) {
@@ -811,10 +841,19 @@ class MainActivity : AppCompatActivity() {
     private class ViewPagerAdapter(fragmentManager: FragmentManager, lifecycle: Lifecycle) :
         FragmentStateAdapter(fragmentManager, lifecycle) {
 
-        override fun getItemCount(): Int = 3
+        override fun getItemCount(): Int =
+            if (MediaServiceType.current() == MediaServiceType.EXTENSIONS) 4 else 3
 
         override fun createFragment(position: Int): Fragment {
             val service = MediaServiceType.current()
+            if (service == MediaServiceType.EXTENSIONS) {
+                return when (position) {
+                    0 -> ani.dantotsu.extensions.ui.ExtensionLibraryFragment()
+                    1 -> ani.dantotsu.extensions.ui.ExtensionUpdatesFragment()
+                    2 -> ani.dantotsu.extensions.ui.ExtensionHistoryFragment()
+                    else -> ani.dantotsu.extensions.ui.ExtensionBrowseFragment()
+                }
+            }
             when (position) {
                 0 -> return if (service == MediaServiceType.MANGABAKA) {
                     MangaFragment.newInstance(isNovel = false)
@@ -832,7 +871,7 @@ class MainActivity : AppCompatActivity() {
                     MediaServiceType.COMICK -> {
                         if (ani.dantotsu.connections.comick.Comick.token != null) HomeFragment() else LoginFragment()
                     }
-                    MediaServiceType.ANILIST -> {
+                    MediaServiceType.ANILIST, MediaServiceType.EXTENSIONS -> {
                         if (Anilist.token != null) HomeFragment() else LoginFragment()
                     }
                 }

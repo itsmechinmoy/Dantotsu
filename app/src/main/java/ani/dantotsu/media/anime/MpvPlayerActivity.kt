@@ -1578,6 +1578,16 @@ class MpvPlayerActivity : AppCompatActivity() {
         if (list.contains(media.id)) list.remove(media.id)
         list.add(media.id)
         PrefManager.setCustomVal("continueAnimeList", list)
+
+        episodes[selEp]?.let { ep ->
+            lifecycleScope.launch(Dispatchers.IO) {
+                ani.dantotsu.connections.extensions.ExtensionLibraryStore.recordHistoryByMedia(
+                    media,
+                    ep.link ?: ep.sEpisode?.url ?: ep.number,
+                    ep.title?.takeIf { it.isNotBlank() } ?: "Episode ${ep.number}",
+                )
+            }
+        }
     }
 
     private fun isForcedOrSignsSubtitle(language: String): Boolean {

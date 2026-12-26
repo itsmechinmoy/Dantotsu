@@ -22,6 +22,7 @@ object HomeLayoutPrefs {
         // Neither MangaBaka nor Comick has favourites; Comick also has anime.
         MediaServiceType.MANGABAKA -> listOf(3, 5, 6)
         MediaServiceType.COMICK -> listOf(0, 2, 3, 5, 6)
+        MediaServiceType.EXTENSIONS -> emptyList()
     }
 
     fun hasFixedFirst(service: MediaServiceType = MediaServiceType.current()) =

@@ -359,6 +359,7 @@ class ServiceProfileActivity : AppCompatActivity() {
         MediaServiceType.MANGABAKA -> "MangaBaka"
         MediaServiceType.COMICK -> "Comick"
         MediaServiceType.ANILIST -> "AniList"
+        MediaServiceType.EXTENSIONS -> "Extensions"
     }
 
     companion object {

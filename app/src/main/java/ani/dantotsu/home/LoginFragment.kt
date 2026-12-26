@@ -109,6 +109,7 @@ class LoginFragment : Fragment() {
             ani.dantotsu.connections.MediaServiceType.MANGABAKA -> ani.dantotsu.connections.mangabaka.MangaBaka.loginIntent(activity)
             ani.dantotsu.connections.MediaServiceType.COMICK -> ani.dantotsu.connections.comick.Comick.loginIntent(activity)
             ani.dantotsu.connections.MediaServiceType.ANILIST -> Anilist.loginIntent(activity)
+            ani.dantotsu.connections.MediaServiceType.EXTENSIONS -> activity.startActivity(android.content.Intent(activity, ani.dantotsu.settings.ExtensionsActivity::class.java))
         }
     }
 
@@ -132,6 +133,7 @@ class LoginFragment : Fragment() {
             ani.dantotsu.connections.MediaServiceType.MANGABAKA -> R.drawable.ic_mangabaka
             ani.dantotsu.connections.MediaServiceType.COMICK -> R.drawable.ic_comick
             ani.dantotsu.connections.MediaServiceType.ANILIST -> R.drawable.ic_anilist
+            ani.dantotsu.connections.MediaServiceType.EXTENSIONS -> R.drawable.ic_extension
         }
         Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Text(

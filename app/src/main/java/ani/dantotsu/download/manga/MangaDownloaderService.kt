@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.os.Build
 import android.os.IBinder
+import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
@@ -367,6 +368,7 @@ class MangaDownloaderService : Service() {
                 }
 
                 deferredMap.values.awaitAll()
+                downloadChapterMusic(task, outputDir)
 
                 if (PrefManager.getVal<Boolean>(PrefName.DownloadMangaAsCbz)) {
                     packChapterAsCbz(outputDir, task.chapter)
@@ -403,12 +405,56 @@ class MangaDownloaderService : Service() {
     }
 
 
-    /** Packs the saved page images of a chapter into one `<chapter>.cbz` and removes the loose images. */
+    /** Downloads unique page music tracks once and writes `music.json` alongside chapter pages. */
+    private suspend fun downloadChapterMusic(task: DownloadTask, outputDir: DocumentFile) {
+        val pages = task.imageData.mapIndexed { idx, img -> img.page ?: eu.kanade.tachiyomi.source.model.Page(idx) }
+        val ranges = DownloadedMusic.trackRanges(pages)
+        if (ranges.isEmpty()) return
+        val tracks = mutableListOf<DownloadedMusic.Track>()
+        for ((index, pair) in ranges.withIndex()) {
+            val (firstPage, range) = pair
+            val source = task.imageData.getOrNull(range.first)?.source ?: continue
+            val name = "music_${(index + 1).toString().padStart(2, '0')}"
+            runCatching {
+                val request = source.getMusicRequest(firstPage)
+                source.client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) error("HTTP ${response.code}")
+                    val mediaType = response.body.contentType()
+                    val mime = mediaType?.let { "${it.type}/${it.subtype}" }
+                    val ext = mime?.let { MimeTypeMap.getSingleton().getExtensionFromMimeType(it) } ?: "mp3"
+                    val fileName = "$name.$ext"
+                    outputDir.findFile(fileName)?.forceDelete(this)
+                    val file = outputDir.createFile(mime ?: "audio/*", fileName) ?: error("Failed to create $fileName")
+                    file.openOutputStream(this, false)?.use { out ->
+                        response.body.byteStream().copyTo(out)
+                    } ?: error("Music output stream null")
+                    tracks += DownloadedMusic.Track(file.name ?: fileName, range.first, range.last + 1)
+                }
+            }.onFailure { e ->
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                Logger.log("Failed to download music for pages $range: ${e.message}")
+            }
+        }
+        if (tracks.isNotEmpty()) {
+            runCatching {
+                outputDir.findFile(DownloadedMusic.FILE)?.forceDelete(this)
+                val manifest = outputDir.createFile("application/json", DownloadedMusic.FILE) ?: return
+                manifest.openOutputStream(this, false)?.use { out ->
+                    out.write(DownloadedMusic.encode(DownloadedMusic(tracks)).toByteArray())
+                }
+            }.onFailure { Logger.log(it) }
+        }
+    }
+
+    /** Packs the saved page images and music files of a chapter into `<chapter>.cbz` and removes loose files. */
     private fun packChapterAsCbz(chapterDir: DocumentFile, chapterName: String) {
-        val pages = chapterDir.listFiles()
-            .filter { it.isFile && it.name?.endsWith(".jpg", ignoreCase = true) == true }
+        val allFiles = chapterDir.listFiles().filter { it.isFile }
+        val pages = allFiles
+            .filter { it.name?.endsWith(".jpg", ignoreCase = true) == true }
             .sortedBy { it.name }
         if (pages.isEmpty()) return
+        val musicFiles = allFiles.filter { DownloadedMusic.isMusicFile(it.name) }
+        val toPack = pages + musicFiles
         val cbzName = "${chapterName.replace(Regex("""[\/:*?"<>|]"""), "_")}.cbz"
         chapterDir.findFile(cbzName)?.forceDelete(this)
         val cbz = chapterDir.createFile("application/vnd.comicbook+zip", cbzName) ?: return
@@ -417,16 +463,16 @@ class MangaDownloaderService : Service() {
                 if (out == null) error("CBZ output stream is null")
                 java.util.zip.ZipOutputStream(out.buffered()).use { zip ->
                     zip.setLevel(java.util.zip.Deflater.NO_COMPRESSION)
-                    for (page in pages) {
-                        zip.putNextEntry(java.util.zip.ZipEntry(page.name))
-                        contentResolver.openInputStream(page.uri)?.use { it.copyTo(zip) }
+                    for (entryFile in toPack) {
+                        zip.putNextEntry(java.util.zip.ZipEntry(entryFile.name))
+                        contentResolver.openInputStream(entryFile.uri)?.use { it.copyTo(zip) }
                         zip.closeEntry()
                     }
                 }
             }
         }.onFailure { Logger.log(it) }.isSuccess
         if (written) {
-            pages.forEach { it.forceDelete(this) }
+            toPack.forEach { it.forceDelete(this) }
         } else {
             cbz.forceDelete(this)
         }

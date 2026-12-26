@@ -492,9 +492,13 @@ class MediaInfoFragment : Fragment() {
                 return@Box
             }
             Column(Modifier.fillMaxSize().nestedScrollToViews().verticalScroll(scroll).padding(bottom = with(density) { bottomPad.intValue.toDp() })) {
+                ExtensionLibraryBar(m)
                 // rebuilt on each post, as the old screen re-bound every view
                 key(mediaRevision.intValue) {
-                    if (look.classic) {
+                    if (m.origin == MediaServiceType.EXTENSIONS.id) {
+                        ExtensionMainInfo(m)
+                        GenresSection(m)
+                    } else if (look.classic) {
                         MainInfo(m)
                         SectionsBelow(m)
                     } else {
@@ -503,6 +507,117 @@ class MediaInfoFragment : Fragment() {
                     }
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun ExtensionLibraryBar(m: Media) {
+        val snap by ani.dantotsu.connections.extensions.ExtensionLibraryStore.state.collectAsState()
+        val entry = snap.entries.firstOrNull { it.mediaId == m.id }
+        val extMeta = ani.dantotsu.media.manga.ExtensionMetaCache.getForMedia(m.id)
+        val animeMeta = ani.dantotsu.media.manga.ExtensionMetaCache.getAnimeForMedia(m.id)
+        if (m.origin != MediaServiceType.EXTENSIONS.id && entry == null && extMeta == null && animeMeta == null) return
+
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val context = LocalContext.current
+        var showCats by remember { mutableStateOf(false) }
+        var showMigrate by remember { mutableStateOf(false) }
+
+        Row(
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            if (entry != null) {
+                androidx.compose.material3.Button(
+                    onClick = {
+                        scope.launch {
+                            ani.dantotsu.connections.extensions.ExtensionLibraryStore.removeFromLibrary(setOf(entry.id))
+                            ani.dantotsu.snackString(getString(R.string.ext_removed_from_library, entry.title))
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.ext_in_library), fontFamily = PoppinsFamily)
+                }
+                if (snap.categories.size > 1) {
+                    androidx.compose.material3.OutlinedButton(onClick = { showCats = true }) {
+                        Text(stringResource(R.string.ext_categories), fontFamily = PoppinsFamily)
+                    }
+                }
+                androidx.compose.material3.OutlinedButton(onClick = { showMigrate = true }) {
+                    Text(stringResource(R.string.ext_migrate_entry), fontFamily = PoppinsFamily)
+                }
+            } else if (extMeta != null || animeMeta != null) {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = {
+                        scope.launch {
+                            val newEntry = if (extMeta != null) {
+                                ani.dantotsu.connections.extensions.ExtensionLibraryStore.fromSManga(
+                                    extMeta.sourceId,
+                                    extMeta.sourceName,
+                                    "",
+                                    extMeta.sManga,
+                                )
+                            } else {
+                                val aMeta = animeMeta!!
+                                ani.dantotsu.connections.extensions.ExtensionLibraryStore.fromSAnime(
+                                    aMeta.sourceId,
+                                    aMeta.sourceName,
+                                    "",
+                                    aMeta.sAnime,
+                                )
+                            }
+                            ani.dantotsu.connections.extensions.ExtensionLibraryStore.addOrUpdateEntry(newEntry, markFavorite = true)
+                            ani.dantotsu.snackString(getString(R.string.ext_added_to_library, newEntry.title))
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(stringResource(R.string.ext_add_to_library), fontFamily = PoppinsFamily)
+                }
+            }
+            if (extMeta != null) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = {
+                        ani.dantotsu.media.manga.SMangaAboutSheet.show(parentFragmentManager, extMeta) { related ->
+                            val relEntry = ani.dantotsu.connections.extensions.ExtensionLibraryStore.fromSManga(
+                                extMeta.sourceId,
+                                extMeta.sourceName,
+                                "",
+                                related,
+                            )
+                            ani.dantotsu.extensions.ui.openExtensionMediaDetails(context, relEntry)
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.ext_more_source_info), fontFamily = PoppinsFamily)
+                }
+            }
+        }
+
+        if (showCats && entry != null) {
+            ani.dantotsu.extensions.ui.AssignCategoriesDialog(
+                categories = snap.categories,
+                initialSelected = entry.categoryIds,
+                onConfirm = { picked ->
+                    showCats = false
+                    scope.launch {
+                        ani.dantotsu.connections.extensions.ExtensionLibraryStore.setEntryCategories(setOf(entry.id), picked)
+                    }
+                },
+                onDismiss = { showCats = false },
+            )
+        }
+
+        if (showMigrate && entry != null) {
+            ani.dantotsu.extensions.ui.SingleEntryMigrationDialog(
+                entry = entry,
+                onMigrated = { migrated ->
+                    ani.dantotsu.extensions.ui.openExtensionMediaDetails(context, migrated)
+                    activity?.finish()
+                },
+                onDismiss = { showMigrate = false },
+            )
         }
     }
 

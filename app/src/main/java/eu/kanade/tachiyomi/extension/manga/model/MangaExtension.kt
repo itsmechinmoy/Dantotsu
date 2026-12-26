@@ -30,6 +30,7 @@ sealed class MangaExtension : BaseExtension {
         override val repository: String? = null,
         val repoName: String? = null,
         override val signatures: List<String> = emptyList(),
+        val migrators: List<eu.kanade.tachiyomi.source.SourceMigrator> = emptyList(),
         override val contentWarning: ExtensionContentWarning =
             if (isNsfw) ExtensionContentWarning.NSFW else ExtensionContentWarning.SAFE,
     ) : MangaExtension(), InstalledExtension

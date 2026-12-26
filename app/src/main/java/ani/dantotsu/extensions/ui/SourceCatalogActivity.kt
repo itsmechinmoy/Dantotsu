@@ -1,0 +1,751 @@
+package ani.dantotsu.extensions.ui
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.compose.setContent
+import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TriStateCheckbox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import ani.dantotsu.R
+import ani.dantotsu.connections.extensions.ExtensionLibraryStore
+import ani.dantotsu.connections.extensions.LibraryDisplayMode
+import ani.dantotsu.connections.extensions.LibraryEntry
+import ani.dantotsu.media.manga.contentRatingRank
+import ani.dantotsu.media.manga.contentRatingShortBadge
+import ani.dantotsu.settings.saving.PrefManager
+import ani.dantotsu.settings.saving.PrefName
+import ani.dantotsu.themes.ThemeManager
+import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.components.uniqueKeys
+import ani.dantotsu.ui.theme.DantotsuTheme
+import ani.dantotsu.ui.theme.PoppinsFamily
+import eu.kanade.tachiyomi.AppInfo
+import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
+import eu.kanade.tachiyomi.animesource.model.AnimeFilter
+import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
+import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
+import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
+import eu.kanade.tachiyomi.source.CatalogueSource
+import eu.kanade.tachiyomi.source.ResolvableSource
+import eu.kanade.tachiyomi.source.model.Filter
+import eu.kanade.tachiyomi.source.model.FilterList
+import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.online.UriType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
+import eu.kanade.tachiyomi.source.online.ResolvableSource as LegacyResolvableSource
+
+/** Full Mihon / Animiru-style source catalog screen (Popular / Latest / Search + Filter sheet + pagination). */
+class SourceCatalogActivity : AppCompatActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        ThemeManager(this).applyTheme()
+        val sourceId = intent.getLongExtra(EXTRA_SOURCE_ID, 0L)
+        val isAnime = intent.getBooleanExtra(EXTRA_IS_ANIME, false)
+        val startLatest = intent.getBooleanExtra(EXTRA_START_LATEST, false)
+
+        val mangaSource = if (!isAnime) {
+            Injekt.get<MangaExtensionManager>().installedExtensionsFlow.value
+                .asSequence()
+                .flatMap { it.sources.asSequence() }
+                .filterIsInstance<CatalogueSource>()
+                .firstOrNull { it.id == sourceId }
+        } else null
+
+        val animeSource = if (isAnime) {
+            Injekt.get<AnimeExtensionManager>().installedExtensionsFlow.value
+                .asSequence()
+                .flatMap { it.sources.asSequence() }
+                .filterIsInstance<AnimeCatalogueSource>()
+                .firstOrNull { it.id == sourceId }
+        } else null
+
+        if (mangaSource == null && animeSource == null) {
+            finish()
+            return
+        }
+
+        setContent {
+            DantotsuTheme {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    SourceCatalogScreen(
+                        mangaSource = mangaSource,
+                        animeSource = animeSource,
+                        startLatest = startLatest,
+                        onBack = { finish() },
+                    )
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val EXTRA_SOURCE_ID = "source_id"
+        private const val EXTRA_IS_ANIME = "is_anime"
+        private const val EXTRA_START_LATEST = "start_latest"
+
+        fun launch(context: Context, sourceId: Long, isAnime: Boolean, startLatest: Boolean = false) {
+            val intent = Intent(context, SourceCatalogActivity::class.java)
+                .putExtra(EXTRA_SOURCE_ID, sourceId)
+                .putExtra(EXTRA_IS_ANIME, isAnime)
+                .putExtra(EXTRA_START_LATEST, startLatest)
+            context.startActivity(intent)
+        }
+    }
+}
+
+@Composable
+private fun SourceCatalogScreen(
+    mangaSource: CatalogueSource?,
+    animeSource: AnimeCatalogueSource?,
+    startLatest: Boolean,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snapshot by ExtensionLibraryStore.state.collectAsState()
+    val inLibIds = remember(snapshot.entries) { snapshot.entries.mapTo(HashSet()) { it.id } }
+
+    val sourceName = mangaSource?.name ?: animeSource?.name.orEmpty()
+    val sourceLang = mangaSource?.lang ?: animeSource?.lang.orEmpty()
+    val sourceId = mangaSource?.id ?: animeSource?.id ?: 0L
+    val supportsLatest = mangaSource?.supportsLatest ?: animeSource?.supportsLatest ?: false
+
+    var modeTab by rememberSaveable { mutableIntStateOf(if (startLatest && supportsLatest) 1 else 0) } // 0=Popular, 1=Latest, 2=Search
+    var searchVisible by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var showFilterDialog by remember { mutableStateOf(false) }
+    var showBrowsePrefs by remember { mutableStateOf(false) }
+    var displayMode by rememberSaveable { mutableStateOf(LibraryDisplayMode.CompactGrid) }
+    var maxRating by remember { mutableIntStateOf(PrefManager.getVal(PrefName.ExtMaxContentRating)) }
+    var showRatingBadge by remember { mutableStateOf<Boolean>(PrefManager.getVal(PrefName.ExtShowContentRatingBadge)) }
+    var hideInLibrary by remember { mutableStateOf<Boolean>(PrefManager.getVal(PrefName.ExtHideInLibrary)) }
+    var deeplinkChapters by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var mangaFilters by remember { mutableStateOf(mangaSource?.getFilterList() ?: FilterList()) }
+    var animeFilters by remember { mutableStateOf(animeSource?.getFilterList() ?: AnimeFilterList()) }
+
+    var items by remember { mutableStateOf<List<LibraryEntry>>(emptyList()) }
+    var page by remember { mutableIntStateOf(1) }
+    var hasNextPage by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+
+    fun loadPage(targetPage: Int, reset: Boolean) {
+        scope.launch {
+            loading = true
+            val resolvedMap = mutableMapOf<String, String>()
+            val (fetched, hasMore) = withContext(Dispatchers.IO) {
+                runCatching {
+                    val trimmed = searchQuery.trim()
+                    if (mangaSource != null) {
+                        val isUrl = modeTab == 2 && (trimmed.startsWith("http://") || trimmed.startsWith("https://"))
+                        if (isUrl) {
+                            val resolvedManga = when {
+                                mangaSource is ResolvableSource && mangaSource.isResolvable(trimmed) -> {
+                                    when (val res = mangaSource.resolve(trimmed)) {
+                                        is ResolvableSource.Resource.Manga -> {
+                                            res.chapter?.url?.let { chUrl ->
+                                                val entry = ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, res.manga)
+                                                resolvedMap[entry.id] = chUrl
+                                            }
+                                            res.manga
+                                        }
+                                        else -> null
+                                    }
+                                }
+                                mangaSource is LegacyResolvableSource && mangaSource.getUriType(trimmed) == UriType.Manga ->
+                                    mangaSource.getManga(trimmed)
+                                mangaSource is LegacyResolvableSource && mangaSource.getUriType(trimmed) == UriType.Chapter ->
+                                    mangaSource.getChapter(trimmed)?.let { ch ->
+                                        SManga.create().apply {
+                                            url = ch.url
+                                            title = ch.name
+                                            thumbnail_url = ch.thumbnail?.url
+                                        }.also { m ->
+                                            val entry = ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, m)
+                                            resolvedMap[entry.id] = ch.url
+                                        }
+                                    }
+                                else -> null
+                            }
+                            listOfNotNull(resolvedManga?.let { ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, it) }) to false
+                        } else {
+                            val mp = when (modeTab) {
+                                1 -> mangaSource.getLatestUpdates(targetPage)
+                                2 -> mangaSource.getSearchManga(targetPage, trimmed, mangaFilters)
+                                else -> mangaSource.getPopularManga(targetPage)
+                            }
+                            mp.mangas.map { ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, it) } to mp.hasNextPage
+                        }
+                    } else if (animeSource != null) {
+                        val ap = when (modeTab) {
+                            1 -> animeSource.getLatestUpdates(targetPage)
+                            2 -> animeSource.getSearchAnime(targetPage, trimmed, animeFilters)
+                            else -> animeSource.getPopularAnime(targetPage)
+                        }
+                        ap.animes.map { ExtensionLibraryStore.fromSAnime(sourceId, sourceName, sourceLang, it) } to ap.hasNextPage
+                    } else {
+                        emptyList<LibraryEntry>() to false
+                    }
+                }.getOrDefault(emptyList<LibraryEntry>() to false)
+            }
+            if (reset) deeplinkChapters = resolvedMap else if (resolvedMap.isNotEmpty()) deeplinkChapters = deeplinkChapters + resolvedMap
+            items = if (reset) fetched else (items + fetched).distinctBy { it.id }
+            page = targetPage
+            hasNextPage = hasMore
+            loading = false
+        }
+    }
+
+    val visibleItems = remember(items, inLibIds, hideInLibrary, maxRating) {
+        val effectiveMax = minOf(maxRating, contentRatingRank(AppInfo.getMaxContentRating()))
+        items.filter { entry ->
+            if (hideInLibrary && entry.id in inLibIds) return@filter false
+            val rating = entry.contentRating?.let { name -> SManga.ContentRating.entries.firstOrNull { it.name == name } }
+            contentRatingRank(rating) <= effectiveMax
+        }
+    }
+
+    LaunchedEffect(modeTab) {
+        if (modeTab != 2 || searchQuery.isNotBlank() || mangaFilters.isNotEmpty() || animeFilters.isNotEmpty()) {
+            loadPage(1, reset = true)
+        }
+    }
+
+    val gridState = rememberLazyGridState()
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            hasNextPage && !loading && items.isNotEmpty() && last >= items.size - 6
+        }
+    }
+    LaunchedEffect(shouldLoadMore) {
+        if (shouldLoadMore) loadPage(page + 1, reset = false)
+    }
+
+    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(painterResource(R.drawable.ic_round_arrow_back_ios_new_24), contentDescription = null)
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = sourceName,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(onClick = { searchVisible = !searchVisible }) {
+                Icon(painterResource(R.drawable.ic_round_search_24), contentDescription = stringResource(R.string.search))
+            }
+            if ((mangaFilters.isNotEmpty() || animeFilters.isNotEmpty())) {
+                IconButton(onClick = { showFilterDialog = true }) {
+                    Icon(painterResource(R.drawable.ic_round_filter_list_24), contentDescription = stringResource(R.string.filter))
+                }
+            }
+            IconButton(onClick = {
+                displayMode = when (displayMode) {
+                    LibraryDisplayMode.CompactGrid -> LibraryDisplayMode.ComfortableGrid
+                    LibraryDisplayMode.ComfortableGrid -> LibraryDisplayMode.List
+                    else -> LibraryDisplayMode.CompactGrid
+                }
+            }) {
+                Icon(painterResource(R.drawable.ic_round_grid_view_24), contentDescription = stringResource(R.string.ext_display_mode))
+            }
+            IconButton(onClick = { showBrowsePrefs = true }) {
+                Icon(painterResource(R.drawable.ic_round_settings_24), contentDescription = stringResource(R.string.ext_browse_settings))
+            }
+        }
+
+        if (searchVisible) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.search), fontFamily = PoppinsFamily) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                )
+                Button(onClick = {
+                    modeTab = 2
+                    loadPage(1, reset = true)
+                }) {
+                    Text(stringResource(R.string.search), fontFamily = PoppinsFamily)
+                }
+            }
+        }
+
+        PrimaryTabRow(selectedTabIndex = modeTab) {
+            Tab(modeTab == 0, { modeTab = 0 }, text = { Text(stringResource(R.string.ext_popular), fontFamily = PoppinsFamily) })
+            if (supportsLatest) {
+                Tab(modeTab == 1, { modeTab = 1 }, text = { Text(stringResource(R.string.ext_latest), fontFamily = PoppinsFamily) })
+            }
+            Tab(modeTab == 2, { modeTab = 2 }, text = { Text(stringResource(R.string.search), fontFamily = PoppinsFamily) })
+        }
+
+        if (loading && items.isEmpty()) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+
+        if (!loading && visibleItems.isEmpty()) {
+            EmptyStateMessage(R.drawable.ic_round_search_24, stringResource(R.string.no_results_found))
+        } else if (displayMode == LibraryDisplayMode.List) {
+            val keys = remember(visibleItems) { visibleItems.uniqueKeys { it.id } }
+            LazyColumn(
+                contentPadding = PaddingValues(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                items(visibleItems.size, key = { i -> keys[i] }) { i ->
+                    val entry = visibleItems[i]
+                    CatalogListItem(
+                        entry = entry,
+                        inLibrary = entry.id in inLibIds,
+                        showRatingBadge = showRatingBadge,
+                        onClick = { openExtensionMediaDetails(context, entry, deeplinkChapters[entry.id]) },
+                        onLongClick = { scope.launch { toggleEntryLibrary(context, entry) } },
+                    )
+                }
+            }
+            if (loading) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        } else {
+            val keys = remember(visibleItems) { visibleItems.uniqueKeys { it.id } }
+            LazyVerticalGrid(
+                state = gridState,
+                columns = GridCells.Adaptive(minSize = 112.dp),
+                contentPadding = PaddingValues(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                itemsIndexed(visibleItems, key = { i, _ -> keys[i] }) { _, entry ->
+                    CatalogGridItem(
+                        entry = entry,
+                        inLibrary = entry.id in inLibIds,
+                        comfortable = displayMode == LibraryDisplayMode.ComfortableGrid,
+                        showRatingBadge = showRatingBadge,
+                        onClick = { openExtensionMediaDetails(context, entry, deeplinkChapters[entry.id]) },
+                        onLongClick = { scope.launch { toggleEntryLibrary(context, entry) } },
+                    )
+                }
+            }
+            if (loading) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+        }
+    }
+
+    if (showBrowsePrefs) {
+        BrowseSettingsDialog(
+            maxRating = maxRating,
+            showRatingBadge = showRatingBadge,
+            hideInLibrary = hideInLibrary,
+            onUpdateMaxRating = { v ->
+                maxRating = v
+                PrefManager.setVal(PrefName.ExtMaxContentRating, v)
+            },
+            onToggleRatingBadge = { v ->
+                showRatingBadge = v
+                PrefManager.setVal(PrefName.ExtShowContentRatingBadge, v)
+            },
+            onToggleHideInLibrary = { v ->
+                hideInLibrary = v
+                PrefManager.setVal(PrefName.ExtHideInLibrary, v)
+            },
+            onDismiss = { showBrowsePrefs = false },
+        )
+    }
+
+    if (showFilterDialog) {
+        if (mangaSource != null) {
+            MangaFilterDialog(
+                filters = mangaFilters,
+                onReset = { mangaFilters = mangaSource.getFilterList() },
+                onApply = {
+                    showFilterDialog = false
+                    modeTab = 2
+                    loadPage(1, reset = true)
+                },
+                onDismiss = { showFilterDialog = false },
+            )
+        } else if (animeSource != null) {
+            AnimeFilterDialog(
+                filters = animeFilters,
+                onReset = { animeFilters = animeSource.getFilterList() },
+                onApply = {
+                    showFilterDialog = false
+                    modeTab = 2
+                    loadPage(1, reset = true)
+                },
+                onDismiss = { showFilterDialog = false },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CatalogListItem(
+    entry: LibraryEntry,
+    inLibrary: Boolean,
+    showRatingBadge: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val badge = if (showRatingBadge) {
+        entry.contentRating?.let { name -> SManga.ContentRating.entries.firstOrNull { it.name == name } }
+            ?.let(::contentRatingShortBadge)
+    } else null
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .focusable()
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        NetworkImage(entry.coverUrl, Modifier.size(width = 48.dp, height = 68.dp).clip(RoundedCornerShape(8.dp)))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                entry.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val sub = listOfNotNull(
+                if (inLibrary) stringResource(R.string.ext_in_library) else null,
+                badge,
+            ).joinToString(" · ")
+            if (sub.isNotEmpty()) {
+                Text(
+                    sub,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CatalogGridItem(
+    entry: LibraryEntry,
+    inLibrary: Boolean,
+    comfortable: Boolean,
+    showRatingBadge: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val badge = if (showRatingBadge) {
+        entry.contentRating?.let { name -> SManga.ContentRating.entries.firstOrNull { it.name == name } }
+            ?.let(::contentRatingShortBadge)
+    } else null
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .focusable(),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
+            NetworkImage(entry.coverUrl, Modifier.fillMaxSize())
+            if (!comfortable) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(72.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)))),
+                )
+                Text(
+                    text = entry.title,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
+                    color = Color.White,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+                )
+            }
+            if (inLibrary) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.ext_in_library),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
+            if (badge != null) {
+                Surface(
+                    shape = RoundedCornerShape(6.dp),
+                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                ) {
+                    Text(
+                        text = badge,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                    )
+                }
+            }
+        }
+        if (comfortable) {
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Medium),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp, bottom = 2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MangaFilterDialog(
+    filters: FilterList,
+    onReset: () -> Unit,
+    onApply: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.filter), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
+        text = {
+            LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(filters) { f -> MangaFilterRow(f) }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onApply) { Text(stringResource(R.string.filter), fontFamily = PoppinsFamily) }
+        },
+        dismissButton = {
+            TextButton(onClick = onReset) { Text(stringResource(R.string.reset), fontFamily = PoppinsFamily) }
+        },
+    )
+}
+
+@Composable
+private fun MangaFilterRow(filter: Filter<*>) {
+    var tick by remember(filter) { mutableIntStateOf(0) }
+    @Suppress("UNUSED_VARIABLE") val force = tick
+    when (filter) {
+        is Filter.Header -> Text(filter.name, style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+        is Filter.Separator -> HorizontalDivider()
+        is Filter.CheckBox -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(filter.state, { filter.state = it; tick++ })
+            Text(filter.name, fontFamily = PoppinsFamily)
+        }
+        is Filter.TriState -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val st = when (filter.state) {
+                Filter.TriState.STATE_INCLUDE -> ToggleableState.On
+                Filter.TriState.STATE_EXCLUDE -> ToggleableState.Indeterminate
+                else -> ToggleableState.Off
+            }
+            TriStateCheckbox(st, {
+                filter.state = (filter.state + 1) % 3
+                tick++
+            })
+            Text(filter.name, fontFamily = PoppinsFamily)
+        }
+        is Filter.Text -> OutlinedTextField(filter.state, { filter.state = it; tick++ }, label = { Text(filter.name, fontFamily = PoppinsFamily) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        is Filter.Select<*> -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(filter.name, fontFamily = PoppinsFamily, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                if (filter.values.isNotEmpty()) filter.state = (filter.state + 1) % filter.values.size
+                tick++
+            }) { Text(filter.values.getOrNull(filter.state)?.toString().orEmpty(), fontFamily = PoppinsFamily) }
+        }
+        is Filter.Sort -> Column {
+            Text(filter.name, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)
+            filter.values.forEachIndexed { idx, label ->
+                val sel = filter.state
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        filter.state = Filter.Sort.Selection(idx, if (sel?.index == idx) !sel.ascending else false)
+                        tick++
+                    }) {
+                        val arrow = if (sel?.index == idx) (if (sel.ascending) " ↑" else " ↓") else ""
+                        Text("$label$arrow", fontFamily = PoppinsFamily)
+                    }
+                }
+            }
+        }
+        is Filter.Group<*> -> Column(Modifier.padding(start = 8.dp)) {
+            Text(filter.name, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)
+            filter.state.filterIsInstance<Filter<*>>().forEach { MangaFilterRow(it) }
+        }
+    }
+}
+
+@Composable
+private fun AnimeFilterDialog(
+    filters: AnimeFilterList,
+    onReset: () -> Unit,
+    onApply: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.filter), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
+        text = {
+            LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(filters) { f -> AnimeFilterRow(f) }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onApply) { Text(stringResource(R.string.filter), fontFamily = PoppinsFamily) }
+        },
+        dismissButton = {
+            TextButton(onClick = onReset) { Text(stringResource(R.string.reset), fontFamily = PoppinsFamily) }
+        },
+    )
+}
+
+@Composable
+private fun AnimeFilterRow(filter: AnimeFilter<*>) {
+    var tick by remember(filter) { mutableIntStateOf(0) }
+    @Suppress("UNUSED_VARIABLE") val force = tick
+    when (filter) {
+        is AnimeFilter.Header -> Text(filter.name, style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+        is AnimeFilter.Separator -> HorizontalDivider()
+        is AnimeFilter.CheckBox -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(filter.state, { filter.state = it; tick++ })
+            Text(filter.name, fontFamily = PoppinsFamily)
+        }
+        is AnimeFilter.TriState -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val st = when (filter.state) {
+                AnimeFilter.TriState.STATE_INCLUDE -> ToggleableState.On
+                AnimeFilter.TriState.STATE_EXCLUDE -> ToggleableState.Indeterminate
+                else -> ToggleableState.Off
+            }
+            TriStateCheckbox(st, {
+                filter.state = (filter.state + 1) % 3
+                tick++
+            })
+            Text(filter.name, fontFamily = PoppinsFamily)
+        }
+        is AnimeFilter.Text -> OutlinedTextField(filter.state, { filter.state = it; tick++ }, label = { Text(filter.name, fontFamily = PoppinsFamily) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        is AnimeFilter.Select<*> -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(filter.name, fontFamily = PoppinsFamily, modifier = Modifier.weight(1f))
+            TextButton(onClick = {
+                if (filter.values.isNotEmpty()) filter.state = (filter.state + 1) % filter.values.size
+                tick++
+            }) { Text(filter.values.getOrNull(filter.state)?.toString().orEmpty(), fontFamily = PoppinsFamily) }
+        }
+        is AnimeFilter.Sort -> Column {
+            Text(filter.name, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)
+            filter.values.forEachIndexed { idx, label ->
+                val sel = filter.state
+                TextButton(onClick = {
+                    filter.state = AnimeFilter.Sort.Selection(idx, if (sel?.index == idx) !sel.ascending else false)
+                    tick++
+                }) {
+                    val arrow = if (sel?.index == idx) (if (sel.ascending) " ↑" else " ↓") else ""
+                    Text("$label$arrow", fontFamily = PoppinsFamily)
+                }
+            }
+        }
+        is AnimeFilter.Group<*> -> Column(Modifier.padding(start = 8.dp)) {
+            Text(filter.name, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)
+            filter.state.filterIsInstance<AnimeFilter<*>>().forEach { AnimeFilterRow(it) }
+        }
+    }
+}

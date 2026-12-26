@@ -326,6 +326,7 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
             val chaptersToDownload = chapters.subList(progressChapterIndex, endIndex)
             // Trigger the download for each chapter sequentially
             for (chapter in chaptersToDownload) {
+                if (chapter.sChapter.isLockedAt() && !chapterAdapter.isDownloaded(chapter)) continue
                 try {
                     downloadChapterSequentially(chapter)
                 } catch (e: Exception) {
@@ -354,15 +355,66 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
         setupChapterChips(filteredChapters)
         headerAdapter.subscribeButton(true)
         reload()
+
+        val act = activity ?: return
+        val intentDeepUrl = act.intent?.getStringExtra("deeplinkChapterUrl")
+        if (!intentDeepUrl.isNullOrBlank()) {
+            act.intent?.removeExtra("deeplinkChapterUrl")
+            val match = filteredChapters.values.firstOrNull {
+                it.link == intentDeepUrl || it.sChapter.url == intentDeepUrl
+            }
+            if (match != null) {
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+                    onMangaChapterClick(match)
+                }
+            }
+        } else {
+            val parser = model.mangaReadSources?.get(media.selected?.sourceIndex ?: 0)
+            if (parser != null) {
+                viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                    val savedDeepUrl = parser.loadSavedShowResponse(media.id)?.extra?.get("deeplinkChapterUrl")
+                    if (!savedDeepUrl.isNullOrBlank()) {
+                        val match = filteredChapters.values.firstOrNull {
+                            it.link == savedDeepUrl || it.sChapter.url == savedDeepUrl
+                        }
+                        if (match != null) {
+                            withContext(Dispatchers.Main) {
+                                onMangaChapterClick(match)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
+
+    fun availableChapterLanguages(): List<String> {
+        val loadedChapters = model.getMangaChapters().value ?: return emptyList()
+        val chapters = loadedChapters[media.selected?.sourceIndex ?: return emptyList()] ?: return emptyList()
+        return chapters.values.mapNotNull { it.sChapter.language?.takeIf { l -> l.isNotBlank() } }.distinct().sorted()
+    }
+
+    fun onChapterFiltersChanged() {
+        updateChapters()
+    }
+
+    private fun effectiveScanlators(chapter: MangaChapter): List<String> =
+        chapter.scanlators.ifEmpty { listOf(chapter.scanlator ?: "Unknown") }
 
     private fun filterChaptersByScanlator(chapters: MutableMap<String, MangaChapter>): Map<String, MangaChapter> {
         val isOffline = model.mangaReadSources?.get(media.selected!!.sourceIndex) is OfflineMangaParser
+        val hideLocked = media.selected?.hideLocked == true
+        val excludedLangs = media.selected?.excludedLanguages?.toSet().orEmpty()
+        val nowMillis = System.currentTimeMillis()
         val filtered = if (isOffline) {
             chapters
         } else {
             chapters.filterNot { (_, chapter) ->
-                chapter.scanlator in headerAdapter.hiddenScanlators
+                val groups = effectiveScanlators(chapter)
+                val allHidden = groups.all { it in headerAdapter.hiddenScanlators }
+                val lockedHidden = hideLocked && chapter.sChapter.isLockedAt(nowMillis) && !chapterAdapter.isDownloaded(chapter)
+                val langHidden = chapter.sChapter.language?.takeIf { it.isNotBlank() }?.let { it in excludedLangs } == true
+                allHidden || lockedHidden || langHidden
             }
         }
 
@@ -485,9 +537,8 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
     private fun getScanlators(chap: MutableMap<String, MangaChapter>?): List<String> {
         val scanlators = mutableListOf<String>()
         if (chap != null) {
-            val chapters = chap.values
-            for (chapter in chapters) {
-                scanlators.add(chapter.scanlator ?: "Unknown")
+            for (chapter in chap.values) {
+                scanlators.addAll(effectiveScanlators(chapter))
             }
         }
         return scanlators.distinct()
@@ -619,6 +670,14 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
     }
 
     fun onMangaChapterClick(i: MangaChapter) {
+        if (i.sChapter.isLockedAt() && !chapterAdapter.isDownloaded(i)) {
+            onMangaChapterInfoClick(i)
+            return
+        }
+        openMangaChapter(i)
+    }
+
+    private fun openMangaChapter(i: MangaChapter) {
         model.continueMedia = false
         media.manga?.chapters?.get(i.uniqueNumber())?.let {
             media.manga?.selectedChapter = i
@@ -626,6 +685,25 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
             ChapterLoaderDialog.newInstance(it, true)
                 .show(requireActivity().supportFragmentManager, "dialog")
         }
+    }
+
+    fun onMangaChapterInfoClick(i: MangaChapter) {
+        ChapterInfoSheet.show(
+            fragmentManager = parentFragmentManager,
+            chapter = i,
+            isDownloaded = chapterAdapter.isDownloaded(i),
+            onRead = { openMangaChapter(it) },
+            onDownload = { onMangaChapterDownloadClick(it) },
+            onMarkRead = { ani.dantotsu.connections.updateProgress(media, MediaNameAdapter.findChapterNumber(it.number).toString()) },
+        )
+    }
+
+    fun onRelatedTitleClick(related: eu.kanade.tachiyomi.source.model.SManga) {
+        val title = related.title.takeIf { it.isNotBlank() } ?: return
+        val intent = Intent(requireContext(), ani.dantotsu.media.SearchActivity::class.java)
+            .putExtra("type", "MANGA")
+            .putExtra("query", title)
+        startActivity(intent)
     }
 
     fun onMangaChapterDownloadClick(i: MangaChapter) {

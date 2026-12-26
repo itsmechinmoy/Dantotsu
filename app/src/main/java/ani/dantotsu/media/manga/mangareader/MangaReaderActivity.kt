@@ -180,6 +180,8 @@ class MangaReaderActivity : AppCompatActivity() {
         get() = defaultSettings.layout == CurrentReaderSettings.Layouts.PAGED
                 && defaultSettings.direction == CurrentReaderSettings.Directions.BOTTOM_TO_TOP
 
+    private val musicPlayer by lazy { ReaderMusicPlayer(this, scope) }
+
     override fun onAttachedToWindow() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && !PrefManager.getVal<Boolean>(PrefName.ShowSystemBars)) {
             val displayCutout = window.decorView.rootWindowInsets.displayCutout
@@ -209,6 +211,7 @@ class MangaReaderActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
+        musicPlayer.pause()
         if (autoScrollHelper.isRunning) {
             autoScrollHelper.stop()
         }
@@ -217,6 +220,11 @@ class MangaReaderActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
+        musicPlayer.enabled = PrefManager.getVal(PrefName.ReaderPlayMusic)
+        musicPlayer.resume()
+        if (::binding.isInitialized && ::chapter.isInitialized) {
+            syncChapterMusicButton()
+        }
         if (::chapter.isInitialized) {
             updateDiscordPresence(chapter)
         }
@@ -230,6 +238,7 @@ class MangaReaderActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        musicPlayer.release()
         webGpuReaderView?.destroy()
         webGpuReaderView = null
         autoScrollHelper.destroy()
@@ -403,7 +412,13 @@ class MangaReaderActivity : AppCompatActivity() {
         if (PrefManager.getVal(PrefName.AutoDetectWebtoon) && media.countryOfOrigin != "JP") {
             applyWebtoon(defaultSettings)
         }
-        defaultSettings = loadReaderSettings("${media.id}_current_settings") ?: defaultSettings
+        val savedSettings: CurrentReaderSettings? = loadReaderSettings("${media.id}_current_settings")
+        if (savedSettings != null) {
+            defaultSettings = savedSettings
+        } else {
+            val mode = ani.dantotsu.media.manga.ExtensionMetaCache.getForMedia(media.id)?.sManga?.readingMode
+            ani.dantotsu.media.manga.applyReadingMode(defaultSettings, mode)
+        }
         return true
     }
 
@@ -460,6 +475,7 @@ class MangaReaderActivity : AppCompatActivity() {
     }
 
     private fun changeChapter(index: Int) {
+        musicPlayer.onTransitionSelected()
         mangaCache.clear()
         PrefManager.setCustomVal(
             "${media.id}_${chaptersArr[currentChapterIndex]}",
@@ -521,6 +537,12 @@ class MangaReaderActivity : AppCompatActivity() {
 
         binding.mangaReaderTranslate.setSafeOnClickListener {
             handlePageTranslation()
+        }
+
+        binding.mangaReaderMusic.setSafeOnClickListener {
+            val enabled = !PrefManager.getVal<Boolean>(PrefName.ReaderPlayMusic)
+            setMusicPlaybackEnabled(enabled)
+            snackString(getString(if (enabled) R.string.reader_music_on else R.string.reader_music_off))
         }
 
         binding.autoScrollPlayPause.setOnClickListener {
@@ -618,10 +640,47 @@ class MangaReaderActivity : AppCompatActivity() {
                 binding.mangaReaderPrevChap.text =
                     chaptersTitleArr.getOrNull(currentChapterIndex - 1) ?: ""
                 applySettings()
+                syncChapterMusicButton()
                 checkSmartDownloadManga(chap)
                 updateDiscordPresence(chap)
+                scope.launch(Dispatchers.IO) {
+                    ani.dantotsu.connections.extensions.ExtensionLibraryStore.recordHistoryByMedia(
+                        media, chap.link, chap.title?.takeIf { it.isNotBlank() } ?: chap.number
+                    )
+                }
             }
         }
+    }
+
+    fun setMusicPlaybackEnabled(enabled: Boolean) {
+        PrefManager.setVal(PrefName.ReaderPlayMusic, enabled)
+        musicPlayer.enabled = enabled
+        if (::binding.isInitialized && ::chapter.isInitialized) {
+            syncChapterMusicButton()
+            if (enabled) notifyMusicForPage(currentChapterPage)
+        }
+    }
+
+    private fun syncChapterMusicButton() {
+        val hasMusic = chapter.sChapter.hasMusic || chapter.images().any { !it.page?.musicKey.isNullOrBlank() }
+        binding.mangaReaderMusic.visibility = if (hasMusic) View.VISIBLE else View.GONE
+        val enabled = PrefManager.getVal<Boolean>(PrefName.ReaderPlayMusic)
+        binding.mangaReaderMusic.setImageResource(
+            if (enabled) R.drawable.ic_round_music_note_24 else R.drawable.ic_round_music_off_24
+        )
+    }
+
+    private fun notifyMusicForPage(pageNum: Long) {
+        if (!::chapter.isInitialized) return
+        val images = chapter.images()
+        if (images.isEmpty()) return
+        val idx = (pageNum.toInt() - 1).coerceIn(0, images.lastIndex)
+        val source = ReaderMusicPlayer.sourceFromParser(
+            model.mangaReadSources?.list?.getOrNull(media.selected?.sourceIndex ?: 0)?.get?.takeIf { it.isInitialized() }?.value
+                ?: runCatching { model.mangaReadSources?.get(media.selected?.sourceIndex ?: 0) }.getOrNull()
+        )
+        musicPlayer.enabled = PrefManager.getVal(PrefName.ReaderPlayMusic)
+        musicPlayer.onPageSelected(chapter.uniqueNumber(), source, images, idx)
     }
 
     private fun updateDiscordPresence(chap: MangaChapter) {
@@ -760,6 +819,7 @@ class MangaReaderActivity : AppCompatActivity() {
             saveChapterMaxPage(chapImages.size.toLong())
             setupImageAdapter()
             updatePageIndicators(chapImages.size.toLong())
+            notifyMusicForPage(currentChapterPage)
         }
         return chapImages
     }
@@ -1509,6 +1569,7 @@ class MangaReaderActivity : AppCompatActivity() {
         if (currentChapterPage != page) {
             currentChapterPage = page
             triggerEInkFlash()
+            notifyMusicForPage(page)
             val chapNum = chapter.number
             val seq = synchronized(pagePersistLock) { ++pagePersistSeq }
             scope.launch(Dispatchers.IO) {

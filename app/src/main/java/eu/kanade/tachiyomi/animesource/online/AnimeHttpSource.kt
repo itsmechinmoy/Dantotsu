@@ -7,6 +7,7 @@ import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.HttpServer
+import eu.kanade.tachiyomi.animesource.model.MPVStreamable
 import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.ThumbnailInfo
@@ -448,6 +449,17 @@ abstract class AnimeHttpSource : AnimeCatalogueSource {
      * @since extensions-lib 17
      */
     open fun createHttpServer(): HttpServer? {
+        return null
+    }
+
+    /**
+     * Create factory for MPVStreamable
+     *
+     * @since extensions-lib 18
+     * @return the factory for MPVStreamable or null if not supported.
+     * The lambda parameter is the uri
+     */
+    open fun createMPVStreamFactory(): ((String) -> MPVStreamable)? {
         return null
     }
 

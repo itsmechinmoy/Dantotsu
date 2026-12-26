@@ -35,11 +35,17 @@ object AppInfo {
     fun getSupportedImageMimeTypes(): List<String> = ImageUtil.ImageType.values().map { it.mime }
 
     /**
-     * Highest [SManga.ContentRating] the user allows: adults when NSFW extensions are shown,
-     * otherwise teen.
+     * Highest [SManga.ContentRating] the user allows.
      *
      * @since tachiyomix 1.7
      */
-    fun getMaxContentRating(): SManga.ContentRating =
-        if (PrefManager.getVal<Boolean>(PrefName.NSFWExtension)) SManga.ContentRating.Adults else SManga.ContentRating.Teen
+    fun getMaxContentRating(): SManga.ContentRating {
+        if (!PrefManager.getVal<Boolean>(PrefName.NSFWExtension)) return SManga.ContentRating.Teen
+        return when (PrefManager.getVal<Int>(PrefName.ExtMaxContentRating)) {
+            0 -> SManga.ContentRating.Everyone
+            1 -> SManga.ContentRating.Teen
+            2 -> SManga.ContentRating.Mature
+            else -> SManga.ContentRating.Adults
+        }
+    }
 }

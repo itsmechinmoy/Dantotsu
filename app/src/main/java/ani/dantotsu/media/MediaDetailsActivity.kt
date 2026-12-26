@@ -3,6 +3,10 @@ package ani.dantotsu.media
 import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.MediaServiceType
+import ani.dantotsu.connections.extensions.ExtensionLibraryStore
+import ani.dantotsu.connections.extensions.LibraryCategory
+import ani.dantotsu.connections.extensions.LibraryEntry
+import ani.dantotsu.media.manga.ExtensionMetaCache
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -409,6 +413,24 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
 
     @SuppressLint("ResourceType")
     private fun updateMediaTotalText() {
+        val extEntry = if (media.origin == MediaServiceType.EXTENSIONS.id) {
+            ExtensionLibraryStore.findByMediaId(media.id)
+        } else null
+        if (extEntry != null) {
+            val readCount = extEntry.chapters.count { it.read }
+            val totalCount = extEntry.chapters.size.takeIf { it > 0 }
+                ?: if (media.anime != null) media.anime?.totalEpisodes else media.manga?.totalChapters
+            val text = SpannableStringBuilder().apply {
+                val white = this@MediaDetailsActivity.getThemeColor(com.google.android.material.R.attr.colorOnBackground)
+                val colorSecondary = getThemeColor(com.google.android.material.R.attr.colorSecondary)
+                append(if (media.anime != null) getString(R.string.watched_num) else getString(R.string.read_num))
+                bold { color(colorSecondary) { append("$readCount") } }
+                append(if (media.anime != null) getString(R.string.episodes_out_of) else getString(R.string.chapters_out_of))
+                bold { color(white) { append("${totalCount ?: "??"}") } }
+            }
+            binding.mediaTotal.text = text
+            return
+        }
         val text = SpannableStringBuilder().apply {
             val white = this@MediaDetailsActivity.getThemeColor(com.google.android.material.R.attr.colorOnBackground)
             if (media.userStatus != null) {
@@ -441,6 +463,14 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     }
 
     private fun updateMediaProgressUi(rescueMode: Boolean) {
+        if (media.origin == MediaServiceType.EXTENSIONS.id) {
+            val inLibrary = ExtensionLibraryStore.findByMediaId(media.id)?.favorite == true
+            binding.mediaTotal.visibility = View.VISIBLE
+            binding.mediaAddToList.setText(if (inLibrary) R.string.ext_in_library else R.string.ext_add_to_library)
+            updateMediaTotalText()
+            updateBigScreenHeader()
+            return
+        }
         val statuses: Array<String> = resources.getStringArray(R.array.status)
         val statusStrings = if (media.manga == null) {
             resources.getStringArray(R.array.status_anime)
@@ -475,6 +505,22 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
 
     private fun setupAddToListButton(rescueMode: Boolean) {
         updateMediaProgressUi(rescueMode)
+        if (media.origin == MediaServiceType.EXTENSIONS.id) {
+            binding.mediaAddToList.setOnClickListener {
+                scope.launch { toggleExtensionLibraryEntry(rescueMode) }
+            }
+            binding.mediaAddToList.setOnLongClickListener {
+                val snap = ExtensionLibraryStore.state.value
+                val existing = snap.entries.firstOrNull { it.mediaId == media.id }
+                if (existing != null && snap.categories.size > 1) {
+                    showExtensionCategoryDialog(existing, snap.categories)
+                } else {
+                    snackString(getString(R.string.ext_no_custom_categories))
+                }
+                true
+            }
+            return
+        }
         binding.mediaAddToList.setOnClickListener {
             val signIn = listSignInMessage(rescueMode)
             if (signIn != null) snackString(signIn)
@@ -487,6 +533,45 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             snackString(getString(R.string.auto_update_reset))
             true
         }
+    }
+
+    private suspend fun toggleExtensionLibraryEntry(rescueMode: Boolean) {
+        val existing = ExtensionLibraryStore.findByMediaId(media.id)
+        if (existing?.favorite == true) {
+            ExtensionLibraryStore.removeFromLibrary(setOf(existing.id))
+            snackString(getString(R.string.ext_removed_from_library, media.userPreferredName))
+        } else {
+            val extMeta = ExtensionMetaCache.getForMedia(media.id)
+            val toAdd = existing ?: extMeta?.let {
+                ExtensionLibraryStore.fromSManga(it.sourceId, it.sourceName, "", it.sManga)
+            }
+            if (toAdd != null) {
+                ExtensionLibraryStore.addOrUpdateEntry(toAdd, markFavorite = true)
+                snackString(getString(R.string.ext_added_to_library, media.userPreferredName))
+            } else {
+                snackString(getString(R.string.ext_library_open_after_load))
+            }
+        }
+        updateMediaProgressUi(rescueMode)
+    }
+
+    private fun showExtensionCategoryDialog(entry: LibraryEntry, categories: List<LibraryCategory>) {
+        val labels = categories.map { it.name }.toTypedArray()
+        val checked = categories.map { it.id in entry.categoryIds }.toBooleanArray()
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.ext_categories)
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setPositiveButton(R.string.ok) { _, _ ->
+                val selectedIds = categories.filterIndexed { i, _ -> checked[i] }.map { it.id }
+                scope.launch {
+                    ExtensionLibraryStore.setEntryCategories(setOf(entry.id), selectedIds)
+                    snackString(getString(R.string.success))
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun setupMediaObservers(rescueMode: Boolean, bannerAnimations: Boolean, isDownload: Boolean) {
@@ -520,19 +605,25 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                     if (media.isFav != favIcon?.clicked) favIcon?.clicked()
                 }
 
+                val resolvedShareLink = if (media.origin == MediaServiceType.EXTENSIONS.id) {
+                    ExtensionLibraryStore.findByMediaId(media.id)?.url?.takeIf { it.startsWith("http") }
+                        ?: media.shareLink
+                } else {
+                    media.shareLink
+                }
                 binding.mediaNotify.setOnClickListener {
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, media.shareLink)
+                        putExtra(Intent.EXTRA_TEXT, resolvedShareLink)
                     }
                     startActivity(Intent.createChooser(shareIntent, media.userPreferredName))
                 }
                 binding.mediaNotify.setOnLongClickListener {
-                    openLinkInBrowser(media.shareLink)
+                    openLinkInBrowser(resolvedShareLink)
                     true
                 }
                 binding.mediaCover.setOnClickListener {
-                    openLinkInBrowser(media.shareLink)
+                    openLinkInBrowser(resolvedShareLink)
                 }
 
                 if (oldId == 0 && media.id != 0) {
@@ -597,7 +688,12 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         setupViewPagerAdapter(viewPager)
 
         val commentsEnabled = commentsAvailable()
-        selected = if (!commentsEnabled && media.selected!!.window == 2) 1 else media.selected!!.window
+        val hasDeeplinkChapter = !intent.getStringExtra("deeplinkChapterUrl").isNullOrBlank()
+        selected = when {
+            hasDeeplinkChapter -> 1
+            !commentsEnabled && media.selected!!.window == 2 -> 1
+            else -> media.selected!!.window
+        }
         binding.mediaTitle.translationX = -screenWidth
 
         setupBottomNavTabs(commentsEnabled, rescueMode, isDownload)

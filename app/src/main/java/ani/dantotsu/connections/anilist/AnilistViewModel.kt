@@ -194,6 +194,7 @@ class AnilistHomeViewModel : ViewModel() {
                 return true
             }
             MediaServiceType.ANILIST -> Unit
+            MediaServiceType.EXTENSIONS -> return true
         }
         if (!forceRefresh) {
             val cachedWithAge = Anilist.query.loadHomePageCacheWithAge()
@@ -488,7 +489,7 @@ class AnilistHomeViewModel : ViewModel() {
             MediaServiceType.MAL -> if (MAL.token != null) tryWithSuspend { MAL.query.getUserData() }
             MediaServiceType.MANGABAKA -> if (MangaBaka.token != null) tryWithSuspend { MangaBaka.query.getUserData() }
             MediaServiceType.COMICK -> if (Comick.token != null) tryWithSuspend { Comick.query.getUserData() }
-            MediaServiceType.ANILIST -> Unit
+            MediaServiceType.ANILIST, MediaServiceType.EXTENSIONS -> Unit
         }
         if (MediaServiceType.current() != MediaServiceType.ANILIST) {
             if (Anilist.genres == null) {
@@ -819,6 +820,7 @@ class AnilistMangaViewModel : ViewModel() {
                 return
             }
             MediaServiceType.ANILIST -> Unit
+            MediaServiceType.EXTENSIONS -> return
         }
         trending.postValue(
             Anilist.query.searchAniManga(
@@ -873,6 +875,7 @@ class AnilistMangaViewModel : ViewModel() {
                 return
             }
             MediaServiceType.ANILIST -> Unit
+            MediaServiceType.EXTENSIONS -> return
         }
         mangaPopular.postValue(
             Anilist.query.searchAniManga(
@@ -959,6 +962,7 @@ class AnilistMangaViewModel : ViewModel() {
             return
         }
             MediaServiceType.ANILIST -> Unit
+            MediaServiceType.EXTENSIONS -> return
         }
         mangaPopular.postValue(
             Anilist.query.searchAniManga(
@@ -1068,6 +1072,7 @@ class AnilistMangaViewModel : ViewModel() {
                 return true
             }
             MediaServiceType.ANILIST -> Unit
+            MediaServiceType.EXTENSIONS -> return true
         }
         if (!forceRefresh) {
             val cached = Anilist.query.peekMangaListCache(onList)

@@ -234,12 +234,17 @@ class MangaReadAdapter(
         }
     }
 
+    private fun setupLayoutOptions() = showLayoutOptionsDialog(media.selected?.sourceIndex ?: 0)
+
     private fun showLayoutOptionsDialog(source: Int) {
         val context = fragment.requireContext()
+        val langs = fragment.availableChapterLanguages()
         val state = SourceOptionsState(
             reversed = media.selected!!.recyclerReversed,
             style = media.selected!!.recyclerStyle ?: PrefManager.getVal(PrefName.MangaDefaultView),
             coverThumbnails = PrefManager.getVal(PrefName.ChapterCoverThumbnails),
+            hideLocked = media.selected?.hideLocked ?: false,
+            excludedLanguages = media.selected?.excludedLanguages?.toSet() ?: emptySet(),
         )
         val local = media.format == "LOCAL"
         val spec = SourceOptionsSpec(
@@ -250,6 +255,8 @@ class MangaReadAdapter(
             showDownload = !local,
             showWebview = !local,
             showCoverThumbnails = true,
+            showHideLocked = !local,
+            chapterLanguages = langs,
             resetSummary = context.getString(R.string.clear_stored_chapter),
             onDownload = { showMultiDownloadDialog(state) },
             onWebview = { openSourceWebview(source, state) },
@@ -260,7 +267,16 @@ class MangaReadAdapter(
             setCustomView(context.sourceOptionsView(state, spec))
             setPosButton("OK") {
                 PrefManager.setVal(PrefName.ChapterCoverThumbnails, state.coverThumbnails)
-                if (state.run) fragment.onIconPressed(state.style, state.reversed)
+                val sel = media.selected
+                if (sel != null) {
+                    sel.hideLocked = state.hideLocked
+                    sel.excludedLanguages = state.excludedLanguages.toList()
+                    fragment.model.saveSelected(media.id, sel)
+                }
+                if (state.run) {
+                    fragment.onChapterFiltersChanged()
+                    fragment.onIconPressed(state.style, state.reversed)
+                }
                 val value = state.downloadCount.toIntOrNull()
                 if (value != null && value > 0) fragment.multiDownload(value)
                 if (state.refresh) fragment.loadChapters(source, true)
@@ -354,11 +370,21 @@ class MangaReadAdapter(
             return
         }
 
+        val metaSnap = ExtensionMetaCache.getForMedia(media.id)
+        ui.showSourceInfo = metaSnap != null
+        ui.onSourceInfo = {
+            ExtensionMetaCache.getForMedia(media.id)?.let { snap ->
+                SMangaAboutSheet.show(fragment.parentFragmentManager, snap) { related ->
+                    fragment.onRelatedTitleClick(related)
+                }
+            }
+        }
         val filteredChapters = rawChapters.filter { chapter ->
             if (mangaReadSources[media.selected!!.sourceIndex] is OfflineMangaParser) {
                 true
             } else {
-                chapter.value.scanlator !in hiddenScanlators
+                val groups = chapter.value.scanlators.ifEmpty { listOf(chapter.value.scanlator ?: "Unknown") }
+                groups.any { it !in hiddenScanlators }
             }
         }
 

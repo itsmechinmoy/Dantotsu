@@ -147,6 +147,21 @@ object ServiceSwitcherDialog {
                     activity.startActivity(Intent(activity, ComickSettingsActivity::class.java))
                 },
             ),
+            ServiceOption(
+                name = activity.getString(R.string.extensions),
+                subtitle = run {
+                    ani.dantotsu.connections.extensions.ExtensionLibraryStore.ensureLoaded(activity)
+                    val count = ani.dantotsu.connections.extensions.ExtensionLibraryStore.state.value.entries.size
+                    activity.getString(R.string.ext_library_count_subtitle, count)
+                },
+                iconRes = R.drawable.ic_extension,
+                selected = currentService == MediaServiceType.EXTENSIONS,
+                onSelect = { switchToService(MediaServiceType.EXTENSIONS) },
+                onSettings = {
+                    dismiss()
+                    activity.startActivity(Intent(activity, ExtensionsActivity::class.java))
+                },
+            ),
         )
     }
 

@@ -131,4 +131,8 @@
     <item name="extensionsViewPager" type="id" />
     <item name="bottomImageView" type="id" />
     <item name="focus_highlight" type="id" />
+    <item name="ext_library" type="id" />
+    <item name="ext_updates" type="id" />
+    <item name="ext_history" type="id" />
+    <item name="ext_browse" type="id" />
 </resources>

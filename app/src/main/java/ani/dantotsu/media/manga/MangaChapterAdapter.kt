@@ -165,10 +165,8 @@ class MangaChapterAdapter(
                 val chapter = arr[position + i]
                 val chapterNumber = chapter.uniqueNumber()
                 if (activeDownloads.contains(chapterNumber)) {
-                    //do nothing
                     continue
-                } else if (isDownloaded(chapter)) {
-                    //do nothing
+                } else if (isDownloaded(chapter) || chapter.sChapter.isLockedAt()) {
                     continue
                 } else {
                     fragment.onMangaChapterDownloadClick(chapter)
@@ -214,6 +212,8 @@ class MangaChapterAdapter(
         val thumbnail: Any? = ep.sChapter.thumbnail?.url?.takeIf { it.isNotBlank() }
             ?.let { glideUrl(FileUrl(it, imageHeaders())) }
             ?: coverFallback()
+        val badges = ep.sChapter.chapterBadges(holder.itemView.context)
+        val infoClick: () -> Unit = { fragment.onMangaChapterInfoClick(ep) }
         holderCompose.show {
             if (type != 1 && thumbnail != null) {
                 ChapterThumbnailCard(
@@ -232,6 +232,8 @@ class MangaChapterAdapter(
                     onClick = { fragment.onMangaChapterClick(ep) }, onLongClick = long,
                     onDownloadClick = { onDownloadClick(ep) },
                     onDownloadLongClick = { onDownloadLongClick(ep, holderCompose.bindingAdapterPosition) },
+                    badges = badges,
+                    onInfoClick = infoClick,
                 )
             } else if (type == 1) {
                 EpisodeCompactCard(
@@ -250,6 +252,8 @@ class MangaChapterAdapter(
                     onDownloadClick = { onDownloadClick(ep) },
                     onDownloadLongClick = { onDownloadLongClick(ep, holderCompose.bindingAdapterPosition) },
                     index = position, count = arr.size,
+                    badges = badges,
+                    onInfoClick = infoClick,
                 )
             }
         }
