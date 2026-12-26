@@ -123,6 +123,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                 MediaServiceType.MAL -> R.string.myanimelist
                 MediaServiceType.MANGABAKA -> R.string.mangabaka
                 MediaServiceType.COMICK -> R.string.comick
+                MediaServiceType.EXTENSIONS -> R.string.extensions
             }
         )
         val serviceIcon = when (service) {
@@ -130,6 +131,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
             MediaServiceType.MAL -> R.drawable.ic_myanimelist
             MediaServiceType.MANGABAKA -> R.drawable.ic_mangabaka
             MediaServiceType.COMICK -> R.drawable.ic_comick
+            MediaServiceType.EXTENSIONS -> R.drawable.ic_extension
         }
         val card = colorResource(R.color.nav_bg_inv)
         val look = ani.dantotsu.ui.components.rememberInfoLayout()
@@ -486,6 +488,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
         MediaServiceType.MAL -> MAL.token != null
         MediaServiceType.MANGABAKA -> MangaBaka.token != null
         MediaServiceType.COMICK -> Comick.token != null
+        MediaServiceType.EXTENSIONS -> true
     }
 
     private fun serviceDisplayName(service: MediaServiceType): String? = when (service) {
@@ -493,6 +496,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
         MediaServiceType.MAL -> MAL.username ?: "MAL User"
         MediaServiceType.MANGABAKA -> MangaBaka.username ?: "MangaBaka User"
         MediaServiceType.COMICK -> Comick.username ?: "Comick User"
+        MediaServiceType.EXTENSIONS -> getString(R.string.extensions)
     }
 
     private fun serviceAvatarUrl(service: MediaServiceType): String? = when (service) {
@@ -500,9 +504,15 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
         MediaServiceType.MAL -> MAL.avatar
         MediaServiceType.MANGABAKA -> MangaBaka.avatar
         MediaServiceType.COMICK -> Comick.avatar
+        MediaServiceType.EXTENSIONS -> null
     }
 
     private fun promptLogout(service: MediaServiceType) {
+        if (service == MediaServiceType.EXTENSIONS) {
+            openActiveServiceProfile(service)
+            dismiss()
+            return
+        }
         requireContext().customAlertDialog().apply {
             setTitle(R.string.logout)
             setMessage(R.string.logout_confirm)
@@ -512,6 +522,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                     MediaServiceType.MAL -> MAL.removeSavedToken()
                     MediaServiceType.MANGABAKA -> MangaBaka.removeSavedToken()
                     MediaServiceType.COMICK -> Comick.removeSavedToken()
+                    MediaServiceType.EXTENSIONS -> Unit
                 }
                 startMainActivity(requireActivity())
             }
@@ -527,6 +538,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
             MediaServiceType.MAL -> MAL.loginIntent(act)
             MediaServiceType.MANGABAKA -> MangaBaka.loginIntent(act)
             MediaServiceType.COMICK -> Comick.loginIntent(act)
+            MediaServiceType.EXTENSIONS -> act.startActivity(Intent(act, ExtensionsActivity::class.java))
         }
     }
 
@@ -544,6 +556,11 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
             MediaServiceType.ANILIST -> ContextCompat.startActivity(
                 requireContext(),
                 Intent(requireContext(), ProfileActivity::class.java).putExtra("userId", Anilist.userid),
+                null
+            )
+            MediaServiceType.EXTENSIONS -> ContextCompat.startActivity(
+                requireContext(),
+                Intent(requireContext(), ExtensionsActivity::class.java),
                 null
             )
         }

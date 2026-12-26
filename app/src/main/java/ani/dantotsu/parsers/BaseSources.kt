@@ -6,6 +6,7 @@ import ani.dantotsu.media.anime.Episode
 import ani.dantotsu.media.anime.EpisodeStorage
 import ani.dantotsu.media.manga.ChapterStorage
 import ani.dantotsu.media.manga.MangaChapter
+import ani.dantotsu.media.manga.isLockedAt
 import ani.dantotsu.tryWithSuspend
 import ani.dantotsu.util.Logger
 import eu.kanade.tachiyomi.animesource.model.SAnime
@@ -57,6 +58,18 @@ abstract class WatchSources : BaseSources() {
 
             if (loaded.isNotEmpty() && parser !is OfflineAnimeParser) {
                 EpisodeStorage.saveEpisodes(sourceKey, res.link, loaded)
+                ani.dantotsu.connections.extensions.ExtensionLibraryStore.findByMediaId(media.id)?.let { entry ->
+                    val records = loaded.values.map { ep ->
+                        ani.dantotsu.connections.extensions.LibraryChapterRecord(
+                            url = ep.link ?: ep.sEpisode?.url ?: ep.number,
+                            name = ep.title?.takeIf { it.isNotBlank() } ?: ep.number,
+                            number = ep.number,
+                            scanlator = ep.sEpisode?.scanlator,
+                            dateUpload = ep.sEpisode?.date_upload ?: 0L,
+                        )
+                    }
+                    ani.dantotsu.connections.extensions.ExtensionLibraryStore.syncChaptersForEntry(entry.id, records, recordUpdates = false)
+                }
                 loaded
             } else {
                 cached ?: loaded
@@ -145,9 +158,25 @@ abstract class MangaReadSources : BaseSources() {
             val loaded = tryWithSuspend(true) {
                 loadChapters(i, res)
             } ?: mutableMapOf()
+            ani.dantotsu.media.manga.ExtensionMetaCache.bindMedia(media.id, sourceKey, res.link)
 
             if (loaded.isNotEmpty() && parser !is OfflineMangaParser) {
                 ChapterStorage.saveChapters(sourceKey, res.link, loaded)
+                ani.dantotsu.connections.extensions.ExtensionLibraryStore.findByMediaId(media.id)?.let { entry ->
+                    val records = loaded.values.map { ch ->
+                        ani.dantotsu.connections.extensions.LibraryChapterRecord(
+                            url = ch.link,
+                            name = ch.title?.takeIf { it.isNotBlank() } ?: ch.number,
+                            number = ch.number,
+                            scanlator = ch.scanlator,
+                            dateUpload = ch.date ?: 0L,
+                            locked = ch.sChapter.isLockedAt(),
+                            hasMusic = ch.sChapter.hasMusic,
+                            language = ch.sChapter.language,
+                        )
+                    }
+                    ani.dantotsu.connections.extensions.ExtensionLibraryStore.syncChaptersForEntry(entry.id, records, recordUpdates = false)
+                }
                 loaded
             } else {
                 cached ?: loaded
@@ -169,6 +198,14 @@ abstract class MangaReadSources : BaseSources() {
                 map["${it.number}-${it.scanlator}"] = MangaChapter(it)
             }
         }
+        ani.dantotsu.media.manga.ExtensionMetaCache.get(
+            parser.saveName.ifBlank { parser.name },
+            show.link,
+        ) ?: ani.dantotsu.media.manga.ExtensionMetaCache.put(
+            parser.saveName.ifBlank { parser.name },
+            show.link,
+            sManga,
+        )
         if (map.isNotEmpty() && parser !is OfflineMangaParser) {
             val sourceKey = parser.saveName.ifBlank { parser.name }
             ChapterStorage.saveChapters(sourceKey, show.link, map)

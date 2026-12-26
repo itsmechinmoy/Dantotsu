@@ -15,4 +15,6 @@ data class Selected(
     var video: Int = 0,
     var latest: Float = 0f,
     var scanlators: List<String>? = null,
+    var hideLocked: Boolean = false,
+    var excludedLanguages: List<String>? = null,
 ) : Serializable

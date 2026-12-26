@@ -196,3 +196,11 @@
 -dontwarn aQute.bnd.annotation.**
 -dontwarn com.ctc.wstx.shaded.msv_core.driver.textui.Driver
 -dontwarn org.osgi.framework.**
+
+#############################################
+# Extension Library & Chapter Music Models (Kotlin Serialization / NanoHTTPD)
+#############################################
+-keep class ani.dantotsu.download.manga.DownloadedMusic** { *; }
+-keep class ani.dantotsu.connections.extensions.** { *; }
+-keepclassmembers class ani.dantotsu.connections.extensions.** { *; }
+

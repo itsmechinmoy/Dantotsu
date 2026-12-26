@@ -59,14 +59,27 @@ class SourceOptionsSpec(
     val metadata: MetadataOption? = null,
     /** Manga only: whether to offer the "cover as chapter thumbnail" switch. */
     val showCoverThumbnails: Boolean = false,
+    /** Manga only: whether to offer the "hide locked chapters" switch. */
+    val showHideLocked: Boolean = false,
+    /** Manga only: chapter languages available across loaded chapters. */
+    val chapterLanguages: List<String> = emptyList(),
 )
 
 /** The anime-only episode metadata source switch. */
 class MetadataOption(val onToggle: (api: Int) -> Unit, initial: Int)
 
 /** Mutable choices made in the dialog; [run] / [refresh] tell the caller what to redo on OK. */
-class SourceOptionsState(reversed: Boolean, style: Int, metadataApi: Int = 0, coverThumbnails: Boolean = false) {
+class SourceOptionsState(
+    reversed: Boolean,
+    style: Int,
+    metadataApi: Int = 0,
+    coverThumbnails: Boolean = false,
+    hideLocked: Boolean = false,
+    excludedLanguages: Set<String> = emptySet(),
+) {
     var coverThumbnails by mutableStateOf(coverThumbnails)
+    var hideLocked by mutableStateOf(hideLocked)
+    var excludedLanguages by mutableStateOf(excludedLanguages)
     var reversed by mutableStateOf(reversed)
     var style by mutableIntStateOf(style)
     var metadataApi by mutableIntStateOf(metadataApi)
@@ -97,39 +110,81 @@ private fun SourceOptionsContent(state: SourceOptionsState, spec: SourceOptionsS
                 state.run = true
             }
         }
-        if (spec.showDownload) {
-            // the count was an EditText: it can be typed as well as picked
-            OptionLine(stringResource(R.string.download), state.downloadCount, onValueChange = { v -> state.downloadCount = v.filter { it.isDigit() }.take(4) }) {
-                IconCard(R.drawable.ic_download_24, 1f, height = 60, onClick = spec.onDownload)
-            }
-        }
-        if (spec.showWebview) {
-            OptionLine(stringResource(R.string.set_cookies), stringResource(R.string.open_website), onClick = spec.onWebview) {
-                Image(painterResource(R.drawable.ic_internet), null, Modifier.size(48.dp).padding(12.dp))
-            }
-        }
-        if (spec.showCoverThumbnails) {
-            val toggle = {
-                state.coverThumbnails = !state.coverThumbnails
-                state.run = true
-            }
-            OptionLine(
-                stringResource(R.string.chapter_cover_thumbnails),
-                if (state.coverThumbnails) "On" else "Off",
-                onClick = toggle,
-            ) { AppSwitch(state.coverThumbnails, { toggle() }) }
-        }
-        spec.metadata?.let { metadata ->
-            OptionLine("Metadata Source", if (state.metadataApi == 0) "Kitsu" else "AniZip") {
-                IconCard(R.drawable.ic_round_edit_note_24, 1f) {
-                    state.metadataApi = if (state.metadataApi == 0) 1 else 0
-                    metadata.onToggle(state.metadataApi)
-                    state.refresh = true
-                }
-            }
-        }
+        SourceActionLines(state, spec)
+        SourceSwitchOptions(state, spec)
+        ChapterLanguageFilterSection(state, spec)
         OptionLine(stringResource(R.string.reset), spec.resetSummary, onClick = spec.onReset) {
             Image(painterResource(R.drawable.ic_delete), null, Modifier.size(48.dp).padding(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun SourceActionLines(state: SourceOptionsState, spec: SourceOptionsSpec) {
+    if (spec.showDownload) {
+        OptionLine(stringResource(R.string.download), state.downloadCount, onValueChange = { v -> state.downloadCount = v.filter { it.isDigit() }.take(4) }) {
+            IconCard(R.drawable.ic_download_24, 1f, height = 60, onClick = spec.onDownload)
+        }
+    }
+    if (spec.showWebview) {
+        OptionLine(stringResource(R.string.set_cookies), stringResource(R.string.open_website), onClick = spec.onWebview) {
+            Image(painterResource(R.drawable.ic_internet), null, Modifier.size(48.dp).padding(12.dp))
+        }
+    }
+    spec.metadata?.let { metadata ->
+        OptionLine("Metadata Source", if (state.metadataApi == 0) "Kitsu" else "AniZip") {
+            IconCard(R.drawable.ic_round_edit_note_24, 1f) {
+                state.metadataApi = if (state.metadataApi == 0) 1 else 0
+                metadata.onToggle(state.metadataApi)
+                state.refresh = true
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceSwitchOptions(state: SourceOptionsState, spec: SourceOptionsSpec) {
+    if (spec.showCoverThumbnails) {
+        val toggle = {
+            state.coverThumbnails = !state.coverThumbnails
+            state.run = true
+        }
+        OptionLine(stringResource(R.string.chapter_cover_thumbnails), if (state.coverThumbnails) "On" else "Off", onClick = toggle) {
+            AppSwitch(state.coverThumbnails, { toggle() })
+        }
+    }
+    if (spec.showHideLocked) {
+        val toggle = {
+            state.hideLocked = !state.hideLocked
+            state.run = true
+        }
+        OptionLine(stringResource(R.string.hide_locked_chapters), if (state.hideLocked) "On" else "Off", onClick = toggle) {
+            AppSwitch(state.hideLocked, { toggle() })
+        }
+    }
+}
+
+@Composable
+private fun ChapterLanguageFilterSection(state: SourceOptionsState, spec: SourceOptionsSpec) {
+    if (spec.chapterLanguages.size <= 1) return
+    OptionLine(
+        stringResource(R.string.chapter_languages),
+        if (state.excludedLanguages.isEmpty()) stringResource(R.string.all) else "${spec.chapterLanguages.size - state.excludedLanguages.size}/${spec.chapterLanguages.size}",
+    ) {}
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        spec.chapterLanguages.forEach { lang ->
+            val included = lang !in state.excludedLanguages
+            androidx.compose.material3.FilterChip(
+                selected = included,
+                onClick = {
+                    state.excludedLanguages = if (included) state.excludedLanguages + lang else state.excludedLanguages - lang
+                    state.run = true
+                },
+                label = { Text(ani.dantotsu.media.manga.languageDisplayName(lang), fontFamily = PoppinsFamily) },
+            )
         }
     }
 }

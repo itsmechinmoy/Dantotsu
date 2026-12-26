@@ -64,6 +64,11 @@ class ListViewModel : ViewModel() {
                 return
             }
             MediaServiceType.ANILIST -> Unit
+            MediaServiceType.EXTENSIONS -> {
+                lists.postValue(mutableMapOf())
+                unfilteredLists.postValue(mutableMapOf())
+                return
+            }
         }
         tryWithSuspend {
             val res = Anilist.query.getMediaLists(anime, userId, sortOrder)

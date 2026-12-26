@@ -76,7 +76,7 @@ object ServiceProfiles {
         MediaServiceType.MAL -> loadMal(username)
         MediaServiceType.MANGABAKA -> loadMangaBaka(username)
         MediaServiceType.COMICK -> loadComick()
-        MediaServiceType.ANILIST -> null
+        MediaServiceType.ANILIST, MediaServiceType.EXTENSIONS -> null
     }
 
     // ---- MyAnimeList ----

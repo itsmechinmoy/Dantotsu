@@ -8,6 +8,7 @@ import ani.dantotsu.download.DownloadsManager.Companion.getSubDirectory
 import ani.dantotsu.media.MediaNameAdapter
 import ani.dantotsu.media.MediaType
 import ani.dantotsu.util.Logger
+import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
 import me.xdrop.fuzzywuzzy.FuzzySearch
@@ -57,32 +58,46 @@ class OfflineMangaParser : MangaParser() {
         val title = chapterLink.split("/").first()
         val chapter = chapterLink.split("/").last()
         val directory = getSubDirectory(context, MediaType.MANGA, false, title, chapter)
-        val images = mutableListOf<MangaImage>()
+        val imageUris = mutableListOf<String>()
         val imageNumberRegex = Regex("""(\d+)\.jpg$""")
         if (directory?.exists() == true) {
             directory.listFiles().firstOrNull { it.isFile && it.name?.endsWith(".cbz", ignoreCase = true) == true }
                 ?.let { cbz -> extractCbzPages(cbz, title, chapter) }
                 ?.takeIf { it.isNotEmpty() }
                 ?.let { return it }
-            directory.listFiles().forEach {
-                if (it.isFile) {
-                    val image = MangaImage(it.uri.toString(), false, null)
-                    images.add(image)
+            val allFiles = directory.listFiles().toList()
+            allFiles.forEach {
+                if (it.isFile && !ani.dantotsu.download.manga.DownloadedMusic.isMusicFile(it.name)) {
+                    imageUris.add(it.uri.toString())
                 }
             }
-            for (image in images) {
-                Logger.log("imageNumber: ${image.url.url}")
+            if (imageUris.isNotEmpty()) {
+                val music = allFiles
+                    .firstOrNull { it.name == ani.dantotsu.download.manga.DownloadedMusic.FILE }
+                    ?.let { file ->
+                        runCatching {
+                            context.contentResolver.openInputStream(file.uri)?.use {
+                                ani.dantotsu.download.manga.DownloadedMusic.decode(it.readBytes().decodeToString())
+                            }
+                        }.getOrNull()
+                    }
+                val musicUrisByName = allFiles
+                    .filter { ani.dantotsu.download.manga.DownloadedMusic.isMusicFile(it.name) && it.name != ani.dantotsu.download.manga.DownloadedMusic.FILE }
+                    .associate { (it.name ?: "") to it.uri.toString() }
+                val sorted = imageUris.sortedBy { uri ->
+                    imageNumberRegex.find(uri)?.groups?.get(1)?.value?.toIntOrNull() ?: Int.MAX_VALUE
+                }
+                for (uri in sorted) {
+                    Logger.log("imageNumber: $uri")
+                }
+                return sorted.mapIndexed { index, uri ->
+                    val musicKey = music?.fileFor(index)?.let { musicUrisByName[it] }
+                    val page = if (musicKey != null) Page(index, "", uri, musicKey) else null
+                    MangaImage(uri, false, page)
+                }
             }
         }
-        return if (images.isNotEmpty()) {
-            images.sortBy { image ->
-                val matchResult = imageNumberRegex.find(image.url.url)
-                matchResult?.groups?.get(1)?.value?.toIntOrNull() ?: Int.MAX_VALUE
-            }
-            images
-        } else {
-            loadImagesCompat(chapterLink, sChapter)
-        }
+        return loadImagesCompat(chapterLink, sChapter)
     }
 
     /** Extracts a CBZ to the cache (once) and returns its pages in order as file:// images. */
@@ -108,10 +123,25 @@ class OfflineMangaParser : MangaParser() {
                 marker.createNewFile()
             }.onFailure { Logger.log(it) }
         }
-        return cacheDir.listFiles { f -> f.isFile && f.name != ".done" }
-            ?.sortedWith(compareBy({ Regex("""\d+""").find(it.name)?.value?.toIntOrNull() ?: Int.MAX_VALUE }, { it.name }))
-            ?.map { MangaImage(android.net.Uri.fromFile(it).toString(), false, null) }
-            .orEmpty()
+        val allCached = cacheDir.listFiles { f -> f.isFile && f.name != ".done" }?.toList().orEmpty()
+        val music = allCached
+            .firstOrNull { it.name == ani.dantotsu.download.manga.DownloadedMusic.FILE }
+            ?.let { file ->
+                runCatching {
+                    ani.dantotsu.download.manga.DownloadedMusic.decode(file.readText())
+                }.getOrNull()
+            }
+        return allCached
+            .filterNot { ani.dantotsu.download.manga.DownloadedMusic.isMusicFile(it.name) }
+            .sortedWith(compareBy({ Regex("""\d+""").find(it.name)?.value?.toIntOrNull() ?: Int.MAX_VALUE }, { it.name }))
+            .mapIndexed { index, file ->
+                val imageUri = android.net.Uri.fromFile(file).toString()
+                val musicUri = music?.fileFor(index)
+                    ?.let { name -> allCached.firstOrNull { it.name == name } }
+                    ?.let { android.net.Uri.fromFile(it).toString() }
+                val page = if (musicUri != null) Page(index, "", imageUri, musicUri) else null
+                MangaImage(imageUri, false, page)
+            }
     }
 
     override suspend fun autoSearch(mediaObj: ani.dantotsu.media.Media): ShowResponse? {

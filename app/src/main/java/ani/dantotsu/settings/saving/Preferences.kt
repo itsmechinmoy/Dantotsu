@@ -260,6 +260,12 @@ enum class PrefName(val data: Pref) {
     WebGpuRenderer(Pref(Location.Reader, Boolean::class, false)),
     PagePreloadAmount(Pref(Location.Reader, Int::class, 3)),
     AlwaysShowChapterTransition(Pref(Location.Reader, Boolean::class, false)),
+    ReaderPlayMusic(Pref(Location.Reader, Boolean::class, true)),
+    ExtMaxContentRating(Pref(Location.UI, Int::class, 3)), // 0=Everyone, 1=Teen, 2=Mature, 3=Adults
+    ExtShowContentRatingBadge(Pref(Location.UI, Boolean::class, true)),
+    ExtHideInLibrary(Pref(Location.UI, Boolean::class, false)),
+    ExtShowUnreadBadge(Pref(Location.UI, Boolean::class, true)),
+    ExtShowDownloadedBadge(Pref(Location.UI, Boolean::class, true)),
     ReaderColorFilterMode(Pref(Location.Reader, Int::class, 0)), // 0=None, 1=Grayscale, 2=Inverted, 3=Sepia, 4=Custom
     ReaderFilterBrightness(Pref(Location.Reader, Float::class, 0f)),
     ReaderFilterContrast(Pref(Location.Reader, Float::class, 0f)),

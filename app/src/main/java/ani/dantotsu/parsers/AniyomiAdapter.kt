@@ -662,21 +662,30 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
         return try {
             val (networkManga, res) = try {
                 val update = runCatching { source.getMangaUpdate(sManga, emptyList(), fetchDetails = true, fetchChapters = true) }.getOrNull()
-                // tachiyomix 1.7 updates are lazy: fetch details and chapters together, each on its own
-                val (updatedManga, updatedChapters) = update?.let {
+                val (updatedManga, updatedChapters, relatedMangas) = update?.let {
                     coroutineScope {
                         val details = async { runCatching { it.manga() }.getOrNull() }
                         val chapters = async { runCatching { it.chapters() }.getOrNull() }
-                        details.await() to chapters.await()
+                        val related = async { it.related?.let { r -> runCatching { r() }.getOrNull() }.orEmpty() }
+                        Triple(details.await(), chapters.await(), related.await())
                     }
-                } ?: (null to null)
-                if (!updatedChapters.isNullOrEmpty() || updatedManga?.title?.isNotBlank() == true) {
+                } ?: Triple(null, null, emptyList())
+                val merged = if (!updatedChapters.isNullOrEmpty() || updatedManga?.title?.isNotBlank() == true) {
+                    if (updatedManga != null) sManga.copyFrom(updatedManga)
+                    ani.dantotsu.media.manga.ExtensionMetaCache.put(
+                        saveName, mangaLink, sManga, relatedMangas, source.id, source.name
+                    )
                     Pair(updatedManga, updatedChapters.orEmpty())
                 } else {
                     val details = runCatching { source.getMangaDetails(sManga) }.getOrNull()
                     val chapters = runCatching { source.getChapterList(sManga) }.getOrDefault(emptyList())
+                    if (details != null) sManga.copyFrom(details)
+                    ani.dantotsu.media.manga.ExtensionMetaCache.put(
+                        saveName, mangaLink, sManga, relatedMangas, source.id, source.name
+                    )
                     Pair(details, chapters)
                 }
+                merged
             } catch (e: Exception) {
                 Pair(null, emptyList<eu.kanade.tachiyomi.source.model.SChapter>())
             }
@@ -779,9 +788,16 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
 
     override suspend fun autoSearch(mediaObj: Media): ShowResponse? {
         mediaObj.selected?.langIndex?.let { sourceLanguage = it }
-        loadSavedShowResponse(mediaObj.id)?.let { return super.autoSearch(mediaObj) }
-        val source = (extension.sources.getOrNull(sourceLanguage)
-            ?: extension.sources.firstOrNull()) as? TrackerSearchSource
+        val activeSource = (extension.sources.getOrNull(sourceLanguage)
+            ?: extension.sources.firstOrNull()) as? MangaSource
+        loadSavedShowResponse(mediaObj.id)?.let { saved ->
+            val migrated = activeSource?.let {
+                ExtensionSourceMigrator.migrateSavedResponseIfNeeded(mediaObj.id, this, it.id, saved)
+            } ?: saved
+            if (migrated.link != saved.link) return migrated
+            return super.autoSearch(mediaObj)
+        }
+        val source = activeSource as? TrackerSearchSource
         if (source != null) {
             setUserText("Searching by tracker : ${mediaObj.mainName()}")
             val match = searchByTrackers(mediaObj, source.supportedTrackers) { tracker, externalId ->
@@ -831,24 +847,64 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
     }
 
 
-    /** The manga a url from the source's own site points to, when the source can resolve it. */
-    private suspend fun resolveUrl(source: MangaSource, query: String): ShowResponse? {
+    /** Resolves a source URL into a [ShowResponse] and optional target chapter for deeplinks. */
+    suspend fun resolveDeeplink(query: String): Pair<ShowResponse, SChapter?>? {
+        val source = (extension.sources.getOrNull(sourceLanguage)
+            ?: extension.sources.firstOrNull()) as? MangaSource ?: return null
         val url = query.trim().takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return null
-        val manga = try {
+        return try {
             when {
-                source is ResolvableSource && source.isResolvable(url) ->
-                    (source.resolve(url) as? ResolvableSource.Resource.Manga)?.manga
-                source is LegacyResolvableSource && source.getUriType(url) == UriType.Manga ->
-                    source.getManga(url)
-                else -> return null
+                source is ResolvableSource && source.isResolvable(url) -> {
+                    val res = source.resolve(url) as? ResolvableSource.Resource.Manga ?: return null
+                    val extra = res.chapter?.let { ch ->
+                        mutableMapOf("deeplinkChapterUrl" to ch.url, "deeplinkChapterName" to ch.name)
+                    }
+                    ShowResponse(
+                        name = res.manga.title,
+                        link = res.manga.url,
+                        coverUrl = FileUrl(res.manga.thumbnail_url.orEmpty()),
+                        sManga = res.manga,
+                        extra = extra,
+                    ) to res.chapter
+                }
+                source is LegacyResolvableSource && source.getUriType(url) == UriType.Manga -> {
+                    val manga = source.getManga(url) ?: return null
+                    ShowResponse(
+                        name = manga.title,
+                        link = manga.url,
+                        coverUrl = FileUrl(manga.thumbnail_url.orEmpty()),
+                        sManga = manga,
+                    ) to null
+                }
+                source is LegacyResolvableSource && source.getUriType(url) == UriType.Chapter -> {
+                    val chapter = source.getChapter(url) ?: return null
+                    val extra = mutableMapOf("deeplinkChapterUrl" to chapter.url, "deeplinkChapterName" to chapter.name)
+                    val sManga = SManga.create().apply {
+                        this.url = url
+                        title = chapter.name
+                        thumbnail_url = chapter.thumbnail?.url
+                    }
+                    ShowResponse(
+                        name = chapter.name,
+                        link = url,
+                        coverUrl = FileUrl(chapter.thumbnail?.url.orEmpty()),
+                        sManga = sManga,
+                        extra = extra,
+                    ) to chapter
+                }
+                else -> null
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.log("Resolving $url on ${source.name} failed: $e")
             null
-        } ?: return null
-        return ShowResponse(manga.title, manga.url, manga.thumbnail_url.orEmpty(), manga)
+        }
+    }
+
+    /** The manga a url from the source's own site points to, when the source can resolve it. */
+    private suspend fun resolveUrl(source: MangaSource, query: String): ShowResponse? {
+        return resolveDeeplink(query)?.first
     }
 
     private fun convertMangasPageToShowResponse(mangasPage: MangasPage): List<ShowResponse> {
@@ -903,7 +959,8 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
             null,
             sChapter.scanlator?.trim()?.takeIf { it.isNotBlank() } ?: "Unknown",
             sChapter,
-            sChapter.date_upload
+            sChapter.date_upload,
+            sChapter.scanlators,
         )
     }
 }
@@ -975,7 +1032,7 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
         }
     }
 
-    private fun determineVideoFormat(videoUrl: String, aniVideo: Video): VideoType {
+    private fun determineVideoFormat(videoUrl: String, resolvedUrl: String, aniVideo: Video): VideoType {
         try {
             val urlObj = java.net.URL(videoUrl)
             return getVideoType(urlObj.path)
@@ -987,8 +1044,8 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
                     VideoType.CONTAINER
                 }
         } catch (malformed: java.net.MalformedURLException) {
-            if (videoUrl.startsWith("magnet:") || videoUrl.endsWith(".torrent")) {
-                return VideoType.CONTAINER
+            if (videoUrl.startsWith("magnet:") || videoUrl.endsWith(".torrent") || resolvedUrl != videoUrl) {
+                return parseFormatFromTitle(aniVideo) ?: VideoType.CONTAINER
             }
             throw malformed
         }
@@ -1003,7 +1060,20 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
             ?: aniVideo.url.takeIf { it.isNotBlank() && it != "null" }
             ?: throw Exception("Video URL is null")
 
-        val format = determineVideoFormat(videoUrl, aniVideo)
+        val streamFactory = runCatching { videoServer.source?.createMPVStreamFactory() }.getOrNull()
+        val servedUrl = if (
+            streamFactory != null &&
+            !videoUrl.startsWith("http://127.0.0.1") &&
+            !videoUrl.startsWith("magnet:") &&
+            !videoUrl.startsWith("content:") &&
+            !videoUrl.startsWith("file:")
+        ) {
+            ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.register(videoUrl, streamFactory)
+        } else {
+            videoUrl
+        }
+
+        val format = determineVideoFormat(videoUrl, servedUrl, aniVideo)
 
         val headersMap: Map<String, String> =
             aniVideo.headers?.toMultimap()?.mapValues { it.value.firstOrNull() ?: it.value.joinToString() }
@@ -1014,7 +1084,7 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
         return Video(
             number,
             format,
-            FileUrl(videoUrl, headersMap),
+            FileUrl(servedUrl, headersMap),
             null,
             hosterName,
             parseDrmInfo(aniVideo.internalData),

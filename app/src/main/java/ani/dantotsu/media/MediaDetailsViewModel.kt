@@ -160,6 +160,9 @@ class MediaDetailsViewModel : ViewModel() {
                 val service = detailsService(m)
                 when {
                     m.id == 0 && m.format?.startsWith("LOCAL") == true -> loadLocalMedia(m)
+                    m.origin == MediaServiceType.EXTENSIONS.id -> {
+                        media.postValue(ani.dantotsu.connections.extensions.ExtensionLibraryStore.loadExtensionMediaDetails(m))
+                    }
                     service != null -> {
                         val details = if (service == MediaServiceType.MANGABAKA) MangaBaka.query.mediaDetails(m)
                         else Comick.query.mediaDetails(m)

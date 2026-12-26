@@ -151,6 +151,7 @@ class HomeFragment : Fragment() {
             MediaServiceType.MANGABAKA -> MangaBaka.username ?: "MangaBaka"
             MediaServiceType.COMICK -> Comick.username ?: "ComicK"
             MediaServiceType.ANILIST -> Anilist.username ?: ""
+            MediaServiceType.EXTENSIONS -> getString(R.string.extensions)
         }
         ui.avatarTick++
     }
@@ -172,6 +173,12 @@ class HomeFragment : Fragment() {
                 ui.episodes = Comick.episodesWatched?.toString() ?: "—"
                 ui.chapters = Comick.chaptersRead?.toString() ?: "—"
             }
+            MediaServiceType.EXTENSIONS -> {
+                ani.dantotsu.connections.extensions.ExtensionLibraryStore.ensureLoaded(requireContext())
+                val entries = ani.dantotsu.connections.extensions.ExtensionLibraryStore.state.value.entries
+                ui.episodes = entries.count { it.isAnime }.toString()
+                ui.chapters = entries.count { !it.isAnime }.toString()
+            }
         }
         updateNotificationDot()
     }
@@ -189,6 +196,7 @@ class HomeFragment : Fragment() {
             MediaServiceType.MANGABAKA -> MangaBaka.avatar
             MediaServiceType.COMICK -> Comick.avatar
             MediaServiceType.ANILIST -> Anilist.bg
+            MediaServiceType.EXTENSIONS -> null
         }
         ui.bannerTick++
         ui.userDataLoading = false
@@ -202,6 +210,7 @@ class HomeFragment : Fragment() {
             MediaServiceType.MANGABAKA -> MangaBaka.username ?: "MangaBaka"
             MediaServiceType.COMICK -> Comick.username ?: "ComicK"
             MediaServiceType.ANILIST -> Anilist.username
+            MediaServiceType.EXTENSIONS -> getString(R.string.extensions)
         }
         val isMangaBaka = service == MediaServiceType.MANGABAKA
         ui.animeListLabel = if (isMangaBaka) R.string.novel_list else R.string.anime_list
@@ -534,6 +543,7 @@ class HomeFragment : Fragment() {
                     }
                     getUserId(context) {}
                 }
+                MediaServiceType.EXTENSIONS -> Unit
             }
         }
         withContext(Dispatchers.Main) {

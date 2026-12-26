@@ -27,6 +27,8 @@ import eu.kanade.tachiyomi.extension.model.rootSummary
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.MangaSource
 import eu.kanade.tachiyomi.source.SourceFactory
+import eu.kanade.tachiyomi.source.SourceMigrator
+import eu.kanade.tachiyomi.source.SourceMigrators
 import eu.kanade.tachiyomi.util.lang.Hash
 import android.content.pm.ApplicationInfo
 import eu.kanade.tachiyomi.util.system.getApplicationIcon
@@ -82,7 +84,7 @@ internal object ExtensionLoader {
     private const val XX_METADATA_HAS_README = ".hasReadme"
     private const val XX_METADATA_HAS_CHANGELOG = ".hasChangelog"
     const val ANIME_LIB_VERSION_MIN = 14
-    const val ANIME_LIB_VERSION_MAX = 17
+    const val ANIME_LIB_VERSION_MAX = 18
 
     const val MANGA_LIB_VERSION_MIN = 1.2
     const val MANGA_LIB_VERSION_MAX = 2.0
@@ -717,11 +719,15 @@ internal object ExtensionLoader {
             "Missing source class metadata in AndroidManifest",
             libVersion,
         )
-        val sources = try {
-            loadMangaSources(context, appInfo, classLoader, pkgName, sourcesClassString)
+        val loadedSourcesAndMigrators = try {
+            loadMangaSourcesWithMigrators(context, appInfo, classLoader, pkgName, sourcesClassString)
         } catch (e: Throwable) {
             return fail(ExtensionLoadFailureReason.FAILED, e.rootSummary(), libVersion, e)
         }
+        val sources = loadedSourcesAndMigrators.first
+        val migrators = (loadedSourcesAndMigrators.second + loadMangaMigratorsFromMetadata(context, appInfo, classLoader, pkgName))
+            .distinct()
+            .sortedBy { it.version }
 
         val lang = resolveMangaLanguage(sources)
 
@@ -744,6 +750,7 @@ internal object ExtensionLoader {
             repository = savedRepo?.first,
             repoName = savedRepo?.second,
             signatures = getSignatures(pkgInfo).orEmpty(),
+            migrators = migrators,
         )
         return MangaLoadResult.Success(extension)
     }
@@ -777,28 +784,27 @@ internal object ExtensionLoader {
             ?: appInfo.metaData?.get("$MANGA_PACKAGE$XX_METADATA_SOURCE_CLASS")?.toString()
     }
 
-    private fun loadMangaSources(
+    private fun loadMangaSourcesWithMigrators(
         context: Context,
         appInfo: ApplicationInfo,
         classLoader: ClassLoader,
         pkgName: String,
         sourcesClassString: String
-    ): List<MangaSource> {
+    ): Pair<List<MangaSource>, List<SourceMigrator>> {
         val sources = mutableListOf<MangaSource>()
+        val migrators = mutableListOf<SourceMigrator>()
         val classNames = sourcesClassString
             .split(";")
             .map {
                 val sourceClass = it.trim()
-                if (sourceClass.startsWith(".")) {
-                    pkgName + sourceClass
-                } else {
-                    sourceClass
-                }
+                if (sourceClass.startsWith(".")) pkgName + sourceClass else sourceClass
             }
         for (className in classNames) {
-            sources.addAll(tryInstantiateMangaSource(context, appInfo, classLoader, className))
+            val pair = tryInstantiateMangaSource(context, appInfo, classLoader, className)
+            sources.addAll(pair.first)
+            migrators.addAll(pair.second)
         }
-        return sources
+        return sources to migrators
     }
 
     private fun tryInstantiateMangaSource(
@@ -806,7 +812,7 @@ internal object ExtensionLoader {
         appInfo: ApplicationInfo,
         classLoader: ClassLoader,
         className: String
-    ): List<MangaSource> {
+    ): Pair<List<MangaSource>, List<SourceMigrator>> {
         return try {
             instantiateMangaSourceFromClassLoader(className, classLoader)
         } catch (_: LinkageError) {
@@ -815,13 +821,47 @@ internal object ExtensionLoader {
         }
     }
 
-    private fun instantiateMangaSourceFromClassLoader(className: String, classLoader: ClassLoader): List<MangaSource> {
-        return when (val obj = Class.forName(className, false, classLoader)
-            .getDeclaredConstructor().newInstance()) {
+    private fun instantiateMangaSourceFromClassLoader(
+        className: String,
+        classLoader: ClassLoader,
+    ): Pair<List<MangaSource>, List<SourceMigrator>> {
+        val obj = Class.forName(className, false, classLoader).getDeclaredConstructor().newInstance()
+        val extraMigrators = (obj as? SourceMigrators)?.invoke().orEmpty()
+        val sources = when (obj) {
             is MangaSource -> listOf(obj)
             is SourceFactory -> obj.createSources()
             else -> throw Exception("Unknown source class type! ${obj.javaClass}")
         }
+        return sources to extraMigrators
+    }
+
+    private fun loadMangaMigratorsFromMetadata(
+        context: Context,
+        appInfo: ApplicationInfo,
+        classLoader: ClassLoader,
+        pkgName: String,
+    ): List<SourceMigrator> {
+        val raw = appInfo.metaData?.getString("tachiyomix.extension.migrators")
+            ?: appInfo.metaData?.getString("tachiyomi.extension.migrators")
+            ?: appInfo.metaData?.getString("$MANGA_PACKAGE.migrators")
+            ?: return emptyList()
+        val result = mutableListOf<SourceMigrator>()
+        raw.split(";").map { it.trim() }.filter { it.isNotEmpty() }.forEach { cls ->
+            val fqcn = if (cls.startsWith(".")) pkgName + cls else cls
+            runCatching {
+                val instance = runCatching {
+                    Class.forName(fqcn, false, classLoader).getDeclaredConstructor().newInstance()
+                }.getOrElse {
+                    val fallback = dalvik.system.PathClassLoader(appInfo.sourceDir, null, context.classLoader)
+                    Class.forName(fqcn, false, fallback).getDeclaredConstructor().newInstance()
+                }
+                when (instance) {
+                    is SourceMigrators -> result.addAll(instance())
+                    is SourceMigrator -> result.add(instance)
+                }
+            }.onFailure { Logger.log("Failed to load migrator $fqcn: ${it.message}") }
+        }
+        return result
     }
 
     private fun resolveMangaLanguage(sources: List<MangaSource>): String {
