@@ -181,7 +181,7 @@ private fun SourceCatalogScreen(
     val sourceId = mangaSource?.id ?: animeSource?.id ?: 0L
     val supportsLatest = mangaSource?.supportsLatest ?: animeSource?.supportsLatest ?: false
 
-    var modeTab by rememberSaveable { mutableIntStateOf(if (startLatest && supportsLatest) 1 else 0) } // 0=Popular, 1=Latest, 2=Search
+    var modeTab by rememberSaveable { mutableIntStateOf(if (startLatest && supportsLatest) 1 else 0) }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showFilterDialog by remember { mutableStateOf(false) }
@@ -202,77 +202,30 @@ private fun SourceCatalogScreen(
     fun loadPage(targetPage: Int, reset: Boolean) {
         scope.launch {
             loading = true
-            val resolvedMap = mutableMapOf<String, String>()
-            val (fetched, hasMore) = withContext(Dispatchers.IO) {
-                runCatching {
-                    val trimmed = searchQuery.trim()
-                    if (mangaSource != null) {
-                        val isUrl = modeTab == 2 && (trimmed.startsWith("http://") || trimmed.startsWith("https://"))
-                        if (isUrl) {
-                            val resolvedManga = when {
-                                mangaSource is ResolvableSource && mangaSource.isResolvable(trimmed) -> {
-                                    when (val res = mangaSource.resolve(trimmed)) {
-                                        is ResolvableSource.Resource.Manga -> {
-                                            res.chapter?.url?.let { chUrl ->
-                                                val entry = ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, res.manga)
-                                                resolvedMap[entry.id] = chUrl
-                                            }
-                                            res.manga
-                                        }
-                                        else -> null
-                                    }
-                                }
-                                mangaSource is LegacyResolvableSource && mangaSource.getUriType(trimmed) == UriType.Manga ->
-                                    mangaSource.getManga(trimmed)
-                                mangaSource is LegacyResolvableSource && mangaSource.getUriType(trimmed) == UriType.Chapter ->
-                                    mangaSource.getChapter(trimmed)?.let { ch ->
-                                        SManga.create().apply {
-                                            url = ch.url
-                                            title = ch.name
-                                            thumbnail_url = ch.thumbnail?.url
-                                        }.also { m ->
-                                            val entry = ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, m)
-                                            resolvedMap[entry.id] = ch.url
-                                        }
-                                    }
-                                else -> null
-                            }
-                            listOfNotNull(resolvedManga?.let { ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, it) }) to false
-                        } else {
-                            val mp = when (modeTab) {
-                                1 -> mangaSource.getLatestUpdates(targetPage)
-                                2 -> mangaSource.getSearchManga(targetPage, trimmed, mangaFilters)
-                                else -> mangaSource.getPopularManga(targetPage)
-                            }
-                            mp.mangas.map { ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, it) } to mp.hasNextPage
-                        }
-                    } else if (animeSource != null) {
-                        val ap = when (modeTab) {
-                            1 -> animeSource.getLatestUpdates(targetPage)
-                            2 -> animeSource.getSearchAnime(targetPage, trimmed, animeFilters)
-                            else -> animeSource.getPopularAnime(targetPage)
-                        }
-                        ap.animes.map { ExtensionLibraryStore.fromSAnime(sourceId, sourceName, sourceLang, it) } to ap.hasNextPage
-                    } else {
-                        emptyList<LibraryEntry>() to false
-                    }
-                }.getOrDefault(emptyList<LibraryEntry>() to false)
+            val result = withContext(Dispatchers.IO) {
+                fetchCatalogEntries(
+                    mangaSource = mangaSource,
+                    animeSource = animeSource,
+                    sourceId = sourceId,
+                    sourceName = sourceName,
+                    sourceLang = sourceLang,
+                    modeTab = modeTab,
+                    targetPage = targetPage,
+                    query = searchQuery.trim(),
+                    mangaFilters = mangaFilters,
+                    animeFilters = animeFilters,
+                )
             }
-            if (reset) deeplinkChapters = resolvedMap else if (resolvedMap.isNotEmpty()) deeplinkChapters = deeplinkChapters + resolvedMap
-            items = if (reset) fetched else (items + fetched).distinctBy { it.id }
+            deeplinkChapters = if (reset) result.deeplinks else deeplinkChapters + result.deeplinks
+            items = if (reset) result.entries else (items + result.entries).distinctBy { it.id }
             page = targetPage
-            hasNextPage = hasMore
+            hasNextPage = result.hasMore
             loading = false
         }
     }
 
     val visibleItems = remember(items, inLibIds, hideInLibrary, maxRating) {
-        val effectiveMax = minOf(maxRating, contentRatingRank(AppInfo.getMaxContentRating()))
-        items.filter { entry ->
-            if (hideInLibrary && entry.id in inLibIds) return@filter false
-            val rating = entry.contentRating?.let { name -> SManga.ContentRating.entries.firstOrNull { it.name == name } }
-            contentRatingRank(rating) <= effectiveMax
-        }
+        filterCatalogEntries(items, inLibIds, hideInLibrary, maxRating)
     }
 
     LaunchedEffect(modeTab) {
@@ -293,65 +246,25 @@ private fun SourceCatalogScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(painterResource(R.drawable.ic_round_arrow_back_ios_new_24), contentDescription = null)
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = sourceName,
-                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            IconButton(onClick = { searchVisible = !searchVisible }) {
-                Icon(painterResource(R.drawable.ic_round_search_24), contentDescription = stringResource(R.string.search))
-            }
-            if ((mangaFilters.isNotEmpty() || animeFilters.isNotEmpty())) {
-                IconButton(onClick = { showFilterDialog = true }) {
-                    Icon(painterResource(R.drawable.ic_round_filter_list_24), contentDescription = stringResource(R.string.filter))
-                }
-            }
-            IconButton(onClick = {
+        SourceCatalogTopBar(
+            sourceName = sourceName,
+            hasFilters = mangaFilters.isNotEmpty() || animeFilters.isNotEmpty(),
+            searchVisible = searchVisible,
+            searchQuery = searchQuery,
+            onBack = onBack,
+            onToggleSearch = { searchVisible = !searchVisible },
+            onSearchQueryChange = { searchQuery = it },
+            onSubmitSearch = { modeTab = 2; loadPage(1, reset = true) },
+            onOpenFilters = { showFilterDialog = true },
+            onCycleDisplayMode = {
                 displayMode = when (displayMode) {
                     LibraryDisplayMode.CompactGrid -> LibraryDisplayMode.ComfortableGrid
                     LibraryDisplayMode.ComfortableGrid -> LibraryDisplayMode.List
                     else -> LibraryDisplayMode.CompactGrid
                 }
-            }) {
-                Icon(painterResource(R.drawable.ic_round_grid_view_24), contentDescription = stringResource(R.string.ext_display_mode))
-            }
-            IconButton(onClick = { showBrowsePrefs = true }) {
-                Icon(painterResource(R.drawable.ic_round_settings_24), contentDescription = stringResource(R.string.ext_browse_settings))
-            }
-        }
-
-        if (searchVisible) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text(stringResource(R.string.search), fontFamily = PoppinsFamily) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f),
-                )
-                Button(onClick = {
-                    modeTab = 2
-                    loadPage(1, reset = true)
-                }) {
-                    Text(stringResource(R.string.search), fontFamily = PoppinsFamily)
-                }
-            }
-        }
+            },
+            onOpenBrowsePrefs = { showBrowsePrefs = true },
+        )
 
         PrimaryTabRow(selectedTabIndex = modeTab) {
             Tab(modeTab == 0, { modeTab = 0 }, text = { Text(stringResource(R.string.ext_popular), fontFamily = PoppinsFamily) })
@@ -361,104 +274,294 @@ private fun SourceCatalogScreen(
             Tab(modeTab == 2, { modeTab = 2 }, text = { Text(stringResource(R.string.search), fontFamily = PoppinsFamily) })
         }
 
-        if (loading && items.isEmpty()) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
+        if (loading && items.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
 
-        if (!loading && visibleItems.isEmpty()) {
+        SourceCatalogResults(
+            loading = loading,
+            visibleItems = visibleItems,
+            displayMode = displayMode,
+            gridState = gridState,
+            inLibIds = inLibIds,
+            showRatingBadge = showRatingBadge,
+            deeplinkChapters = deeplinkChapters,
+            onOpenEntry = { entry -> openExtensionMediaDetails(context, entry, deeplinkChapters[entry.id]) },
+            onToggleLibrary = { entry -> scope.launch { toggleEntryLibrary(context, entry) } },
+            modifier = Modifier.weight(1f),
+        )
+        if (loading && items.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
+
+    SourceCatalogDialogs(
+        showBrowsePrefs = showBrowsePrefs,
+        showFilterDialog = showFilterDialog,
+        maxRating = maxRating,
+        showRatingBadge = showRatingBadge,
+        hideInLibrary = hideInLibrary,
+        mangaSource = mangaSource,
+        animeSource = animeSource,
+        mangaFilters = mangaFilters,
+        animeFilters = animeFilters,
+        onUpdateMaxRating = { v -> maxRating = v; PrefManager.setVal(PrefName.ExtMaxContentRating, v) },
+        onToggleRatingBadge = { v -> showRatingBadge = v; PrefManager.setVal(PrefName.ExtShowContentRatingBadge, v) },
+        onToggleHideInLibrary = { v -> hideInLibrary = v; PrefManager.setVal(PrefName.ExtHideInLibrary, v) },
+        onDismissBrowsePrefs = { showBrowsePrefs = false },
+        onResetFilters = {
+            mangaSource?.let { mangaFilters = it.getFilterList() }
+            animeSource?.let { animeFilters = it.getFilterList() }
+        },
+        onApplyFilters = { showFilterDialog = false; modeTab = 2; loadPage(1, reset = true) },
+        onDismissFilter = { showFilterDialog = false },
+    )
+}
+
+private data class CatalogFetchResult(
+    val entries: List<LibraryEntry> = emptyList(),
+    val hasMore: Boolean = false,
+    val deeplinks: Map<String, String> = emptyMap(),
+)
+
+private suspend fun fetchCatalogEntries(
+    mangaSource: CatalogueSource?,
+    animeSource: AnimeCatalogueSource?,
+    sourceId: Long,
+    sourceName: String,
+    sourceLang: String,
+    modeTab: Int,
+    targetPage: Int,
+    query: String,
+    mangaFilters: FilterList,
+    animeFilters: AnimeFilterList,
+): CatalogFetchResult = runCatching {
+    if (mangaSource != null) {
+        val isUrl = modeTab == 2 && (query.startsWith("http://") || query.startsWith("https://"))
+        if (isUrl) return@runCatching resolveCatalogUrl(mangaSource, sourceId, sourceName, sourceLang, query)
+        val mp = when (modeTab) {
+            1 -> mangaSource.getLatestUpdates(targetPage)
+            2 -> mangaSource.getSearchManga(targetPage, query, mangaFilters)
+            else -> mangaSource.getPopularManga(targetPage)
+        }
+        CatalogFetchResult(
+            entries = mp.mangas.map { ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, it) },
+            hasMore = mp.hasNextPage,
+        )
+    } else if (animeSource != null) {
+        val ap = when (modeTab) {
+            1 -> animeSource.getLatestUpdates(targetPage)
+            2 -> animeSource.getSearchAnime(targetPage, query, animeFilters)
+            else -> animeSource.getPopularAnime(targetPage)
+        }
+        CatalogFetchResult(
+            entries = ap.animes.map { ExtensionLibraryStore.fromSAnime(sourceId, sourceName, sourceLang, it) },
+            hasMore = ap.hasNextPage,
+        )
+    } else {
+        CatalogFetchResult()
+    }
+}.getOrDefault(CatalogFetchResult())
+
+private suspend fun resolveCatalogUrl(
+    mangaSource: CatalogueSource,
+    sourceId: Long,
+    sourceName: String,
+    sourceLang: String,
+    url: String,
+): CatalogFetchResult {
+    var chapterUrl: String? = null
+    val resolved = when {
+        mangaSource is ResolvableSource && mangaSource.isResolvable(url) -> {
+            (mangaSource.resolve(url) as? ResolvableSource.Resource.Manga)?.also {
+                chapterUrl = it.chapter?.url
+            }?.manga
+        }
+        mangaSource is LegacyResolvableSource && mangaSource.getUriType(url) == UriType.Manga ->
+            mangaSource.getManga(url)
+        mangaSource is LegacyResolvableSource && mangaSource.getUriType(url) == UriType.Chapter ->
+            mangaSource.getChapter(url)?.let { ch ->
+                chapterUrl = ch.url
+                SManga.create().apply {
+                    this.url = ch.url
+                    title = ch.name
+                    thumbnail_url = ch.thumbnail?.url
+                }
+            }
+        else -> null
+    } ?: return CatalogFetchResult()
+    val entry = ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, resolved)
+    val links = if (!chapterUrl.isNullOrBlank()) mapOf(entry.id to chapterUrl!!) else emptyMap()
+    return CatalogFetchResult(listOf(entry), false, links)
+}
+
+private fun filterCatalogEntries(
+    items: List<LibraryEntry>,
+    inLibIds: Set<String>,
+    hideInLibrary: Boolean,
+    maxRating: Int,
+): List<LibraryEntry> {
+    val effectiveMax = minOf(maxRating, contentRatingRank(AppInfo.getMaxContentRating()))
+    return items.filter { entry ->
+        if (hideInLibrary && entry.id in inLibIds) return@filter false
+        val rating = entry.contentRating?.let { name -> SManga.ContentRating.entries.firstOrNull { it.name == name } }
+        contentRatingRank(rating) <= effectiveMax
+    }
+}
+
+@Composable
+private fun SourceCatalogTopBar(
+    sourceName: String,
+    hasFilters: Boolean,
+    searchVisible: Boolean,
+    searchQuery: String,
+    onBack: () -> Unit,
+    onToggleSearch: () -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onSubmitSearch: () -> Unit,
+    onOpenFilters: () -> Unit,
+    onCycleDisplayMode: () -> Unit,
+    onOpenBrowsePrefs: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(painterResource(R.drawable.ic_round_arrow_back_ios_new_24), contentDescription = null)
+        }
+        Text(
+            text = sourceName,
+            style = MaterialTheme.typography.titleMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onToggleSearch) {
+            Icon(painterResource(R.drawable.ic_round_search_24), contentDescription = stringResource(R.string.search))
+        }
+        if (hasFilters) {
+            IconButton(onClick = onOpenFilters) {
+                Icon(painterResource(R.drawable.ic_round_filter_list_24), contentDescription = stringResource(R.string.filter))
+            }
+        }
+        IconButton(onClick = onCycleDisplayMode) {
+            Icon(painterResource(R.drawable.ic_round_grid_view_24), contentDescription = stringResource(R.string.ext_display_mode))
+        }
+        IconButton(onClick = onOpenBrowsePrefs) {
+            Icon(painterResource(R.drawable.ic_round_settings_24), contentDescription = stringResource(R.string.ext_browse_settings))
+        }
+    }
+    if (searchVisible) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                placeholder = { Text(stringResource(R.string.search), fontFamily = PoppinsFamily) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = onSubmitSearch) { Text(stringResource(R.string.search), fontFamily = PoppinsFamily) }
+        }
+    }
+}
+
+@Composable
+private fun SourceCatalogResults(
+    loading: Boolean,
+    visibleItems: List<LibraryEntry>,
+    displayMode: LibraryDisplayMode,
+    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    inLibIds: Set<String>,
+    showRatingBadge: Boolean,
+    deeplinkChapters: Map<String, String>,
+    onOpenEntry: (LibraryEntry) -> Unit,
+    onToggleLibrary: (LibraryEntry) -> Unit,
+    modifier: Modifier,
+) {
+    if (!loading && visibleItems.isEmpty()) {
+        Box(modifier = modifier.fillMaxWidth()) {
             EmptyStateMessage(R.drawable.ic_round_search_24, stringResource(R.string.no_results_found))
-        } else if (displayMode == LibraryDisplayMode.List) {
-            val keys = remember(visibleItems) { visibleItems.uniqueKeys { it.id } }
-            LazyColumn(
-                contentPadding = PaddingValues(vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                items(visibleItems.size, key = { i -> keys[i] }) { i ->
-                    val entry = visibleItems[i]
-                    CatalogListItem(
-                        entry = entry,
-                        inLibrary = entry.id in inLibIds,
-                        showRatingBadge = showRatingBadge,
-                        onClick = { openExtensionMediaDetails(context, entry, deeplinkChapters[entry.id]) },
-                        onLongClick = { scope.launch { toggleEntryLibrary(context, entry) } },
-                    )
-                }
+        }
+        return
+    }
+    val keys = remember(visibleItems) { visibleItems.uniqueKeys { it.id } }
+    if (displayMode == LibraryDisplayMode.List) {
+        LazyColumn(
+            contentPadding = PaddingValues(vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = modifier,
+        ) {
+            items(visibleItems.size, key = { i -> keys[i] }) { i ->
+                val entry = visibleItems[i]
+                CatalogListItem(
+                    entry = entry,
+                    inLibrary = entry.id in inLibIds,
+                    showRatingBadge = showRatingBadge,
+                    onClick = { onOpenEntry(entry) },
+                    onLongClick = { onToggleLibrary(entry) },
+                )
             }
-            if (loading) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-            }
-        } else {
-            val keys = remember(visibleItems) { visibleItems.uniqueKeys { it.id } }
-            LazyVerticalGrid(
-                state = gridState,
-                columns = GridCells.Adaptive(minSize = 112.dp),
-                contentPadding = PaddingValues(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f),
-            ) {
-                itemsIndexed(visibleItems, key = { i, _ -> keys[i] }) { _, entry ->
-                    CatalogGridItem(
-                        entry = entry,
-                        inLibrary = entry.id in inLibIds,
-                        comfortable = displayMode == LibraryDisplayMode.ComfortableGrid,
-                        showRatingBadge = showRatingBadge,
-                        onClick = { openExtensionMediaDetails(context, entry, deeplinkChapters[entry.id]) },
-                        onLongClick = { scope.launch { toggleEntryLibrary(context, entry) } },
-                    )
-                }
-            }
-            if (loading) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    } else {
+        LazyVerticalGrid(
+            state = gridState,
+            columns = GridCells.Adaptive(minSize = 112.dp),
+            contentPadding = PaddingValues(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = modifier,
+        ) {
+            itemsIndexed(visibleItems, key = { i, _ -> keys[i] }) { _, entry ->
+                CatalogGridItem(
+                    entry = entry,
+                    inLibrary = entry.id in inLibIds,
+                    comfortable = displayMode == LibraryDisplayMode.ComfortableGrid,
+                    showRatingBadge = showRatingBadge,
+                    onClick = { onOpenEntry(entry) },
+                    onLongClick = { onToggleLibrary(entry) },
+                )
             }
         }
     }
+}
 
+@Composable
+private fun SourceCatalogDialogs(
+    showBrowsePrefs: Boolean,
+    showFilterDialog: Boolean,
+    maxRating: Int,
+    showRatingBadge: Boolean,
+    hideInLibrary: Boolean,
+    mangaSource: CatalogueSource?,
+    animeSource: AnimeCatalogueSource?,
+    mangaFilters: FilterList,
+    animeFilters: AnimeFilterList,
+    onUpdateMaxRating: (Int) -> Unit,
+    onToggleRatingBadge: (Boolean) -> Unit,
+    onToggleHideInLibrary: (Boolean) -> Unit,
+    onDismissBrowsePrefs: () -> Unit,
+    onResetFilters: () -> Unit,
+    onApplyFilters: () -> Unit,
+    onDismissFilter: () -> Unit,
+) {
     if (showBrowsePrefs) {
         BrowseSettingsDialog(
             maxRating = maxRating,
             showRatingBadge = showRatingBadge,
             hideInLibrary = hideInLibrary,
-            onUpdateMaxRating = { v ->
-                maxRating = v
-                PrefManager.setVal(PrefName.ExtMaxContentRating, v)
-            },
-            onToggleRatingBadge = { v ->
-                showRatingBadge = v
-                PrefManager.setVal(PrefName.ExtShowContentRatingBadge, v)
-            },
-            onToggleHideInLibrary = { v ->
-                hideInLibrary = v
-                PrefManager.setVal(PrefName.ExtHideInLibrary, v)
-            },
-            onDismiss = { showBrowsePrefs = false },
+            onUpdateMaxRating = onUpdateMaxRating,
+            onToggleRatingBadge = onToggleRatingBadge,
+            onToggleHideInLibrary = onToggleHideInLibrary,
+            onDismiss = onDismissBrowsePrefs,
         )
     }
-
     if (showFilterDialog) {
         if (mangaSource != null) {
-            MangaFilterDialog(
-                filters = mangaFilters,
-                onReset = { mangaFilters = mangaSource.getFilterList() },
-                onApply = {
-                    showFilterDialog = false
-                    modeTab = 2
-                    loadPage(1, reset = true)
-                },
-                onDismiss = { showFilterDialog = false },
-            )
+            MangaFilterDialog(mangaFilters, onReset = onResetFilters, onApply = onApplyFilters, onDismiss = onDismissFilter)
         } else if (animeSource != null) {
-            AnimeFilterDialog(
-                filters = animeFilters,
-                onReset = { animeFilters = animeSource.getFilterList() },
-                onApply = {
-                    showFilterDialog = false
-                    modeTab = 2
-                    loadPage(1, reset = true)
-                },
-                onDismiss = { showFilterDialog = false },
-            )
+            AnimeFilterDialog(animeFilters, onReset = onResetFilters, onApply = onApplyFilters, onDismiss = onDismissFilter)
         }
     }
 }

@@ -181,127 +181,33 @@ fun BulkMigrationDialog(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (targets.isEmpty()) {
-                    Text(stringResource(R.string.ext_no_migration_targets), fontFamily = PoppinsFamily)
-                } else if (chosenTarget == null) {
-                    Text(
-                        stringResource(R.string.ext_pick_target_source, entries.size),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                when {
+                    targets.isEmpty() -> Text(stringResource(R.string.ext_no_migration_targets), fontFamily = PoppinsFamily)
+                    chosenTarget == null -> MigrationSourcePickerList(targets, entries.size) { chosenTarget = it }
+                    else -> MigrationCandidateList(
+                        targetName = chosenTarget?.sourceName.orEmpty(),
+                        loading = scanning || migrating,
+                        migrating = migrating,
+                        candidates = candidates,
+                        onToggle = { idx ->
+                            candidates = candidates.mapIndexed { i, c -> if (i == idx) c.copy(selected = !c.selected) else c }
+                        },
                     )
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        itemsIndexed(targets, key = { _, t -> t.sourceId }) { _, target ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable { chosenTarget = target }
-                                    .focusable()
-                                    .padding(horizontal = 8.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                RadioButton(selected = false, onClick = null)
-                                Text(
-                                    text = target.sourceName,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = PoppinsFamily),
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    Text(
-                        text = stringResource(R.string.ext_migrating_to, chosenTarget?.sourceName.orEmpty()),
-                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    if (scanning || migrating) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                    val candidateKeys = remember(candidates) { candidates.uniqueKeys { it.entry.id } }
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        itemsIndexed(candidates, key = { i, _ -> candidateKeys[i] }) { idx, item ->
-                            val hasMatch = item.matchTitle != null
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(enabled = hasMatch && !migrating) {
-                                        candidates = candidates.mapIndexed { i, c ->
-                                            if (i == idx) c.copy(selected = !c.selected) else c
-                                        }
-                                    }
-                                    .focusable(),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Checkbox(
-                                        checked = item.selected,
-                                        enabled = hasMatch && !migrating,
-                                        onCheckedChange = null,
-                                    )
-                                    NetworkImage(
-                                        url = item.matchCover ?: item.entry.coverUrl,
-                                        modifier = Modifier.size(width = 36.dp, height = 50.dp).clip(RoundedCornerShape(6.dp)),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = item.entry.title,
-                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = item.matchTitle ?: stringResource(R.string.ext_migration_no_match),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily),
-                                            color = if (hasMatch) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
         },
         confirmButton = {
-            if (chosenTarget != null) {
-                val target = chosenTarget!!
-                val selectedCount = candidates.count { it.selected && (it.mangaMatch != null || it.animeMatch != null) }
-                Button(
-                    enabled = !scanning && !migrating && selectedCount > 0,
-                    onClick = {
-                        scope.launch {
-                            migrating = true
-                            val migrated = mutableListOf<LibraryEntry>()
-                            candidates.filter { it.selected }.forEach { item ->
-                                val res = if (item.entry.isAnime && item.animeMatch != null) {
-                                    ExtensionLibraryStore.migrateAnimeEntry(
-                                        item.entry.id, target.sourceId, target.sourceName, item.animeMatch,
-                                    )
-                                } else if (!item.entry.isAnime && item.mangaMatch != null) {
-                                    ExtensionLibraryStore.migrateEntry(
-                                        item.entry.id, target.sourceId, target.sourceName, item.mangaMatch,
-                                    )
-                                } else null
-                                if (res != null) migrated += res
-                            }
-                            migrating = false
-                            snackString(context.getString(R.string.ext_migrated_count, migrated.size))
-                            onCompleted(migrated)
-                        }
-                    },
-                ) {
-                    Text(stringResource(R.string.ext_migrate_action, selectedCount), fontFamily = PoppinsFamily)
-                }
-            }
+            BulkMigrationConfirmButton(
+                chosenTarget = chosenTarget,
+                candidates = candidates,
+                busy = scanning || migrating,
+                onMigrateStart = { migrating = true },
+                onMigrateFinish = { migrated ->
+                    migrating = false
+                    snackString(context.getString(R.string.ext_migrated_count, migrated.size))
+                    onCompleted(migrated)
+                },
+            )
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -316,4 +222,132 @@ fun BulkMigrationDialog(
             }
         },
     )
+}
+
+@Composable
+private fun MigrationSourcePickerList(
+    targets: List<MigrationSourceOption>,
+    entryCount: Int,
+    onPick: (MigrationSourceOption) -> Unit,
+) {
+    Text(
+        stringResource(R.string.ext_pick_target_source, entryCount),
+        style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        itemsIndexed(targets, key = { _, t -> t.sourceId }) { _, target ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onPick(target) }
+                    .focusable()
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RadioButton(selected = false, onClick = null)
+                Text(target.sourceName, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = PoppinsFamily))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MigrationCandidateList(
+    targetName: String,
+    loading: Boolean,
+    migrating: Boolean,
+    candidates: List<MigrationMatchCandidate>,
+    onToggle: (Int) -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.ext_migrating_to, targetName),
+        style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.primary,
+    )
+    if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+    val candidateKeys = remember(candidates) { candidates.uniqueKeys { it.entry.id } }
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        itemsIndexed(candidates, key = { i, _ -> candidateKeys[i] }) { idx, item ->
+            val hasMatch = item.matchTitle != null
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = hasMatch && !migrating) { onToggle(idx) }
+                    .focusable(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Checkbox(checked = item.selected, enabled = hasMatch && !migrating, onCheckedChange = null)
+                    NetworkImage(
+                        url = item.matchCover ?: item.entry.coverUrl,
+                        modifier = Modifier.size(width = 36.dp, height = 50.dp).clip(RoundedCornerShape(6.dp)),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.entry.title,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = item.matchTitle ?: stringResource(R.string.ext_migration_no_match),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily),
+                            color = if (hasMatch) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BulkMigrationConfirmButton(
+    chosenTarget: MigrationSourceOption?,
+    candidates: List<MigrationMatchCandidate>,
+    busy: Boolean,
+    onMigrateStart: () -> Unit,
+    onMigrateFinish: (List<LibraryEntry>) -> Unit,
+) {
+    val target = chosenTarget ?: return
+    val scope = rememberCoroutineScope()
+    val selectedCount = candidates.count { it.selected && (it.mangaMatch != null || it.animeMatch != null) }
+    Button(
+        enabled = !busy && selectedCount > 0,
+        onClick = {
+            scope.launch {
+                onMigrateStart()
+                val migrated = candidates.filter { it.selected }.mapNotNull { item ->
+                    migrateSingleCandidate(item, target)
+                }
+                onMigrateFinish(migrated)
+            }
+        },
+    ) {
+        Text(stringResource(R.string.ext_migrate_action, selectedCount), fontFamily = PoppinsFamily)
+    }
+}
+
+private suspend fun migrateSingleCandidate(
+    item: MigrationMatchCandidate,
+    target: MigrationSourceOption,
+): LibraryEntry? {
+    return when {
+        item.entry.isAnime && item.animeMatch != null ->
+            ExtensionLibraryStore.migrateAnimeEntry(item.entry.id, target.sourceId, target.sourceName, item.animeMatch)
+        !item.entry.isAnime && item.mangaMatch != null ->
+            ExtensionLibraryStore.migrateEntry(item.entry.id, target.sourceId, target.sourceName, item.mangaMatch)
+        else -> null
+    }
 }

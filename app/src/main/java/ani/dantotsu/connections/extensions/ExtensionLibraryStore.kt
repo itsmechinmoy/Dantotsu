@@ -667,26 +667,9 @@ object ExtensionLibraryStore {
     /** Converts a [LibraryEntry] into a Dantotsu [Media] ready for `MediaDetailsActivity`. */
     fun toMedia(entry: LibraryEntry): Media {
         val sources = if (entry.isAnime) AnimeSources else MangaSources
-        val matchingIndex = sources.list.indexOfFirst { lazier ->
-            if (entry.isAnime) {
-                val ext = Injekt.get<AnimeExtensionManager>().installedExtensionsFlow.value
-                    .firstOrNull { e -> e.sources.any { it.id == entry.sourceId } }
-                ext?.name == lazier.name
-            } else {
-                val ext = Injekt.get<MangaExtensionManager>().installedExtensionsFlow.value
-                    .firstOrNull { e -> e.sources.any { it.id == entry.sourceId } }
-                ext?.name == lazier.name
-            }
-        }.takeIf { it >= 0 } ?: 0
-
+        val matchingIndex = findMatchingSourceIndex(entry, sources)
         val saveParser = runCatching { sources[matchingIndex] }.getOrNull()
-        val langIdx = if (!entry.isAnime && saveParser is DynamicMangaParser) {
-            saveParser.extension.sources.indexOfFirst { it.id == entry.sourceId }.takeIf { it >= 0 } ?: 0
-        } else if (entry.isAnime && saveParser is DynamicAnimeParser) {
-            saveParser.extension.sources.indexOfFirst { it.id == entry.sourceId }.takeIf { it >= 0 } ?: 0
-        } else {
-            0
-        }
+        val langIdx = resolveParserLangIndex(entry, saveParser)
 
         val showResp = if (entry.isAnime) {
             ShowResponse(entry.title, entry.url, FileUrl(entry.coverUrl), sAnime = toSAnime(entry))
@@ -695,42 +678,13 @@ object ExtensionLibraryStore {
         }
         saveParser?.saveShowResponse(entry.mediaId, showResp, true)
 
-        val selected = PrefManager.getNullableCustomVal("Selected-${entry.mediaId}", null, Selected::class.java)
-            ?: Selected()
-        selected.sourceIndex = matchingIndex
-        selected.langIndex = langIdx
+        val selected = (PrefManager.getNullableCustomVal("Selected-${entry.mediaId}", null, Selected::class.java)
+            ?: Selected()).apply {
+            sourceIndex = matchingIndex
+            langIndex = langIdx
+        }
         PrefManager.setCustomVal("Selected-${entry.mediaId}", selected)
-
-        if (!entry.isAnime) {
-            val sManga = toSManga(entry)
-            ExtensionMetaCache.put(
-                sourceKey = saveParser?.saveName?.ifBlank { saveParser.name } ?: entry.sourceName,
-                url = entry.url,
-                sManga = sManga,
-                sourceId = entry.sourceId,
-                sourceName = entry.sourceName,
-            )
-            ExtensionMetaCache.bindMedia(entry.mediaId, saveParser?.saveName?.ifBlank { saveParser.name } ?: entry.sourceName, entry.url)
-        } else {
-            val sAnime = toSAnime(entry)
-            ExtensionMetaCache.putAnime(
-                sourceKey = saveParser?.saveName?.ifBlank { saveParser.name } ?: entry.sourceName,
-                url = entry.url,
-                sAnime = sAnime,
-                sourceId = entry.sourceId,
-                sourceName = entry.sourceName,
-            )
-            ExtensionMetaCache.bindAnimeMedia(entry.mediaId, saveParser?.saveName?.ifBlank { saveParser.name } ?: entry.sourceName, entry.url)
-        }
-
-        val statusLabel = when (entry.status) {
-            SManga.ONGOING -> "RELEASING"
-            SManga.COMPLETED -> "FINISHED"
-            SManga.ON_HIATUS -> "HIATUS"
-            SManga.CANCELLED, SManga.DROPPED -> "CANCELLED"
-            SManga.UPCOMING -> "NOT_YET_RELEASED"
-            else -> null
-        }
+        cacheEntryMetaSnapshot(entry, saveParser)
 
         return Media(
             anime = if (entry.isAnime) Anime(totalEpisodes = entry.chapters.size.takeIf { it > 0 }) else null,
@@ -743,7 +697,7 @@ object ExtensionLibraryStore {
             cover = entry.coverUrl.ifBlank { null },
             banner = entry.bannerUrl,
             isAdult = false,
-            status = statusLabel,
+            status = entryStatusLabel(entry.status),
             format = if (entry.isAnime) "TV" else "MANGA",
             countryOfOrigin = entry.originalLanguage?.uppercase(),
             meanScore = entry.ratingScore,
@@ -752,6 +706,46 @@ object ExtensionLibraryStore {
             synonyms = ArrayList(entry.altTitles),
             selected = selected,
         )
+    }
+
+    private fun findMatchingSourceIndex(entry: LibraryEntry, sources: ani.dantotsu.parsers.BaseSources): Int {
+        val extName = if (entry.isAnime) {
+            Injekt.get<AnimeExtensionManager>().installedExtensionsFlow.value
+                .firstOrNull { e -> e.sources.any { it.id == entry.sourceId } }?.name
+        } else {
+            Injekt.get<MangaExtensionManager>().installedExtensionsFlow.value
+                .firstOrNull { e -> e.sources.any { it.id == entry.sourceId } }?.name
+        }
+        return sources.list.indexOfFirst { it.name == extName }.takeIf { it >= 0 } ?: 0
+    }
+
+    private fun resolveParserLangIndex(entry: LibraryEntry, saveParser: ani.dantotsu.parsers.BaseParser?): Int {
+        val sourcesList = when {
+            !entry.isAnime && saveParser is DynamicMangaParser -> saveParser.extension.sources.map { it.id }
+            entry.isAnime && saveParser is DynamicAnimeParser -> saveParser.extension.sources.map { it.id }
+            else -> return 0
+        }
+        return sourcesList.indexOfFirst { it == entry.sourceId }.takeIf { it >= 0 } ?: 0
+    }
+
+    private fun cacheEntryMetaSnapshot(entry: LibraryEntry, saveParser: ani.dantotsu.parsers.BaseParser?) {
+        val sourceKey = saveParser?.saveName?.ifBlank { saveParser.name } ?: entry.sourceName
+        if (!entry.isAnime) {
+            ExtensionMetaCache.put(sourceKey, entry.url, toSManga(entry), sourceId = entry.sourceId, sourceName = entry.sourceName)
+            ExtensionMetaCache.bindMedia(entry.mediaId, sourceKey, entry.url)
+        } else {
+            ExtensionMetaCache.putAnime(sourceKey, entry.url, toSAnime(entry), sourceId = entry.sourceId, sourceName = entry.sourceName)
+            ExtensionMetaCache.bindAnimeMedia(entry.mediaId, sourceKey, entry.url)
+        }
+    }
+
+    private fun entryStatusLabel(status: Int): String? = when (status) {
+        SManga.ONGOING -> "RELEASING"
+        SManga.COMPLETED -> "FINISHED"
+        SManga.ON_HIATUS -> "HIATUS"
+        SManga.CANCELLED, SManga.DROPPED -> "CANCELLED"
+        SManga.UPCOMING -> "NOT_YET_RELEASED"
+        else -> null
     }
 
     /** Refreshes full [SManga] / [SAnime] details & chapter list for `MediaDetailsViewModel`. */

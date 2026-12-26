@@ -220,7 +220,7 @@ private fun ExtensionFactsCard(
             ?: entry?.fetchType?.let { runCatching { FetchType.valueOf(it) }.getOrNull() }
         ft?.let { formatFetchType(context, it) }
     } else null
-    val seasonNum = if (isAnime) (sAnime?.season_number?.takeIf { it > 0.0 } ?: entry?.seasonNumber) else null
+    val seasonNum = if (isAnime) sAnime?.season_number?.takeIf { it > 0.0 } ?: entry?.seasonNumber else null
     val authorText = listOfNotNull(
         (sManga?.author ?: sAnime?.author ?: entry?.author)?.takeIf { it.isNotBlank() },
         (sManga?.artist ?: sAnime?.artist ?: entry?.artist)?.takeIf { it.isNotBlank() },

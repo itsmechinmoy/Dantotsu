@@ -160,7 +160,6 @@ fun MihonHeaderBar(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MihonLibraryItemCard(
     entry: LibraryEntry,
@@ -172,60 +171,80 @@ fun MihonLibraryItemCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
-    val borderMod = if (selected) {
-        Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))
-    } else {
-        Modifier
-    }
-
     if (displayMode == LibraryDisplayMode.List) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .then(borderMod)
-                .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surfaceContainer)
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .focusable()
-                .padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            NetworkImage(
-                url = entry.coverUrl,
-                modifier = Modifier.size(width = 48.dp, height = 68.dp).clip(RoundedCornerShape(8.dp)),
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    text = entry.title,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = listOfNotNull(
-                        entry.sourceName,
-                        stringResource(if (entry.isAnime) R.string.anime else R.string.manga),
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (showBadgeDownloaded && downloadCount > 0) {
-                    DownloadedBadge(downloadCount)
-                }
-                if (showBadgeUnread && entry.unreadCount > 0) {
-                    UnreadBadge(entry.unreadCount)
-                }
-            }
-        }
-        return
+        MihonLibraryListRow(entry, selected, showBadgeUnread, downloadCount, showBadgeDownloaded, onClick, onLongClick)
+    } else {
+        MihonLibraryGridCard(entry, displayMode, selected, showBadgeUnread, downloadCount, showBadgeDownloaded, onClick, onLongClick)
     }
+}
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MihonLibraryListRow(
+    entry: LibraryEntry,
+    selected: Boolean,
+    showBadgeUnread: Boolean,
+    downloadCount: Int,
+    showBadgeDownloaded: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val borderMod = if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .then(borderMod)
+            .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surfaceContainer)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .focusable()
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        NetworkImage(
+            url = entry.coverUrl,
+            modifier = Modifier.size(width = 48.dp, height = 68.dp).clip(RoundedCornerShape(8.dp)),
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = entry.title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = listOfNotNull(
+                    entry.sourceName,
+                    stringResource(if (entry.isAnime) R.string.anime else R.string.manga),
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (showBadgeDownloaded && downloadCount > 0) DownloadedBadge(downloadCount)
+            if (showBadgeUnread && entry.unreadCount > 0) UnreadBadge(entry.unreadCount)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun MihonLibraryGridCard(
+    entry: LibraryEntry,
+    displayMode: LibraryDisplayMode,
+    selected: Boolean,
+    showBadgeUnread: Boolean,
+    downloadCount: Int,
+    showBadgeDownloaded: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    val borderMod = if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -242,41 +261,13 @@ fun MihonLibraryItemCard(
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
-            NetworkImage(
-                url = entry.coverUrl,
-                modifier = Modifier.fillMaxSize(),
-            )
+            NetworkImage(url = entry.coverUrl, modifier = Modifier.fillMaxSize())
             if (displayMode == LibraryDisplayMode.CompactGrid) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)),
-                            ),
-                        ),
-                )
-                Text(
-                    text = entry.title,
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
-                )
+                LibraryCardTitleScrim(entry.title, Modifier.align(Alignment.BottomCenter))
             }
-            Row(
-                modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (showBadgeDownloaded && downloadCount > 0) {
-                    DownloadedBadge(downloadCount)
-                }
-                if (showBadgeUnread && entry.unreadCount > 0) {
-                    UnreadBadge(entry.unreadCount)
-                }
+            Row(modifier = Modifier.align(Alignment.TopStart).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (showBadgeDownloaded && downloadCount > 0) DownloadedBadge(downloadCount)
+                if (showBadgeUnread && entry.unreadCount > 0) UnreadBadge(entry.unreadCount)
             }
             if (entry.isAnime) {
                 Surface(
@@ -297,12 +288,7 @@ fun MihonLibraryItemCard(
                     modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_check),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(32.dp),
-                    )
+                    Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
                 }
             }
         }
@@ -316,6 +302,25 @@ fun MihonLibraryItemCard(
                 modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp, bottom = 4.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun LibraryCardTitleScrim(title: String, modifier: Modifier) {
+    Box(modifier = modifier.fillMaxWidth().height(72.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)))),
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+        )
     }
 }
 

@@ -417,18 +417,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             ExtensionLibraryStore.findByMediaId(media.id)
         } else null
         if (extEntry != null) {
-            val readCount = extEntry.chapters.count { it.read }
-            val totalCount = extEntry.chapters.size.takeIf { it > 0 }
-                ?: if (media.anime != null) media.anime?.totalEpisodes else media.manga?.totalChapters
-            val text = SpannableStringBuilder().apply {
-                val white = this@MediaDetailsActivity.getThemeColor(com.google.android.material.R.attr.colorOnBackground)
-                val colorSecondary = getThemeColor(com.google.android.material.R.attr.colorSecondary)
-                append(if (media.anime != null) getString(R.string.watched_num) else getString(R.string.read_num))
-                bold { color(colorSecondary) { append("$readCount") } }
-                append(if (media.anime != null) getString(R.string.episodes_out_of) else getString(R.string.chapters_out_of))
-                bold { color(white) { append("${totalCount ?: "??"}") } }
-            }
-            binding.mediaTotal.text = text
+            updateExtensionMediaTotalText(extEntry)
             return
         }
         val text = SpannableStringBuilder().apply {
@@ -450,14 +439,34 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 )
             }
             if (media.anime != null) {
-                if (media.anime!!.nextAiringEpisode != null) {
-                    bold { color(white) { append("${media.anime!!.nextAiringEpisode}") } }
-                    append(" / ")
-                }
-                bold { color(white) { append("${media.anime!!.totalEpisodes ?: "??"}") } }
+                appendAnimeTotalText(white)
             } else {
                 bold { color(white) { append("${media.manga!!.totalChapters ?: "??"}") } }
             }
+        }
+        binding.mediaTotal.text = text
+    }
+
+    private fun SpannableStringBuilder.appendAnimeTotalText(white: Int) {
+        if (media.anime?.nextAiringEpisode != null) {
+            bold { color(white) { append("${media.anime!!.nextAiringEpisode}") } }
+            append(" / ")
+        }
+        bold { color(white) { append("${media.anime?.totalEpisodes ?: "??"}") } }
+    }
+
+    @SuppressLint("ResourceType")
+    private fun updateExtensionMediaTotalText(extEntry: LibraryEntry) {
+        val readCount = extEntry.chapters.count { it.read }
+        val totalCount = extEntry.chapters.size.takeIf { it > 0 }
+            ?: if (media.anime != null) media.anime?.totalEpisodes else media.manga?.totalChapters
+        val text = SpannableStringBuilder().apply {
+            val white = this@MediaDetailsActivity.getThemeColor(com.google.android.material.R.attr.colorOnBackground)
+            val colorSecondary = getThemeColor(com.google.android.material.R.attr.colorSecondary)
+            append(if (media.anime != null) getString(R.string.watched_num) else getString(R.string.read_num))
+            bold { color(colorSecondary) { append("$readCount") } }
+            append(if (media.anime != null) getString(R.string.episodes_out_of) else getString(R.string.chapters_out_of))
+            bold { color(white) { append("${totalCount ?: "??"}") } }
         }
         binding.mediaTotal.text = text
     }

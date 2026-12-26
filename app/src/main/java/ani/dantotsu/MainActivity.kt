@@ -847,41 +847,31 @@ class MainActivity : AppCompatActivity() {
         override fun createFragment(position: Int): Fragment {
             val service = MediaServiceType.current()
             if (service == MediaServiceType.EXTENSIONS) {
-                return when (position) {
-                    0 -> ani.dantotsu.extensions.ui.ExtensionLibraryFragment()
-                    1 -> ani.dantotsu.extensions.ui.ExtensionUpdatesFragment()
-                    2 -> ani.dantotsu.extensions.ui.ExtensionHistoryFragment()
-                    else -> ani.dantotsu.extensions.ui.ExtensionBrowseFragment()
-                }
+                return createExtensionFragment(position)
             }
-            when (position) {
-                0 -> return if (service == MediaServiceType.MANGABAKA) {
-                    MangaFragment.newInstance(isNovel = false)
-                } else {
-                    AnimeFragment()
-                }
-                1 -> return when (service) {
-                    MediaServiceType.MAL -> {
-                        val hasMalLogin = PrefManager.getVal(PrefName.MALUserName, null as String?).let { !it.isNullOrBlank() }
-                        if (hasMalLogin) HomeFragment() else LoginFragment()
-                    }
-                    MediaServiceType.MANGABAKA -> {
-                        if (ani.dantotsu.connections.mangabaka.MangaBaka.token != null) HomeFragment() else LoginFragment()
-                    }
-                    MediaServiceType.COMICK -> {
-                        if (ani.dantotsu.connections.comick.Comick.token != null) HomeFragment() else LoginFragment()
-                    }
-                    MediaServiceType.ANILIST, MediaServiceType.EXTENSIONS -> {
-                        if (Anilist.token != null) HomeFragment() else LoginFragment()
-                    }
-                }
-                2 -> return if (service == MediaServiceType.MANGABAKA) {
-                    MangaFragment.newInstance(isNovel = true)
-                } else {
-                    MangaFragment.newInstance(isNovel = false)
-                }
+            return when (position) {
+                0 -> if (service == MediaServiceType.MANGABAKA) MangaFragment.newInstance(isNovel = false) else AnimeFragment()
+                1 -> createHomeFragment(service)
+                2 -> MangaFragment.newInstance(isNovel = service == MediaServiceType.MANGABAKA)
+                else -> LoginFragment()
             }
-            return LoginFragment()
+        }
+
+        private fun createExtensionFragment(position: Int): Fragment = when (position) {
+            0 -> ani.dantotsu.extensions.ui.ExtensionLibraryFragment()
+            1 -> ani.dantotsu.extensions.ui.ExtensionUpdatesFragment()
+            2 -> ani.dantotsu.extensions.ui.ExtensionHistoryFragment()
+            else -> ani.dantotsu.extensions.ui.ExtensionBrowseFragment()
+        }
+
+        private fun createHomeFragment(service: MediaServiceType): Fragment {
+            val signedIn = when (service) {
+                MediaServiceType.MAL -> !PrefManager.getVal(PrefName.MALUserName, null as String?).isNullOrBlank()
+                MediaServiceType.MANGABAKA -> ani.dantotsu.connections.mangabaka.MangaBaka.token != null
+                MediaServiceType.COMICK -> ani.dantotsu.connections.comick.Comick.token != null
+                MediaServiceType.ANILIST, MediaServiceType.EXTENSIONS -> Anilist.token != null
+            }
+            return if (signedIn) HomeFragment() else LoginFragment()
         }
     }
 

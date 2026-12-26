@@ -131,7 +131,7 @@ object ExtensionStreamHttpServer {
             return if (startPart.isEmpty()) {
                 val suffix = endPart.toLongOrNull()?.coerceAtLeast(1L) ?: return null
                 val start = (totalSize - suffix).coerceAtLeast(0L)
-                start to (totalSize - 1L)
+                start to totalSize - 1L
             } else {
                 val start = startPart.toLongOrNull() ?: return null
                 val end = (endPart.toLongOrNull() ?: (totalSize - 1L)).coerceAtMost(totalSize - 1L)

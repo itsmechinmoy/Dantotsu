@@ -111,7 +111,15 @@ class ReaderMusicPlayer(
         }
 
         val resolvedId = trackId ?: return
+        scheduleTrackTransition(resolvedId, source, page, track)
+    }
 
+    private fun scheduleTrackTransition(
+        resolvedId: String,
+        source: HttpSource?,
+        page: eu.kanade.tachiyomi.source.model.Page,
+        track: String,
+    ) {
         loadJob = scope.launch {
             switchMutex.withLock {
                 if (released.get() || currentTrackId != resolvedId) return@withLock

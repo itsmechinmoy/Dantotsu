@@ -201,53 +201,35 @@ private fun ExtensionLibraryScreen(onOpenBrowse: () -> Unit) {
                 },
             )
 
-            if (refreshing) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
+            if (refreshing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
-            if (categories.size > 1) {
-                PrimaryScrollableTabRow(
-                    selectedTabIndex = selectedCategoryIdx.coerceIn(0, categories.lastIndex),
-                    edgePadding = 12.dp,
-                ) {
-                    categories.forEachIndexed { index, cat ->
-                        val catCount = if (cat.id == 0) snapshot.entries.size else snapshot.entries.count { cat.id in it.categoryIds }
-                        Tab(
-                            selected = selectedCategoryIdx == index,
-                            onClick = { selectedCategoryIdx = index },
-                            text = { Text("${cat.name} ($catCount)", fontFamily = PoppinsFamily) },
-                        )
-                    }
-                }
-            }
+            LibraryCategoryTabs(
+                categories = categories,
+                entries = snapshot.entries,
+                selectedIdx = selectedCategoryIdx,
+                onSelect = { selectedCategoryIdx = it },
+            )
 
-            if (filteredEntries.isEmpty()) {
-                EmptyStateMessage(
-                    iconRes = R.drawable.ic_round_video_library_24,
-                    message = if (snapshot.entries.isEmpty()) stringResource(R.string.ext_library_empty) else stringResource(R.string.ext_library_no_match),
-                    ctaLabel = if (snapshot.entries.isEmpty()) stringResource(R.string.ext_browse_sources) else null,
-                    onCta = if (snapshot.entries.isEmpty()) onOpenBrowse else null,
-                )
-            } else {
-                LibraryEntriesCollection(
-                    entries = filteredEntries,
-                    displayMode = snapshot.displayMode,
-                    selectedIds = selectedIds,
-                    showUnreadBadge = showUnreadBadge,
-                    showDownloadedBadge = showDownloadedBadge,
-                    downloadCounts = downloadCounts,
-                    onClickEntry = { entry ->
-                        if (selectedIds.isNotEmpty()) {
-                            selectedIds = if (entry.id in selectedIds) selectedIds - entry.id else selectedIds + entry.id
-                        } else {
-                            openExtensionMediaDetails(context, entry)
-                        }
-                    },
-                    onLongClickEntry = { entry ->
+            LibraryScreenBody(
+                entries = filteredEntries,
+                totalCount = snapshot.entries.size,
+                displayMode = snapshot.displayMode,
+                selectedIds = selectedIds,
+                showUnreadBadge = showUnreadBadge,
+                showDownloadedBadge = showDownloadedBadge,
+                downloadCounts = downloadCounts,
+                onOpenBrowse = onOpenBrowse,
+                onClickEntry = { entry ->
+                    if (selectedIds.isNotEmpty()) {
                         selectedIds = if (entry.id in selectedIds) selectedIds - entry.id else selectedIds + entry.id
-                    },
-                )
-            }
+                    } else {
+                        openExtensionMediaDetails(context, entry)
+                    }
+                },
+                onLongClickEntry = { entry ->
+                    selectedIds = if (entry.id in selectedIds) selectedIds - entry.id else selectedIds + entry.id
+                },
+            )
         }
 
         LibrarySelectionBar(
@@ -269,61 +251,164 @@ private fun ExtensionLibraryScreen(onOpenBrowse: () -> Unit) {
         )
     }
 
+    LibraryDialogsHost(
+        showFilterDialog = showFilterDialog,
+        showCategoriesDialog = showCategoriesDialog,
+        showAssignCategoriesDialog = showAssignCategoriesDialog,
+        snapshot = snapshot,
+        selectedIds = selectedIds,
+        unreadOnly = filterUnreadOnly,
+        startedOnly = filterStartedOnly,
+        downloadedOnly = filterDownloadedOnly,
+        statusFilter = statusFilter,
+        mediaTypeFilter = mediaTypeFilter,
+        showUnreadBadge = showUnreadBadge,
+        showDownloadedBadge = showDownloadedBadge,
+        onUnreadChange = { filterUnreadOnly = it },
+        onStartedChange = { filterStartedOnly = it },
+        onDownloadedChange = { filterDownloadedOnly = it },
+        onStatusChange = { statusFilter = it },
+        onMediaTypeChange = { mediaTypeFilter = it },
+        onToggleUnreadBadge = { v -> showUnreadBadge = v; PrefManager.setVal(PrefName.ExtShowUnreadBadge, v) },
+        onToggleDownloadedBadge = { v -> showDownloadedBadge = v; PrefManager.setVal(PrefName.ExtShowDownloadedBadge, v) },
+        onUpdatePrefs = { mode, sort, asc -> scope.launch { ExtensionLibraryStore.updateViewPrefs(mode, sort, asc) } },
+        onDismissFilter = { showFilterDialog = false },
+        onDismissCategories = { showCategoriesDialog = false },
+        onClearAssign = { selectedIds = emptySet(); showAssignCategoriesDialog = false },
+        onDismissAssign = { showAssignCategoriesDialog = false },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LibraryCategoryTabs(
+    categories: List<ani.dantotsu.connections.extensions.LibraryCategory>,
+    entries: List<LibraryEntry>,
+    selectedIdx: Int,
+    onSelect: (Int) -> Unit,
+) {
+    if (categories.size <= 1) return
+    PrimaryScrollableTabRow(
+        selectedTabIndex = selectedIdx.coerceIn(0, categories.lastIndex),
+        edgePadding = 12.dp,
+    ) {
+        categories.forEachIndexed { index, cat ->
+            val catCount = if (cat.id == 0) entries.size else entries.count { cat.id in it.categoryIds }
+            Tab(
+                selected = selectedIdx == index,
+                onClick = { onSelect(index) },
+                text = { Text("${cat.name} ($catCount)", fontFamily = PoppinsFamily) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LibraryScreenBody(
+    entries: List<LibraryEntry>,
+    totalCount: Int,
+    displayMode: LibraryDisplayMode,
+    selectedIds: Set<String>,
+    showUnreadBadge: Boolean,
+    showDownloadedBadge: Boolean,
+    downloadCounts: Map<String, Int>,
+    onOpenBrowse: () -> Unit,
+    onClickEntry: (LibraryEntry) -> Unit,
+    onLongClickEntry: (LibraryEntry) -> Unit,
+) {
+    if (entries.isEmpty()) {
+        EmptyStateMessage(
+            iconRes = R.drawable.ic_round_video_library_24,
+            message = if (totalCount == 0) stringResource(R.string.ext_library_empty) else stringResource(R.string.ext_library_no_match),
+            ctaLabel = if (totalCount == 0) stringResource(R.string.ext_browse_sources) else null,
+            onCta = if (totalCount == 0) onOpenBrowse else null,
+        )
+    } else {
+        LibraryEntriesCollection(
+            entries = entries,
+            displayMode = displayMode,
+            selectedIds = selectedIds,
+            showUnreadBadge = showUnreadBadge,
+            showDownloadedBadge = showDownloadedBadge,
+            downloadCounts = downloadCounts,
+            onClickEntry = onClickEntry,
+            onLongClickEntry = onLongClickEntry,
+        )
+    }
+}
+
+@Composable
+private fun LibraryDialogsHost(
+    showFilterDialog: Boolean,
+    showCategoriesDialog: Boolean,
+    showAssignCategoriesDialog: Boolean,
+    snapshot: ani.dantotsu.connections.extensions.ExtensionLibrarySnapshot,
+    selectedIds: Set<String>,
+    unreadOnly: Boolean,
+    startedOnly: Boolean,
+    downloadedOnly: Boolean,
+    statusFilter: Int,
+    mediaTypeFilter: Int,
+    showUnreadBadge: Boolean,
+    showDownloadedBadge: Boolean,
+    onUnreadChange: (Boolean) -> Unit,
+    onStartedChange: (Boolean) -> Unit,
+    onDownloadedChange: (Boolean) -> Unit,
+    onStatusChange: (Int) -> Unit,
+    onMediaTypeChange: (Int) -> Unit,
+    onToggleUnreadBadge: (Boolean) -> Unit,
+    onToggleDownloadedBadge: (Boolean) -> Unit,
+    onUpdatePrefs: (LibraryDisplayMode?, LibrarySortMode?, Boolean?) -> Unit,
+    onDismissFilter: () -> Unit,
+    onDismissCategories: () -> Unit,
+    onClearAssign: () -> Unit,
+    onDismissAssign: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
     if (showFilterDialog) {
         LibraryFilterDialog(
             displayMode = snapshot.displayMode,
             sortMode = snapshot.sortMode,
             sortAscending = snapshot.sortAscending,
-            unreadOnly = filterUnreadOnly,
-            startedOnly = filterStartedOnly,
-            downloadedOnly = filterDownloadedOnly,
+            unreadOnly = unreadOnly,
+            startedOnly = startedOnly,
+            downloadedOnly = downloadedOnly,
             statusFilter = statusFilter,
             mediaTypeFilter = mediaTypeFilter,
             showUnreadBadge = showUnreadBadge,
             showDownloadedBadge = showDownloadedBadge,
-            onUnreadChange = { filterUnreadOnly = it },
-            onStartedChange = { filterStartedOnly = it },
-            onDownloadedChange = { filterDownloadedOnly = it },
-            onStatusChange = { statusFilter = it },
-            onMediaTypeChange = { mediaTypeFilter = it },
-            onToggleUnreadBadge = { v ->
-                showUnreadBadge = v
-                PrefManager.setVal(PrefName.ExtShowUnreadBadge, v)
-            },
-            onToggleDownloadedBadge = { v ->
-                showDownloadedBadge = v
-                PrefManager.setVal(PrefName.ExtShowDownloadedBadge, v)
-            },
-            onUpdatePrefs = { mode, sort, asc ->
-                scope.launch { ExtensionLibraryStore.updateViewPrefs(mode, sort, asc) }
-            },
-            onDismiss = { showFilterDialog = false },
+            onUnreadChange = onUnreadChange,
+            onStartedChange = onStartedChange,
+            onDownloadedChange = onDownloadedChange,
+            onStatusChange = onStatusChange,
+            onMediaTypeChange = onMediaTypeChange,
+            onToggleUnreadBadge = onToggleUnreadBadge,
+            onToggleDownloadedBadge = onToggleDownloadedBadge,
+            onUpdatePrefs = onUpdatePrefs,
+            onDismiss = onDismissFilter,
         )
     }
-
     if (showCategoriesDialog) {
         ManageCategoriesDialog(
-            categories = categories,
+            categories = snapshot.categories,
             onAdd = { name -> scope.launch { ExtensionLibraryStore.addCategory(name) } },
             onRename = { id, name -> scope.launch { ExtensionLibraryStore.renameCategory(id, name) } },
             onDelete = { id -> scope.launch { ExtensionLibraryStore.deleteCategory(id) } },
-            onDismiss = { showCategoriesDialog = false },
+            onDismiss = onDismissCategories,
         )
     }
-
     if (showAssignCategoriesDialog) {
         val currentCats = snapshot.entries.firstOrNull { it.id in selectedIds }?.categoryIds.orEmpty()
         AssignCategoriesDialog(
-            categories = categories,
+            categories = snapshot.categories,
             initialSelected = currentCats,
             onConfirm = { picked ->
                 scope.launch {
                     ExtensionLibraryStore.setEntryCategories(selectedIds, picked)
-                    selectedIds = emptySet()
-                    showAssignCategoriesDialog = false
+                    onClearAssign()
                 }
             },
-            onDismiss = { showAssignCategoriesDialog = false },
+            onDismiss = onDismissAssign,
         )
     }
 }
@@ -359,30 +444,42 @@ private fun filterAndSortLibraryEntries(
     sortAscending: Boolean,
 ): List<LibraryEntry> {
     val q = query.trim().lowercase()
-    val list = entries.filter { e ->
-        e.favorite &&
-            (categoryId == 0 || categoryId in e.categoryIds) &&
-            (q.isEmpty() || e.title.lowercase().contains(q) || e.sourceName.lowercase().contains(q)) &&
-            (!unreadOnly || e.unreadCount > 0) &&
-            (!startedOnly || e.lastReadAt > 0L) &&
-            (!downloadedOnly || downloadCountFor(e, downloadCounts) > 0) &&
-            (statusFilter == -1 || e.status == statusFilter) &&
-            when (mediaTypeFilter) {
-                1 -> !e.isAnime
-                2 -> e.isAnime
-                else -> true
-            }
+    val filtered = entries.filter { entry ->
+        matchesLibraryEntry(entry, categoryId, q, unreadOnly, startedOnly, downloadedOnly, statusFilter, mediaTypeFilter, downloadCounts)
     }
-    val comparator = when (sortMode) {
-        LibrarySortMode.Alphabetical -> compareBy<LibraryEntry> { it.title.lowercase() }
-        LibrarySortMode.LastRead -> compareBy<LibraryEntry> { it.lastReadAt }
-        LibrarySortMode.LastUpdated -> compareBy<LibraryEntry> { it.lastUpdatedAt }
-        LibrarySortMode.UnreadCount -> compareBy<LibraryEntry> { it.unreadCount }
-        LibrarySortMode.TotalChapters -> compareBy<LibraryEntry> { it.chapters.size }
-        LibrarySortMode.DateAdded -> compareBy<LibraryEntry> { it.addedAt }
-    }
-    val sorted = list.sortedWith(comparator)
+    val comparator = librarySortComparator(sortMode)
+    val sorted = filtered.sortedWith(comparator)
     return if (sortAscending) sorted else sorted.reversed()
+}
+
+private fun matchesLibraryEntry(
+    entry: LibraryEntry,
+    categoryId: Int,
+    queryLower: String,
+    unreadOnly: Boolean,
+    startedOnly: Boolean,
+    downloadedOnly: Boolean,
+    statusFilter: Int,
+    mediaTypeFilter: Int,
+    downloadCounts: Map<String, Int>,
+): Boolean {
+    if (!entry.favorite) return false
+    if (categoryId != 0 && categoryId !in entry.categoryIds) return false
+    if (queryLower.isNotEmpty() && !entry.title.lowercase().contains(queryLower) && !entry.sourceName.lowercase().contains(queryLower)) return false
+    if (unreadOnly && entry.unreadCount <= 0) return false
+    if (startedOnly && entry.lastReadAt <= 0L) return false
+    if (downloadedOnly && downloadCountFor(entry, downloadCounts) <= 0) return false
+    if (statusFilter != -1 && entry.status != statusFilter) return false
+    return mediaTypeFilter == 0 || (mediaTypeFilter == 1 && !entry.isAnime) || (mediaTypeFilter == 2 && entry.isAnime)
+}
+
+private fun librarySortComparator(sortMode: LibrarySortMode): Comparator<LibraryEntry> = when (sortMode) {
+    LibrarySortMode.Alphabetical -> compareBy { it.title.lowercase() }
+    LibrarySortMode.LastRead -> compareBy { it.lastReadAt }
+    LibrarySortMode.LastUpdated -> compareBy { it.lastUpdatedAt }
+    LibrarySortMode.UnreadCount -> compareBy { it.unreadCount }
+    LibrarySortMode.TotalChapters -> compareBy { it.chapters.size }
+    LibrarySortMode.DateAdded -> compareBy { it.addedAt }
 }
 
 @Composable
