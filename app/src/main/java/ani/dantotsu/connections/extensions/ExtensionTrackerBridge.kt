@@ -68,43 +68,56 @@ object ExtensionTrackerBridge {
         entry: LibraryEntry,
         service: ExtensionTrackingService,
     ): BoundTracker? = withContext(Dispatchers.IO) {
-        val remoteId = when (service) {
+        val remoteId = prelinkedIdFor(entry, service) ?: return@withContext null
+        when (service) {
+            ExtensionTrackingService.ANILIST -> resolveAnilistPrelinked(entry, remoteId)
+            ExtensionTrackingService.MAL -> resolveMalPrelinked(entry, remoteId)
+            ExtensionTrackingService.MANGABAKA -> resolveMangaBakaPrelinked(entry, remoteId)
+            ExtensionTrackingService.COMICK -> resolveComickPrelinked(entry, remoteId)
+        }
+    }
+
+    private fun prelinkedIdFor(entry: LibraryEntry, service: ExtensionTrackingService): String? {
+        val raw = when (service) {
             ExtensionTrackingService.ANILIST -> entry.trackers[SManga.Tracker.AniList.name]
             ExtensionTrackingService.MAL -> entry.trackers[SManga.Tracker.MyAnimeList.name]
             ExtensionTrackingService.MANGABAKA -> if (entry.isAnime) null else entry.trackers[SManga.Tracker.MangaBaka.name]
             ExtensionTrackingService.COMICK -> entry.trackers[SManga.Tracker.Comick.name]
-        }?.trim()?.takeIf { it.isNotEmpty() } ?: return@withContext null
-
-        when (service) {
-            ExtensionTrackingService.ANILIST -> {
-                val id = remoteId.toIntOrNull() ?: return@withContext null
-                val m = runCatching { Anilist.query.getMedia(id, false, if (entry.isAnime) "ANIME" else "MANGA") }.getOrNull()
-                    ?: return@withContext BoundTracker(service.id, remoteId, entry.title, entry.coverUrl)
-                toBoundTracker(service, remoteId, m)
-            }
-            ExtensionTrackingService.MAL -> {
-                val id = remoteId.toIntOrNull() ?: return@withContext null
-                val node = runCatching {
-                    if (entry.isAnime) MAL.query.getAnimeDetails(id) else MAL.query.getMangaDetails(id)
-                }.getOrNull() ?: return@withContext BoundTracker(service.id, remoteId, entry.title, entry.coverUrl)
-                toBoundTracker(service, remoteId, Media(node, entry.isAnime))
-            }
-            ExtensionTrackingService.MANGABAKA -> {
-                val mbId = remoteId.toLongOrNull() ?: return@withContext null
-                val stub = syntheticMedia(service, remoteId, entry.isAnime)
-                val detailed = runCatching { MangaBaka.query.mediaDetails(stub) }.getOrNull()
-                    ?: return@withContext BoundTracker(service.id, mbId.toString(), entry.title, entry.coverUrl)
-                toBoundTracker(service, mbId.toString(), detailed)
-            }
-            ExtensionTrackingService.COMICK -> {
-                val mediaId = ComickQueries.mediaIdFor(remoteId)
-                PrefManager.setCustomVal(ComickQueries.hidKey(mediaId), remoteId)
-                val stub = syntheticMedia(service, remoteId, entry.isAnime)
-                val detailed = runCatching { Comick.query.mediaDetails(stub) }.getOrNull()
-                    ?: return@withContext BoundTracker(service.id, remoteId, entry.title, entry.coverUrl)
-                toBoundTracker(service, remoteId, detailed)
-            }
         }
+        return raw?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    private suspend fun resolveAnilistPrelinked(entry: LibraryEntry, remoteId: String): BoundTracker? {
+        val id = remoteId.toIntOrNull() ?: return null
+        val type = if (entry.isAnime) "ANIME" else "MANGA"
+        val m = runCatching { Anilist.query.getMedia(id, false, type) }.getOrNull()
+            ?: return BoundTracker(ExtensionTrackingService.ANILIST.id, remoteId, entry.title, entry.coverUrl)
+        return toBoundTracker(ExtensionTrackingService.ANILIST, remoteId, m)
+    }
+
+    private suspend fun resolveMalPrelinked(entry: LibraryEntry, remoteId: String): BoundTracker? {
+        val id = remoteId.toIntOrNull() ?: return null
+        val node = runCatching {
+            if (entry.isAnime) MAL.query.getAnimeDetails(id) else MAL.query.getMangaDetails(id)
+        }.getOrNull() ?: return BoundTracker(ExtensionTrackingService.MAL.id, remoteId, entry.title, entry.coverUrl)
+        return toBoundTracker(ExtensionTrackingService.MAL, remoteId, Media(node, entry.isAnime))
+    }
+
+    private suspend fun resolveMangaBakaPrelinked(entry: LibraryEntry, remoteId: String): BoundTracker? {
+        val mbId = remoteId.toLongOrNull() ?: return null
+        val stub = syntheticMedia(ExtensionTrackingService.MANGABAKA, remoteId, entry.isAnime)
+        val detailed = runCatching { MangaBaka.query.mediaDetails(stub) }.getOrNull()
+            ?: return BoundTracker(ExtensionTrackingService.MANGABAKA.id, mbId.toString(), entry.title, entry.coverUrl)
+        return toBoundTracker(ExtensionTrackingService.MANGABAKA, mbId.toString(), detailed)
+    }
+
+    private suspend fun resolveComickPrelinked(entry: LibraryEntry, remoteId: String): BoundTracker {
+        val mediaId = ComickQueries.mediaIdFor(remoteId)
+        PrefManager.setCustomVal(ComickQueries.hidKey(mediaId), remoteId)
+        val stub = syntheticMedia(ExtensionTrackingService.COMICK, remoteId, entry.isAnime)
+        val detailed = runCatching { Comick.query.mediaDetails(stub) }.getOrNull()
+            ?: return BoundTracker(ExtensionTrackingService.COMICK.id, remoteId, entry.title, entry.coverUrl)
+        return toBoundTracker(ExtensionTrackingService.COMICK, remoteId, detailed)
     }
 
     suspend fun pushUpdate(
