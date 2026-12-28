@@ -8,9 +8,9 @@ import ani.dantotsu.connections.comick.ComickQueries
 import ani.dantotsu.connections.mal.MAL
 import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.connections.mangabaka.MangaBakaQueries
-import ani.dantotsu.media.Anime
-import ani.dantotsu.media.Manga
 import ani.dantotsu.media.Media
+import ani.dantotsu.media.anime.Anime
+import ani.dantotsu.media.manga.Manga
 import ani.dantotsu.settings.saving.PrefManager
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.Dispatchers
@@ -261,6 +261,10 @@ object ExtensionTrackerBridge {
             id = id,
             idMAL = if (service == ExtensionTrackingService.MAL) id else null,
             origin = origin,
+            name = "",
+            nameRomaji = "",
+            userPreferredName = "",
+            isAdult = false,
             anime = if (isAnime) Anime() else null,
             manga = if (!isAnime) Manga() else null,
         )

@@ -668,18 +668,7 @@ object ExtensionLibraryStore {
         findByMediaId(media.id)?.let { return it }
         val built = if (media.manga != null) {
             val meta = ExtensionMetaCache.getForMedia(media.id) ?: return null
-            fromSManga(meta.sourceId, meta.sourceName, "", meta.sManga).copy(
-                favorite = false,
-                chapters = meta.chapters.map { ch ->
-                    LibraryChapterRecord(
-                        url = ch.url,
-                        name = ch.name,
-                        number = ch.number ?: ch.chapter_number.toString(),
-                        scanlator = ch.scanlator,
-                        dateUpload = ch.date_upload,
-                    )
-                },
-            )
+            fromSManga(meta.sourceId, meta.sourceName, "", meta.sManga).copy(favorite = false)
         } else {
             val meta = ExtensionMetaCache.getAnimeForMedia(media.id) ?: return null
             fromSAnime(meta.sourceId, meta.sourceName, "", meta.sAnime).copy(favorite = false)

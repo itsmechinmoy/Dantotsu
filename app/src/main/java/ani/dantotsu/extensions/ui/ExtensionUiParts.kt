@@ -424,10 +424,10 @@ fun ExtensionOngoingDot(status: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun ExtensionScoreBadge(score: Double?, modifier: Modifier = Modifier) {
-    if (score == null || score <= 0.0) return
+fun ExtensionScoreBadge(score: Int?, modifier: Modifier = Modifier) {
+    if (score == null || score <= 0) return
     val formatted = remember(score) {
-        val normalized = if (score > 10.0) score / 10.0 else score
+        val normalized = if (score > 10) score / 10.0 else score.toDouble()
         String.format(Locale.US, "%.1f", normalized)
     }
     Surface(

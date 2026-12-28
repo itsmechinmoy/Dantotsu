@@ -139,7 +139,7 @@ private fun TrackingSheetContent(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            SheetHandle(Modifier.align(Alignment.CenterHorizontally))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SheetHandle() }
             Text(
                 text = stringResource(R.string.ext_trackers_heading),
                 style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
@@ -407,7 +407,7 @@ private fun TrackerEditDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val parsedScore = scoreText.toIntOrNull()?.coerceIn(0, 100)
+                    val parsedScore = scoreText.toIntOrNull()?.coerceIn(0, 100) ?: 0
                     onSave(tracker.copy(status = status, progress = progress, score = parsedScore))
                 },
             ) { Text(stringResource(R.string.save), fontFamily = PoppinsFamily) }

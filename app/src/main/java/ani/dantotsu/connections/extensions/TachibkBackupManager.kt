@@ -148,7 +148,7 @@ object TachibkBackupManager {
             originalLanguage = bm.originalLanguage?.lowercase(),
             contentRating = bm.contentRating?.let { code -> SManga.ContentRating.entries.getOrNull(code)?.name },
             readingMode = bm.readingMode?.let { code -> SManga.ReadingMode.entries.getOrNull(code)?.name },
-            ratingScore = bm.score?.toDouble(),
+            ratingScore = bm.score,
             ratingVotes = bm.votes,
             statsViews = bm.views,
             statsLikes = bm.likes,
@@ -225,7 +225,7 @@ object TachibkBackupManager {
                 status = "CURRENT",
                 progress = tr.lastChapterRead.toInt().coerceAtLeast(0),
                 total = tr.totalChapters.takeIf { it > 0 },
-                score = tr.score.toInt().takeIf { it > 0 },
+                score = tr.score.toInt(),
             )
         }
     }

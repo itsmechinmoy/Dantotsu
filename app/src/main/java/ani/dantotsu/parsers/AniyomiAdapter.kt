@@ -976,11 +976,11 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
             ?: videoServer.embed.headers
         val videoUrl = vidList.firstOrNull()?.file?.url ?: ""
         val subList = videoServer.video?.subtitleTracks?.map { track ->
-            ExtensionStreamHttpServer.recordTrackArgs(track.url, track.ffmpegStreamArgs)
+            ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.recordTrackArgs(track.url, track.ffmpegStreamArgs)
             trackToSubtitle(track, videoUrl, headersMap)
         } ?: emptyList()
         val audioList = videoServer.video?.audioTracks.orEmpty().onEach { track ->
-            ExtensionStreamHttpServer.recordTrackArgs(track.url, track.ffmpegStreamArgs)
+            ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.recordTrackArgs(track.url, track.ffmpegStreamArgs)
         }
 
         return if (vidList.isNotEmpty()) {
