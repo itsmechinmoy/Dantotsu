@@ -88,7 +88,7 @@ class CloudflareInterceptor(
                     lastError = e
                 }
             }
-            throw (lastError ?: CloudflareBypassException(isRejected = false))
+            throw lastError ?: CloudflareBypassException(isRejected = false)
         } catch (e: CloudflareBypassException) {
             throw IOException("Failed to bypass Cloudflare", e)
         } catch (e: Exception) {
