@@ -36,6 +36,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -218,10 +219,12 @@ internal class TunnelServer(
     private val dns: () -> Dns,
     private val okHttpAddress: (host: String) -> InetAddress?,
     private val isAllowedTarget: (InetAddress) -> Boolean = { !it.isOnDevice() },
+    maxConnections: Int = MAX_CONNECTIONS,
 ) : Closeable {
 
     private val serverSocket = ServerSocket(0, 50, InetAddress.getByName(LOOPBACK))
     private val sockets: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
+    private val freeConnections = Semaphore(maxConnections)
     private val executor: ExecutorService = Executors.newCachedThreadPool { runnable ->
         Thread(runnable, "WebViewProxy").apply { isDaemon = true }
     }
@@ -239,9 +242,20 @@ internal class TunnelServer(
             } catch (_: IOException) {
                 break
             }
+            if (!freeConnections.tryAcquire()) {
+                client.closeQuietly()
+                continue
+            }
             try {
-                executor.execute { handle(client) }
+                executor.execute {
+                    try {
+                        handle(client)
+                    } finally {
+                        freeConnections.release()
+                    }
+                }
             } catch (_: Exception) {
+                freeConnections.release()
                 client.closeQuietly()
                 break
             }
@@ -373,6 +387,7 @@ internal class TunnelServer(
 
     companion object {
         private const val LOOPBACK = "127.0.0.1"
+        private const val MAX_CONNECTIONS = 128
         private const val HEADER_TIMEOUT_MS = 10_000
         private const val CONNECT_TIMEOUT_MS = 10_000
         private const val FALLBACK_CONNECT_TIMEOUT_MS = 3_000

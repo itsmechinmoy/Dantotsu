@@ -125,7 +125,7 @@ private fun setupSocks5Proxy() {
         }
 
         builder.addInterceptor(
-            CloudflareInterceptor(context, cookieJar, ::defaultUserAgentProvider),
+            CloudflareInterceptor(context, cookieJar, ::defaultUserAgentProvider, ::androidUserAgentProvider),
         )
 
         when (PrefManager.getVal<Int>(PrefName.DohProvider)) {
@@ -180,6 +180,17 @@ private fun setupSocks5Proxy() {
     )
 
     companion object {
-        fun defaultUserAgentProvider() = PrefManager.getVal<String>(PrefName.DefaultUserAgent)
+        fun defaultUserAgentProvider(): String {
+            val saved = PrefManager.getVal<String>(PrefName.DefaultUserAgent).trim()
+            return if (saved.isBlank() || saved == eu.kanade.tachiyomi.util.system.WebViewUtil.LEGACY_DEFAULT_USER_AGENT) {
+                eu.kanade.tachiyomi.util.system.WebViewUtil.defaultUserAgent
+            } else {
+                saved
+            }
+        }
+
+        fun androidUserAgentProvider(): String =
+            defaultUserAgentProvider().takeIf { "Android" in it && "Chrome/" in it }
+                ?: eu.kanade.tachiyomi.util.system.WebViewUtil.defaultUserAgent
     }
 }

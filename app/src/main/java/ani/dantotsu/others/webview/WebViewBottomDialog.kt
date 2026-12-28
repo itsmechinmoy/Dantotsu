@@ -43,6 +43,7 @@ import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.components.SheetSurface
 import ani.dantotsu.ui.theme.PoppinsFamily
 import eu.kanade.tachiyomi.network.NetworkHelper
+import eu.kanade.tachiyomi.util.system.setUserAgent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -131,7 +132,7 @@ abstract class WebViewBottomDialog : ComposeBottomSheetFragment() {
                             factory = { ctx ->
                                 WebView(ctx).apply {
                                     settings.javaScriptEnabled = true
-                                    settings.userAgentString = defaultHeaders["User-Agent"]
+                                    setUserAgent(defaultHeaders["User-Agent"] ?: NetworkHelper.defaultUserAgentProvider())
                                     cookies?.setAcceptThirdPartyCookies(this, true)
                                     webViewClient = this@WebViewBottomDialog.webViewClient
                                     loadUrl(location.url, location.headers)

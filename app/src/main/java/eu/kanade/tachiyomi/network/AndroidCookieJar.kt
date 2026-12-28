@@ -68,12 +68,19 @@ class AndroidCookieJar : CookieJar {
     private fun expireOnSite(manager: CookieManager, url: HttpUrl, name: String, maxAge: Int) {
         val urlString = url.toString()
         val attributes = "Max-Age=$maxAge;Path=/" + if (url.isHttps) ";Secure" else ""
-        manager.setCookie(urlString, "$name=;$attributes")
+        fun expire(domain: String) {
+            manager.setCookie(urlString, "$name=;$attributes$domain")
+            // Cloudflare also partitions its clearance; partitioned cookies can only be replaced by partitioned ones.
+            if (url.isHttps) {
+                manager.setCookie(urlString, "$name=;$attributes$domain;SameSite=None;Partitioned")
+            }
+        }
+        expire(domain = "")
 
         val siteDomain = url.topPrivateDomain() ?: return
         var domain = url.host
         while (true) {
-            manager.setCookie(urlString, "$name=;$attributes;Domain=$domain")
+            expire(domain = ";Domain=$domain")
             if (domain == siteDomain || '.' !in domain) break
             domain = domain.substringAfter('.')
         }

@@ -5,6 +5,7 @@ import android.app.Application
 import android.os.Build
 import android.os.Bundle
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -116,6 +117,11 @@ class CookieCatcher : AppCompatActivity() {
         var infoDismissed by remember { mutableStateOf(false) }
         var proxyEnabled by remember { mutableStateOf(PrefManager.getVal<Boolean>(PrefName.WebViewProxyEnabled)) }
         var webViewInitialized by remember { mutableStateOf(false) }
+        var isActive by remember { mutableStateOf(true) }
+
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose { isActive = false }
+        }
 
         val isProxyReady = rememberWebViewProxyReady(proxyEnabled) {
             webViewRef?.reload()
@@ -198,6 +204,15 @@ class CookieCatcher : AppCompatActivity() {
                                                 if (detected && !infoDismissed) showInfoBanner = true
                                             }
                                         }
+                                    }
+
+                                    override fun onRenderProcessGone(
+                                        view: WebView?,
+                                        detail: RenderProcessGoneDetail?,
+                                    ): Boolean {
+                                        if (!isActive) return true
+                                        finish()
+                                        return true
                                     }
                                 }
                                 loadUrl(initialUrl, headers)
