@@ -1,7 +1,9 @@
 package ani.dantotsu.extensions.ui
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import androidx.fragment.app.FragmentActivity
 import android.graphics.drawable.Drawable
 import android.widget.ImageView
 import androidx.compose.animation.AnimatedVisibility
@@ -56,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +73,8 @@ import ani.dantotsu.connections.extensions.LibraryDisplayMode
 import ani.dantotsu.connections.extensions.LibraryEntry
 import ani.dantotsu.connections.extensions.LibrarySortMode
 import ani.dantotsu.media.MediaDetailsActivity
+import ani.dantotsu.settings.ServiceSwitcherDialog
+import ani.dantotsu.settings.SettingsDialogFragment
 import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.ui.theme.PoppinsFamily
@@ -95,6 +100,12 @@ fun openExtensionMediaDetails(context: Context, entry: LibraryEntry, deeplinkCha
     context.startActivity(intent)
 }
 
+tailrec fun Context.findFragmentActivity(): FragmentActivity? = when (this) {
+    is FragmentActivity -> this
+    is ContextWrapper -> baseContext.findFragmentActivity()
+    else -> null
+}
+
 @Composable
 fun MihonHeaderBar(
     title: String,
@@ -104,6 +115,7 @@ fun MihonHeaderBar(
     onSearchQueryChange: ((String) -> Unit)? = null,
     onSearchSubmit: ((String) -> Unit)? = null,
     onToggleSearch: (() -> Unit)? = null,
+    showAccountButton: Boolean = true,
     actions: @Composable () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
@@ -147,6 +159,7 @@ fun MihonHeaderBar(
                 }
             }
             actions()
+            if (showAccountButton) HeaderAccountAction()
         }
         AnimatedVisibility(visible = searchVisible && onSearchQueryChange != null) {
             OutlinedTextField(
@@ -167,6 +180,39 @@ fun MihonHeaderBar(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
         }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun HeaderAccountAction() {
+    val context = LocalContext.current
+    Box(
+        modifier = Modifier
+            .padding(start = 6.dp)
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+            .combinedClickable(
+                onClick = {
+                    val act = context.findFragmentActivity() ?: return@combinedClickable
+                    SettingsDialogFragment.newInstance(SettingsDialogFragment.Companion.PageType.HOME)
+                        .show(act.supportFragmentManager, "dialog")
+                },
+                onLongClick = {
+                    val act = context.findFragmentActivity() ?: return@combinedClickable
+                    ServiceSwitcherDialog.show(act)
+                },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_extension),
+            contentDescription = stringResource(R.string.switch_service),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(19.dp),
+        )
     }
 }
 

@@ -217,8 +217,13 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                     .clickable { openActiveServiceProfile(service) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (loggedIn) NetworkImage(serviceAvatarUrl(service), Modifier.size(52.dp))
-                else Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
+                if (service == MediaServiceType.EXTENSIONS) {
+                    Icon(painterResource(R.drawable.ic_extension), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                } else if (loggedIn) {
+                    NetworkImage(serviceAvatarUrl(service), Modifier.size(52.dp))
+                } else {
+                    Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
+                }
             }
             Column(Modifier.weight(1f).padding(start = 16.dp).height(64.dp), verticalArrangement = Arrangement.Center) {
                 if (loggedIn) {
@@ -229,7 +234,13 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                     )
                 }
                 Text(
-                    stringResource(if (loggedIn) R.string.logout else R.string.login),
+                    stringResource(
+                        when {
+                            service == MediaServiceType.EXTENSIONS -> R.string.extension_settings
+                            loggedIn -> R.string.logout
+                            else -> R.string.login
+                        }
+                    ),
                     color = MaterialTheme.colorScheme.secondary,
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                     modifier = Modifier.clickable {
@@ -328,8 +339,13 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                     .clickable { openActiveServiceProfile(service) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (loggedIn) NetworkImage(serviceAvatarUrl(service), Modifier.size(42.dp))
-                else Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
+                if (service == MediaServiceType.EXTENSIONS) {
+                    Icon(painterResource(R.drawable.ic_extension), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                } else if (loggedIn) {
+                    NetworkImage(serviceAvatarUrl(service), Modifier.size(42.dp))
+                } else {
+                    Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
+                }
             }
             // the service switch moved to the icon tiles below. Logout sits under the name, as in
             // the XML sheet, so it is not next to the bell.
@@ -339,7 +355,13 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 Text(
-                    stringResource(if (loggedIn) R.string.logout else R.string.login), color = MaterialTheme.colorScheme.secondary,
+                    stringResource(
+                        when {
+                            service == MediaServiceType.EXTENSIONS -> R.string.extension_settings
+                            loggedIn -> R.string.logout
+                            else -> R.string.login
+                        }
+                    ), color = MaterialTheme.colorScheme.secondary,
                     style = bold(13),
                     modifier = Modifier.clip(RoundedCornerShape(6.dp))
                         .clickable { if (loggedIn) promptLogout(service) else { dismiss(); startServiceLogin(service) } }

@@ -7,7 +7,9 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.ImageView
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -30,7 +32,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -41,7 +42,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -71,15 +74,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.fragment.app.Fragment
+import androidx.viewpager2.adapter.FragmentStateAdapter
+import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
 import ani.dantotsu.connections.extensions.ExtensionLibraryStore
 import ani.dantotsu.connections.extensions.LibraryEntry
-import ani.dantotsu.media.MediaDetailsActivity
 import ani.dantotsu.media.manga.contentRatingRank
 import ani.dantotsu.media.manga.languageDisplayName
 import ani.dantotsu.others.LanguageMapper
-import ani.dantotsu.parsers.ExtensionSourceMigrator
-import ani.dantotsu.settings.ExtensionsActivity
+import ani.dantotsu.parsers.ParserTestActivity
+import ani.dantotsu.parsers.novel.LnReaderNovelParser
+import ani.dantotsu.parsers.novel.NovelExtension
+import ani.dantotsu.parsers.novel.NovelExtensionManager
+import ani.dantotsu.settings.EXTENSION_MANAGER_TABS
+import ani.dantotsu.settings.ExtensionsPrefHost
+import ani.dantotsu.settings.SearchQueryHandler
+import ani.dantotsu.settings.createExtensionManagerTab
+import ani.dantotsu.settings.extensionManagerMediaType
+import ani.dantotsu.settings.openExtensionLanguagePicker
+import ani.dantotsu.settings.openExtensionRepositories
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.snackString
@@ -87,10 +100,10 @@ import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.util.customAlertDialog
 import eu.kanade.tachiyomi.AppInfo
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
-import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import eu.kanade.tachiyomi.source.CatalogueSource
@@ -98,6 +111,7 @@ import eu.kanade.tachiyomi.source.ResolvableSource
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.UriType
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -110,17 +124,31 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import eu.kanade.tachiyomi.source.online.ResolvableSource as LegacyResolvableSource
 
-/** Mihon / Animiru-style Browse tab with Sources (+ Global search & deeplinks), Extensions link, and Migrate. */
-class ExtensionBrowseFragment : Fragment() {
+/** Mihon / Animiru-style Browse tab with Sources (+ Global search & deeplinks), Extensions, and Migrate. */
+class ExtensionBrowseFragment : Fragment(), ExtensionsPrefHost {
+    private var extPrefShown by mutableStateOf(false)
+
+    override fun setPrefFragmentShown(shown: Boolean, titleName: String?) {
+        extPrefShown = shown
+    }
+
     override fun onCreateView(
         inflater: LayoutInflater,
         container: ViewGroup?,
         savedInstanceState: Bundle?,
-    ): View = ComposeView(requireContext()).apply {
-        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        setContent {
-            DantotsuTheme {
-                ExtensionBrowseScreen()
+    ): View {
+        childFragmentManager.addOnBackStackChangedListener {
+            extPrefShown = childFragmentManager.findFragmentById(R.id.fragmentExtensionsContainer) != null
+        }
+        return ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                DantotsuTheme {
+                    ExtensionBrowseScreen(
+                        hostFragment = this@ExtensionBrowseFragment,
+                        extPrefShown = extPrefShown,
+                    )
+                }
             }
         }
     }
@@ -131,8 +159,11 @@ private data class BrowseSourceItem(
     val name: String,
     val lang: String,
     val isAnime: Boolean,
+    val isNovel: Boolean = false,
     val supportsLatest: Boolean,
-    val icon: Drawable?,
+    val icon: Drawable? = null,
+    val iconUrl: String? = null,
+    val novelPluginId: String? = null,
     val mangaSource: CatalogueSource? = null,
     val animeSource: AnimeCatalogueSource? = null,
 )
@@ -143,8 +174,82 @@ private data class GlobalSearchSourceResult(
     val deeplinkChapters: Map<String, String> = emptyMap(),
 )
 
+private fun languageSortRank(lang: String): Int {
+    val clean = lang.trim().lowercase()
+    val device = Locale.getDefault().language.lowercase()
+    return when {
+        clean.isBlank() -> 4
+        clean == device -> 0
+        clean == "all" || clean == "multi" -> 1
+        clean == "en" -> 2
+        else -> 3
+    }
+}
+
+private fun sortSourcesByLanguage(sources: List<BrowseSourceItem>): List<BrowseSourceItem> =
+    sources.sortedWith(
+        compareBy<BrowseSourceItem>(
+            { languageSortRank(it.lang) },
+            { languageDisplayName(it.lang).lowercase() },
+            { it.name.lowercase() },
+        ),
+    )
+
+private fun buildAnimeSources(exts: List<eu.kanade.tachiyomi.extension.anime.model.AnimeExtension.Installed>): List<BrowseSourceItem> =
+    exts.flatMap { ext ->
+        ext.sources.filterIsInstance<AnimeCatalogueSource>().map { src ->
+            BrowseSourceItem(src.id, src.name, src.lang, isAnime = true, supportsLatest = src.supportsLatest, icon = ext.icon, animeSource = src)
+        }
+    }
+
+private fun buildMangaSources(exts: List<eu.kanade.tachiyomi.extension.manga.model.MangaExtension.Installed>): List<BrowseSourceItem> =
+    exts.flatMap { ext ->
+        ext.sources.filterIsInstance<CatalogueSource>().map { src ->
+            BrowseSourceItem(src.id, src.name, src.lang, isAnime = false, supportsLatest = src.supportsLatest, icon = ext.icon, mangaSource = src)
+        }
+    }
+
+private fun buildNovelSources(
+    novelExts: List<NovelExtension>,
+    tsundokuSources: List<eu.kanade.tachiyomi.source.Source>,
+): List<BrowseSourceItem> {
+    val tsundokuCatalog = tsundokuSources.filterIsInstance<CatalogueSource>().associateBy { it.name.lowercase() }
+    val tsundokuMetaByName = novelExts.filterIsInstance<NovelExtension.Tsundoku>().associateBy { it.name.lowercase() }
+    val jsItems = novelExts.filterIsInstance<NovelExtension.JsPlugin>().map { ext ->
+        val p = ext.plugin
+        val stableId = (p.id.hashCode().toLong() and 0x7FFFFFFFL) or (1L shl 60)
+        BrowseSourceItem(
+            sourceId = stableId,
+            name = p.name,
+            lang = p.lang,
+            isAnime = false,
+            isNovel = true,
+            supportsLatest = false,
+            iconUrl = p.iconUrl,
+            novelPluginId = p.id,
+        )
+    }
+    val apkItems = tsundokuCatalog.values.map { src ->
+        val meta = tsundokuMetaByName[src.name.lowercase()]
+        BrowseSourceItem(
+            sourceId = src.id,
+            name = src.name,
+            lang = src.lang,
+            isAnime = false,
+            isNovel = true,
+            supportsLatest = src.supportsLatest,
+            iconUrl = meta?.iconUrl,
+            mangaSource = src,
+        )
+    }
+    return jsItems + apkItems
+}
+
 @Composable
-private fun ExtensionBrowseScreen() {
+private fun ExtensionBrowseScreen(
+    hostFragment: Fragment,
+    extPrefShown: Boolean,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { ExtensionLibraryStore.ensureLoaded(context) }
@@ -152,8 +257,19 @@ private fun ExtensionBrowseScreen() {
     val snapshot by ExtensionLibraryStore.state.collectAsState()
     val mangaExts by Injekt.get<MangaExtensionManager>().installedExtensionsFlow.collectAsState()
     val animeExts by Injekt.get<AnimeExtensionManager>().installedExtensionsFlow.collectAsState()
+    val novelManager = remember { Injekt.get<NovelExtensionManager>() }
+    val novelExts by novelManager.allInstalledExtensionsFlow.collectAsState(initial = emptyList())
+    val tsundokuSources by novelManager.tsundokuManager.sourcesFlow.collectAsState()
 
     var activeTab by rememberSaveable { mutableIntStateOf(0) }
+    var extTabMounted by remember { mutableStateOf(false) }
+    if (activeTab == 1) extTabMounted = true
+    BackHandler(enabled = activeTab == 1 && extPrefShown) {
+        hostFragment.childFragmentManager.popBackStack()
+    }
+    var sourcesMediaTab by rememberSaveable { mutableIntStateOf(0) } // 0=Anime, 1=Manga, 2=Novels
+    var sourceLangFilter by rememberSaveable { mutableStateOf("all") }
+    var extPagerTab by rememberSaveable { mutableIntStateOf(0) }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var searchingGlobal by remember { mutableStateOf(false) }
@@ -163,18 +279,14 @@ private fun ExtensionBrowseScreen() {
     var hideInLibrary by remember { mutableStateOf<Boolean>(PrefManager.getVal(PrefName.ExtHideInLibrary)) }
     var globalResults by remember { mutableStateOf<List<GlobalSearchSourceResult>?>(null) }
 
-    val allSources = remember(mangaExts, animeExts) {
-        val mangaItems = mangaExts.flatMap { ext ->
-            ext.sources.filterIsInstance<CatalogueSource>().map { src ->
-                BrowseSourceItem(src.id, src.name, src.lang, isAnime = false, supportsLatest = src.supportsLatest, icon = ext.icon, mangaSource = src)
-            }
-        }
-        val animeItems = animeExts.flatMap { ext ->
-            ext.sources.filterIsInstance<AnimeCatalogueSource>().map { src ->
-                BrowseSourceItem(src.id, src.name, src.lang, isAnime = true, supportsLatest = src.supportsLatest, icon = ext.icon, animeSource = src)
-            }
-        }
-        (mangaItems + animeItems).sortedBy { it.name.lowercase() }
+    val animeSources = remember(animeExts) { sortSourcesByLanguage(buildAnimeSources(animeExts)) }
+    val mangaSources = remember(mangaExts) { sortSourcesByLanguage(buildMangaSources(mangaExts)) }
+    val novelSources = remember(novelExts, tsundokuSources) { sortSourcesByLanguage(buildNovelSources(novelExts, tsundokuSources)) }
+    val allSources = remember(animeSources, mangaSources, novelSources) { animeSources + mangaSources + novelSources }
+    val currentSectionSources = when (sourcesMediaTab) {
+        0 -> animeSources
+        1 -> mangaSources
+        else -> novelSources
     }
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -184,11 +296,16 @@ private fun ExtensionBrowseScreen() {
             searchQuery = searchQuery,
             onSearchQueryChange = {
                 searchQuery = it
-                if (it.isBlank()) globalResults = null
+                if (activeTab == 1) {
+                    (hostFragment.childFragmentManager.findFragmentByTag("f$extPagerTab") as? SearchQueryHandler)
+                        ?.updateContentBasedOnQuery(it.trim())
+                } else if (it.isBlank()) {
+                    globalResults = null
+                }
             },
             onSearchSubmit = { q ->
                 val trimmed = q.trim()
-                if (trimmed.isNotEmpty()) {
+                if (activeTab != 1 && trimmed.isNotEmpty()) {
                     scope.launch {
                         searchingGlobal = true
                         globalResults = runGlobalSearchOrDeeplink(context, trimmed, allSources)
@@ -201,15 +318,22 @@ private fun ExtensionBrowseScreen() {
                 if (!searchVisible) {
                     searchQuery = ""
                     globalResults = null
+                    if (activeTab == 1) {
+                        (hostFragment.childFragmentManager.findFragmentByTag("f$extPagerTab") as? SearchQueryHandler)
+                            ?.updateContentBasedOnQuery("")
+                    }
                 }
             },
         ) {
-            IconButton(onClick = { showBrowsePrefs = true }) {
-                Icon(painterResource(R.drawable.ic_round_settings_24), contentDescription = stringResource(R.string.ext_browse_settings))
-            }
-            IconButton(onClick = { context.startActivity(Intent(context, ExtensionsActivity::class.java)) }) {
-                Icon(painterResource(R.drawable.ic_extension), contentDescription = stringResource(R.string.extension_settings))
-            }
+            BrowseHeaderActions(
+                activeTab = activeTab,
+                extPagerTab = extPagerTab,
+                sourceLangFilter = sourceLangFilter,
+                currentSectionSources = currentSectionSources,
+                hostFragment = hostFragment,
+                onSourceLangPicked = { sourceLangFilter = it },
+                onOpenBrowsePrefs = { showBrowsePrefs = true },
+            )
         }
 
         if (searchingGlobal) {
@@ -217,7 +341,7 @@ private fun ExtensionBrowseScreen() {
         }
 
         val shownGlobal = globalResults
-        if (shownGlobal != null) {
+        if (shownGlobal != null && activeTab != 1) {
             GlobalSearchResultsView(
                 results = shownGlobal,
                 inLibraryIds = snapshot.entries.mapTo(HashSet()) { it.id },
@@ -230,45 +354,74 @@ private fun ExtensionBrowseScreen() {
             return@Column
         }
 
-        PrimaryTabRow(selectedTabIndex = activeTab) {
-            Tab(activeTab == 0, { activeTab = 0 }, text = { Text(stringResource(R.string.ext_sources), fontFamily = PoppinsFamily) })
-            Tab(activeTab == 1, { activeTab = 1 }, text = { Text(stringResource(R.string.extensions), fontFamily = PoppinsFamily) })
-            Tab(activeTab == 2, { activeTab = 2 }, text = { Text(stringResource(R.string.ext_migrate), fontFamily = PoppinsFamily) })
+        if (!extPrefShown) {
+            PrimaryTabRow(selectedTabIndex = activeTab) {
+                Tab(activeTab == 0, { activeTab = 0 }, text = { Text(stringResource(R.string.ext_sources), fontFamily = PoppinsFamily) })
+                Tab(activeTab == 1, { activeTab = 1 }, text = { Text(stringResource(R.string.extensions), fontFamily = PoppinsFamily) })
+                Tab(activeTab == 2, { activeTab = 2 }, text = { Text(stringResource(R.string.ext_migrate), fontFamily = PoppinsFamily) })
+            }
         }
 
-        when (activeTab) {
-            0 -> SourcesListView(
-                sources = allSources,
-                pinnedIds = snapshot.pinnedSourceIds,
-                onOpenSource = { src, startLatest ->
-                    SourceCatalogActivity.launch(context, src.sourceId, src.isAnime, startLatest)
-                },
-                onTogglePin = { srcId ->
-                    scope.launch { ExtensionLibraryStore.togglePinSource(srcId) }
-                },
-            )
-            1 -> ExtensionsSummaryView(
-                mangaCount = mangaExts.size,
-                animeCount = animeExts.size,
-                updatesCount = mangaExts.count { it.hasUpdate } + animeExts.count { it.hasUpdate },
-                onOpenExtensions = { context.startActivity(Intent(context, ExtensionsActivity::class.java)) },
-            )
-            else -> MigrateSourcesView(
-                entries = snapshot.entries,
-                allSources = allSources,
-                onAutoMigrate = {
-                    scope.launch {
-                        val moved = ExtensionLibraryStore.runAutoMigrators()
-                        snackString(context.getString(R.string.ext_auto_migrated_count, moved))
-                    }
-                },
-                onMigrateEntry = { oldEntry, targetSrc, targetManga ->
-                    scope.launch {
-                        ExtensionLibraryStore.migrateEntry(oldEntry.id, targetSrc.sourceId, targetSrc.name, targetManga)
-                        snackString(context.getString(R.string.ext_migrated_entry, oldEntry.title))
-                    }
-                },
-            )
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (activeTab == 0) {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    SourcesMediaSectionTabs(
+                        selectedTab = sourcesMediaTab,
+                        animeCount = animeSources.size,
+                        mangaCount = mangaSources.size,
+                        novelCount = novelSources.size,
+                        onSelect = { sourcesMediaTab = it; sourceLangFilter = "all" },
+                    )
+                    SourcesListView(
+                        sources = currentSectionSources,
+                        pinnedIds = snapshot.pinnedSourceIds,
+                        langFilter = sourceLangFilter,
+                        onOpenSource = { src, startLatest ->
+                            SourceCatalogActivity.launch(
+                                context = context,
+                                sourceId = src.sourceId,
+                                isAnime = src.isAnime,
+                                startLatest = startLatest,
+                                isNovel = src.isNovel,
+                                novelPluginId = src.novelPluginId,
+                            )
+                        },
+                        onTogglePin = { srcId ->
+                            scope.launch { ExtensionLibraryStore.togglePinSource(srcId) }
+                        },
+                    )
+                }
+            }
+            if (extTabMounted) {
+                Box(
+                    modifier = if (activeTab == 1) Modifier.fillMaxSize() else Modifier.size(0.dp),
+                ) {
+                    EmbeddedExtensionsView(
+                        hostFragment = hostFragment,
+                        selectedTab = extPagerTab,
+                        extPrefShown = extPrefShown,
+                        onSelectTab = { extPagerTab = it },
+                    )
+                }
+            }
+            if (activeTab == 2) {
+                MigrateSourcesView(
+                    entries = snapshot.entries,
+                    allSources = allSources,
+                    onAutoMigrate = {
+                        scope.launch {
+                            val moved = ExtensionLibraryStore.runAutoMigrators()
+                            snackString(context.getString(R.string.ext_auto_migrated_count, moved))
+                        }
+                    },
+                    onMigrateEntry = { oldEntry, targetSrc, targetManga ->
+                        scope.launch {
+                            ExtensionLibraryStore.migrateEntry(oldEntry.id, targetSrc.sourceId, targetSrc.name, targetManga)
+                            snackString(context.getString(R.string.ext_migrated_entry, oldEntry.title))
+                        }
+                    },
+                )
+            }
         }
     }
 
@@ -291,6 +444,154 @@ private fun ExtensionBrowseScreen() {
             },
             onDismiss = { showBrowsePrefs = false },
         )
+    }
+}
+
+@Composable
+private fun BrowseHeaderActions(
+    activeTab: Int,
+    extPagerTab: Int,
+    sourceLangFilter: String,
+    currentSectionSources: List<BrowseSourceItem>,
+    hostFragment: Fragment,
+    onSourceLangPicked: (String) -> Unit,
+    onOpenBrowsePrefs: () -> Unit,
+) {
+    val context = LocalContext.current
+    if (activeTab == 1) {
+        IconButton(onClick = { context.startActivity(Intent(context, ParserTestActivity::class.java)) }) {
+            Icon(painterResource(R.drawable.ic_round_search_sources_24), contentDescription = stringResource(R.string.search))
+        }
+        IconButton(onClick = {
+            val act = context.findFragmentActivity() ?: return@IconButton
+            openExtensionRepositories(act, extensionManagerMediaType(extPagerTab), hostFragment.childFragmentManager)
+        }) {
+            Icon(painterResource(R.drawable.ic_github), contentDescription = stringResource(R.string.extension_settings))
+        }
+        if (!EXTENSION_MANAGER_TABS[extPagerTab].contains("Installed")) {
+            IconButton(onClick = {
+                val act = context.findFragmentActivity() ?: return@IconButton
+                openExtensionLanguagePicker(act, extensionManagerMediaType(extPagerTab)) {
+                    (hostFragment.childFragmentManager.findFragmentByTag("f$extPagerTab") as? SearchQueryHandler)
+                        ?.notifyDataChanged()
+                }
+            }) {
+                Icon(painterResource(R.drawable.ic_round_translate_24), contentDescription = stringResource(R.string.language))
+            }
+        }
+    } else if (activeTab == 0) {
+        val availableLangs = remember(currentSectionSources) {
+            currentSectionSources.map { it.lang.ifBlank { "all" } }.distinct()
+        }
+        if (availableLangs.size > 1) {
+            IconButton(onClick = {
+                val act = context.findFragmentActivity() ?: return@IconButton
+                pickSourceLanguage(act, availableLangs, sourceLangFilter, onSourceLangPicked)
+            }) {
+                Icon(painterResource(R.drawable.ic_round_translate_24), contentDescription = stringResource(R.string.language))
+            }
+        }
+        IconButton(onClick = onOpenBrowsePrefs) {
+            Icon(painterResource(R.drawable.ic_round_settings_24), contentDescription = stringResource(R.string.ext_browse_settings))
+        }
+    } else {
+        IconButton(onClick = onOpenBrowsePrefs) {
+            Icon(painterResource(R.drawable.ic_round_settings_24), contentDescription = stringResource(R.string.ext_browse_settings))
+        }
+    }
+}
+
+private fun pickSourceLanguage(
+    context: Context,
+    langs: List<String>,
+    current: String,
+    onPicked: (String) -> Unit,
+) {
+    val codes = listOf("all") + langs.filter { it != "all" }.sortedBy { languageDisplayName(it).lowercase() }
+    val names = codes.map { if (it == "all") context.getString(R.string.all) else languageDisplayName(it) }
+    context.customAlertDialog().apply {
+        setTitle(context.getString(R.string.language))
+        singleChoiceItems(names.toTypedArray(), codes.indexOf(current).coerceAtLeast(0)) { idx ->
+            onPicked(codes[idx])
+        }
+        show()
+    }
+}
+
+@Composable
+private fun SourcesMediaSectionTabs(
+    selectedTab: Int,
+    animeCount: Int,
+    mangaCount: Int,
+    novelCount: Int,
+    onSelect: (Int) -> Unit,
+) {
+    SecondaryTabRow(selectedTabIndex = selectedTab) {
+        Tab(selectedTab == 0, { onSelect(0) }, text = {
+            Text("${stringResource(R.string.anime)} ($animeCount)", fontFamily = PoppinsFamily)
+        })
+        Tab(selectedTab == 1, { onSelect(1) }, text = {
+            Text("${stringResource(R.string.manga)} ($mangaCount)", fontFamily = PoppinsFamily)
+        })
+        Tab(selectedTab == 2, { onSelect(2) }, text = {
+            Text("${stringResource(R.string.novels)} ($novelCount)", fontFamily = PoppinsFamily)
+        })
+    }
+}
+
+@Composable
+private fun EmbeddedExtensionsView(
+    hostFragment: Fragment,
+    selectedTab: Int,
+    extPrefShown: Boolean,
+    onSelectTab: (Int) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        if (!extPrefShown) {
+            PrimaryScrollableTabRow(
+                selectedTabIndex = selectedTab,
+                containerColor = MaterialTheme.colorScheme.background,
+                edgePadding = 12.dp,
+            ) {
+                EXTENSION_MANAGER_TABS.forEachIndexed { idx, label ->
+                    Tab(
+                        selected = selectedTab == idx,
+                        onClick = { onSelectTab(idx) },
+                        text = { Text(label.uppercase(), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
+                    )
+                }
+            }
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            AndroidView(
+                factory = { ctx ->
+                    ViewPager2(ctx).apply {
+                        id = android.view.View.generateViewId()
+                        offscreenPageLimit = 1
+                        adapter = object : FragmentStateAdapter(hostFragment.childFragmentManager, hostFragment.viewLifecycleOwner.lifecycle) {
+                            override fun getItemCount(): Int = EXTENSION_MANAGER_TABS.size
+                            override fun createFragment(position: Int): Fragment = createExtensionManagerTab(position)
+                        }
+                        setCurrentItem(selectedTab, false)
+                        registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+                            override fun onPageSelected(position: Int) {
+                                onSelectTab(position)
+                            }
+                        })
+                    }
+                },
+                update = { pager ->
+                    pager.visibility = if (extPrefShown) android.view.View.GONE else android.view.View.VISIBLE
+                    if (pager.currentItem != selectedTab) pager.currentItem = selectedTab
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            AndroidView(
+                factory = { ctx -> FrameLayout(ctx).apply { id = R.id.fragmentExtensionsContainer } },
+                update = { it.visibility = if (extPrefShown) android.view.View.VISIBLE else android.view.View.GONE },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 
@@ -358,43 +659,52 @@ internal fun BrowseSettingsDialog(
 private fun SourcesListView(
     sources: List<BrowseSourceItem>,
     pinnedIds: Set<Long>,
+    langFilter: String,
     onOpenSource: (BrowseSourceItem, startLatest: Boolean) -> Unit,
     onTogglePin: (Long) -> Unit,
 ) {
-    if (sources.isEmpty()) {
+    val visible = remember(sources, langFilter) {
+        if (langFilter == "all") sources else sources.filter { it.lang.equals(langFilter, ignoreCase = true) }
+    }
+    if (visible.isEmpty()) {
         EmptyStateMessage(
             iconRes = R.drawable.ic_extension,
             message = stringResource(R.string.ext_no_sources_installed),
         )
         return
     }
-    val pinned = remember(sources, pinnedIds) { sources.filter { it.sourceId in pinnedIds } }
-    val manga = remember(sources, pinnedIds) { sources.filter { !it.isAnime && it.sourceId !in pinnedIds } }
-    val anime = remember(sources, pinnedIds) { sources.filter { it.isAnime && it.sourceId !in pinnedIds } }
+    val pinned = remember(visible, pinnedIds) { visible.filter { it.sourceId in pinnedIds } }
+    val unpinnedByLang = remember(visible, pinnedIds) {
+        visible.filter { it.sourceId !in pinnedIds }
+            .groupBy { it.lang.trim() }
+            .entries
+            .sortedWith(
+                compareBy<Map.Entry<String, List<BrowseSourceItem>>>(
+                    { languageSortRank(it.key) },
+                    { languageDisplayName(it.key).lowercase() },
+                ),
+            )
+    }
 
-    val pinnedKeys = remember(pinned) { pinned.uniqueKeys { "p_${it.isAnime}_${it.sourceId}" } }
-    val mangaKeys = remember(manga) { manga.uniqueKeys { "m_${it.sourceId}" } }
-    val animeKeys = remember(anime) { anime.uniqueKeys { "a_${it.sourceId}" } }
+    val pinnedKeys = remember(pinned) { pinned.uniqueKeys { "p_${it.isAnime}_${it.isNovel}_${it.sourceId}" } }
+    val pinnedTitle = stringResource(R.string.ext_pinned_sources)
+    val otherTitle = stringResource(R.string.other)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 104.dp, top = 6.dp),
     ) {
         if (pinned.isNotEmpty()) {
-            item(key = "hdr_pinned") { SectionHeader(stringResource(R.string.ext_pinned_sources)) }
+            item(key = "hdr_pinned") { SectionHeader(pinnedTitle) }
             itemsIndexed(pinned, key = { i, _ -> pinnedKeys[i] }) { _, src ->
                 SourceRow(src, pinned = true, onOpenSource = onOpenSource, onTogglePin = { onTogglePin(src.sourceId) })
             }
         }
-        if (manga.isNotEmpty()) {
-            item(key = "hdr_manga") { SectionHeader(stringResource(R.string.manga)) }
-            itemsIndexed(manga, key = { i, _ -> mangaKeys[i] }) { _, src ->
-                SourceRow(src, pinned = false, onOpenSource = onOpenSource, onTogglePin = { onTogglePin(src.sourceId) })
-            }
-        }
-        if (anime.isNotEmpty()) {
-            item(key = "hdr_anime") { SectionHeader(stringResource(R.string.anime)) }
-            itemsIndexed(anime, key = { i, _ -> animeKeys[i] }) { _, src ->
+        unpinnedByLang.forEach { (langKey, groupSources) ->
+            val hdrTitle = if (langKey.isBlank()) otherTitle else languageDisplayName(langKey)
+            val groupKeys = groupSources.uniqueKeys { "g_${langKey}_${it.isAnime}_${it.isNovel}_${it.sourceId}" }
+            item(key = "hdr_lang_$langKey") { SectionHeader(hdrTitle) }
+            itemsIndexed(groupSources, key = { i, _ -> groupKeys[i] }) { _, src ->
                 SourceRow(src, pinned = false, onOpenSource = onOpenSource, onTogglePin = { onTogglePin(src.sourceId) })
             }
         }
@@ -433,11 +743,17 @@ private fun SourceRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            AndroidView(
-                factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
-                update = { iv -> iv.setImageDrawable(src.icon) },
-                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)),
-            )
+            if (src.icon != null) {
+                AndroidView(
+                    factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
+                    update = { iv -> iv.setImageDrawable(src.icon) },
+                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)),
+                )
+            } else if (!src.iconUrl.isNullOrBlank()) {
+                NetworkImage(src.iconUrl, Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)))
+            } else {
+                Icon(painterResource(R.drawable.ic_extension), null, modifier = Modifier.size(34.dp))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = src.name,
@@ -446,8 +762,13 @@ private fun SourceRow(
                     overflow = TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
+                val kindLabel = when {
+                    src.isAnime -> stringResource(R.string.anime)
+                    src.isNovel -> stringResource(R.string.novel)
+                    else -> stringResource(R.string.manga)
+                }
                 Text(
-                    text = listOf(languageDisplayName(src.lang), if (src.isAnime) stringResource(R.string.anime) else stringResource(R.string.manga)).joinToString(" · "),
+                    text = listOf(languageDisplayName(src.lang), kindLabel).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -464,40 +785,6 @@ private fun SourceRow(
                     tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun ExtensionsSummaryView(
-    mangaCount: Int,
-    animeCount: Int,
-    updatesCount: Int,
-    onOpenExtensions: () -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(painterResource(R.drawable.ic_extension), contentDescription = null, modifier = Modifier.size(56.dp), tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(14.dp))
-        Text(
-            text = stringResource(R.string.ext_installed_summary, mangaCount, animeCount),
-            style = MaterialTheme.typography.titleMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onBackground,
-        )
-        if (updatesCount > 0) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.ext_updates_available_count, updatesCount),
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = PoppinsFamily),
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-        Spacer(Modifier.height(18.dp))
-        Button(onClick = onOpenExtensions) {
-            Text(stringResource(R.string.ext_open_extensions_manager), fontFamily = PoppinsFamily)
         }
     }
 }
@@ -703,6 +990,9 @@ private suspend fun runGlobalSearchOrDeeplink(
 ): List<GlobalSearchSourceResult> = withContext(Dispatchers.IO) {
     val isUrl = query.startsWith("http://", ignoreCase = true) || query.startsWith("https://", ignoreCase = true)
     val maxRank = contentRatingRank(AppInfo.getMaxContentRating())
+    val novelPlugins by lazy {
+        Injekt.get<NovelExtensionManager>().lnReaderManager.installedPluginsFlow.value.associateBy { it.id }
+    }
     val sem = Semaphore(4)
     coroutineScope {
         sources.map { src ->
@@ -712,11 +1002,40 @@ private suspend fun runGlobalSearchOrDeeplink(
                         val deeplinks = mutableMapOf<String, String>()
                         val entries = when {
                             isUrl && src.mangaSource != null -> resolveUrlAsEntries(src, src.mangaSource, query, deeplinks)
+                            src.isNovel && src.novelPluginId != null -> {
+                                val plugin = novelPlugins[src.novelPluginId] ?: return@runCatching null
+                                LnReaderNovelParser(plugin).search(query).take(15).map { resp ->
+                                    ExtensionLibraryStore.fromNovel(
+                                        sourceId = src.sourceId,
+                                        sourceName = src.name,
+                                        sourceLang = src.lang,
+                                        pluginId = plugin.id,
+                                        title = resp.name,
+                                        url = resp.link,
+                                        coverUrl = resp.coverUrl.url,
+                                    )
+                                }
+                            }
                             !src.isAnime && src.mangaSource != null -> {
                                 src.mangaSource.getSearchManga(1, query, FilterList()).mangas
                                     .take(15)
                                     .filter { contentRatingRank(it.contentRating) <= maxRank }
-                                    .map { ExtensionLibraryStore.fromSManga(src.sourceId, src.name, src.lang, it) }
+                                    .map { m ->
+                                        if (src.isNovel) {
+                                            ExtensionLibraryStore.fromNovel(
+                                                sourceId = src.sourceId,
+                                                sourceName = src.name,
+                                                sourceLang = src.lang,
+                                                pluginId = null,
+                                                title = m.title,
+                                                url = m.url,
+                                                coverUrl = m.thumbnail_url.orEmpty(),
+                                                sManga = m,
+                                            )
+                                        } else {
+                                            ExtensionLibraryStore.fromSManga(src.sourceId, src.name, src.lang, m)
+                                        }
+                                    }
                             }
                             src.isAnime && src.animeSource != null -> {
                                 src.animeSource.getSearchAnime(1, query, AnimeFilterList()).animes

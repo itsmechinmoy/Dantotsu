@@ -1,5 +1,6 @@
 package ani.dantotsu.extensions.ui
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -75,6 +76,8 @@ import ani.dantotsu.connections.extensions.ExtensionLibraryStore
 import ani.dantotsu.connections.extensions.LibraryDisplayMode
 import ani.dantotsu.connections.extensions.LibraryEntry
 import ani.dantotsu.connections.extensions.LibrarySortMode
+import ani.dantotsu.settings.ServiceSwitcherDialog
+import ani.dantotsu.settings.SettingsActivity
 import ani.dantotsu.download.DownloadsManager
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
@@ -562,6 +565,7 @@ private fun LibraryHeaderBar(
     onExportBackup: () -> Unit,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
+    val context = LocalContext.current
     if (selectedIds.isNotEmpty()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -619,6 +623,21 @@ private fun LibraryHeaderBar(
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.ext_export_tachibk), fontFamily = PoppinsFamily) },
                     onClick = { showOverflowMenu = false; onExportBackup() },
+                )
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.switch_service), fontFamily = PoppinsFamily) },
+                    onClick = {
+                        showOverflowMenu = false
+                        context.findFragmentActivity()?.let { ServiceSwitcherDialog.show(it) }
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.settings), fontFamily = PoppinsFamily) },
+                    onClick = {
+                        showOverflowMenu = false
+                        context.startActivity(Intent(context, SettingsActivity::class.java))
+                    },
                 )
             }
         }

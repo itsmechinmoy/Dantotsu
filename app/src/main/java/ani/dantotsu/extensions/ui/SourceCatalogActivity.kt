@@ -78,6 +78,9 @@ import ani.dantotsu.connections.extensions.LibraryDisplayMode
 import ani.dantotsu.connections.extensions.LibraryEntry
 import ani.dantotsu.media.manga.contentRatingRank
 import ani.dantotsu.media.manga.contentRatingShortBadge
+import ani.dantotsu.parsers.novel.LnReaderInstalledPlugin
+import ani.dantotsu.parsers.novel.LnReaderNovelParser
+import ani.dantotsu.parsers.novel.NovelExtensionManager
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
@@ -112,15 +115,28 @@ class SourceCatalogActivity : AppCompatActivity() {
         ThemeManager(this).applyTheme()
         val sourceId = intent.getLongExtra(EXTRA_SOURCE_ID, 0L)
         val isAnime = intent.getBooleanExtra(EXTRA_IS_ANIME, false)
+        val isNovel = intent.getBooleanExtra(EXTRA_IS_NOVEL, false)
+        val novelPluginId = intent.getStringExtra(EXTRA_NOVEL_PLUGIN_ID)
         val startLatest = intent.getBooleanExtra(EXTRA_START_LATEST, false)
 
-        val mangaSource = if (!isAnime) {
-            Injekt.get<MangaExtensionManager>().installedExtensionsFlow.value
-                .asSequence()
-                .flatMap { it.sources.asSequence() }
-                .filterIsInstance<CatalogueSource>()
-                .firstOrNull { it.id == sourceId }
+        val novelPlugin = if (isNovel && !novelPluginId.isNullOrBlank()) {
+            Injekt.get<NovelExtensionManager>().lnReaderManager.installedPluginsFlow.value
+                .firstOrNull { it.id == novelPluginId }
         } else null
+
+        val mangaSource = when {
+            isNovel && novelPlugin == null ->
+                Injekt.get<NovelExtensionManager>().tsundokuManager.sourcesFlow.value
+                    .filterIsInstance<CatalogueSource>()
+                    .firstOrNull { it.id == sourceId }
+            !isAnime && !isNovel ->
+                Injekt.get<MangaExtensionManager>().installedExtensionsFlow.value
+                    .asSequence()
+                    .flatMap { it.sources.asSequence() }
+                    .filterIsInstance<CatalogueSource>()
+                    .firstOrNull { it.id == sourceId }
+            else -> null
+        }
 
         val animeSource = if (isAnime) {
             Injekt.get<AnimeExtensionManager>().installedExtensionsFlow.value
@@ -130,7 +146,7 @@ class SourceCatalogActivity : AppCompatActivity() {
                 .firstOrNull { it.id == sourceId }
         } else null
 
-        if (mangaSource == null && animeSource == null) {
+        if (mangaSource == null && animeSource == null && novelPlugin == null) {
             finish()
             return
         }
@@ -141,6 +157,8 @@ class SourceCatalogActivity : AppCompatActivity() {
                     SourceCatalogScreen(
                         mangaSource = mangaSource,
                         animeSource = animeSource,
+                        novelPlugin = novelPlugin,
+                        isNovel = isNovel,
                         startLatest = startLatest,
                         onBack = { finish() },
                     )
@@ -152,13 +170,24 @@ class SourceCatalogActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_SOURCE_ID = "source_id"
         private const val EXTRA_IS_ANIME = "is_anime"
+        private const val EXTRA_IS_NOVEL = "is_novel"
+        private const val EXTRA_NOVEL_PLUGIN_ID = "novel_plugin_id"
         private const val EXTRA_START_LATEST = "start_latest"
 
-        fun launch(context: Context, sourceId: Long, isAnime: Boolean, startLatest: Boolean = false) {
+        fun launch(
+            context: Context,
+            sourceId: Long,
+            isAnime: Boolean,
+            startLatest: Boolean = false,
+            isNovel: Boolean = false,
+            novelPluginId: String? = null,
+        ) {
             val intent = Intent(context, SourceCatalogActivity::class.java)
                 .putExtra(EXTRA_SOURCE_ID, sourceId)
                 .putExtra(EXTRA_IS_ANIME, isAnime)
+                .putExtra(EXTRA_IS_NOVEL, isNovel)
                 .putExtra(EXTRA_START_LATEST, startLatest)
+            if (!novelPluginId.isNullOrBlank()) intent.putExtra(EXTRA_NOVEL_PLUGIN_ID, novelPluginId)
             context.startActivity(intent)
         }
     }
@@ -174,9 +203,16 @@ private data class SourceCatalogMeta(
 private fun resolveCatalogMeta(
     mangaSource: CatalogueSource?,
     animeSource: AnimeCatalogueSource?,
+    novelPlugin: LnReaderInstalledPlugin?,
 ): SourceCatalogMeta = when {
     mangaSource != null -> SourceCatalogMeta(mangaSource.id, mangaSource.name, mangaSource.lang, mangaSource.supportsLatest)
     animeSource != null -> SourceCatalogMeta(animeSource.id, animeSource.name, animeSource.lang, animeSource.supportsLatest)
+    novelPlugin != null -> SourceCatalogMeta(
+        novelPlugin.id.hashCode().toLong(),
+        novelPlugin.name,
+        novelPlugin.lang,
+        false,
+    )
     else -> SourceCatalogMeta(0L, "", "", false)
 }
 
@@ -190,6 +226,8 @@ private fun nextCatalogDisplayMode(current: LibraryDisplayMode): LibraryDisplayM
 private fun SourceCatalogScreen(
     mangaSource: CatalogueSource?,
     animeSource: AnimeCatalogueSource?,
+    novelPlugin: LnReaderInstalledPlugin?,
+    isNovel: Boolean,
     startLatest: Boolean,
     onBack: () -> Unit,
 ) {
@@ -197,7 +235,7 @@ private fun SourceCatalogScreen(
     val scope = rememberCoroutineScope()
     val snapshot by ExtensionLibraryStore.state.collectAsState()
     val inLibIds = remember(snapshot.entries) { snapshot.entries.mapTo(HashSet()) { it.id } }
-    val meta = remember(mangaSource, animeSource) { resolveCatalogMeta(mangaSource, animeSource) }
+    val meta = remember(mangaSource, animeSource, novelPlugin) { resolveCatalogMeta(mangaSource, animeSource, novelPlugin) }
 
     var modeTab by rememberSaveable { mutableIntStateOf(if (startLatest && meta.supportsLatest) 1 else 0) }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
@@ -224,6 +262,8 @@ private fun SourceCatalogScreen(
                 fetchCatalogEntries(
                     mangaSource = mangaSource,
                     animeSource = animeSource,
+                    novelPlugin = novelPlugin,
+                    isNovel = isNovel,
                     sourceId = meta.id,
                     sourceName = meta.name,
                     sourceLang = meta.lang,
@@ -318,7 +358,9 @@ private fun SourceCatalogScreen(
 
 @Composable
 private fun CatalogModeTabs(modeTab: Int, supportsLatest: Boolean, onSelect: (Int) -> Unit) {
-    PrimaryTabRow(selectedTabIndex = modeTab) {
+    val tabModes = if (supportsLatest) listOf(0, 1, 2) else listOf(0, 2)
+    val selectedIdx = tabModes.indexOf(modeTab).coerceAtLeast(0)
+    PrimaryTabRow(selectedTabIndex = selectedIdx) {
         Tab(modeTab == 0, { onSelect(0) }, text = { Text(stringResource(R.string.ext_popular), fontFamily = PoppinsFamily) })
         if (supportsLatest) {
             Tab(modeTab == 1, { onSelect(1) }, text = { Text(stringResource(R.string.ext_latest), fontFamily = PoppinsFamily) })
@@ -364,6 +406,8 @@ private data class CatalogFetchResult(
 private suspend fun fetchCatalogEntries(
     mangaSource: CatalogueSource?,
     animeSource: AnimeCatalogueSource?,
+    novelPlugin: LnReaderInstalledPlugin?,
+    isNovel: Boolean,
     sourceId: Long,
     sourceName: String,
     sourceLang: String,
@@ -373,16 +417,47 @@ private suspend fun fetchCatalogEntries(
     mangaFilters: FilterList,
     animeFilters: AnimeFilterList,
 ): CatalogFetchResult = runCatching {
-    if (mangaSource != null) {
+    if (novelPlugin != null) {
+        val list = LnReaderNovelParser(novelPlugin).search(if (modeTab == 2) query else "")
+        CatalogFetchResult(
+            entries = list.map { resp ->
+                ExtensionLibraryStore.fromNovel(
+                    sourceId = sourceId,
+                    sourceName = sourceName,
+                    sourceLang = sourceLang,
+                    pluginId = novelPlugin.id,
+                    title = resp.name,
+                    url = resp.link,
+                    coverUrl = resp.coverUrl.url,
+                )
+            },
+            hasMore = false,
+        )
+    } else if (mangaSource != null) {
         val isUrl = modeTab == 2 && (query.startsWith("http://") || query.startsWith("https://"))
-        if (isUrl) return@runCatching resolveCatalogUrl(mangaSource, sourceId, sourceName, sourceLang, query)
+        if (isUrl) return@runCatching resolveCatalogUrl(mangaSource, sourceId, sourceName, sourceLang, query, isNovel)
         val mp = when (modeTab) {
             1 -> mangaSource.getLatestUpdates(targetPage)
             2 -> mangaSource.getSearchManga(targetPage, query, mangaFilters)
             else -> mangaSource.getPopularManga(targetPage)
         }
         CatalogFetchResult(
-            entries = mp.mangas.map { ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, it) },
+            entries = mp.mangas.map { m ->
+                if (isNovel) {
+                    ExtensionLibraryStore.fromNovel(
+                        sourceId = sourceId,
+                        sourceName = sourceName,
+                        sourceLang = sourceLang,
+                        pluginId = null,
+                        title = m.title,
+                        url = m.url,
+                        coverUrl = m.thumbnail_url.orEmpty(),
+                        sManga = m,
+                    )
+                } else {
+                    ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, m)
+                }
+            },
             hasMore = mp.hasNextPage,
         )
     } else if (animeSource != null) {
@@ -406,6 +481,7 @@ private suspend fun resolveCatalogUrl(
     sourceName: String,
     sourceLang: String,
     url: String,
+    isNovel: Boolean = false,
 ): CatalogFetchResult {
     var chapterUrl: String? = null
     val resolved = when {
@@ -427,7 +503,20 @@ private suspend fun resolveCatalogUrl(
             }
         else -> null
     } ?: return CatalogFetchResult()
-    val entry = ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, resolved)
+    val entry = if (isNovel) {
+        ExtensionLibraryStore.fromNovel(
+            sourceId = sourceId,
+            sourceName = sourceName,
+            sourceLang = sourceLang,
+            pluginId = null,
+            title = resolved.title,
+            url = resolved.url,
+            coverUrl = resolved.thumbnail_url.orEmpty(),
+            sManga = resolved,
+        )
+    } else {
+        ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, resolved)
+    }
     val links = if (!chapterUrl.isNullOrBlank()) mapOf(entry.id to chapterUrl!!) else emptyMap()
     return CatalogFetchResult(listOf(entry), false, links)
 }

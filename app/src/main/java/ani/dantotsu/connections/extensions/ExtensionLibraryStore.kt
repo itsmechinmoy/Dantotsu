@@ -14,6 +14,7 @@ import ani.dantotsu.parsers.DynamicAnimeParser
 import ani.dantotsu.parsers.DynamicMangaParser
 import ani.dantotsu.parsers.ExtensionSourceMigrator
 import ani.dantotsu.parsers.MangaSources
+import ani.dantotsu.parsers.NovelSources
 import ani.dantotsu.parsers.ShowResponse
 import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.util.Logger
@@ -816,6 +817,37 @@ object ExtensionLibraryStore {
         )
     }
 
+    fun fromNovel(
+        sourceId: Long,
+        sourceName: String,
+        sourceLang: String,
+        pluginId: String?,
+        title: String,
+        url: String,
+        coverUrl: String,
+        sManga: SManga? = null,
+    ): LibraryEntry {
+        val base = sManga?.let { fromSManga(sourceId, sourceName, sourceLang, it) }
+        val key = pluginId?.let { "lnreader::$it::$url" } ?: "novel::$sourceId::$url"
+        return LibraryEntry(
+            id = key,
+            mediaId = stableMediaId(key),
+            isAnime = false,
+            isNovel = true,
+            novelPluginId = pluginId,
+            sourceId = sourceId,
+            sourceName = sourceName,
+            sourceLang = sourceLang,
+            url = url,
+            title = title,
+            coverUrl = coverUrl,
+            author = base?.author,
+            description = base?.description,
+            genres = base?.genres.orEmpty(),
+            status = base?.status ?: 0,
+        )
+    }
+
     fun toSManga(entry: LibraryEntry): SManga = SManga.create().apply {
         url = entry.url
         title = entry.title
@@ -858,15 +890,19 @@ object ExtensionLibraryStore {
 
     /** Converts a [LibraryEntry] into a Dantotsu [Media] ready for `MediaDetailsActivity`. */
     fun toMedia(entry: LibraryEntry): Media {
-        val sources = if (entry.isAnime) AnimeSources else MangaSources
+        val sources = when {
+            entry.isAnime -> AnimeSources
+            entry.isNovel -> NovelSources
+            else -> MangaSources
+        }
         val matchingIndex = findMatchingSourceIndex(entry, sources)
         val saveParser = runCatching { sources[matchingIndex] }.getOrNull()
         val langIdx = resolveParserLangIndex(entry, saveParser)
 
-        val showResp = if (entry.isAnime) {
-            ShowResponse(entry.title, entry.url, FileUrl(entry.coverUrl), sAnime = toSAnime(entry))
-        } else {
-            ShowResponse(entry.title, entry.url, FileUrl(entry.coverUrl), sManga = toSManga(entry))
+        val showResp = when {
+            entry.isAnime -> ShowResponse(entry.title, entry.url, FileUrl(entry.coverUrl), sAnime = toSAnime(entry))
+            entry.isNovel -> ShowResponse(entry.title, entry.url, FileUrl(entry.coverUrl))
+            else -> ShowResponse(entry.title, entry.url, FileUrl(entry.coverUrl), sManga = toSManga(entry))
         }
         saveParser?.saveShowResponse(entry.mediaId, showResp, true)
 
@@ -890,7 +926,11 @@ object ExtensionLibraryStore {
             banner = entry.bannerUrl,
             isAdult = false,
             status = entryStatusLabel(entry.status),
-            format = if (entry.isAnime) "TV" else "MANGA",
+            format = when {
+                entry.isAnime -> "TV"
+                entry.isNovel -> "NOVEL"
+                else -> "MANGA"
+            },
             countryOfOrigin = entry.originalLanguage?.uppercase(),
             meanScore = entry.ratingScore,
             genres = ArrayList(entry.genres),
@@ -901,6 +941,17 @@ object ExtensionLibraryStore {
     }
 
     private fun findMatchingSourceIndex(entry: LibraryEntry, sources: ani.dantotsu.parsers.BaseSources): Int {
+        if (entry.isNovel) {
+            val idx = sources.list.indexOfFirst { lazier ->
+                val parser = runCatching { lazier.get.value }.getOrNull()
+                when {
+                    !entry.novelPluginId.isNullOrBlank() && parser?.saveName == "lnreader_${entry.novelPluginId}" -> true
+                    parser?.saveName == "tsundoku_${entry.sourceId}" -> true
+                    else -> lazier.name == entry.sourceName
+                }
+            }
+            return idx.takeIf { it >= 0 } ?: 0
+        }
         val extName = if (entry.isAnime) {
             Injekt.get<AnimeExtensionManager>().installedExtensionsFlow.value
                 .firstOrNull { e -> e.sources.any { it.id == entry.sourceId } }?.name
@@ -944,6 +995,7 @@ object ExtensionLibraryStore {
     suspend fun loadExtensionMediaDetails(m: Media): Media = withContext(Dispatchers.IO) {
         ensureLoaded()
         val entry = findByMediaId(m.id) ?: return@withContext m
+        if (entry.isNovel) return@withContext m
         if (!entry.isAnime) {
             val mangaExts = runCatching { Injekt.get<MangaExtensionManager>().installedExtensionsFlow.value }.getOrDefault(emptyList())
             val source = mangaExts.asSequence().flatMap { it.sources.asSequence() }.firstOrNull { it.id == entry.sourceId }

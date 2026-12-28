@@ -33,6 +33,10 @@ import rx.android.schedulers.AndroidSchedulers
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
+interface ExtensionsPrefHost {
+    fun setPrefFragmentShown(shown: Boolean, titleName: String? = null)
+}
+
 open class BaseInstalledExtensionsFragment : Fragment() {
 
     /** Packages whose update is running: their rows spin and ignore further taps. */
@@ -45,9 +49,10 @@ open class BaseInstalledExtensionsFragment : Fragment() {
     }
 
     fun changeExtensionsUIVisibility(show: Boolean, titleName: String? = null) {
-        val extActivity = activity as? ExtensionsActivity
-        if (extActivity != null && !extActivity.isFinishing && !extActivity.isDestroyed) {
-            extActivity.setPrefFragmentShown(!show, titleName)
+        val host = (parentFragment as? ExtensionsPrefHost) ?: (activity as? ExtensionsPrefHost)
+        val act = activity
+        if (host != null && act != null && !act.isFinishing && !act.isDestroyed) {
+            host.setPrefFragmentShown(!show, titleName)
         }
     }
 

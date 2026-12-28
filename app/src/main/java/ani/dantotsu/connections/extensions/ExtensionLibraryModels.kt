@@ -54,6 +54,8 @@ data class LibraryEntry(
     val id: String,
     val mediaId: Int,
     val isAnime: Boolean,
+    val isNovel: Boolean = false,
+    val novelPluginId: String? = null,
     val sourceId: Long,
     val sourceName: String,
     val sourceLang: String = "",
