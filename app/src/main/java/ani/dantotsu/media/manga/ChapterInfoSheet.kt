@@ -38,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import ani.dantotsu.R
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.components.NetworkImage
-import ani.dantotsu.ui.components.SheetHandle
 import ani.dantotsu.ui.components.SheetSurface
 import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.ui.theme.padding
@@ -72,8 +71,6 @@ class ChapterInfoSheet : ComposeBottomSheetFragment() {
                     .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SheetHandle()
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),

@@ -62,7 +62,6 @@ import ani.dantotsu.media.Media
 import ani.dantotsu.snackString
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.components.NetworkImage
-import ani.dantotsu.ui.components.SheetHandle
 import ani.dantotsu.ui.components.SheetSurface
 import ani.dantotsu.ui.theme.PoppinsFamily
 import kotlinx.coroutines.launch
@@ -139,7 +138,6 @@ private fun TrackingSheetContent(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { SheetHandle() }
             Text(
                 text = stringResource(R.string.ext_trackers_heading),
                 style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),

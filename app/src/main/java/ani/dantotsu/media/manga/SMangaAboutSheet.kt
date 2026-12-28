@@ -38,7 +38,6 @@ import ani.dantotsu.R
 import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.components.NetworkImage
-import ani.dantotsu.ui.components.SheetHandle
 import ani.dantotsu.ui.components.SheetSurface
 import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.ui.theme.padding
@@ -69,8 +68,6 @@ class SMangaAboutSheet : ComposeBottomSheetFragment() {
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                SheetHandle()
-
                 sManga.banner?.takeIf { it.isNotBlank() }?.let { bannerUrl ->
                     Box(modifier = Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.padding.medium)) {
                         NetworkImage(
