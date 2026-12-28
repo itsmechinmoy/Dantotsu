@@ -316,6 +316,7 @@ class MpvVideoView @JvmOverloads constructor(
         }
 
         mpv = instance
+        ExtensionStreamHttpServer.applyToMpv()
         instance.addObserver(eventObserver)
         instance.addLogObserver(logObserver)
         observeProperties(instance)

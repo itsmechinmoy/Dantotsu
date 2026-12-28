@@ -632,7 +632,10 @@ private fun CatalogListItem(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        NetworkImage(entry.coverUrl, Modifier.size(width = 48.dp, height = 68.dp).clip(RoundedCornerShape(8.dp)))
+        Box {
+            NetworkImage(entry.coverUrl, Modifier.size(width = 48.dp, height = 68.dp).clip(RoundedCornerShape(8.dp)))
+            ExtensionOngoingDot(entry.status, Modifier.align(Alignment.TopEnd).padding(3.dp))
+        }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 entry.title,
@@ -652,6 +655,7 @@ private fun CatalogListItem(
                 )
             }
         }
+        ExtensionScoreBadge(entry.ratingScore)
     }
 }
 
@@ -715,19 +719,31 @@ private fun CatalogGridItem(
                     )
                 }
             }
-            if (badge != null) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+            Column(
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = badge,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                    )
+                    if (badge != null) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
+                        ) {
+                            Text(
+                                text = badge,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    ExtensionOngoingDot(entry.status)
                 }
+                ExtensionScoreBadge(entry.ratingScore)
             }
         }
         if (comfortable) {

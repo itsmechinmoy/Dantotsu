@@ -2,6 +2,8 @@ package ani.dantotsu.extensions.ui
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.drawable.Drawable
+import android.widget.ImageView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -41,6 +44,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.R
 import ani.dantotsu.connections.extensions.ExtensionLibraryStore
 import ani.dantotsu.connections.extensions.LibraryCategory
@@ -68,6 +73,11 @@ import ani.dantotsu.media.MediaDetailsActivity
 import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.ui.theme.PoppinsFamily
+import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
+import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
+import eu.kanade.tachiyomi.source.model.SManga
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.io.Serializable
 import java.text.DateFormat
 import java.util.Calendar
@@ -189,6 +199,7 @@ private fun MihonLibraryListRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val sourceIcon = rememberExtensionIcon(entry.sourceId, entry.isAnime)
     val borderMod = if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier
     Row(
         modifier = Modifier
@@ -203,10 +214,16 @@ private fun MihonLibraryListRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        NetworkImage(
-            url = entry.coverUrl,
-            modifier = Modifier.size(width = 48.dp, height = 68.dp).clip(RoundedCornerShape(8.dp)),
-        )
+        Box {
+            NetworkImage(
+                url = entry.coverUrl,
+                modifier = Modifier.size(width = 48.dp, height = 68.dp).clip(RoundedCornerShape(8.dp)),
+            )
+            ExtensionOngoingDot(
+                status = entry.status,
+                modifier = Modifier.align(Alignment.TopEnd).padding(3.dp),
+            )
+        }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = entry.title,
@@ -226,6 +243,8 @@ private fun MihonLibraryListRow(
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            ExtensionScoreBadge(entry.ratingScore)
+            if (sourceIcon != null) ExtensionSourceIconBadge(sourceIcon)
             if (showBadgeDownloaded && downloadCount > 0) DownloadedBadge(downloadCount)
             if (showBadgeUnread && entry.unreadCount > 0) UnreadBadge(entry.unreadCount)
         }
@@ -244,6 +263,7 @@ private fun MihonLibraryGridCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
 ) {
+    val sourceIcon = rememberExtensionIcon(entry.sourceId, entry.isAnime)
     val borderMod = if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier
     Column(
         modifier = Modifier
@@ -265,23 +285,40 @@ private fun MihonLibraryGridCard(
             if (displayMode == LibraryDisplayMode.CompactGrid) {
                 LibraryCardTitleScrim(entry.title, Modifier.align(Alignment.BottomCenter))
             }
-            Row(modifier = Modifier.align(Alignment.TopStart).padding(6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (sourceIcon != null) ExtensionSourceIconBadge(sourceIcon)
                 if (showBadgeDownloaded && downloadCount > 0) DownloadedBadge(downloadCount)
                 if (showBadgeUnread && entry.unreadCount > 0) UnreadBadge(entry.unreadCount)
             }
-            if (entry.isAnime) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+            Column(
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = stringResource(R.string.anime),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                    )
+                    if (entry.isAnime) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.anime),
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    ExtensionOngoingDot(entry.status)
                 }
+                ExtensionScoreBadge(entry.ratingScore)
             }
             if (selected) {
                 Box(
@@ -336,6 +373,85 @@ fun UnreadBadge(count: Int) {
             color = MaterialTheme.colorScheme.onPrimary,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
         )
+    }
+}
+
+@Composable
+fun rememberExtensionIcon(sourceId: Long, isAnime: Boolean): Drawable? {
+    if (isAnime) {
+        val animeExts by Injekt.get<AnimeExtensionManager>().installedExtensionsFlow.collectAsState()
+        return remember(animeExts, sourceId) {
+            animeExts.firstOrNull { ext -> ext.sources.any { it.id == sourceId } }?.icon
+        }
+    }
+    val mangaExts by Injekt.get<MangaExtensionManager>().installedExtensionsFlow.collectAsState()
+    return remember(mangaExts, sourceId) {
+        mangaExts.firstOrNull { ext -> ext.sources.any { it.id == sourceId } }?.icon
+    }
+}
+
+@Composable
+fun ExtensionSourceIconBadge(icon: Drawable, modifier: Modifier = Modifier) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+        modifier = modifier
+            .size(22.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape),
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                ImageView(ctx).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                }
+            },
+            update = { iv -> iv.setImageDrawable(icon) },
+            modifier = Modifier.fillMaxSize().clip(CircleShape),
+        )
+    }
+}
+
+@Composable
+fun ExtensionOngoingDot(status: Int, modifier: Modifier = Modifier) {
+    if (status != SManga.ONGOING) return
+    Box(
+        modifier = modifier
+            .size(12.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF6BF170))
+            .border(2.dp, Color(0xFF208358), CircleShape),
+    )
+}
+
+@Composable
+fun ExtensionScoreBadge(score: Double?, modifier: Modifier = Modifier) {
+    if (score == null || score <= 0.0) return
+    val formatted = remember(score) {
+        val normalized = if (score > 10.0) score / 10.0 else score
+        String.format(Locale.US, "%.1f", normalized)
+    }
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = Color.Black.copy(alpha = 0.72f),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_round_star_24),
+                contentDescription = null,
+                tint = Color(0xFFFFD54F),
+                modifier = Modifier.size(11.dp),
+            )
+            Text(
+                text = formatted,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+                color = Color.White,
+            )
+        }
     }
 }
 
@@ -463,19 +579,40 @@ fun ManageCategoriesDialog(
 fun AssignCategoriesDialog(
     categories: List<LibraryCategory>,
     initialSelected: List<Int>,
+    onAddCategory: ((String) -> Unit)? = null,
     onConfirm: (List<Int>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val editable = categories.filter { it.id != 0 }
     var selected by remember(initialSelected) { mutableStateOf(initialSelected.toSet()) }
+    var newCategoryName by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.ext_set_categories), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
         text = {
-            if (editable.isEmpty()) {
-                Text(stringResource(R.string.ext_no_custom_categories), fontFamily = PoppinsFamily)
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (onAddCategory != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = newCategoryName,
+                            onValueChange = { newCategoryName = it },
+                            placeholder = { Text(stringResource(R.string.ext_category_name), fontFamily = PoppinsFamily) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Button(
+                            enabled = newCategoryName.isNotBlank(),
+                            onClick = {
+                                onAddCategory(newCategoryName)
+                                newCategoryName = ""
+                            },
+                        ) { Text(stringResource(R.string.add), fontFamily = PoppinsFamily) }
+                    }
+                    HorizontalDivider()
+                }
+                if (editable.isEmpty()) {
+                    Text(stringResource(R.string.ext_no_custom_categories), fontFamily = PoppinsFamily)
+                } else {
                     editable.forEach { cat ->
                         val checked = cat.id in selected
                         Row(

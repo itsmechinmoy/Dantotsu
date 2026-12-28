@@ -360,6 +360,25 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
         }
         headerAdapter.options = seasons
         updateEpisodes()
+
+        val epRecords = episodes.values.map { ep ->
+            val keyUrl = ep.sEpisode?.url ?: ep.link ?: ep.number
+            val num = ep.number
+            val epFloat = ani.dantotsu.media.MediaNameAdapter.findEpisodeNumber(num) ?: num.toFloatOrNull()
+            val watchedByProgress = (media.userProgress ?: -1).let { up -> up > 0 && epFloat != null && epFloat <= up.toFloat() }
+            val watchedByResume = ani.dantotsu.media.anime.episodeProgressFraction(media.id, num)?.let { it >= 0.85f } == true
+            ani.dantotsu.connections.extensions.LibraryChapterRecord(
+                url = keyUrl,
+                name = ep.title?.takeIf { it.isNotBlank() } ?: "Episode $num",
+                number = num,
+                scanlator = ep.sEpisode?.scanlator,
+                dateUpload = ep.sEpisode?.date_upload ?: 0L,
+                read = watchedByProgress || watchedByResume,
+            )
+        }
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            ani.dantotsu.connections.extensions.ExtensionLibraryStore.syncLoadedChaptersByMedia(media.id, epRecords)
+        }
     }
 
     private fun enrichEpisode(
@@ -796,6 +815,14 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
     fun onEpisodeClick(i: String) {
         model.continueMedia = false
         model.saveSelected(media.id, media.selected!!)
+        val ep = media.anime?.episodes?.get(i)
+        if (ep != null) {
+            val epUrl = ep.sEpisode?.url ?: ep.link ?: ep.number
+            val epName = ep.title?.takeIf { it.isNotBlank() } ?: "Episode ${ep.number}"
+            viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+                ani.dantotsu.connections.extensions.ExtensionLibraryStore.recordHistoryByMedia(media, epUrl, epName)
+            }
+        }
         model.onEpisodeClick(media, i, requireActivity().supportFragmentManager)
     }
 

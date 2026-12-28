@@ -523,57 +523,79 @@ class MediaInfoFragment : Fragment() {
         var showCats by remember { mutableStateOf(false) }
         var showMigrate by remember { mutableStateOf(false) }
 
-        Row(
+        androidx.compose.foundation.layout.FlowRow(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp),
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
         ) {
-            if (entry != null) {
-                androidx.compose.material3.Button(
-                    onClick = {
-                        scope.launch {
-                            ani.dantotsu.connections.extensions.ExtensionLibraryStore.removeFromLibrary(setOf(entry.id))
-                            ani.dantotsu.snackString(getString(R.string.ext_removed_from_library, entry.title))
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(stringResource(R.string.ext_in_library), fontFamily = PoppinsFamily)
-                }
-                if (snap.categories.size > 1) {
-                    androidx.compose.material3.OutlinedButton(onClick = { showCats = true }) {
-                        Text(stringResource(R.string.ext_categories), fontFamily = PoppinsFamily)
+            if (m.origin != MediaServiceType.EXTENSIONS.id) {
+                if (entry != null) {
+                    androidx.compose.material3.Button(
+                        onClick = {
+                            scope.launch {
+                                ani.dantotsu.connections.extensions.ExtensionLibraryStore.removeFromLibrary(setOf(entry.id))
+                                ani.dantotsu.snackString(getString(R.string.ext_removed_from_library, entry.title))
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.ext_in_library), fontFamily = PoppinsFamily, maxLines = 1)
+                    }
+                } else if (extMeta != null || animeMeta != null) {
+                    androidx.compose.material3.FilledTonalButton(
+                        onClick = {
+                            scope.launch {
+                                val newEntry = if (extMeta != null) {
+                                    ani.dantotsu.connections.extensions.ExtensionLibraryStore.fromSManga(
+                                        extMeta.sourceId,
+                                        extMeta.sourceName,
+                                        "",
+                                        extMeta.sManga,
+                                    )
+                                } else {
+                                    val aMeta = animeMeta!!
+                                    ani.dantotsu.connections.extensions.ExtensionLibraryStore.fromSAnime(
+                                        aMeta.sourceId,
+                                        aMeta.sourceName,
+                                        "",
+                                        aMeta.sAnime,
+                                    )
+                                }
+                                ani.dantotsu.connections.extensions.ExtensionLibraryStore.addOrUpdateEntry(newEntry, markFavorite = true)
+                                ani.dantotsu.snackString(getString(R.string.ext_added_to_library, newEntry.title))
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.ext_add_to_library), fontFamily = PoppinsFamily, maxLines = 1)
                     }
                 }
-                androidx.compose.material3.OutlinedButton(onClick = { showMigrate = true }) {
-                    Text(stringResource(R.string.ext_migrate_entry), fontFamily = PoppinsFamily)
+            }
+            if (m.origin == MediaServiceType.EXTENSIONS.id || entry != null) {
+                val trackCount = entry?.boundTrackers?.size ?: 0
+                val trackLabel = if (trackCount > 0) {
+                    stringResource(R.string.ext_track_count, trackCount)
+                } else {
+                    stringResource(R.string.ext_track)
                 }
-            } else if (extMeta != null || animeMeta != null) {
-                androidx.compose.material3.FilledTonalButton(
-                    onClick = {
-                        scope.launch {
-                            val newEntry = if (extMeta != null) {
-                                ani.dantotsu.connections.extensions.ExtensionLibraryStore.fromSManga(
-                                    extMeta.sourceId,
-                                    extMeta.sourceName,
-                                    "",
-                                    extMeta.sManga,
-                                )
-                            } else {
-                                val aMeta = animeMeta!!
-                                ani.dantotsu.connections.extensions.ExtensionLibraryStore.fromSAnime(
-                                    aMeta.sourceId,
-                                    aMeta.sourceName,
-                                    "",
-                                    aMeta.sAnime,
-                                )
-                            }
-                            ani.dantotsu.connections.extensions.ExtensionLibraryStore.addOrUpdateEntry(newEntry, markFavorite = true)
-                            ani.dantotsu.snackString(getString(R.string.ext_added_to_library, newEntry.title))
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
+                androidx.compose.material3.OutlinedButton(
+                    onClick = { ani.dantotsu.extensions.ui.ExtensionTrackingSheet.show(parentFragmentManager, m) },
                 ) {
-                    Text(stringResource(R.string.ext_add_to_library), fontFamily = PoppinsFamily)
+                    androidx.compose.material3.Icon(
+                        painterResource(R.drawable.ic_round_sync_24),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(trackLabel, fontFamily = PoppinsFamily, maxLines = 1)
+                }
+            }
+            if (entry != null) {
+                androidx.compose.material3.OutlinedButton(onClick = { showCats = true }) {
+                    Text(stringResource(R.string.ext_categories), fontFamily = PoppinsFamily, maxLines = 1)
+                }
+                androidx.compose.material3.OutlinedButton(onClick = { showMigrate = true }) {
+                    Text(stringResource(R.string.ext_migrate_entry), fontFamily = PoppinsFamily, maxLines = 1)
                 }
             }
             if (extMeta != null) {
@@ -590,7 +612,7 @@ class MediaInfoFragment : Fragment() {
                         }
                     },
                 ) {
-                    Text(stringResource(R.string.ext_more_source_info), fontFamily = PoppinsFamily)
+                    Text(stringResource(R.string.ext_more_source_info), fontFamily = PoppinsFamily, maxLines = 1)
                 }
             }
         }
@@ -599,6 +621,7 @@ class MediaInfoFragment : Fragment() {
             ani.dantotsu.extensions.ui.AssignCategoriesDialog(
                 categories = snap.categories,
                 initialSelected = entry.categoryIds,
+                onAddCategory = { name -> scope.launch { ani.dantotsu.connections.extensions.ExtensionLibraryStore.addCategory(name) } },
                 onConfirm = { picked ->
                     showCats = false
                     scope.launch {

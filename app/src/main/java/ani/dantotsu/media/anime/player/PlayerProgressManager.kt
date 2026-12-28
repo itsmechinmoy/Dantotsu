@@ -137,7 +137,12 @@ class PlayerProgressManager(
     }
 
     private fun shouldSaveProgress(m: Media, episodeEnd: Boolean, episode0: Boolean, incognito: Boolean): Boolean {
-        if (incognito || (!episodeEnd && !episode0) || Anilist.userid == null) return false
+        if (incognito || (!episodeEnd && !episode0)) return false
+        val isExt = m.origin == ani.dantotsu.connections.MediaServiceType.EXTENSIONS.id
+        val hasTracker = Anilist.userid != null ||
+            ani.dantotsu.connections.mal.MAL.token != null ||
+            ani.dantotsu.connections.comick.Comick.token != null
+        if (!isExt && !hasTracker) return false
         val saveAllowed = PrefManager.getCustomVal("${m.id}_save_progress", true)
         val adultAllowed = if (m.isAdult) PrefManager.getVal(PrefName.UpdateForHPlayer) else true
         return saveAllowed && adultAllowed

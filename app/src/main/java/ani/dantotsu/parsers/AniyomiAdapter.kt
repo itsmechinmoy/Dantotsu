@@ -975,8 +975,13 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
             ?.takeIf { it.isNotEmpty() }
             ?: videoServer.embed.headers
         val videoUrl = vidList.firstOrNull()?.file?.url ?: ""
-        val subList = videoServer.video?.subtitleTracks?.map { trackToSubtitle(it, videoUrl, headersMap) } ?: emptyList()
-        val audioList = videoServer.video?.audioTracks ?: emptyList()
+        val subList = videoServer.video?.subtitleTracks?.map { track ->
+            ExtensionStreamHttpServer.recordTrackArgs(track.url, track.ffmpegStreamArgs)
+            trackToSubtitle(track, videoUrl, headersMap)
+        } ?: emptyList()
+        val audioList = videoServer.video?.audioTracks.orEmpty().onEach { track ->
+            ExtensionStreamHttpServer.recordTrackArgs(track.url, track.ffmpegStreamArgs)
+        }
 
         return if (vidList.isNotEmpty()) {
             VideoContainer(vidList, subList, audioList)
@@ -1033,10 +1038,11 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
     }
 
     private fun determineVideoFormat(videoUrl: String, resolvedUrl: String, aniVideo: Video): VideoType {
+        val inspectUrl = videoUrl.replace("okhttp://", "https://")
         try {
-            val urlObj = java.net.URL(videoUrl)
+            val urlObj = java.net.URL(inspectUrl)
             return getVideoType(urlObj.path)
-                ?: parseFormatFromQuery(urlObj.query, videoUrl)
+                ?: parseFormatFromQuery(urlObj.query, inspectUrl)
                 ?: parseFormatFromStream(urlObj)
                 ?: parseFormatFromTitle(aniVideo)
                 ?: run {
@@ -1061,7 +1067,10 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
             ?: throw Exception("Video URL is null")
 
         val streamFactory = runCatching { videoServer.source?.createMPVStreamFactory() }.getOrNull()
-        val servedUrl = if (
+        val servedUrl = if (streamFactory != null && videoUrl.startsWith("okhttp://", ignoreCase = true)) {
+            ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.registerOkhttpFactory(streamFactory)
+            videoUrl
+        } else if (
             streamFactory != null &&
             !videoUrl.startsWith("http://127.0.0.1") &&
             !videoUrl.startsWith("magnet:") &&

@@ -4,6 +4,8 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -135,6 +137,32 @@ private fun ExtensionLibraryScreen(onOpenBrowse: () -> Unit) {
     var refreshing by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
 
+    val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                ani.dantotsu.connections.extensions.TachibkBackupManager.importFromUri(context, uri)
+            }.onSuccess { res ->
+                snackString(context.getString(R.string.ext_tachibk_imported, res.importedCount, res.createdCategories))
+            }.onFailure {
+                snackString(context.getString(R.string.ext_tachibk_import_failed))
+            }
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-tachibk")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            runCatching {
+                ani.dantotsu.connections.extensions.TachibkBackupManager.exportToUri(context, uri)
+            }.onSuccess {
+                snackString(context.getString(R.string.ext_tachibk_exported))
+            }.onFailure { err ->
+                snackString(err.message ?: context.getString(R.string.error))
+            }
+        }
+    }
+
     val downloadCounts = remember(snapshot.entries.size) { computeDownloadCounts() }
     val categories = snapshot.categories
     val activeCategory = categories.getOrNull(selectedCategoryIdx.coerceIn(0, (categories.size - 1).coerceAtLeast(0)))
@@ -198,6 +226,11 @@ private fun ExtensionLibraryScreen(onOpenBrowse: () -> Unit) {
                         val moved = ExtensionLibraryStore.runAutoMigrators()
                         snackString(context.getString(R.string.ext_auto_migrated_count, moved))
                     }
+                },
+                onImportBackup = { importBackupLauncher.launch(arrayOf("*/*")) },
+                onExportBackup = {
+                    val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                    exportBackupLauncher.launch("dantotsu_$date.tachibk")
                 },
             )
 
@@ -402,6 +435,7 @@ private fun LibraryDialogsHost(
         AssignCategoriesDialog(
             categories = snapshot.categories,
             initialSelected = currentCats,
+            onAddCategory = { name -> scope.launch { ExtensionLibraryStore.addCategory(name) } },
             onConfirm = { picked ->
                 scope.launch {
                     ExtensionLibraryStore.setEntryCategories(selectedIds, picked)
@@ -524,6 +558,8 @@ private fun LibraryHeaderBar(
     onRefresh: () -> Unit,
     onManageCategories: () -> Unit,
     onAutoMigrate: () -> Unit,
+    onImportBackup: () -> Unit,
+    onExportBackup: () -> Unit,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
     if (selectedIds.isNotEmpty()) {
@@ -575,6 +611,14 @@ private fun LibraryHeaderBar(
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.ext_run_auto_migrator), fontFamily = PoppinsFamily) },
                     onClick = { showOverflowMenu = false; onAutoMigrate() },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.ext_import_tachibk), fontFamily = PoppinsFamily) },
+                    onClick = { showOverflowMenu = false; onImportBackup() },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.ext_export_tachibk), fontFamily = PoppinsFamily) },
+                    onClick = { showOverflowMenu = false; onExportBackup() },
                 )
             }
         }

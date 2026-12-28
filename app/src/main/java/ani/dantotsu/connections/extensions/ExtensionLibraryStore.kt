@@ -153,6 +153,7 @@ object ExtensionLibraryStore {
                 lastChapterUrl = entry.lastChapterUrl ?: existing.lastChapterUrl,
                 lastChapterName = entry.lastChapterName ?: existing.lastChapterName,
                 chapters = entry.chapters.ifEmpty { existing.chapters },
+                boundTrackers = entry.boundTrackers.ifEmpty { existing.boundTrackers },
             )
         } else {
             entry.copy(
@@ -459,6 +460,7 @@ object ExtensionLibraryStore {
             lastReadAt = old.lastReadAt,
             lastChapterUrl = old.lastChapterUrl,
             lastChapterName = old.lastChapterName,
+            boundTrackers = old.boundTrackers,
         )
         removeFromLibrary(setOf(oldEntryId))
         val saved = addOrUpdateEntry(newEntry, markFavorite = true)
@@ -515,6 +517,7 @@ object ExtensionLibraryStore {
             lastReadAt = old.lastReadAt,
             lastChapterUrl = old.lastChapterUrl,
             lastChapterName = old.lastChapterName,
+            boundTrackers = old.boundTrackers,
         )
         removeFromLibrary(setOf(oldEntryId))
         val saved = addOrUpdateEntry(newEntry, markFavorite = true)
@@ -556,6 +559,206 @@ object ExtensionLibraryStore {
             }
         )
         saveLocked()
+    }
+
+    suspend fun setBoundTracker(entryId: String, tracker: BoundTracker) = mutex.withLock {
+        ensureLoaded()
+        val cur = _state.value
+        _state.value = cur.copy(
+            entries = cur.entries.map { entry ->
+                if (entry.id != entryId) entry
+                else {
+                    val rest = entry.boundTrackers.filterNot { it.serviceId == tracker.serviceId }
+                    entry.copy(boundTrackers = rest + tracker)
+                }
+            }
+        )
+        saveLocked()
+    }
+
+    suspend fun removeBoundTracker(entryId: String, serviceId: String) = mutex.withLock {
+        ensureLoaded()
+        val cur = _state.value
+        _state.value = cur.copy(
+            entries = cur.entries.map { entry ->
+                if (entry.id != entryId) entry
+                else entry.copy(boundTrackers = entry.boundTrackers.filterNot { it.serviceId == serviceId })
+            }
+        )
+        saveLocked()
+    }
+
+    suspend fun ensureCategoriesByName(orderedNames: List<Pair<Long, String>>): Pair<Map<Long, Int>, Int> = mutex.withLock {
+        ensureLoaded()
+        val cur = _state.value
+        val nextCategories = cur.categories.toMutableList()
+        var nextId = ((nextCategories.maxOfOrNull { it.id } ?: 0) + 1).coerceAtLeast(1)
+        var createdCount = 0
+        val orderToId = HashMap<Long, Int>()
+        orderedNames.forEach { (order, rawName) ->
+            val clean = rawName.trim()
+            if (clean.isEmpty()) return@forEach
+            val existing = nextCategories.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+            val id = if (existing != null) {
+                existing.id
+            } else {
+                val created = LibraryCategory(nextId++, clean, nextCategories.size)
+                nextCategories += created
+                createdCount++
+                created.id
+            }
+            orderToId[order] = id
+        }
+        if (createdCount > 0) {
+            _state.value = cur.copy(categories = nextCategories)
+            saveLocked()
+        }
+        orderToId to createdCount
+    }
+
+    suspend fun importEntries(imported: List<LibraryEntry>) = mutex.withLock {
+        if (imported.isEmpty()) return@withLock
+        ensureLoaded()
+        val cur = _state.value
+        val byId = cur.entries.associateBy { it.id }.toMutableMap()
+        imported.forEach { incoming ->
+            val existing = byId[incoming.id]
+            byId[incoming.id] = if (existing != null) {
+                val mergedChapters = mergeImportedChapters(existing.chapters, incoming.chapters)
+                val mergedTrackers = (existing.boundTrackers + incoming.boundTrackers)
+                    .distinctBy { it.serviceId }
+                incoming.copy(
+                    favorite = true,
+                    categoryIds = (existing.categoryIds + incoming.categoryIds).distinct(),
+                    addedAt = minOf(existing.addedAt.takeIf { it > 0L } ?: Long.MAX_VALUE, incoming.addedAt),
+                    lastReadAt = maxOf(existing.lastReadAt, incoming.lastReadAt),
+                    lastChapterUrl = existing.lastChapterUrl ?: incoming.lastChapterUrl,
+                    lastChapterName = existing.lastChapterName ?: incoming.lastChapterName,
+                    chapters = mergedChapters,
+                    boundTrackers = mergedTrackers,
+                )
+            } else {
+                incoming
+            }
+        }
+        _state.value = cur.copy(entries = byId.values.toList())
+        saveLocked()
+    }
+
+    private fun mergeImportedChapters(
+        existing: List<LibraryChapterRecord>,
+        incoming: List<LibraryChapterRecord>,
+    ): List<LibraryChapterRecord> {
+        if (existing.isEmpty()) return incoming
+        if (incoming.isEmpty()) return existing
+        val incomingByUrl = incoming.associateBy { it.url }
+        val updatedExisting = existing.map { old ->
+            val inc = incomingByUrl[old.url] ?: return@map old
+            old.copy(
+                read = old.read || inc.read,
+                bookmark = old.bookmark || inc.bookmark,
+            )
+        }
+        val existingUrls = existing.mapTo(HashSet()) { it.url }
+        return updatedExisting + incoming.filter { it.url !in existingUrls }
+    }
+
+    suspend fun ensureEntryForMedia(media: Media): LibraryEntry? {
+        ensureLoaded()
+        findByMediaId(media.id)?.let { return it }
+        val built = if (media.manga != null) {
+            val meta = ExtensionMetaCache.getForMedia(media.id) ?: return null
+            fromSManga(meta.sourceId, meta.sourceName, "", meta.sManga).copy(
+                favorite = false,
+                chapters = meta.chapters.map { ch ->
+                    LibraryChapterRecord(
+                        url = ch.url,
+                        name = ch.name,
+                        number = ch.number ?: ch.chapter_number.toString(),
+                        scanlator = ch.scanlator,
+                        dateUpload = ch.date_upload,
+                    )
+                },
+            )
+        } else {
+            val meta = ExtensionMetaCache.getAnimeForMedia(media.id) ?: return null
+            fromSAnime(meta.sourceId, meta.sourceName, "", meta.sAnime).copy(favorite = false)
+        }
+        return addOrUpdateEntry(built, markFavorite = false)
+    }
+
+    suspend fun syncLoadedChaptersByMedia(
+        mediaId: Int,
+        records: List<LibraryChapterRecord>,
+    ) {
+        if (records.isEmpty()) return
+        ensureLoaded()
+        val entry = findByMediaId(mediaId) ?: return
+        val unchanged = entry.chapters.size == records.size &&
+            entry.chapters.zip(records).all { (old, fresh) ->
+                old.url == fresh.url && (old.read || !fresh.read)
+            }
+        if (unchanged) return
+        syncChaptersForEntry(entry.id, records, recordUpdates = false)
+    }
+
+    suspend fun recordProgressByMedia(
+        media: Media,
+        rawNumber: String,
+        progressInt: Int,
+    ) {
+        ensureLoaded()
+        val updatedEntry = mutex.withLock {
+            val cur = _state.value
+            val entry = cur.entries.firstOrNull { it.mediaId == media.id } ?: return@withLock null
+            val now = System.currentTimeMillis()
+            val cleanNum = rawNumber.trim()
+            val updatedChapters = entry.chapters.map { ch ->
+                val chNum = ani.dantotsu.media.MediaNameAdapter.findEpisodeNumber(ch.number.ifBlank { ch.name })
+                    ?: ch.number.toFloatOrNull()
+                val reached = (chNum != null && chNum <= progressInt.toFloat()) ||
+                    ch.number.trim() == cleanNum
+                if (reached && !ch.read) ch.copy(read = true) else ch
+            }
+            val matched = updatedChapters.lastOrNull { ch ->
+                val chNum = ani.dantotsu.media.MediaNameAdapter.findEpisodeNumber(ch.number.ifBlank { ch.name })
+                    ?: ch.number.toFloatOrNull()
+                (chNum != null && chNum.toInt() == progressInt) || ch.number.trim() == cleanNum
+            }
+            val updated = entry.copy(
+                lastReadAt = now,
+                lastChapterUrl = matched?.url ?: entry.lastChapterUrl,
+                lastChapterName = matched?.name ?: entry.lastChapterName ?: "${if (entry.isAnime) "Episode" else "Chapter"} $cleanNum",
+                chapters = updatedChapters,
+            )
+            val histEvent = matched?.let { ch ->
+                LibraryHistoryEvent(
+                    id = "${entry.id}::${ch.url}",
+                    entryId = entry.id,
+                    mediaId = entry.mediaId,
+                    entryTitle = entry.title,
+                    coverUrl = entry.coverUrl,
+                    sourceName = entry.sourceName,
+                    isAnime = entry.isAnime,
+                    chapterUrl = ch.url,
+                    chapterName = ch.name,
+                    readAt = now,
+                )
+            }
+            val nextHistory = if (histEvent != null) {
+                (listOf(histEvent) + cur.history.filterNot { it.entryId == entry.id }).take(MAX_HISTORY)
+            } else {
+                cur.history
+            }
+            _state.value = cur.copy(
+                entries = cur.entries.map { if (it.id == entry.id) updated else it },
+                history = nextHistory,
+            )
+            saveLocked()
+            updated
+        } ?: return
+
+        ExtensionTrackerBridge.syncProgressToBoundTrackers(updatedEntry, progressInt)
     }
 
     fun fromSManga(
@@ -777,6 +980,7 @@ object ExtensionLibraryStore {
                         lastChapterUrl = entry.lastChapterUrl,
                         lastChapterName = entry.lastChapterName,
                         chapters = entry.chapters,
+                        boundTrackers = entry.boundTrackers,
                     )
                 if (entry.favorite) addOrUpdateEntry(refreshed, markFavorite = true)
                 ExtensionMetaCache.put(entry.sourceName, entry.url, sManga, related, sourceId = entry.sourceId, sourceName = entry.sourceName)
@@ -806,6 +1010,7 @@ object ExtensionLibraryStore {
                         lastChapterUrl = entry.lastChapterUrl,
                         lastChapterName = entry.lastChapterName,
                         chapters = entry.chapters,
+                        boundTrackers = entry.boundTrackers,
                     )
                 if (entry.favorite) addOrUpdateEntry(refreshed, markFavorite = true)
                 ExtensionMetaCache.putAnime(entry.sourceName, entry.url, sAnime, relatedGroups, seasons, sourceId = entry.sourceId, sourceName = entry.sourceName)

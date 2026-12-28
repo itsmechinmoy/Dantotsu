@@ -1996,4 +1996,18 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="ext_hide_in_library">Hide entries already in library</string>
     <string name="ext_badge_unread">Unread badge</string>
     <string name="ext_badge_downloaded">Downloaded badge</string>
+    <string name="ext_track">Track</string>
+    <string name="ext_track_count">Track (%1$d)</string>
+    <string name="ext_track_not_logged_in">Not logged in (configure in Settings -> Accounts)</string>
+    <string name="ext_track_tap_to_link">Tap to search and link</string>
+    <string name="ext_track_unlink">Unlink</string>
+    <string name="ext_track_updated">Tracking updated</string>
+    <string name="ext_track_sync_failed">Failed to update tracker</string>
+    <string name="ext_stream_cast_unsupported">Direct extension streams cannot be cast</string>
+    <string name="ext_stream_external_unsupported">This stream requires the internal player</string>
+    <string name="ext_import_tachibk">Import .tachibk backup</string>
+    <string name="ext_export_tachibk">Export .tachibk backup</string>
+    <string name="ext_tachibk_imported">Imported %1$d entries (%2$d categories)</string>
+    <string name="ext_tachibk_import_failed">Failed to import .tachibk backup</string>
+    <string name="ext_tachibk_exported">Exported .tachibk backup</string>
 </resources>

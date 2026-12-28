@@ -38,6 +38,18 @@ data class LibraryExtraInfo(
 )
 
 @Serializable
+data class BoundTracker(
+    val serviceId: String,
+    val remoteId: String,
+    val title: String,
+    val coverUrl: String? = null,
+    val status: String = "CURRENT",
+    val progress: Int = 0,
+    val total: Int? = null,
+    val score: Int = 0,
+)
+
+@Serializable
 data class LibraryEntry(
     val id: String,
     val mediaId: Int,
@@ -66,6 +78,7 @@ data class LibraryEntry(
     val externalLinks: List<LibraryExternalLink> = emptyList(),
     val extraInfo: List<LibraryExtraInfo> = emptyList(),
     val trackers: Map<String, String> = emptyMap(),
+    val boundTrackers: List<BoundTracker> = emptyList(),
     val fetchType: String? = null,
     val seasonNumber: Double? = null,
     val categoryIds: List<Int> = emptyList(),

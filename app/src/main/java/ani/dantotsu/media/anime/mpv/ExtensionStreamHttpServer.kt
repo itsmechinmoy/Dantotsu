@@ -23,8 +23,33 @@ object ExtensionStreamHttpServer {
 
     private val lock = Any()
     private val entries = ConcurrentHashMap<String, StreamEntry>()
+    private val trackArgsByUrl = ConcurrentHashMap<String, List<Pair<String, String>>>()
+
     @Volatile
     private var server: ServerImpl? = null
+
+    @Volatile
+    private var okhttpStreamFactory: ((String) -> MPVStreamable)? = null
+
+    fun registerOkhttpFactory(factory: (String) -> MPVStreamable) {
+        okhttpStreamFactory = factory
+        runCatching { `is`.xyz.mpv.MPVStream.registerStream("okhttp", factory) }
+    }
+
+    fun applyToMpv() {
+        okhttpStreamFactory?.let { factory ->
+            runCatching { `is`.xyz.mpv.MPVStream.registerStream("okhttp", factory) }
+        }
+    }
+
+    fun recordTrackArgs(url: String, args: List<Pair<String, String>>) {
+        if (args.isEmpty()) return
+        trackArgsByUrl[url] = args
+        trackArgsByUrl[url.replace("okhttp://", "https://")] = args
+    }
+
+    fun getTrackArgs(url: String): List<Pair<String, String>> =
+        trackArgsByUrl[url] ?: trackArgsByUrl[url.replace("okhttp://", "https://")].orEmpty()
 
     fun register(rawUri: String, factory: (String) -> MPVStreamable): String {
         val srv = ensureStarted()

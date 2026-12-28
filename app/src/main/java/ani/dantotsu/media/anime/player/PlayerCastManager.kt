@@ -273,6 +273,13 @@ class PlayerCastManager(
     private fun loadMediaOntoCastSession(session: CastSession) {
         val video = currentVideo ?: return
         if (!isCastApiAvailable || activity.isDestroyed) return
+        val url = video.file.url
+        if (url.startsWith("okhttp://", ignoreCase = true) ||
+            ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.isLocalStreamUrl(url)
+        ) {
+            toast(activity.getString(R.string.ext_stream_cast_unsupported))
+            return
+        }
 
         val handoverPosition = mpvView?.currentPosition?.value ?: 0L
         mpvView?.pause()

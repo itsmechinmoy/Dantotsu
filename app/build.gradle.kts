@@ -240,6 +240,7 @@ dependencies {
     implementation(libs.bundles.rx)
     implementation(libs.bundles.okhttp)
     implementation(libs.okio)
+    implementation(libs.serialization.protobuf)
 
     // Archive support (local source)
     implementation(libs.libarchive)

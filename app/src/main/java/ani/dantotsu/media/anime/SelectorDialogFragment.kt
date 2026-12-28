@@ -1406,6 +1406,10 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
 
         private fun onRowLongClick(position: Int) {
             val video = extractor.videos.getOrNull(position) ?: return
+            if (video.file.url.startsWith("okhttp://", ignoreCase = true)) {
+                ani.dantotsu.snackString(R.string.ext_stream_external_unsupported)
+                return
+            }
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 if (video.file.url.startsWith("magnet:", ignoreCase = true)) {
                     data = Uri.parse(video.file.url)

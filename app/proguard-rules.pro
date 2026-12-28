@@ -201,6 +201,7 @@
 # Extension Library & Chapter Music Models (Kotlin Serialization / NanoHTTPD)
 #############################################
 -keep class ani.dantotsu.download.manga.DownloadedMusic** { *; }
+-keep class eu.kanade.tachiyomi.animesource.model.MPVStreamable { public protected *; }
 -keep class ani.dantotsu.connections.extensions.** { *; }
 -keepclassmembers class ani.dantotsu.connections.extensions.** { *; }
 

@@ -356,6 +356,27 @@ open class MangaReadFragment : Fragment(), ScanlatorSelectionListener {
         headerAdapter.subscribeButton(true)
         reload()
 
+        val chRecords = chapters.values.map { ch ->
+            val readByProgress = (media.userProgress ?: -1).let { up ->
+                val numF = ani.dantotsu.media.MediaNameAdapter.findEpisodeNumber(ch.number) ?: ch.number.toFloatOrNull()
+                up > 0 && numF != null && numF <= up.toFloat()
+            }
+            ani.dantotsu.connections.extensions.LibraryChapterRecord(
+                url = ch.sChapter.url.ifBlank { ch.link },
+                name = ch.title?.takeIf { it.isNotBlank() } ?: "Chapter ${ch.number}",
+                number = ch.number,
+                scanlator = ch.scanlator ?: ch.sChapter.scanlator,
+                dateUpload = ch.date ?: ch.sChapter.date_upload,
+                read = readByProgress,
+                locked = ch.sChapter.isLockedAt(),
+                hasMusic = ch.sChapter.hasMusic,
+                language = ch.sChapter.language,
+            )
+        }
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            ani.dantotsu.connections.extensions.ExtensionLibraryStore.syncLoadedChaptersByMedia(media.id, chRecords)
+        }
+
         val act = activity ?: return
         val intentDeepUrl = act.intent?.getStringExtra("deeplinkChapterUrl")
         if (!intentDeepUrl.isNullOrBlank()) {

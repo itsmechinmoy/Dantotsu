@@ -362,7 +362,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             media.cover ?: "",
             "#222222"
         )
-        binding.mediaStatus.text = media.status ?: ""
+        updateExtensionHeaderStatus()
     }
 
     private fun createFavButton(targetMedia: Media, rescueMode: Boolean): PopImageButton? {
@@ -471,11 +471,30 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         binding.mediaTotal.text = text
     }
 
+    private fun updateExtensionHeaderStatus() {
+        if (media.origin != MediaServiceType.EXTENSIONS.id) {
+            binding.mediaStatus.text = media.status ?: ""
+            return
+        }
+        val entry = ExtensionLibraryStore.findByMediaId(media.id)
+        val extMeta = ExtensionMetaCache.getForMedia(media.id)
+        val animeMeta = ExtensionMetaCache.getAnimeForMedia(media.id)
+        val statusText = when {
+            extMeta != null -> ani.dantotsu.media.manga.formatMangaStatus(this, extMeta.sManga.status)
+            animeMeta != null -> ani.dantotsu.media.manga.formatAnimeStatus(this, animeMeta.sAnime.status)
+            entry != null && !entry.isAnime -> ani.dantotsu.media.manga.formatMangaStatus(this, entry.status)
+            entry != null && entry.isAnime -> ani.dantotsu.media.manga.formatAnimeStatus(this, entry.status)
+            else -> media.status ?: ""
+        }
+        binding.mediaStatus.text = statusText
+    }
+
     private fun updateMediaProgressUi(rescueMode: Boolean) {
         if (media.origin == MediaServiceType.EXTENSIONS.id) {
             val inLibrary = ExtensionLibraryStore.findByMediaId(media.id)?.favorite == true
             binding.mediaTotal.visibility = View.VISIBLE
             binding.mediaAddToList.setText(if (inLibrary) R.string.ext_in_library else R.string.ext_add_to_library)
+            updateExtensionHeaderStatus()
             updateMediaTotalText()
             updateBigScreenHeader()
             return
@@ -515,6 +534,13 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     private fun setupAddToListButton(rescueMode: Boolean) {
         updateMediaProgressUi(rescueMode)
         if (media.origin == MediaServiceType.EXTENSIONS.id) {
+            scope.launch {
+                ExtensionLibraryStore.state.collectLatest {
+                    if (::media.isInitialized && ::binding.isInitialized) {
+                        updateMediaProgressUi(rescueMode)
+                    }
+                }
+            }
             binding.mediaAddToList.setOnClickListener {
                 scope.launch { toggleExtensionLibraryEntry(rescueMode) }
             }
@@ -551,8 +577,11 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             snackString(getString(R.string.ext_removed_from_library, media.userPreferredName))
         } else {
             val extMeta = ExtensionMetaCache.getForMedia(media.id)
+            val animeMeta = ExtensionMetaCache.getAnimeForMedia(media.id)
             val toAdd = existing ?: extMeta?.let {
                 ExtensionLibraryStore.fromSManga(it.sourceId, it.sourceName, "", it.sManga)
+            } ?: animeMeta?.let {
+                ExtensionLibraryStore.fromSAnime(it.sourceId, it.sourceName, "", it.sAnime)
             }
             if (toAdd != null) {
                 ExtensionLibraryStore.addOrUpdateEntry(toAdd, markFavorite = true)
