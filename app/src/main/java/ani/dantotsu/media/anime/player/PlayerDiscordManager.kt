@@ -32,7 +32,8 @@ class PlayerDiscordManager(
         val incognito = PrefManager.getVal<Boolean>(PrefName.Incognito)
         val rpcEnabled = PrefManager.getVal(PrefName.rpcEnabled, true)
 
-        if (RPCManager.shouldSuppressForAdultMedia(media.isAdult)) {
+        val isAdultMedia = media.isAdult || media.genres.any { it.equals("Hentai", ignoreCase = true) }
+        if (RPCManager.shouldSuppressForAdultMedia(isAdultMedia)) {
             RPCManager.clearPresence(context)
             return
         }
@@ -40,7 +41,9 @@ class PlayerDiscordManager(
         if (isOnline(context) && !offline && !incognito && rpcEnabled) {
             activity.lifecycleScope.launch {
                 val rpcData = buildDiscordRpcData(context, media, episode, player, isPlaying)
-                RPCManager.setPresence(context, rpcData, activity)
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    RPCManager.setPresence(context, rpcData, activity)
+                }
             }
         }
     }

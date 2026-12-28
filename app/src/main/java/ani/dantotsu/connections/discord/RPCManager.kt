@@ -32,6 +32,7 @@ object RPCManager {
 
     /** Debounce job — keep near-zero delay so presence updates immediately across screens. */
     private var debounceJob: Job? = null
+    private val updateSeq = java.util.concurrent.atomic.AtomicLong(0L)
     private const val DEBOUNCE_MS = 0L
 
     /** Auto-clear job — clears the RPC if the video is left paused for too long. */
@@ -63,12 +64,15 @@ object RPCManager {
         val hasBinder = isAvailable(appContext)
         val hasGateway = !Discord.token.isNullOrBlank()
         if (!hasBinder && !hasGateway) return
+        val mySeq = updateSeq.incrementAndGet()
 
         debounceJob = scope.launch {
             if (DEBOUNCE_MS > 0L) delay(DEBOUNCE_MS)
+            if (updateSeq.get() != mySeq) return@launch
             val presence = runCatching { buildPresence(data) }
                 .onFailure { Logger.log("RPCManager: bad presence - ${it.message}") }
                 .getOrNull() ?: return@launch
+            if (updateSeq.get() != mySeq) return@launch
 
             if (!DiscordTaskCleanupService.isRunning) {
                 runCatching {
@@ -101,6 +105,7 @@ object RPCManager {
     fun clearPresence(context: Context, owner: Any? = null) {
         if (owner != null && owner !== this.owner?.get()) return
         this.owner = null
+        updateSeq.incrementAndGet()
         debounceJob?.cancel()
         autoClearJob?.cancel()
         client?.shutdown()
@@ -110,6 +115,7 @@ object RPCManager {
     /** Synchronously clears and unbinds binder + gateway when app task is swiped away. */
     fun clearPresenceBlocking() {
         this.owner = null
+        updateSeq.incrementAndGet()
         debounceJob?.cancel()
         autoClearJob?.cancel()
         DiscordGatewayClient.clearAndDisconnect(blocking = true)

@@ -60,8 +60,15 @@ class SettingsCommonActivity : SettingsScreenActivity() {
 
     private lateinit var launcher: LauncherWrapper
     private lateinit var openDocumentLauncher: ActivityResultLauncher<Array<String>>
+    private var savedBackupSelections: BooleanArray? = null
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        savedBackupSelections?.let { outState.putBooleanArray(KEY_BACKUP_SELECTIONS, it) }
+    }
 
     override fun onScreenCreate(savedInstanceState: Bundle?) {
+        savedBackupSelections = savedInstanceState?.getBooleanArray(KEY_BACKUP_SELECTIONS)
         openDocumentLauncher =
             registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) {
@@ -243,7 +250,13 @@ class SettingsCommonActivity : SettingsScreenActivity() {
         val context = this
         StoragePermissions.downloadsPermission(context)
         val filteredLocations = Location.entries.filter { it.exportable }
-        val selectedArray = BooleanArray(filteredLocations.size) { false }
+        val restored = savedBackupSelections
+        val selectedArray = if (restored != null && restored.size == filteredLocations.size) {
+            restored.copyOf()
+        } else {
+            BooleanArray(filteredLocations.size) { false }
+        }
+        savedBackupSelections = selectedArray
         context.customAlertDialog().apply {
             setTitle(R.string.backup_restore)
             multiChoiceItems(
@@ -253,6 +266,7 @@ class SettingsCommonActivity : SettingsScreenActivity() {
                 for (i in updatedSelection.indices) {
                     selectedArray[i] = updatedSelection[i]
                 }
+                savedBackupSelections = selectedArray.copyOf()
             }
             setPosButton(R.string.button_restore) {
                 openDocumentLauncher.launch(arrayOf("*/*"))
@@ -286,8 +300,13 @@ class SettingsCommonActivity : SettingsScreenActivity() {
                 }
             }
             setNeutralButton(R.string.cancel) {}
+            onDismiss { savedBackupSelections = null }
             show()
         }
+    }
+
+    companion object {
+        private const val KEY_BACKUP_SELECTIONS = "backup_location_selections"
     }
 
     internal fun showChangeDownloadLocationDialog() {
