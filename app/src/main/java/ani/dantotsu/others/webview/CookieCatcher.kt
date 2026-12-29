@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import ani.dantotsu.BuildConfig
 import ani.dantotsu.R
 import ani.dantotsu.initActivity
 import ani.dantotsu.settings.saving.PrefManager
@@ -84,7 +85,9 @@ class CookieCatcher : AppCompatActivity() {
         val networkHelper = Injekt.get<NetworkHelper>()
         val cookies: CookieManager? = networkHelper.cookieJar.manager
         val ua = headers["User-Agent"] ?: NetworkHelper.defaultUserAgentProvider()
-        WebView.setWebContentsDebuggingEnabled(true)
+        if (BuildConfig.DEBUG) {
+            WebView.setWebContentsDebuggingEnabled(true)
+        }
 
         setContent {
             DantotsuTheme {

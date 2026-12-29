@@ -2,6 +2,7 @@ package eu.kanade.tachiyomi.network.interceptor
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import androidx.core.content.ContextCompat
 import ani.dantotsu.settings.saving.PrefManager
@@ -29,6 +30,7 @@ class CloudflareInterceptor(
 
     private val executor = ContextCompat.getMainExecutor(context)
     private val refusedSourceUaHosts = ConcurrentHashMap.newKeySet<String>()
+    private val hostLocks = ConcurrentHashMap<String, Any>()
 
     override fun shouldIntercept(response: Response): Boolean {
         if (response.request.url.host.contains("anilist.co")) return false
@@ -63,32 +65,47 @@ class CloudflareInterceptor(
 
             // The site may have redirected before challenging; solve on that final URL/origin.
             val challenged = response.request
-            tryExistingClearance(chain, request, challenged, response)?.let { return it }
+            val hostLock = hostLocks.computeIfAbsent(challenged.url.host) { Any() }
+            synchronized(hostLock) {
+                tryExistingClearance(chain, request, challenged, response)?.let { return it }
 
-            val sourceUa = request.header("User-Agent")
-            val androidUa = androidUserAgentProvider()
-            val candidateUas = buildChallengeUserAgents(sourceUa, androidUa, challenged.url.host)
+                val sourceUa = request.header("User-Agent")
+                val androidUa = androidUserAgentProvider()
+                val candidateUas = buildChallengeUserAgents(sourceUa, androidUa, challenged.url.host)
 
-            var lastError: Exception? = null
-            for (ua in candidateUas) {
-                if (chain.call().isCanceled()) throw IOException("Canceled")
-                val targetRequest = challenged.withUserAgent(ua)
-                val currentClearance = clearanceFor(targetRequest.url)
-                try {
-                    solveChallenge(targetRequest, currentClearance, ua)
-                    val retried = chain.proceed(request.withUserAgent(ua))
-                    if (!shouldIntercept(retried)) {
-                        if (ua == androidUa && !isAndroidChrome(sourceUa)) {
-                            refusedSourceUaHosts += challenged.url.host
+                var lastError: Exception? = null
+                for (ua in candidateUas) {
+                    if (chain.call().isCanceled()) throw IOException("Canceled")
+                    val targetRequest = challenged.withUserAgent(ua)
+                    val currentClearance = clearanceFor(targetRequest.url)
+                    // A prior solve with Android UA leaves a valid cookie, while a new request starting
+                    // with source UA gets 403; try the fallback UA directly before re-solving or deleting.
+                    if (ua != sourceUa && currentClearance != null) {
+                        val uaRetry = chain.proceed(request.withUserAgent(ua))
+                        if (!shouldIntercept(uaRetry)) {
+                            if (ua == androidUa && !isAndroidChrome(sourceUa)) {
+                                refusedSourceUaHosts += challenged.url.host
+                            }
+                            return uaRetry
                         }
-                        return retried
+                        uaRetry.close()
                     }
-                    retried.close()
-                } catch (e: CloudflareBypassException) {
-                    lastError = e
+                    try {
+                        solveChallenge(targetRequest, currentClearance, ua)
+                        val retried = chain.proceed(request.withUserAgent(ua))
+                        if (!shouldIntercept(retried)) {
+                            if (ua == androidUa && !isAndroidChrome(sourceUa)) {
+                                refusedSourceUaHosts += challenged.url.host
+                            }
+                            return retried
+                        }
+                        retried.close()
+                    } catch (e: CloudflareBypassException) {
+                        lastError = e
+                    }
                 }
+                throw lastError ?: CloudflareBypassException(isRejected = false)
             }
-            throw lastError ?: CloudflareBypassException(isRejected = false)
         } catch (e: CloudflareBypassException) {
             throw IOException("Failed to bypass Cloudflare", e)
         } catch (e: Exception) {
@@ -110,8 +127,15 @@ class CloudflareInterceptor(
             .firstOrNull { it.startsWith("cf_clearance=") }
             ?.substringAfter("=")
         val currentClearance = clearanceFor(challenged.url)?.value ?: return null
-        if (currentClearance == sentClearance) return null
-        val retried = chain.proceed(originalRequest)
+        val retryReq = if (challenged.url.host in refusedSourceUaHosts) {
+            originalRequest.withUserAgent(androidUserAgentProvider())
+        } else {
+            originalRequest
+        }
+        val sentUa = sentRequest.header("User-Agent")
+        val retryUa = retryReq.header("User-Agent")
+        if (currentClearance == sentClearance && sentUa == retryUa) return null
+        val retried = chain.proceed(retryReq)
         if (!shouldIntercept(retried)) return retried
         retried.close()
         return null
@@ -184,6 +208,12 @@ class CloudflareInterceptor(
                             latch.countDown()
                         }
                     }
+                }
+
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    challengeFailed = true
+                    latch.countDown()
+                    return true
                 }
             }
             wv.loadUrl(origRequestUrl, headers)

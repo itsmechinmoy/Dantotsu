@@ -154,17 +154,14 @@ object WebViewProxy {
     }
 
     private fun stop() {
-        val stopGen = ++generation
+        ++generation
         isReady = false
         val oldServer = server ?: return
         server = null
         try {
             ProxyController.getInstance().clearProxyOverride(mainExecutor) {
-                // Only retire oldServer; a newer generation may already have installed a fresh proxy.
-                if (generation >= stopGen) {
-                    oldServer.stopAccepting()
-                    mainHandler.postDelayed({ oldServer.close() }, TUNNEL_GRACE_MS)
-                }
+                oldServer.stopAccepting()
+                mainHandler.postDelayed({ oldServer.close() }, TUNNEL_GRACE_MS)
             }
         } catch (e: Exception) {
             Logger.log("WebViewProxy: clearProxyOverride failed: ${e.message}")
@@ -175,7 +172,7 @@ object WebViewProxy {
     private fun hasSystemOrSocksProxy(): Boolean {
         if (PrefManager.getVal<Boolean>(PrefName.EnableSocks5Proxy)) return true
         return try {
-            val ctx = App.context ?: currContext()?.applicationContext
+            val ctx = runCatching { App.context ?: currContext()?.applicationContext }.getOrNull()
             val networkProxy = ctx?.getSystemService(ConnectivityManager::class.java)?.defaultProxy
             val hasNetworkProxy = networkProxy != null &&
                 (!networkProxy.host.isNullOrEmpty() || networkProxy.pacFileUrl != Uri.EMPTY)
