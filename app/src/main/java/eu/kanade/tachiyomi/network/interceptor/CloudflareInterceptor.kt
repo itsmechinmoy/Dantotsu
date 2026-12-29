@@ -73,33 +73,11 @@ class CloudflareInterceptor(
                 val androidUa = androidUserAgentProvider()
                 val candidateUas = buildChallengeUserAgents(sourceUa, androidUa, challenged.url.host)
 
-                var lastError: Exception? = null
+                var lastError: CloudflareBypassException? = null
                 for (ua in candidateUas) {
                     if (chain.call().isCanceled()) throw IOException("Canceled")
-                    val targetRequest = challenged.withUserAgent(ua)
-                    val currentClearance = clearanceFor(targetRequest.url)
-                    // A prior solve with Android UA leaves a valid cookie, while a new request starting
-                    // with source UA gets 403; try the fallback UA directly before re-solving or deleting.
-                    if (ua != sourceUa && currentClearance != null) {
-                        val uaRetry = chain.proceed(request.withUserAgent(ua))
-                        if (!shouldIntercept(uaRetry)) {
-                            if (ua == androidUa && !isAndroidChrome(sourceUa)) {
-                                refusedSourceUaHosts += challenged.url.host
-                            }
-                            return uaRetry
-                        }
-                        uaRetry.close()
-                    }
                     try {
-                        solveChallenge(targetRequest, currentClearance, ua)
-                        val retried = chain.proceed(request.withUserAgent(ua))
-                        if (!shouldIntercept(retried)) {
-                            if (ua == androidUa && !isAndroidChrome(sourceUa)) {
-                                refusedSourceUaHosts += challenged.url.host
-                            }
-                            return retried
-                        }
-                        retried.close()
+                        attemptWithUserAgent(chain, request, challenged, ua, sourceUa, androidUa)?.let { return it }
                     } catch (e: CloudflareBypassException) {
                         lastError = e
                     }
@@ -111,6 +89,42 @@ class CloudflareInterceptor(
         } catch (e: Exception) {
             if (e is InterruptedException) Thread.currentThread().interrupt()
             throw if (e is IOException) e else IOException(e)
+        }
+    }
+
+    private fun attemptWithUserAgent(
+        chain: Interceptor.Chain,
+        request: Request,
+        challenged: Request,
+        ua: String,
+        sourceUa: String?,
+        androidUa: String,
+    ): Response? {
+        val targetRequest = challenged.withUserAgent(ua)
+        val currentClearance = clearanceFor(targetRequest.url)
+        // A prior solve with Android UA leaves a valid cookie, while a new request starting
+        // with source UA gets 403; try the fallback UA directly before re-solving or deleting.
+        if (ua != sourceUa && currentClearance != null) {
+            val uaRetry = chain.proceed(request.withUserAgent(ua))
+            if (!shouldIntercept(uaRetry)) {
+                markHostRefusesSourceUa(challenged.url.host, ua, sourceUa, androidUa)
+                return uaRetry
+            }
+            uaRetry.close()
+        }
+        solveChallenge(targetRequest, currentClearance, ua)
+        val retried = chain.proceed(request.withUserAgent(ua))
+        if (!shouldIntercept(retried)) {
+            markHostRefusesSourceUa(challenged.url.host, ua, sourceUa, androidUa)
+            return retried
+        }
+        retried.close()
+        return null
+    }
+
+    private fun markHostRefusesSourceUa(host: String, usedUa: String, sourceUa: String?, androidUa: String) {
+        if (usedUa == androidUa && !isAndroidChrome(sourceUa)) {
+            refusedSourceUaHosts += host
         }
     }
 
