@@ -96,9 +96,9 @@ class CloudflareInterceptor(
         chain: Interceptor.Chain,
         request: Request,
         challenged: Request,
-        ua: String,
+        ua: String?,
         sourceUa: String?,
-        androidUa: String,
+        androidUa: String?,
     ): Response? {
         val targetRequest = challenged.withUserAgent(ua)
         val currentClearance = clearanceFor(targetRequest.url)
@@ -122,7 +122,7 @@ class CloudflareInterceptor(
         return null
     }
 
-    private fun markHostRefusesSourceUa(host: String, usedUa: String, sourceUa: String?, androidUa: String) {
+    private fun markHostRefusesSourceUa(host: String, usedUa: String?, sourceUa: String?, androidUa: String?) {
         if (usedUa == androidUa && !isAndroidChrome(sourceUa)) {
             refusedSourceUaHosts += host
         }
