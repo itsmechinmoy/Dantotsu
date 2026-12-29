@@ -30,7 +30,8 @@ class CloudflareInterceptor(
 
     private val executor = ContextCompat.getMainExecutor(context)
     private val refusedSourceUaHosts = ConcurrentHashMap.newKeySet<String>()
-    private val hostLocks = ConcurrentHashMap<String, Any>()
+    private val hostLocks = ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock>()
+    private val recentFailedHosts = ConcurrentHashMap<String, Long>()
 
     override fun shouldIntercept(response: Response): Boolean {
         if (response.request.url.host.contains("anilist.co")) return false
@@ -65,30 +66,83 @@ class CloudflareInterceptor(
 
             // The site may have redirected before challenging; solve on that final URL/origin.
             val challenged = response.request
-            val hostLock = hostLocks.computeIfAbsent(challenged.url.host) { Any() }
-            synchronized(hostLock) {
-                tryExistingClearance(chain, request, challenged, response)?.let { return it }
+            val host = challenged.url.host
+            ensureNotInFailureCooldown(host)
 
-                val sourceUa = request.header("User-Agent")
-                val androidUa = androidUserAgentProvider()
-                val candidateUas = buildChallengeUserAgents(sourceUa, androidUa, challenged.url.host)
-
-                var lastError: CloudflareBypassException? = null
-                for (ua in candidateUas) {
-                    if (chain.call().isCanceled()) throw IOException("Canceled")
-                    try {
-                        attemptWithUserAgent(chain, request, challenged, ua, sourceUa, androidUa)?.let { return it }
-                    } catch (e: CloudflareBypassException) {
-                        lastError = e
-                    }
-                }
-                throw lastError ?: CloudflareBypassException(isRejected = false)
+            // Retry with existing clearance / Android UA outside the lock first so parallel
+            // requests don't serialize when cookies already satisfy the challenge.
+            tryExistingClearance(chain, request, challenged, response)?.let {
+                recentFailedHosts.remove(host)
+                return it
             }
+
+            return solveWithHostLock(chain, request, response, challenged, host)
         } catch (e: CloudflareBypassException) {
             throw IOException("Failed to bypass Cloudflare", e)
         } catch (e: Exception) {
             if (e is InterruptedException) Thread.currentThread().interrupt()
             throw if (e is IOException) e else IOException(e)
+        }
+    }
+
+    private fun solveWithHostLock(
+        chain: Interceptor.Chain,
+        request: Request,
+        response: Response,
+        challenged: Request,
+        host: String,
+    ): Response {
+        val lock = hostLocks.computeIfAbsent(host) { java.util.concurrent.locks.ReentrantLock() }
+        acquireHostLock(lock, chain.call())
+        try {
+            ensureNotInFailureCooldown(host)
+            tryExistingClearance(chain, request, challenged, response)?.let {
+                recentFailedHosts.remove(host)
+                return it
+            }
+            return attemptAllUserAgents(chain, request, challenged, host).also {
+                recentFailedHosts.remove(host)
+            }
+        } finally {
+            lock.unlock()
+        }
+    }
+
+    private fun attemptAllUserAgents(
+        chain: Interceptor.Chain,
+        request: Request,
+        challenged: Request,
+        host: String,
+    ): Response {
+        val sourceUa = request.header("User-Agent")
+        val androidUa = androidUserAgentProvider()
+        val candidateUas = buildChallengeUserAgents(sourceUa, androidUa, host)
+
+        var lastError: CloudflareBypassException? = null
+        for (ua in candidateUas) {
+            if (chain.call().isCanceled()) throw IOException("Canceled")
+            try {
+                attemptWithUserAgent(chain, request, challenged, ua, sourceUa, androidUa)?.let { return it }
+            } catch (e: CloudflareBypassException) {
+                lastError = e
+            }
+        }
+        recentFailedHosts[host] = System.currentTimeMillis()
+        throw lastError ?: CloudflareBypassException(isRejected = false)
+    }
+
+    private fun ensureNotInFailureCooldown(host: String) {
+        val failedAt = recentFailedHosts[host] ?: return
+        if (System.currentTimeMillis() - failedAt < 30_000L) {
+            throw CloudflareBypassException(isRejected = false)
+        }
+        recentFailedHosts.remove(host, failedAt)
+    }
+
+    private fun acquireHostLock(lock: java.util.concurrent.locks.ReentrantLock, call: okhttp3.Call) {
+        if (call.isCanceled()) throw IOException("Canceled")
+        while (!lock.tryLock(200, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+            if (call.isCanceled()) throw IOException("Canceled")
         }
     }
 
