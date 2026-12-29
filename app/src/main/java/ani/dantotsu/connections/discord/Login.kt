@@ -40,7 +40,7 @@ class Login : AppCompatActivity() {
             settings.javaScriptEnabled = true
             settings.databaseEnabled = true
             settings.domStorageEnabled = true
-            addJavascriptInterface(TokenBridge(), "DantotsuDiscordBridge")
+            attachTokenBridge(this)
         }
         webView = wv
         setContentView(wv)
@@ -77,7 +77,7 @@ class Login : AppCompatActivity() {
 
     override fun onDestroy() {
         webView?.apply {
-            removeJavascriptInterface("DantotsuDiscordBridge")
+            detachTokenBridge(this)
             stopLoading()
             destroy()
         }
@@ -85,15 +85,44 @@ class Login : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun attachTokenBridge(view: WebView) {
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            androidx.webkit.WebViewCompat.addWebMessageListener(
+                view,
+                DISCORD_BRIDGE_NAME,
+                setOf("https://discord.com", "https://*.discord.com"),
+            ) { _, message, sourceOrigin, isMainFrame, _ ->
+                if (!isMainFrame || !isDiscordUrl(sourceOrigin.toString())) {
+                    return@addWebMessageListener
+                }
+                handleCapturedToken(message.data)
+            }
+        } else {
+            view.addJavascriptInterface(TokenBridge(), DISCORD_BRIDGE_NAME)
+        }
+    }
+
+    private fun detachTokenBridge(view: WebView) {
+        if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            androidx.webkit.WebViewCompat.removeWebMessageListener(view, DISCORD_BRIDGE_NAME)
+        } else {
+            view.removeJavascriptInterface(DISCORD_BRIDGE_NAME)
+        }
+    }
+
+    private fun handleCapturedToken(raw: String?) {
+        val token = unwrapToken(raw) ?: return
+        runOnUiThread {
+            if (!isDiscordUrl(webView?.url)) return@runOnUiThread
+            if (!handled.compareAndSet(false, true)) return@runOnUiThread
+            login(token)
+        }
+    }
+
     private inner class TokenBridge {
         @JavascriptInterface
         fun onToken(raw: String?) {
-            val token = unwrapToken(raw) ?: return
-            runOnUiThread {
-                if (!isDiscordUrl(webView?.url)) return@runOnUiThread
-                if (!handled.compareAndSet(false, true)) return@runOnUiThread
-                login(token)
-            }
+            handleCapturedToken(raw)
         }
     }
 
@@ -176,9 +205,14 @@ class Login : AppCompatActivity() {
                 var path = (window.location && window.location.pathname) || '';
                 if (!explicit && (path === '/login' || path.indexOf('/login/') === 0)) return;
                 var tok = unwrap(explicit) || readIframeToken();
-                if (tok && window.DantotsuDiscordBridge) {
+                var bridge = window.DantotsuDiscordBridge;
+                if (tok && bridge) {
                   window.__dantotsuDiscordSent = true;
-                  window.DantotsuDiscordBridge.onToken(tok);
+                  if (typeof bridge.postMessage === 'function') {
+                    bridge.postMessage(tok);
+                  } else if (typeof bridge.onToken === 'function') {
+                    bridge.onToken(tok);
+                  }
                 }
               }
               if (window.fetch) {
@@ -234,5 +268,7 @@ class Login : AppCompatActivity() {
               notify(null);
             })();
         """.trimIndent()
+
+        private const val DISCORD_BRIDGE_NAME = "DantotsuDiscordBridge"
     }
 }
