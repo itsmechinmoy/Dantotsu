@@ -14,7 +14,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,9 +33,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -100,6 +101,7 @@ import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.ui.tv.keepFocusOnCurrentPage
 import ani.dantotsu.util.customAlertDialog
 import eu.kanade.tachiyomi.AppInfo
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
@@ -137,6 +139,7 @@ class ExtensionBrowseFragment : Fragment(), ExtensionsPrefHost {
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View {
+        extPrefShown = childFragmentManager.findFragmentById(R.id.fragmentExtensionsContainer) != null
         childFragmentManager.addOnBackStackChangedListener {
             extPrefShown = childFragmentManager.findFragmentById(R.id.fragmentExtensionsContainer) != null
         }
@@ -252,7 +255,7 @@ private fun ExtensionBrowseScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { ExtensionLibraryStore.ensureLoaded(context) }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { ExtensionLibraryStore.ensureLoaded(context) } }
 
     val snapshot by ExtensionLibraryStore.state.collectAsState()
     val mangaExts by Injekt.get<MangaExtensionManager>().installedExtensionsFlow.collectAsState()
@@ -262,8 +265,10 @@ private fun ExtensionBrowseScreen(
     val tsundokuSources by novelManager.tsundokuManager.sourcesFlow.collectAsState()
 
     var activeTab by rememberSaveable { mutableIntStateOf(0) }
-    var extTabMounted by remember { mutableStateOf(false) }
-    if (activeTab == 1) extTabMounted = true
+    var extTabMounted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(activeTab, extPrefShown) {
+        if (activeTab == 1 || extPrefShown) extTabMounted = true
+    }
     BackHandler(enabled = activeTab == 1 && extPrefShown) {
         hostFragment.childFragmentManager.popBackStack()
     }
@@ -290,18 +295,18 @@ private fun ExtensionBrowseScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        MihonHeaderBar(
-            title = stringResource(R.string.ext_browse),
+        BrowseScreenTopBar(
+            activeTab = activeTab,
+            extPagerTab = extPagerTab,
+            sourceLangFilter = sourceLangFilter,
+            currentSectionSources = currentSectionSources,
+            hostFragment = hostFragment,
             searchVisible = searchVisible,
             searchQuery = searchQuery,
             onSearchQueryChange = {
                 searchQuery = it
-                if (activeTab == 1) {
-                    (hostFragment.childFragmentManager.findFragmentByTag("f$extPagerTab") as? SearchQueryHandler)
-                        ?.updateContentBasedOnQuery(it.trim())
-                } else if (it.isBlank()) {
-                    globalResults = null
-                }
+                forwardExtQuery(hostFragment, activeTab, extPagerTab, it)
+                if (activeTab != 1 && it.isBlank()) globalResults = null
             },
             onSearchSubmit = { q ->
                 val trimmed = q.trim()
@@ -318,43 +323,17 @@ private fun ExtensionBrowseScreen(
                 if (!searchVisible) {
                     searchQuery = ""
                     globalResults = null
-                    if (activeTab == 1) {
-                        (hostFragment.childFragmentManager.findFragmentByTag("f$extPagerTab") as? SearchQueryHandler)
-                            ?.updateContentBasedOnQuery("")
-                    }
+                    forwardExtQuery(hostFragment, activeTab, extPagerTab, "")
                 }
             },
-        ) {
-            BrowseHeaderActions(
-                activeTab = activeTab,
-                extPagerTab = extPagerTab,
-                sourceLangFilter = sourceLangFilter,
-                currentSectionSources = currentSectionSources,
-                hostFragment = hostFragment,
-                onSourceLangPicked = { sourceLangFilter = it },
-                onOpenBrowsePrefs = { showBrowsePrefs = true },
-            )
-        }
+            onSourceLangPicked = { sourceLangFilter = it },
+            onOpenBrowsePrefs = { showBrowsePrefs = true },
+        )
 
-        if (searchingGlobal) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
+        if (searchingGlobal) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
         val shownGlobal = globalResults
-        if (shownGlobal != null && activeTab != 1) {
-            GlobalSearchResultsView(
-                results = shownGlobal,
-                inLibraryIds = snapshot.entries.mapTo(HashSet()) { it.id },
-                onBackToSources = { globalResults = null },
-                onOpenEntry = { entry, chapterUrl -> openExtensionMediaDetails(context, entry, chapterUrl) },
-                onToggleLibrary = { entry ->
-                    scope.launch { toggleEntryLibrary(context, entry) }
-                },
-            )
-            return@Column
-        }
-
-        if (!extPrefShown) {
+        if (shownGlobal == null && !extPrefShown) {
             PrimaryTabRow(selectedTabIndex = activeTab) {
                 Tab(activeTab == 0, { activeTab = 0 }, text = { Text(stringResource(R.string.ext_sources), fontFamily = PoppinsFamily) })
                 Tab(activeTab == 1, { activeTab = 1 }, text = { Text(stringResource(R.string.extensions), fontFamily = PoppinsFamily) })
@@ -363,48 +342,26 @@ private fun ExtensionBrowseScreen(
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (activeTab == 0) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    SourcesMediaSectionTabs(
-                        selectedTab = sourcesMediaTab,
-                        animeCount = animeSources.size,
-                        mangaCount = mangaSources.size,
-                        novelCount = novelSources.size,
-                        onSelect = { sourcesMediaTab = it; sourceLangFilter = "all" },
-                    )
-                    SourcesListView(
-                        sources = currentSectionSources,
-                        pinnedIds = snapshot.pinnedSourceIds,
-                        langFilter = sourceLangFilter,
-                        onOpenSource = { src, startLatest ->
-                            SourceCatalogActivity.launch(
-                                context = context,
-                                sourceId = src.sourceId,
-                                isAnime = src.isAnime,
-                                startLatest = startLatest,
-                                isNovel = src.isNovel,
-                                novelPluginId = src.novelPluginId,
-                            )
-                        },
-                        onTogglePin = { srcId ->
-                            scope.launch { ExtensionLibraryStore.togglePinSource(srcId) }
-                        },
-                    )
-                }
-            }
-            if (extTabMounted) {
-                Box(
-                    modifier = if (activeTab == 1) Modifier.fillMaxSize() else Modifier.size(0.dp),
-                ) {
-                    EmbeddedExtensionsView(
-                        hostFragment = hostFragment,
-                        selectedTab = extPagerTab,
-                        extPrefShown = extPrefShown,
-                        onSelectTab = { extPagerTab = it },
-                    )
-                }
-            }
-            if (activeTab == 2) {
+            if (shownGlobal != null && activeTab != 1) {
+                GlobalSearchResultsView(
+                    results = shownGlobal,
+                    inLibraryIds = snapshot.entries.mapTo(HashSet()) { it.id },
+                    onBackToSources = { globalResults = null },
+                    onOpenEntry = { entry, chapterUrl -> openExtensionMediaDetails(context, entry, chapterUrl) },
+                    onToggleLibrary = { entry -> scope.launch { toggleEntryLibrary(context, entry) } },
+                )
+            } else if (activeTab == 0) {
+                SourcesTabContent(
+                    sourcesMediaTab = sourcesMediaTab,
+                    animeSources = animeSources,
+                    mangaSources = mangaSources,
+                    novelSources = novelSources,
+                    currentSectionSources = currentSectionSources,
+                    pinnedIds = snapshot.pinnedSourceIds,
+                    sourceLangFilter = sourceLangFilter,
+                    onSelectMediaTab = { sourcesMediaTab = it; sourceLangFilter = "all" },
+                )
+            } else if (activeTab == 2) {
                 MigrateSourcesView(
                     entries = snapshot.entries,
                     allSources = allSources,
@@ -422,6 +379,18 @@ private fun ExtensionBrowseScreen(
                     },
                 )
             }
+
+            if (extTabMounted || extPrefShown) {
+                val showExt = activeTab == 1 && shownGlobal == null
+                Box(modifier = if (showExt) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
+                    EmbeddedExtensionsView(
+                        hostFragment = hostFragment,
+                        selectedTab = extPagerTab,
+                        extPrefShown = extPrefShown,
+                        onSelectTab = { extPagerTab = it },
+                    )
+                }
+            }
         }
     }
 
@@ -430,19 +399,94 @@ private fun ExtensionBrowseScreen(
             maxRating = maxRating,
             showRatingBadge = showRatingBadge,
             hideInLibrary = hideInLibrary,
-            onUpdateMaxRating = { v ->
-                maxRating = v
-                PrefManager.setVal(PrefName.ExtMaxContentRating, v)
-            },
-            onToggleRatingBadge = { v ->
-                showRatingBadge = v
-                PrefManager.setVal(PrefName.ExtShowContentRatingBadge, v)
-            },
-            onToggleHideInLibrary = { v ->
-                hideInLibrary = v
-                PrefManager.setVal(PrefName.ExtHideInLibrary, v)
-            },
+            onUpdateMaxRating = { v -> maxRating = v; PrefManager.setVal(PrefName.ExtMaxContentRating, v) },
+            onToggleRatingBadge = { v -> showRatingBadge = v; PrefManager.setVal(PrefName.ExtShowContentRatingBadge, v) },
+            onToggleHideInLibrary = { v -> hideInLibrary = v; PrefManager.setVal(PrefName.ExtHideInLibrary, v) },
             onDismiss = { showBrowsePrefs = false },
+        )
+    }
+}
+
+private fun forwardExtQuery(hostFragment: Fragment, activeTab: Int, extPagerTab: Int, query: String) {
+    if (activeTab == 1) {
+        (hostFragment.childFragmentManager.findFragmentByTag("f$extPagerTab") as? SearchQueryHandler)
+            ?.updateContentBasedOnQuery(query.trim())
+    }
+}
+
+@Composable
+private fun BrowseScreenTopBar(
+    activeTab: Int,
+    extPagerTab: Int,
+    sourceLangFilter: String,
+    currentSectionSources: List<BrowseSourceItem>,
+    hostFragment: Fragment,
+    searchVisible: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchSubmit: (String) -> Unit,
+    onToggleSearch: () -> Unit,
+    onSourceLangPicked: (String) -> Unit,
+    onOpenBrowsePrefs: () -> Unit,
+) {
+    MihonHeaderBar(
+        title = stringResource(R.string.ext_browse),
+        searchVisible = searchVisible,
+        searchQuery = searchQuery,
+        onSearchQueryChange = onSearchQueryChange,
+        onSearchSubmit = onSearchSubmit,
+        onToggleSearch = onToggleSearch,
+    ) {
+        BrowseHeaderActions(
+            activeTab = activeTab,
+            extPagerTab = extPagerTab,
+            sourceLangFilter = sourceLangFilter,
+            currentSectionSources = currentSectionSources,
+            hostFragment = hostFragment,
+            onSourceLangPicked = onSourceLangPicked,
+            onOpenBrowsePrefs = onOpenBrowsePrefs,
+        )
+    }
+}
+
+@Composable
+private fun SourcesTabContent(
+    sourcesMediaTab: Int,
+    animeSources: List<BrowseSourceItem>,
+    mangaSources: List<BrowseSourceItem>,
+    novelSources: List<BrowseSourceItem>,
+    currentSectionSources: List<BrowseSourceItem>,
+    pinnedIds: Set<Long>,
+    sourceLangFilter: String,
+    onSelectMediaTab: (Int) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    Column(modifier = Modifier.fillMaxSize()) {
+        SourcesMediaSectionTabs(
+            selectedTab = sourcesMediaTab,
+            animeCount = animeSources.size,
+            mangaCount = mangaSources.size,
+            novelCount = novelSources.size,
+            onSelect = onSelectMediaTab,
+        )
+        SourcesListView(
+            sources = currentSectionSources,
+            pinnedIds = pinnedIds,
+            langFilter = sourceLangFilter,
+            onOpenSource = { src, startLatest ->
+                SourceCatalogActivity.launch(
+                    context = context,
+                    sourceId = src.sourceId,
+                    isAnime = src.isAnime,
+                    startLatest = startLatest,
+                    isNovel = src.isNovel,
+                    novelPluginId = src.novelPluginId,
+                )
+            },
+            onTogglePin = { srcId ->
+                scope.launch { ExtensionLibraryStore.togglePinSource(srcId) }
+            },
         )
     }
 }
@@ -562,16 +606,18 @@ private fun EmbeddedExtensionsView(
                 }
             }
         }
+        val pagerViewId = rememberSaveable { android.view.View.generateViewId() }
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             AndroidView(
                 factory = { ctx ->
                     ViewPager2(ctx).apply {
-                        id = android.view.View.generateViewId()
+                        id = pagerViewId
                         offscreenPageLimit = 1
                         adapter = object : FragmentStateAdapter(hostFragment.childFragmentManager, hostFragment.viewLifecycleOwner.lifecycle) {
                             override fun getItemCount(): Int = EXTENSION_MANAGER_TABS.size
                             override fun createFragment(position: Int): Fragment = createExtensionManagerTab(position)
                         }
+                        keepFocusOnCurrentPage()
                         setCurrentItem(selectedTab, false)
                         registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
                             override fun onPageSelected(position: Int) {
@@ -611,48 +657,46 @@ internal fun BrowseSettingsDialog(
         2 to stringResource(R.string.content_rating_mature),
         3 to stringResource(R.string.content_rating_adults),
     )
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ext_browse_settings), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    stringResource(R.string.ext_max_content_rating),
-                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
-                )
-                labels.forEach { (rank, label) ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { onUpdateMaxRating(rank) }.padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.RadioButton(selected = maxRating == rank, onClick = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text(label, fontFamily = PoppinsFamily)
-                    }
-                }
-                androidx.compose.material3.HorizontalDivider()
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable { onToggleRatingBadge(!showRatingBadge) }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.Checkbox(checked = showRatingBadge, onCheckedChange = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.ext_show_rating_badge), fontFamily = PoppinsFamily)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().clickable { onToggleHideInLibrary(!hideInLibrary) }.padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.material3.Checkbox(checked = hideInLibrary, onCheckedChange = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.ext_hide_in_library), fontFamily = PoppinsFamily)
-                }
+    ExtensionSheetDialog(onDismiss = onDismiss) {
+        Text(
+            text = stringResource(R.string.ext_browse_settings),
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+        )
+        Text(
+            stringResource(R.string.ext_max_content_rating),
+            style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
+        )
+        labels.forEach { (rank, label) ->
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { onUpdateMaxRating(rank) }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = maxRating == rank, onClick = null)
+                Spacer(Modifier.width(8.dp))
+                Text(label, fontFamily = PoppinsFamily)
             }
-        },
-        confirmButton = {
+        }
+        HorizontalDivider()
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { onToggleRatingBadge(!showRatingBadge) }.padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = showRatingBadge, onCheckedChange = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.ext_show_rating_badge), fontFamily = PoppinsFamily)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable { onToggleHideInLibrary(!hideInLibrary) }.padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = hideInLibrary, onCheckedChange = null)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.ext_hide_in_library), fontFamily = PoppinsFamily)
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.ok), fontFamily = PoppinsFamily) }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -735,8 +779,7 @@ private fun SourceRow(
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 3.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable { onOpenSource(src, false) }
-            .focusable(),
+            .clickable { onOpenSource(src, false) },
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -848,8 +891,7 @@ private fun MigrateSourcesView(
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 3.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { activeEntryToMigrate = entry }
-                                .focusable(),
+                                .clickable { activeEntryToMigrate = entry },
                         ) {
                             Row(
                                 modifier = Modifier.padding(10.dp),
@@ -935,47 +977,19 @@ private fun GlobalSearchResultsView(
                 ) {
                     itemsIndexed(group.items, key = { i, _ -> itemKeys[i] }) { _, item ->
                         val inLib = item.id in inLibraryIds
-                        Column(
-                            modifier = Modifier
-                                .width(106.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .combinedClickable(
-                                    onClick = { onOpenEntry(item, group.deeplinkChapters[item.id]) },
-                                    onLongClick = { onToggleLibrary(item) },
-                                )
-                                .focusable(),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(2f / 3f)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                            ) {
-                                NetworkImage(item.coverUrl, Modifier.fillMaxSize())
-                                if (inLib) {
-                                    Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                                    ) {
-                                        Text(
-                                            stringResource(R.string.ext_in_library),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            Text(
-                                item.title,
-                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = PoppinsFamily),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                        }
+                        ExtensionCoverCard(
+                            title = item.title,
+                            coverUrl = item.coverUrl,
+                            status = item.status,
+                            ratingScore = item.ratingScore,
+                            comfortable = true,
+                            showTitle = true,
+                            topStartTag = if (inLib) stringResource(R.string.ext_in_library) else null,
+                            modifier = Modifier.width(106.dp),
+                            onClick = { onOpenEntry(item, group.deeplinkChapters[item.id]) },
+                            onLongClick = { onToggleLibrary(item) },
+                            onAddClick = { onToggleLibrary(item) },
+                        )
                     }
                 }
             }
@@ -1091,7 +1105,7 @@ private suspend fun resolveUrlAsEntries(
 }
 
 internal suspend fun toggleEntryLibrary(context: Context, entry: LibraryEntry): Boolean {
-    return if (ExtensionLibraryStore.isInLibrary(entry.isAnime, entry.sourceId, entry.url)) {
+    return if (ExtensionLibraryStore.isInLibrary(entry)) {
         ExtensionLibraryStore.removeFromLibrary(setOf(entry.id))
         snackString(context.getString(R.string.ext_removed_from_library, entry.title))
         false

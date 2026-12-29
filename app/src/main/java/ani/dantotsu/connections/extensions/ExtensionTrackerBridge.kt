@@ -120,6 +120,34 @@ object ExtensionTrackerBridge {
         return toBoundTracker(ExtensionTrackingService.COMICK, remoteId, detailed)
     }
 
+    /**
+     * Fetches the user's current list entry and media totals for a tracker picked from search so
+     * linking via ComicK/MangaBaka/MAL/AniList search does not reset remote progress to 0.
+     */
+    suspend fun hydrateTracker(
+        tracker: BoundTracker,
+        isAnime: Boolean,
+    ): BoundTracker = withContext(Dispatchers.IO) {
+        val service = ExtensionTrackingService.fromId(tracker.serviceId) ?: return@withContext tracker
+        val stub = LibraryEntry(
+            id = "",
+            mediaId = 0,
+            isAnime = isAnime,
+            sourceId = 0L,
+            sourceName = "",
+            url = "",
+            title = tracker.title,
+            coverUrl = tracker.coverUrl.orEmpty(),
+        )
+        val detailed = when (service) {
+            ExtensionTrackingService.ANILIST -> resolveAnilistPrelinked(stub, tracker.remoteId)
+            ExtensionTrackingService.MAL -> resolveMalPrelinked(stub, tracker.remoteId)
+            ExtensionTrackingService.MANGABAKA -> if (isAnime) null else resolveMangaBakaPrelinked(stub, tracker.remoteId)
+            ExtensionTrackingService.COMICK -> resolveComickPrelinked(stub, tracker.remoteId)
+        }
+        detailed ?: tracker
+    }
+
     suspend fun pushUpdate(
         entry: LibraryEntry,
         tracker: BoundTracker,
@@ -130,14 +158,14 @@ object ExtensionTrackerBridge {
             ExtensionTrackingService.ANILIST -> {
                 val alId = tracker.remoteId.toIntOrNull() ?: return@withContext false
                 runCatching {
-                    Anilist.mutation.editList(alId, progress = tracker.progress, score = tracker.score, status = tracker.status)
-                }.isSuccess
+                    Anilist.mutation.editListChecked(alId, progress = tracker.progress, score = tracker.score, status = tracker.status)
+                }.getOrDefault(false)
             }
             ExtensionTrackingService.MAL -> {
                 val malId = tracker.remoteId.toIntOrNull() ?: return@withContext false
                 runCatching {
-                    MAL.query.editList(malId, entry.isAnime, tracker.progress, tracker.score, tracker.status)
-                }.isSuccess
+                    MAL.query.editListChecked(malId, entry.isAnime, tracker.progress, tracker.score, tracker.status)
+                }.getOrDefault(false)
             }
             ExtensionTrackingService.MANGABAKA -> {
                 if (entry.isAnime) false
@@ -157,20 +185,27 @@ object ExtensionTrackerBridge {
         ok
     }
 
-    suspend fun removeFromService(entry: LibraryEntry, tracker: BoundTracker): Boolean = withContext(Dispatchers.IO) {
+    /** Unlinks [tracker] locally from [entry] without deleting the remote user list entry. */
+    suspend fun unlinkLocal(entry: LibraryEntry, tracker: BoundTracker) {
+        ExtensionLibraryStore.removeBoundTracker(entry.id, tracker.serviceId)
+    }
+
+    /** Deletes the remote tracker entry and clears the local binding only if deletion succeeds. */
+    suspend fun deleteFromService(entry: LibraryEntry, tracker: BoundTracker): Boolean = withContext(Dispatchers.IO) {
         val service = ExtensionTrackingService.fromId(tracker.serviceId) ?: return@withContext false
         if (!isLoggedIn(service)) return@withContext false
         val ok = when (service) {
             ExtensionTrackingService.ANILIST -> {
                 val alId = tracker.remoteId.toIntOrNull() ?: return@withContext false
-                runCatching {
-                    val listId = Anilist.query.userMediaDetails(syntheticMedia(service, tracker.remoteId, entry.isAnime)).userListId
-                    if (listId != null) Anilist.mutation.deleteList(listId)
-                }.isSuccess
+                val details = runCatching {
+                    Anilist.query.getMedia(alId, false, if (entry.isAnime) "ANIME" else "MANGA")
+                }.getOrNull()
+                val listId = details?.userListId ?: return@withContext false
+                runCatching { Anilist.mutation.deleteListChecked(listId) }.getOrDefault(false)
             }
             ExtensionTrackingService.MAL -> {
                 val malId = tracker.remoteId.toIntOrNull() ?: return@withContext false
-                runCatching { MAL.query.deleteList(entry.isAnime, malId) }.isSuccess
+                runCatching { MAL.query.deleteListChecked(entry.isAnime, malId) }.getOrDefault(false)
             }
             ExtensionTrackingService.MANGABAKA -> {
                 if (entry.isAnime) false
@@ -180,7 +215,9 @@ object ExtensionTrackerBridge {
                 runCatching { Comick.query.deleteList(syntheticMedia(service, tracker.remoteId, entry.isAnime)) }.getOrDefault(false)
             }
         }
-        ExtensionLibraryStore.removeBoundTracker(entry.id, service.id)
+        if (ok) {
+            ExtensionLibraryStore.removeBoundTracker(entry.id, service.id)
+        }
         ok
     }
 

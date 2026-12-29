@@ -1068,7 +1068,7 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
 
         val streamFactory = runCatching { videoServer.source?.createMPVStreamFactory() }.getOrNull()
         val servedUrl = if (streamFactory != null && videoUrl.startsWith("okhttp://", ignoreCase = true)) {
-            ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.registerOkhttpFactory(streamFactory)
+            ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.registerOkhttpFactory(streamFactory, videoUrl)
             videoUrl
         } else if (
             streamFactory != null &&

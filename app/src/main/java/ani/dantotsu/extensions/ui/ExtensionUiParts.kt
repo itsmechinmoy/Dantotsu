@@ -16,6 +16,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,26 +26,29 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -75,12 +79,17 @@ import ani.dantotsu.connections.extensions.LibrarySortMode
 import ani.dantotsu.media.MediaDetailsActivity
 import ani.dantotsu.settings.ServiceSwitcherDialog
 import ani.dantotsu.settings.SettingsDialogFragment
+import ani.dantotsu.snackString
+import ani.dantotsu.ui.components.EmptyStateIcon
 import ani.dantotsu.ui.components.NetworkImage
-import ani.dantotsu.ui.components.uniqueKeys
+import ani.dantotsu.ui.components.SheetSurface
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.util.customAlertDialog
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import eu.kanade.tachiyomi.source.model.SManga
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 import java.io.Serializable
@@ -255,7 +264,6 @@ private fun MihonLibraryListRow(
             .then(borderMod)
             .background(if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f) else MaterialTheme.colorScheme.surfaceContainer)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .focusable()
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -310,15 +318,56 @@ private fun MihonLibraryGridCard(
     onLongClick: () -> Unit,
 ) {
     val sourceIcon = rememberExtensionIcon(entry.sourceId, entry.isAnime)
+    ExtensionCoverCard(
+        title = entry.title,
+        coverUrl = entry.coverUrl,
+        status = entry.status,
+        ratingScore = entry.ratingScore,
+        comfortable = displayMode == LibraryDisplayMode.ComfortableGrid,
+        showTitle = displayMode != LibraryDisplayMode.CoverOnlyGrid,
+        selected = selected,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        topStartBadges = {
+            if (sourceIcon != null) ExtensionSourceIconBadge(sourceIcon)
+            if (showBadgeDownloaded && downloadCount > 0) DownloadedBadge(downloadCount)
+            if (showBadgeUnread && entry.unreadCount > 0) UnreadBadge(entry.unreadCount)
+        },
+        topEndTag = if (entry.isAnime) stringResource(R.string.anime) else null,
+    )
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ExtensionCoverCard(
+    title: String,
+    coverUrl: String,
+    status: Int,
+    ratingScore: Int? = null,
+    comfortable: Boolean = false,
+    showTitle: Boolean = true,
+    selected: Boolean = false,
+    topStartTag: String? = null,
+    topEndTag: String? = null,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    onAddClick: (() -> Unit)? = null,
+    topStartBadges: @Composable () -> Unit = {},
+) {
     val borderMod = if (selected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp)) else Modifier
+    val clickMod = if (onLongClick != null) {
+        Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)
+    } else {
+        Modifier.clickable(onClick = onClick)
+    }
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .then(borderMod)
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .focusable()
-            .padding(if (displayMode == LibraryDisplayMode.ComfortableGrid) 2.dp else 0.dp),
+            .then(clickMod)
+            .padding(if (comfortable) 2.dp else 0.dp),
     ) {
         Box(
             modifier = Modifier
@@ -327,18 +376,17 @@ private fun MihonLibraryGridCard(
                 .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
-            NetworkImage(url = entry.coverUrl, modifier = Modifier.fillMaxSize())
-            if (displayMode == LibraryDisplayMode.CompactGrid) {
-                LibraryCardTitleScrim(entry.title, Modifier.align(Alignment.BottomCenter))
+            NetworkImage(url = coverUrl, modifier = Modifier.fillMaxSize())
+            if (showTitle && !comfortable) {
+                LibraryCardTitleScrim(title, Modifier.align(Alignment.BottomCenter))
             }
             Row(
                 modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (sourceIcon != null) ExtensionSourceIconBadge(sourceIcon)
-                if (showBadgeDownloaded && downloadCount > 0) DownloadedBadge(downloadCount)
-                if (showBadgeUnread && entry.unreadCount > 0) UnreadBadge(entry.unreadCount)
+                if (topStartTag != null) ExtensionBadgePill(topStartTag)
+                topStartBadges()
             }
             Column(
                 modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
@@ -349,22 +397,37 @@ private fun MihonLibraryGridCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (entry.isAnime) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.anime),
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                            )
-                        }
+                    if (topEndTag != null) {
+                        ExtensionBadgePill(
+                            text = topEndTag,
+                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
+                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
                     }
-                    ExtensionOngoingDot(entry.status)
+                    ExtensionOngoingDot(status)
                 }
-                ExtensionScoreBadge(entry.ratingScore)
+                ExtensionScoreBadge(ratingScore)
+            }
+            if (onAddClick != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onAddClick),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painterResource(if (topStartTag != null) R.drawable.ic_check else R.drawable.ic_add),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
             }
             if (selected) {
                 Box(
@@ -375,9 +438,9 @@ private fun MihonLibraryGridCard(
                 }
             }
         }
-        if (displayMode == LibraryDisplayMode.ComfortableGrid) {
+        if (showTitle && comfortable) {
             Text(
-                text = entry.title,
+                text = title,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 2,
@@ -385,6 +448,27 @@ private fun MihonLibraryGridCard(
                 modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp, bottom = 4.dp),
             )
         }
+    }
+}
+
+@Composable
+fun ExtensionBadgePill(
+    text: String,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.primary,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = containerColor,
+        modifier = modifier,
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+            color = contentColor,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
     }
 }
 
@@ -523,11 +607,11 @@ fun EmptyStateMessage(iconRes: Int, message: String, ctaLabel: String? = null, o
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Icon(
-            painterResource(iconRes),
-            contentDescription = null,
+        EmptyStateIcon(
+            icon = iconRes,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(48.dp).alpha(0.75f),
+            size = 48.dp,
+            alpha = 0.75f,
         )
         Spacer(Modifier.height(12.dp))
         Text(
@@ -544,6 +628,32 @@ fun EmptyStateMessage(iconRes: Int, message: String, ctaLabel: String? = null, o
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ExtensionSheetDialog(
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        dragHandle = null,
+        containerColor = Color.Transparent,
+    ) {
+        SheetSurface {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                content = content,
+            )
+        }
+    }
+}
+
 @Composable
 fun ManageCategoriesDialog(
     categories: List<LibraryCategory>,
@@ -556,137 +666,135 @@ fun ManageCategoriesDialog(
     var editing by remember { mutableStateOf<LibraryCategory?>(null) }
     var editName by remember { mutableStateOf("") }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ext_categories), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = newName,
-                        onValueChange = { newName = it },
-                        placeholder = { Text(stringResource(R.string.ext_category_name), fontFamily = PoppinsFamily) },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Button(
-                        enabled = newName.isNotBlank(),
-                        onClick = {
-                            onAdd(newName)
-                            newName = ""
-                        },
-                    ) { Text(stringResource(R.string.add), fontFamily = PoppinsFamily) }
-                }
-                HorizontalDivider()
-                categories.forEach { cat ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = cat.name,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = PoppinsFamily),
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (cat.id != 0) {
-                            IconButton(onClick = { editing = cat; editName = cat.name }) {
-                                Icon(painterResource(R.drawable.ic_round_edit_note_24), contentDescription = null)
-                            }
-                            IconButton(onClick = { onDelete(cat.id) }) {
-                                Icon(painterResource(R.drawable.ic_round_delete_24), contentDescription = null)
-                            }
-                        }
+    ExtensionSheetDialog(onDismiss = onDismiss) {
+        Text(
+            text = stringResource(R.string.ext_categories),
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = newName,
+                onValueChange = { newName = it },
+                placeholder = { Text(stringResource(R.string.ext_category_name), fontFamily = PoppinsFamily) },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Button(
+                enabled = newName.isNotBlank(),
+                onClick = {
+                    onAdd(newName)
+                    newName = ""
+                },
+            ) { Text(stringResource(R.string.add), fontFamily = PoppinsFamily) }
+        }
+        HorizontalDivider()
+        categories.forEach { cat ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = cat.name,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = PoppinsFamily),
+                    modifier = Modifier.weight(1f),
+                )
+                if (cat.id != 0) {
+                    IconButton(onClick = { editing = cat; editName = cat.name }) {
+                        Icon(painterResource(R.drawable.ic_round_edit_note_24), contentDescription = null)
                     }
-                }
-                if (editing != null) {
-                    HorizontalDivider()
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = editName,
-                            onValueChange = { editName = it },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = {
-                            editing?.let { onRename(it.id, editName) }
-                            editing = null
-                        }) { Text(stringResource(R.string.save), fontFamily = PoppinsFamily) }
+                    IconButton(onClick = { onDelete(cat.id) }) {
+                        Icon(painterResource(R.drawable.ic_round_delete_24), contentDescription = null)
                     }
                 }
             }
-        },
-        confirmButton = {
+        }
+        if (editing != null) {
+            HorizontalDivider()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = editName,
+                    onValueChange = { editName = it },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = {
+                    editing?.let { onRename(it.id, editName) }
+                    editing = null
+                }) { Text(stringResource(R.string.save), fontFamily = PoppinsFamily) }
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.close), fontFamily = PoppinsFamily) }
-        },
-    )
+        }
+    }
 }
 
-@Composable
-fun AssignCategoriesDialog(
+/**
+ * Shared category assignment dialog built on [customAlertDialog] (`multiChoiceItems`) so both
+ * `ExtensionLibraryFragment` and `MediaDetailsActivity` share one consistent dialog flow.
+ */
+fun showAssignCategoriesDialog(
+    context: Context,
+    scope: CoroutineScope,
     categories: List<LibraryCategory>,
+    entryIds: Set<String>,
     initialSelected: List<Int>,
-    onAddCategory: ((String) -> Unit)? = null,
-    onConfirm: (List<Int>) -> Unit,
-    onDismiss: () -> Unit,
+    onApplied: () -> Unit = {},
 ) {
     val editable = categories.filter { it.id != 0 }
-    var selected by remember(initialSelected) { mutableStateOf(initialSelected.toSet()) }
-    var newCategoryName by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ext_set_categories), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (onAddCategory != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(
-                            value = newCategoryName,
-                            onValueChange = { newCategoryName = it },
-                            placeholder = { Text(stringResource(R.string.ext_category_name), fontFamily = PoppinsFamily) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Button(
-                            enabled = newCategoryName.isNotBlank(),
-                            onClick = {
-                                onAddCategory(newCategoryName)
-                                newCategoryName = ""
-                            },
-                        ) { Text(stringResource(R.string.add), fontFamily = PoppinsFamily) }
-                    }
-                    HorizontalDivider()
+    if (editable.isEmpty()) {
+        promptCreateCategory(context, scope, entryIds, initialSelected, onApplied)
+        return
+    }
+    val labels = editable.map { it.name }.toTypedArray()
+    val checked = editable.map { it.id in initialSelected }.toBooleanArray()
+    context.customAlertDialog().apply {
+        setTitle(R.string.ext_set_categories)
+        multiChoiceItems(labels, checked) { }
+        setNeutralButton(R.string.add) {
+            val selectedSoFar = editable.filterIndexed { i, _ -> checked[i] }.map { it.id }
+            promptCreateCategory(context, scope, entryIds, selectedSoFar, onApplied)
+        }
+        setPosButton(R.string.save) {
+            val chosenIds = editable.filterIndexed { i, _ -> checked[i] }.map { it.id }
+            scope.launch {
+                ExtensionLibraryStore.setEntryCategories(entryIds, chosenIds)
+                snackString(context.getString(R.string.success))
+                onApplied()
+            }
+        }
+        setNegButton(R.string.cancel)
+        show()
+    }
+}
+
+private fun promptCreateCategory(
+    context: Context,
+    scope: CoroutineScope,
+    entryIds: Set<String>,
+    initialSelected: List<Int>,
+    onApplied: () -> Unit,
+) {
+    val input = android.widget.EditText(context).apply {
+        hint = context.getString(R.string.ext_category_name)
+    }
+    context.customAlertDialog().apply {
+        setTitle(R.string.ext_categories)
+        setCustomView(input)
+        setPosButton(R.string.add) {
+            val clean = input.text?.toString()?.trim().orEmpty()
+            if (clean.isNotEmpty()) {
+                scope.launch {
+                    val created = ExtensionLibraryStore.addCategory(clean)
+                    val updatedCats = ExtensionLibraryStore.state.value.categories
+                    val nextSelected = if (created != null) (initialSelected + created.id).distinct() else initialSelected
+                    showAssignCategoriesDialog(context, scope, updatedCats, entryIds, nextSelected, onApplied)
                 }
-                if (editable.isEmpty()) {
-                    Text(stringResource(R.string.ext_no_custom_categories), fontFamily = PoppinsFamily)
-                } else {
-                    editable.forEach { cat ->
-                        val checked = cat.id in selected
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { selected = if (checked) selected - cat.id else selected + cat.id }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            androidx.compose.material3.Checkbox(checked = checked, onCheckedChange = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text(cat.name, fontFamily = PoppinsFamily)
-                        }
-                    }
-                }
             }
-        },
-        confirmButton = {
-            Button(onClick = { onConfirm(selected.toList()) }) {
-                Text(stringResource(R.string.save), fontFamily = PoppinsFamily)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.cancel), fontFamily = PoppinsFamily)
-            }
-        },
-    )
+        }
+        setNegButton(R.string.cancel)
+        show()
+    }
 }
 
 fun formatRelativeDateHeader(context: Context, timestampMs: Long): String {

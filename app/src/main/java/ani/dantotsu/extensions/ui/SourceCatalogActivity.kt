@@ -8,34 +8,29 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,9 +57,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -85,6 +77,7 @@ import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.themes.ThemeManager
 import ani.dantotsu.ui.components.NetworkImage
+import ani.dantotsu.ui.components.ScreenTopBar
 import ani.dantotsu.ui.components.uniqueKeys
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
@@ -100,7 +93,9 @@ import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.SManga
 import eu.kanade.tachiyomi.source.online.UriType
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uy.kohesive.injekt.Injekt
@@ -254,11 +249,22 @@ private fun SourceCatalogScreen(
     var page by remember { mutableIntStateOf(1) }
     var hasNextPage by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+    var loadGen by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) { ExtensionLibraryStore.ensureLoaded(context) }
+    }
 
     fun loadPage(targetPage: Int, reset: Boolean) {
-        scope.launch {
+        loadJob?.cancel()
+        val myGen = ++loadGen
+        loadJob = scope.launch {
             loading = true
-            val result = withContext(Dispatchers.IO) {
+            errorMessage = null
+            if (reset) items = emptyList()
+            val outcome = withContext(Dispatchers.IO) {
                 fetchCatalogEntries(
                     mangaSource = mangaSource,
                     animeSource = animeSource,
@@ -274,10 +280,16 @@ private fun SourceCatalogScreen(
                     animeFilters = animeFilters,
                 )
             }
-            deeplinkChapters = if (reset) result.deeplinks else deeplinkChapters + result.deeplinks
-            items = if (reset) result.entries else (items + result.entries).distinctBy { it.id }
-            page = targetPage
-            hasNextPage = result.hasMore
+            if (myGen != loadGen) return@launch
+            outcome.onSuccess { result ->
+                deeplinkChapters = if (reset) result.deeplinks else deeplinkChapters + result.deeplinks
+                items = if (reset) result.entries else (items + result.entries).distinctBy { it.id }
+                page = targetPage
+                hasNextPage = result.hasMore
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                errorMessage = err.message ?: context.getString(R.string.error)
+            }
             loading = false
         }
     }
@@ -287,19 +299,22 @@ private fun SourceCatalogScreen(
     }
 
     val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
     CatalogPaginationEffect(
         modeTab = modeTab,
         searchQuery = searchQuery,
         hasFilters = mangaFilters.isNotEmpty() || animeFilters.isNotEmpty(),
+        displayMode = displayMode,
         hasNextPage = hasNextPage,
         loading = loading,
         itemCount = items.size,
         page = page,
         gridState = gridState,
+        listState = listState,
         onLoadPage = ::loadPage,
     )
 
-    Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+    Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
         SourceCatalogTopBar(
             sourceName = meta.name,
             hasFilters = mangaFilters.isNotEmpty() || animeFilters.isNotEmpty(),
@@ -320,12 +335,14 @@ private fun SourceCatalogScreen(
 
         SourceCatalogResults(
             loading = loading,
+            errorMessage = errorMessage,
             visibleItems = visibleItems,
             displayMode = displayMode,
             gridState = gridState,
+            listState = listState,
             inLibIds = inLibIds,
             showRatingBadge = showRatingBadge,
-            deeplinkChapters = deeplinkChapters,
+            onRetry = { loadPage(if (items.isEmpty()) 1 else page + 1, reset = items.isEmpty()) },
             onOpenEntry = { entry -> openExtensionMediaDetails(context, entry, deeplinkChapters[entry.id]) },
             onToggleLibrary = { entry -> scope.launch { toggleEntryLibrary(context, entry) } },
             modifier = Modifier.weight(1f),
@@ -374,11 +391,13 @@ private fun CatalogPaginationEffect(
     modeTab: Int,
     searchQuery: String,
     hasFilters: Boolean,
+    displayMode: LibraryDisplayMode,
     hasNextPage: Boolean,
     loading: Boolean,
     itemCount: Int,
     page: Int,
-    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    gridState: LazyGridState,
+    listState: LazyListState,
     onLoadPage: (Int, Boolean) -> Unit,
 ) {
     LaunchedEffect(modeTab) {
@@ -386,9 +405,13 @@ private fun CatalogPaginationEffect(
             onLoadPage(1, true)
         }
     }
-    val shouldLoadMore by remember {
+    val shouldLoadMore by remember(displayMode, hasNextPage, loading, itemCount) {
         derivedStateOf {
-            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val last = if (displayMode == LibraryDisplayMode.List) {
+                listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            } else {
+                gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            }
             hasNextPage && !loading && itemCount > 0 && last >= itemCount - 6
         }
     }
@@ -416,7 +439,7 @@ private suspend fun fetchCatalogEntries(
     query: String,
     mangaFilters: FilterList,
     animeFilters: AnimeFilterList,
-): CatalogFetchResult = runCatching {
+): Result<CatalogFetchResult> = runCatching {
     if (novelPlugin != null) {
         val list = LnReaderNovelParser(novelPlugin).search(if (modeTab == 2) query else "")
         CatalogFetchResult(
@@ -473,7 +496,7 @@ private suspend fun fetchCatalogEntries(
     } else {
         CatalogFetchResult()
     }
-}.getOrDefault(CatalogFetchResult())
+}
 
 private suspend fun resolveCatalogUrl(
     mangaSource: CatalogueSource,
@@ -549,20 +572,7 @@ private fun SourceCatalogTopBar(
     onCycleDisplayMode: () -> Unit,
     onOpenBrowsePrefs: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = onBack) {
-            Icon(painterResource(R.drawable.ic_round_arrow_back_ios_new_24), contentDescription = null)
-        }
-        Text(
-            text = sourceName,
-            style = MaterialTheme.typography.titleMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+    ScreenTopBar(title = sourceName, onBack = onBack) {
         IconButton(onClick = onToggleSearch) {
             Icon(painterResource(R.drawable.ic_round_search_24), contentDescription = stringResource(R.string.search))
         }
@@ -600,25 +610,37 @@ private fun SourceCatalogTopBar(
 @Composable
 private fun SourceCatalogResults(
     loading: Boolean,
+    errorMessage: String?,
     visibleItems: List<LibraryEntry>,
     displayMode: LibraryDisplayMode,
-    gridState: androidx.compose.foundation.lazy.grid.LazyGridState,
+    gridState: LazyGridState,
+    listState: LazyListState,
     inLibIds: Set<String>,
     showRatingBadge: Boolean,
-    deeplinkChapters: Map<String, String>,
+    onRetry: () -> Unit,
     onOpenEntry: (LibraryEntry) -> Unit,
     onToggleLibrary: (LibraryEntry) -> Unit,
     modifier: Modifier,
 ) {
     if (!loading && visibleItems.isEmpty()) {
         Box(modifier = modifier.fillMaxWidth()) {
-            EmptyStateMessage(R.drawable.ic_round_search_24, stringResource(R.string.no_results_found))
+            if (errorMessage != null) {
+                EmptyStateMessage(
+                    iconRes = R.drawable.ic_round_sync_24,
+                    message = errorMessage,
+                    ctaLabel = stringResource(R.string.refresh),
+                    onCta = onRetry,
+                )
+            } else {
+                EmptyStateMessage(R.drawable.ic_round_search_24, stringResource(R.string.no_results_found))
+            }
         }
         return
     }
     val keys = remember(visibleItems) { visibleItems.uniqueKeys { it.id } }
     if (displayMode == LibraryDisplayMode.List) {
         LazyColumn(
+            state = listState,
             contentPadding = PaddingValues(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = modifier,
@@ -688,10 +710,18 @@ private fun SourceCatalogDialogs(
         )
     }
     if (showFilterDialog) {
-        if (mangaSource != null) {
-            MangaFilterDialog(mangaFilters, onReset = onResetFilters, onApply = onApplyFilters, onDismiss = onDismissFilter)
-        } else if (animeSource != null) {
-            AnimeFilterDialog(animeFilters, onReset = onResetFilters, onApply = onApplyFilters, onDismiss = onDismissFilter)
+        val rawFilters: List<Any> = when {
+            mangaSource != null -> mangaFilters
+            animeSource != null -> animeFilters
+            else -> emptyList()
+        }
+        if (rawFilters.isNotEmpty()) {
+            CatalogFilterSheet(
+                filters = rawFilters,
+                onReset = onResetFilters,
+                onApply = onApplyFilters,
+                onDismiss = onDismissFilter,
+            )
         }
     }
 }
@@ -716,7 +746,6 @@ private fun CatalogListItem(
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .focusable()
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -745,10 +774,16 @@ private fun CatalogListItem(
             }
         }
         ExtensionScoreBadge(entry.ratingScore)
+        IconButton(onClick = onLongClick) {
+            Icon(
+                painterResource(if (inLibrary) R.drawable.ic_check else R.drawable.ic_add),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CatalogGridItem(
     entry: LibraryEntry,
@@ -762,239 +797,152 @@ private fun CatalogGridItem(
         entry.contentRating?.let { name -> SManga.ContentRating.entries.firstOrNull { it.name == name } }
             ?.let(::contentRatingShortBadge)
     } else null
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .focusable(),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(2f / 3f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+    ExtensionCoverCard(
+        title = entry.title,
+        coverUrl = entry.coverUrl,
+        status = entry.status,
+        ratingScore = entry.ratingScore,
+        comfortable = comfortable,
+        showTitle = true,
+        topStartTag = if (inLibrary) stringResource(R.string.ext_in_library) else null,
+        topEndTag = badge,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        onAddClick = onLongClick,
+    )
+}
+
+@Composable
+private fun CatalogFilterSheet(
+    filters: List<Any>,
+    onReset: () -> Unit,
+    onApply: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ExtensionSheetDialog(onDismiss = onDismiss) {
+        Text(
+            text = stringResource(R.string.filter),
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            NetworkImage(entry.coverUrl, Modifier.fillMaxSize())
-            if (!comfortable) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(72.dp)
-                        .align(Alignment.BottomCenter)
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)))),
-                )
-                Text(
-                    text = entry.title,
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
-                    color = Color.White,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
-                )
-            }
-            if (inLibrary) {
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.ext_in_library),
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (badge != null) {
-                        Surface(
-                            shape = RoundedCornerShape(6.dp),
-                            color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
-                        ) {
-                            Text(
-                                text = badge,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                            )
-                        }
-                    }
-                    ExtensionOngoingDot(entry.status)
-                }
-                ExtensionScoreBadge(entry.ratingScore)
-            }
+            items(filters) { f -> CatalogFilterRow(f) }
         }
-        if (comfortable) {
-            Text(
-                text = entry.title,
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Medium),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp, start = 2.dp, end = 2.dp, bottom = 2.dp),
-            )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onReset) { Text(stringResource(R.string.reset), fontFamily = PoppinsFamily) }
+            Button(onClick = onApply) { Text(stringResource(R.string.filter), fontFamily = PoppinsFamily) }
         }
     }
 }
 
 @Composable
-private fun MangaFilterDialog(
-    filters: FilterList,
-    onReset: () -> Unit,
-    onApply: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.filter), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
-        text = {
-            LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(filters) { f -> MangaFilterRow(f) }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onApply) { Text(stringResource(R.string.filter), fontFamily = PoppinsFamily) }
-        },
-        dismissButton = {
-            TextButton(onClick = onReset) { Text(stringResource(R.string.reset), fontFamily = PoppinsFamily) }
-        },
-    )
-}
-
-@Composable
-private fun MangaFilterRow(filter: Filter<*>) {
+private fun CatalogFilterRow(filter: Any) {
     var tick by remember(filter) { mutableIntStateOf(0) }
     @Suppress("UNUSED_VARIABLE") val force = tick
     when (filter) {
-        is Filter.Header -> Text(filter.name, style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
-        is Filter.Separator -> HorizontalDivider()
-        is Filter.CheckBox -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(filter.state, { filter.state = it; tick++ })
-            Text(filter.name, fontFamily = PoppinsFamily)
+        is Filter.Header, is AnimeFilter.Header -> {
+            val name = if (filter is Filter<*>) filter.name else (filter as AnimeFilter<*>).name
+            Text(
+                name,
+                style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 6.dp),
+            )
         }
-        is Filter.TriState -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val st = when (filter.state) {
-                Filter.TriState.STATE_INCLUDE -> ToggleableState.On
-                Filter.TriState.STATE_EXCLUDE -> ToggleableState.Indeterminate
-                else -> ToggleableState.Off
-            }
-            TriStateCheckbox(st, {
-                filter.state = (filter.state + 1) % 3
-                tick++
-            })
-            Text(filter.name, fontFamily = PoppinsFamily)
-        }
+        is Filter.Separator, is AnimeFilter.Separator -> HorizontalDivider()
+        is Filter.CheckBox -> FilterCheckRow(filter.name, filter.state) { filter.state = it; tick++ }
+        is AnimeFilter.CheckBox -> FilterCheckRow(filter.name, filter.state) { filter.state = it; tick++ }
+        is Filter.TriState -> FilterTriRow(filter.name, filter.state) { filter.state = it; tick++ }
+        is AnimeFilter.TriState -> FilterTriRow(filter.name, filter.state) { filter.state = it; tick++ }
         is Filter.Text -> OutlinedTextField(filter.state, { filter.state = it; tick++ }, label = { Text(filter.name, fontFamily = PoppinsFamily) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        is Filter.Select<*> -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(filter.name, fontFamily = PoppinsFamily, modifier = Modifier.weight(1f))
-            TextButton(onClick = {
-                if (filter.values.isNotEmpty()) filter.state = (filter.state + 1) % filter.values.size
-                tick++
-            }) { Text(filter.values.getOrNull(filter.state)?.toString().orEmpty(), fontFamily = PoppinsFamily) }
+        is AnimeFilter.Text -> OutlinedTextField(filter.state, { filter.state = it; tick++ }, label = { Text(filter.name, fontFamily = PoppinsFamily) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        is Filter.Select<*> -> FilterSelectRow(filter.name, filter.values.getOrNull(filter.state)?.toString().orEmpty()) {
+            if (filter.values.isNotEmpty()) { filter.state = (filter.state + 1) % filter.values.size; tick++ }
         }
-        is Filter.Sort -> Column {
-            Text(filter.name, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)
-            filter.values.forEachIndexed { idx, label ->
-                val sel = filter.state
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = {
-                        filter.state = Filter.Sort.Selection(idx, if (sel?.index == idx) !sel.ascending else false)
-                        tick++
-                    }) {
-                        val arrow = if (sel?.index == idx) (if (sel.ascending) " ↑" else " ↓") else ""
-                        Text("$label$arrow", fontFamily = PoppinsFamily)
-                    }
-                }
-            }
+        is AnimeFilter.Select<*> -> FilterSelectRow(filter.name, filter.values.getOrNull(filter.state)?.toString().orEmpty()) {
+            if (filter.values.isNotEmpty()) { filter.state = (filter.state + 1) % filter.values.size; tick++ }
+        }
+        is Filter.Sort -> FilterSortColumn(
+            name = filter.name,
+            values = filter.values,
+            selectedIndex = filter.state?.index,
+            ascending = filter.state?.ascending == true,
+        ) { idx ->
+            val sel = filter.state
+            filter.state = Filter.Sort.Selection(idx, if (sel?.index == idx) !sel.ascending else false)
+            tick++
+        }
+        is AnimeFilter.Sort -> FilterSortColumn(
+            name = filter.name,
+            values = filter.values,
+            selectedIndex = filter.state?.index,
+            ascending = filter.state?.ascending == true,
+        ) { idx ->
+            val sel = filter.state
+            filter.state = AnimeFilter.Sort.Selection(idx, if (sel?.index == idx) !sel.ascending else false)
+            tick++
         }
         is Filter.Group<*> -> Column(Modifier.padding(start = 8.dp)) {
             Text(filter.name, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)
-            filter.state.filterIsInstance<Filter<*>>().forEach { MangaFilterRow(it) }
+            filter.state.filterIsInstance<Filter<*>>().forEach { CatalogFilterRow(it) }
+        }
+        is AnimeFilter.Group<*> -> Column(Modifier.padding(start = 8.dp)) {
+            Text(filter.name, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)
+            filter.state.filterIsInstance<AnimeFilter<*>>().forEach { CatalogFilterRow(it) }
         }
     }
 }
 
 @Composable
-private fun AnimeFilterDialog(
-    filters: AnimeFilterList,
-    onReset: () -> Unit,
-    onApply: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.filter), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
-        text = {
-            LazyColumn(modifier = Modifier.height(340.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(filters) { f -> AnimeFilterRow(f) }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onApply) { Text(stringResource(R.string.filter), fontFamily = PoppinsFamily) }
-        },
-        dismissButton = {
-            TextButton(onClick = onReset) { Text(stringResource(R.string.reset), fontFamily = PoppinsFamily) }
-        },
-    )
+private fun FilterCheckRow(label: String, checked: Boolean, onToggle: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked, onToggle)
+        Text(label, fontFamily = PoppinsFamily)
+    }
 }
 
 @Composable
-private fun AnimeFilterRow(filter: AnimeFilter<*>) {
-    var tick by remember(filter) { mutableIntStateOf(0) }
-    @Suppress("UNUSED_VARIABLE") val force = tick
-    when (filter) {
-        is AnimeFilter.Header -> Text(filter.name, style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
-        is AnimeFilter.Separator -> HorizontalDivider()
-        is AnimeFilter.CheckBox -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(filter.state, { filter.state = it; tick++ })
-            Text(filter.name, fontFamily = PoppinsFamily)
+private fun FilterTriRow(label: String, state: Int, onNext: (Int) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val st = when (state) {
+            Filter.TriState.STATE_INCLUDE -> ToggleableState.On
+            Filter.TriState.STATE_EXCLUDE -> ToggleableState.Indeterminate
+            else -> ToggleableState.Off
         }
-        is AnimeFilter.TriState -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            val st = when (filter.state) {
-                AnimeFilter.TriState.STATE_INCLUDE -> ToggleableState.On
-                AnimeFilter.TriState.STATE_EXCLUDE -> ToggleableState.Indeterminate
-                else -> ToggleableState.Off
+        TriStateCheckbox(st, { onNext((state + 1) % 3) })
+        Text(label, fontFamily = PoppinsFamily)
+    }
+}
+
+@Composable
+private fun FilterSelectRow(label: String, current: String, onCycle: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, fontFamily = PoppinsFamily, modifier = Modifier.weight(1f))
+        TextButton(onClick = onCycle) { Text(current, fontFamily = PoppinsFamily) }
+    }
+}
+
+@Composable
+private fun FilterSortColumn(
+    name: String,
+    values: Array<String>,
+    selectedIndex: Int?,
+    ascending: Boolean,
+    onSelect: (Int) -> Unit,
+) {
+    Column {
+        Text(name, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)
+        values.forEachIndexed { idx, label ->
+            val arrow = if (selectedIndex == idx) (if (ascending) " ↑" else " ↓") else ""
+            TextButton(onClick = { onSelect(idx) }) {
+                Text("$label$arrow", fontFamily = PoppinsFamily)
             }
-            TriStateCheckbox(st, {
-                filter.state = (filter.state + 1) % 3
-                tick++
-            })
-            Text(filter.name, fontFamily = PoppinsFamily)
-        }
-        is AnimeFilter.Text -> OutlinedTextField(filter.state, { filter.state = it; tick++ }, label = { Text(filter.name, fontFamily = PoppinsFamily) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        is AnimeFilter.Select<*> -> Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(filter.name, fontFamily = PoppinsFamily, modifier = Modifier.weight(1f))
-            TextButton(onClick = {
-                if (filter.values.isNotEmpty()) filter.state = (filter.state + 1) % filter.values.size
-                tick++
-            }) { Text(filter.values.getOrNull(filter.state)?.toString().orEmpty(), fontFamily = PoppinsFamily) }
-        }
-        is AnimeFilter.Sort -> Column {
-            Text(filter.name, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)
-            filter.values.forEachIndexed { idx, label ->
-                val sel = filter.state
-                TextButton(onClick = {
-                    filter.state = AnimeFilter.Sort.Selection(idx, if (sel?.index == idx) !sel.ascending else false)
-                    tick++
-                }) {
-                    val arrow = if (sel?.index == idx) (if (sel.ascending) " ↑" else " ↓") else ""
-                    Text("$label$arrow", fontFamily = PoppinsFamily)
-                }
-            }
-        }
-        is AnimeFilter.Group<*> -> Column(Modifier.padding(start = 8.dp)) {
-            Text(filter.name, fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)
-            filter.state.filterIsInstance<AnimeFilter<*>>().forEach { AnimeFilterRow(it) }
         }
     }
 }

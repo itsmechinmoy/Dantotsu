@@ -152,6 +152,7 @@ class ReaderMusicPlayer(
 
     fun pause() {
         paused = true
+        abandonFocus()
         runMpv { setPropertyBoolean("pause", true) }
     }
 
@@ -227,6 +228,7 @@ class ReaderMusicPlayer(
     private fun fadeOutAndStop() {
         fadeOutJob().invokeOnCompletion { err ->
             if (err == null && !released.get()) {
+                abandonFocus()
                 runMpv { command("stop") }
             }
         }

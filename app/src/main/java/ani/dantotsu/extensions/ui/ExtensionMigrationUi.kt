@@ -1,7 +1,6 @@
 package ani.dantotsu.extensions.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -242,7 +241,6 @@ private fun MigrationSourcePickerList(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(8.dp))
                     .clickable { onPick(target) }
-                    .focusable()
                     .padding(horizontal = 8.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -277,8 +275,7 @@ private fun MigrationCandidateList(
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = hasMatch && !migrating) { onToggle(idx) }
-                    .focusable(),
+                    .clickable(enabled = hasMatch && !migrating) { onToggle(idx) },
             ) {
                 Row(
                     modifier = Modifier.padding(8.dp),

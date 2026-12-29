@@ -678,18 +678,16 @@ class MediaInfoFragment : Fragment() {
         onDismissMigrate: () -> Unit,
     ) {
         if (showCats && entry != null) {
-            ani.dantotsu.extensions.ui.AssignCategoriesDialog(
-                categories = categories,
-                initialSelected = entry.categoryIds,
-                onAddCategory = { name -> scope.launch { ani.dantotsu.connections.extensions.ExtensionLibraryStore.addCategory(name) } },
-                onConfirm = { picked ->
-                    onDismissCats()
-                    scope.launch {
-                        ani.dantotsu.connections.extensions.ExtensionLibraryStore.setEntryCategories(setOf(entry.id), picked)
-                    }
-                },
-                onDismiss = onDismissCats,
-            )
+            LaunchedEffect(showCats, entry.id) {
+                ani.dantotsu.extensions.ui.showAssignCategoriesDialog(
+                    context = context,
+                    scope = scope,
+                    categories = categories,
+                    entryIds = setOf(entry.id),
+                    initialSelected = entry.categoryIds,
+                )
+                onDismissCats()
+            }
         }
 
         if (showMigrate && entry != null) {

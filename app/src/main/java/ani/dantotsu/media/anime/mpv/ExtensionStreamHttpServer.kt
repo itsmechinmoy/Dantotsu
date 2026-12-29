@@ -8,6 +8,7 @@ import java.nio.ByteBuffer
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Loopback HTTP range server bridging extensions-lib 18 [MPVStreamable] factories to libmpv and
@@ -22,7 +23,9 @@ object ExtensionStreamHttpServer {
     )
 
     private val lock = Any()
-    private val entries = ConcurrentHashMap<String, StreamEntry>()
+    private val entries = LinkedHashMap<String, StreamEntry>(16, 0.75f, true)
+    private val activeStreams = ConcurrentHashMap<String, AtomicInteger>()
+    private val okhttpFactoriesByUrl = ConcurrentHashMap<String, (String) -> MPVStreamable>()
     private val trackArgsByUrl = ConcurrentHashMap<String, List<Pair<String, String>>>()
 
     @Volatile
@@ -31,14 +34,28 @@ object ExtensionStreamHttpServer {
     @Volatile
     private var okhttpStreamFactory: ((String) -> MPVStreamable)? = null
 
-    fun registerOkhttpFactory(factory: (String) -> MPVStreamable) {
+    fun registerOkhttpFactory(factory: (String) -> MPVStreamable, videoUrl: String? = null) {
         okhttpStreamFactory = factory
+        if (!videoUrl.isNullOrBlank()) {
+            okhttpFactoriesByUrl[videoUrl] = factory
+        }
         runCatching { `is`.xyz.mpv.MPVStream.registerStream("okhttp", factory) }
     }
 
     fun applyToMpv() {
         okhttpStreamFactory?.let { factory ->
             runCatching { `is`.xyz.mpv.MPVStream.registerStream("okhttp", factory) }
+        }
+    }
+
+    /** Routes an `okhttp://` URL through its extension's [MPVStreamable] factory when available. */
+    fun resolveOkhttpForDownload(url: String): String {
+        if (!url.startsWith("okhttp://", ignoreCase = true)) return url
+        val factory = okhttpFactoriesByUrl[url]
+        return if (factory != null) {
+            register(url, factory)
+        } else {
+            url.replaceFirst("okhttp://", "https://", ignoreCase = true)
         }
     }
 
@@ -55,11 +72,18 @@ object ExtensionStreamHttpServer {
         val srv = ensureStarted()
         val token = UUID.randomUUID().toString()
         val mime = guessMime(rawUri)
-        if (entries.size > 128) {
-            val oldestKeys = entries.keys.take(entries.size - 96)
-            oldestKeys.forEach { entries.remove(it) }
+        synchronized(lock) {
+            if (entries.size >= 128) {
+                val it = entries.entries.iterator()
+                while (it.hasNext() && entries.size > 96) {
+                    val key = it.next().key
+                    if ((activeStreams[key]?.get() ?: 0) <= 0) {
+                        it.remove()
+                    }
+                }
+            }
+            entries[token] = StreamEntry(rawUri, factory, mime)
         }
-        entries[token] = StreamEntry(rawUri, factory, mime)
         return "http://127.0.0.1:${srv.listeningPort}/stream?token=$token"
     }
 
@@ -94,12 +118,20 @@ object ExtensionStreamHttpServer {
         override fun serve(session: IHTTPSession): Response {
             val token = session.parameters["token"]?.firstOrNull()
                 ?: return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Missing token")
-            val entry = entries[token]
+            val entry = synchronized(lock) { entries[token] }
                 ?: return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Stream not found")
 
+            val ref = activeStreams.computeIfAbsent(token) { AtomicInteger(0) }
+            ref.incrementAndGet()
             val stream = runCatching { entry.factory(entry.rawUri) }.getOrElse { err ->
+                if (ref.decrementAndGet() <= 0) activeStreams.remove(token, ref)
                 Logger.log("ExtensionStreamHttpServer factory error: ${err.message}")
                 return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, err.message ?: "Stream error")
+            }
+
+            val onStreamClosed = {
+                if (ref.decrementAndGet() <= 0) activeStreams.remove(token, ref)
+                Unit
             }
 
             val totalSize = runCatching { stream.size() }.getOrDefault(-1L)
@@ -110,6 +142,7 @@ object ExtensionStreamHttpServer {
                 val (start, end) = parsedRange
                 if (start > end || start >= totalSize) {
                     runCatching { stream.close() }
+                    onStreamClosed()
                     val rangeStatus = object : Response.IStatus {
                         override fun getDescription(): String = "416 Range Not Satisfiable"
                         override fun getRequestStatus(): Int = 416
@@ -121,10 +154,11 @@ object ExtensionStreamHttpServer {
                 val seekPos = runCatching { stream.seek(start) }.getOrDefault(-1L)
                 if (seekPos < 0L) {
                     runCatching { stream.close() }
+                    onStreamClosed()
                     return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Seek failed")
                 }
                 val len = (end - start + 1L).coerceAtLeast(0L)
-                val body = StreamableInputStream(stream, len)
+                val body = StreamableInputStream(stream, len, onStreamClosed)
                 return newFixedLengthResponse(Response.Status.PARTIAL_CONTENT, entry.mimeType, body, len).apply {
                     addHeader("Accept-Ranges", "bytes")
                     addHeader("Content-Range", "bytes $start-$end/$totalSize")
@@ -132,12 +166,12 @@ object ExtensionStreamHttpServer {
             }
 
             return if (totalSize > 0L) {
-                val body = StreamableInputStream(stream, totalSize)
+                val body = StreamableInputStream(stream, totalSize, onStreamClosed)
                 newFixedLengthResponse(Response.Status.OK, entry.mimeType, body, totalSize).apply {
                     addHeader("Accept-Ranges", "bytes")
                 }
             } else {
-                val body = StreamableInputStream(stream, -1L)
+                val body = StreamableInputStream(stream, -1L, onStreamClosed)
                 newChunkedResponse(Response.Status.OK, entry.mimeType, body).apply {
                     addHeader("Accept-Ranges", "none")
                 }
@@ -168,6 +202,7 @@ object ExtensionStreamHttpServer {
     private class StreamableInputStream(
         private val stream: MPVStreamable,
         private val remainingLimit: Long,
+        private val onClose: () -> Unit,
     ) : InputStream() {
         private var bytesRead = 0L
         private val closed = AtomicBoolean(false)
@@ -199,6 +234,7 @@ object ExtensionStreamHttpServer {
             if (closed.compareAndSet(false, true)) {
                 runCatching { stream.cancel() }
                 runCatching { stream.close() }
+                onClose()
             }
         }
     }

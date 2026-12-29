@@ -26,15 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import ani.dantotsu.ui.components.uniqueKeys
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -57,6 +52,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,7 +81,9 @@ import ani.dantotsu.snackString
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
 import eu.kanade.tachiyomi.source.model.SManga
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
@@ -121,7 +119,7 @@ class ExtensionLibraryFragment : Fragment() {
 private fun ExtensionLibraryScreen(onOpenBrowse: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { ExtensionLibraryStore.ensureLoaded(context) }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { ExtensionLibraryStore.ensureLoaded(context) } }
 
     val snapshot by ExtensionLibraryStore.state.collectAsState()
     var selectedCategoryIdx by rememberSaveable { mutableIntStateOf(0) }
@@ -166,7 +164,9 @@ private fun ExtensionLibraryScreen(onOpenBrowse: () -> Unit) {
         }
     }
 
-    val downloadCounts = remember(snapshot.entries.size) { computeDownloadCounts() }
+    val downloadCounts by produceState(initialValue = emptyMap<String, Int>(), snapshot.entries.size) {
+        value = withContext(Dispatchers.IO) { computeDownloadCounts() }
+    }
     val categories = snapshot.categories
     val activeCategory = categories.getOrNull(selectedCategoryIdx.coerceIn(0, (categories.size - 1).coerceAtLeast(0)))
 
@@ -234,6 +234,10 @@ private fun ExtensionLibraryScreen(onOpenBrowse: () -> Unit) {
                 onExportBackup = {
                     val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
                     exportBackupLauncher.launch("dantotsu_$date.tachibk")
+                },
+                onEnterSelectMode = {
+                    val firstId = filteredEntries.firstOrNull()?.id
+                    if (firstId != null) selectedIds = setOf(firstId)
                 },
             )
 
@@ -400,6 +404,7 @@ private fun LibraryDialogsHost(
     onClearAssign: () -> Unit,
     onDismissAssign: () -> Unit,
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     if (showFilterDialog) {
         LibraryFilterDialog(
@@ -434,19 +439,18 @@ private fun LibraryDialogsHost(
         )
     }
     if (showAssignCategoriesDialog) {
-        val currentCats = snapshot.entries.firstOrNull { it.id in selectedIds }?.categoryIds.orEmpty()
-        AssignCategoriesDialog(
-            categories = snapshot.categories,
-            initialSelected = currentCats,
-            onAddCategory = { name -> scope.launch { ExtensionLibraryStore.addCategory(name) } },
-            onConfirm = { picked ->
-                scope.launch {
-                    ExtensionLibraryStore.setEntryCategories(selectedIds, picked)
-                    onClearAssign()
-                }
-            },
-            onDismiss = onDismissAssign,
-        )
+        LaunchedEffect(showAssignCategoriesDialog) {
+            val currentCats = snapshot.entries.firstOrNull { it.id in selectedIds }?.categoryIds.orEmpty()
+            showAssignCategoriesDialog(
+                context = context,
+                scope = scope,
+                categories = snapshot.categories,
+                entryIds = selectedIds,
+                initialSelected = currentCats,
+                onApplied = onClearAssign,
+            )
+            onDismissAssign()
+        }
     }
 }
 
@@ -563,6 +567,7 @@ private fun LibraryHeaderBar(
     onAutoMigrate: () -> Unit,
     onImportBackup: () -> Unit,
     onExportBackup: () -> Unit,
+    onEnterSelectMode: () -> Unit,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -608,6 +613,12 @@ private fun LibraryHeaderBar(
                 onDismissRequest = { showOverflowMenu = false },
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
+                if (filteredEntries.isNotEmpty()) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.select_all), fontFamily = PoppinsFamily) },
+                        onClick = { showOverflowMenu = false; onEnterSelectMode() },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.ext_manage_categories), fontFamily = PoppinsFamily) },
                     onClick = { showOverflowMenu = false; onManageCategories() },
@@ -753,96 +764,94 @@ private fun LibraryFilterDialog(
     onUpdatePrefs: (LibraryDisplayMode?, LibrarySortMode?, Boolean?) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.ext_library_display_filter), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(stringResource(R.string.filter), style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    FilterChip(unreadOnly, { onUnreadChange(!unreadOnly) }, { Text(stringResource(R.string.unread), fontFamily = PoppinsFamily) })
-                    FilterChip(startedOnly, { onStartedChange(!startedOnly) }, { Text(stringResource(R.string.ext_started), fontFamily = PoppinsFamily) })
-                    FilterChip(downloadedOnly, { onDownloadedChange(!downloadedOnly) }, { Text(stringResource(R.string.downloaded), fontFamily = PoppinsFamily) })
-                    FilterChip(mediaTypeFilter == 0, { onMediaTypeChange(0) }, { Text(stringResource(R.string.all), fontFamily = PoppinsFamily) })
-                    FilterChip(mediaTypeFilter == 1, { onMediaTypeChange(1) }, { Text(stringResource(R.string.manga), fontFamily = PoppinsFamily) })
-                    FilterChip(mediaTypeFilter == 2, { onMediaTypeChange(2) }, { Text(stringResource(R.string.anime), fontFamily = PoppinsFamily) })
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val statuses = listOf(
-                        -1 to stringResource(R.string.all),
-                        SManga.ONGOING to stringResource(R.string.status_ongoing),
-                        SManga.COMPLETED to stringResource(R.string.status_completed),
-                        SManga.DROPPED to stringResource(R.string.status_dropped),
-                        SManga.UPCOMING to stringResource(R.string.status_upcoming),
-                    )
-                    statuses.forEach { (code, label) ->
-                        FilterChip(statusFilter == code, { onStatusChange(code) }, { Text(label, fontFamily = PoppinsFamily) })
-                    }
-                }
+    ExtensionSheetDialog(onDismiss = onDismiss) {
+        Text(
+            text = stringResource(R.string.ext_library_display_filter),
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+        )
+        Text(stringResource(R.string.filter), style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FilterChip(unreadOnly, { onUnreadChange(!unreadOnly) }, { Text(stringResource(R.string.unread), fontFamily = PoppinsFamily) })
+            FilterChip(startedOnly, { onStartedChange(!startedOnly) }, { Text(stringResource(R.string.ext_started), fontFamily = PoppinsFamily) })
+            FilterChip(downloadedOnly, { onDownloadedChange(!downloadedOnly) }, { Text(stringResource(R.string.downloaded), fontFamily = PoppinsFamily) })
+            FilterChip(mediaTypeFilter == 0, { onMediaTypeChange(0) }, { Text(stringResource(R.string.all), fontFamily = PoppinsFamily) })
+            FilterChip(mediaTypeFilter == 1, { onMediaTypeChange(1) }, { Text(stringResource(R.string.manga), fontFamily = PoppinsFamily) })
+            FilterChip(mediaTypeFilter == 2, { onMediaTypeChange(2) }, { Text(stringResource(R.string.anime), fontFamily = PoppinsFamily) })
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val statuses = listOf(
+                -1 to stringResource(R.string.all),
+                SManga.ONGOING to stringResource(R.string.status_ongoing),
+                SManga.COMPLETED to stringResource(R.string.status_completed),
+                SManga.DROPPED to stringResource(R.string.status_dropped),
+                SManga.UPCOMING to stringResource(R.string.status_upcoming),
+            )
+            statuses.forEach { (code, label) ->
+                FilterChip(statusFilter == code, { onStatusChange(code) }, { Text(label, fontFamily = PoppinsFamily) })
+            }
+        }
 
-                HorizontalDivider()
-                Text(stringResource(R.string.layout), style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LibraryDisplayMode.entries.forEach { mode ->
-                        FilterChip(
-                            selected = displayMode == mode,
-                            onClick = { onUpdatePrefs(mode, null, null) },
-                            label = {
-                                val label = when (mode) {
-                                    LibraryDisplayMode.CompactGrid -> stringResource(R.string.ext_display_compact)
-                                    LibraryDisplayMode.ComfortableGrid -> stringResource(R.string.ext_display_comfortable)
-                                    LibraryDisplayMode.CoverOnlyGrid -> stringResource(R.string.ext_display_cover_only)
-                                    LibraryDisplayMode.List -> stringResource(R.string.list)
-                                }
-                                Text(label, fontFamily = PoppinsFamily)
-                            },
-                        )
-                    }
-                }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Checkbox(checked = showUnreadBadge, onCheckedChange = onToggleUnreadBadge)
-                        Text(stringResource(R.string.ext_badge_unread), fontFamily = PoppinsFamily, style = MaterialTheme.typography.bodySmall)
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Checkbox(checked = showDownloadedBadge, onCheckedChange = onToggleDownloadedBadge)
-                        Text(stringResource(R.string.ext_badge_downloaded), fontFamily = PoppinsFamily, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-
-                HorizontalDivider()
-                Text(stringResource(R.string.sort), style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary)
-                LibrarySortMode.entries.forEach { mode ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = sortMode == mode,
-                            onClick = {
-                                if (sortMode == mode) onUpdatePrefs(null, mode, !sortAscending)
-                                else onUpdatePrefs(null, mode, sortAscending)
-                            },
-                        )
-                        Spacer(Modifier.width(6.dp))
+        HorizontalDivider()
+        Text(stringResource(R.string.layout), style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LibraryDisplayMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = displayMode == mode,
+                    onClick = { onUpdatePrefs(mode, null, null) },
+                    label = {
                         val label = when (mode) {
-                            LibrarySortMode.Alphabetical -> stringResource(R.string.ext_sort_alpha)
-                            LibrarySortMode.LastRead -> stringResource(R.string.ext_sort_last_read)
-                            LibrarySortMode.LastUpdated -> stringResource(R.string.ext_sort_last_updated)
-                            LibrarySortMode.UnreadCount -> stringResource(R.string.ext_sort_unread)
-                            LibrarySortMode.TotalChapters -> stringResource(R.string.ext_sort_total)
-                            LibrarySortMode.DateAdded -> stringResource(R.string.ext_sort_date_added)
+                            LibraryDisplayMode.CompactGrid -> stringResource(R.string.ext_display_compact)
+                            LibraryDisplayMode.ComfortableGrid -> stringResource(R.string.ext_display_comfortable)
+                            LibraryDisplayMode.CoverOnlyGrid -> stringResource(R.string.ext_display_cover_only)
+                            LibraryDisplayMode.List -> stringResource(R.string.list)
                         }
-                        Text(label, fontFamily = PoppinsFamily, modifier = Modifier.weight(1f))
-                        if (sortMode == mode) {
-                            Text(if (sortAscending) "↑" else "↓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                        Text(label, fontFamily = PoppinsFamily)
+                    },
+                )
+            }
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Checkbox(checked = showUnreadBadge, onCheckedChange = onToggleUnreadBadge)
+                Text(stringResource(R.string.ext_badge_unread), fontFamily = PoppinsFamily, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Checkbox(checked = showDownloadedBadge, onCheckedChange = onToggleDownloadedBadge)
+                Text(stringResource(R.string.ext_badge_downloaded), fontFamily = PoppinsFamily, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        HorizontalDivider()
+        Text(stringResource(R.string.sort), style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.primary)
+        LibrarySortMode.entries.forEach { mode ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(
+                    selected = sortMode == mode,
+                    onClick = {
+                        if (sortMode == mode) onUpdatePrefs(null, mode, !sortAscending)
+                        else onUpdatePrefs(null, mode, sortAscending)
+                    },
+                )
+                Spacer(Modifier.width(6.dp))
+                val label = when (mode) {
+                    LibrarySortMode.Alphabetical -> stringResource(R.string.ext_sort_alpha)
+                    LibrarySortMode.LastRead -> stringResource(R.string.ext_sort_last_read)
+                    LibrarySortMode.LastUpdated -> stringResource(R.string.ext_sort_last_updated)
+                    LibrarySortMode.UnreadCount -> stringResource(R.string.ext_sort_unread)
+                    LibrarySortMode.TotalChapters -> stringResource(R.string.ext_sort_total)
+                    LibrarySortMode.DateAdded -> stringResource(R.string.ext_sort_date_added)
+                }
+                Text(label, fontFamily = PoppinsFamily, modifier = Modifier.weight(1f))
+                if (sortMode == mode) {
+                    Text(if (sortAscending) "↑" else "↓", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 }
             }
-        },
-        confirmButton = {
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.close), fontFamily = PoppinsFamily) }
-        },
-    )
+        }
+    }
 }

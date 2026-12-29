@@ -49,7 +49,7 @@ open class BaseInstalledExtensionsFragment : Fragment() {
     }
 
     fun changeExtensionsUIVisibility(show: Boolean, titleName: String? = null) {
-        val host = (parentFragment as? ExtensionsPrefHost) ?: (activity as? ExtensionsPrefHost)
+        val host = parentFragment as? ExtensionsPrefHost ?: activity as? ExtensionsPrefHost
         val act = activity
         if (host != null && act != null && !act.isFinishing && !act.isDestroyed) {
             host.setPrefFragmentShown(!show, titleName)

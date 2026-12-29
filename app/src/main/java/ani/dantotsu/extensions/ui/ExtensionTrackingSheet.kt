@@ -1,7 +1,6 @@
 package ani.dantotsu.extensions.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,10 +15,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -60,11 +57,18 @@ import ani.dantotsu.connections.extensions.ExtensionTrackingService
 import ani.dantotsu.connections.extensions.LibraryEntry
 import ani.dantotsu.media.Media
 import ani.dantotsu.snackString
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.components.SheetSurface
+import ani.dantotsu.ui.components.sheetScroller
 import ani.dantotsu.ui.theme.PoppinsFamily
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Mihon/Animiru-style multi-service tracking sheet for Extensions service entries.
@@ -74,6 +78,12 @@ class ExtensionTrackingSheet : ComposeBottomSheetFragment() {
 
     var targetMedia: Media? = null
 
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View = requireContext().sheetScroller { Content() }
+
     @Composable
     override fun Content() {
         val m = targetMedia ?: run { dismissAllowingStateLoss(); return }
@@ -82,7 +92,7 @@ class ExtensionTrackingSheet : ComposeBottomSheetFragment() {
         var resolvedId by remember { mutableStateOf<String?>(null) }
 
         LaunchedEffect(m.id) {
-            ExtensionLibraryStore.ensureLoaded(requireContext())
+            withContext(Dispatchers.IO) { ExtensionLibraryStore.ensureLoaded(requireContext()) }
             val entry = ExtensionLibraryStore.findByMediaId(m.id) ?: ExtensionLibraryStore.ensureEntryForMedia(m)
             resolvedId = entry?.id
         }
@@ -96,12 +106,12 @@ class ExtensionTrackingSheet : ComposeBottomSheetFragment() {
                 ExtensionTrackerBridge.pushUpdate(e, tracker)
             },
             onUnlink = { tracker ->
-                val e = entry ?: return@TrackingSheetContent false
-                ExtensionTrackerBridge.removeFromService(e, tracker)
-            },
-            onSaveLocal = { tracker ->
                 val e = entry ?: return@TrackingSheetContent
-                scope.launch { ExtensionLibraryStore.setBoundTracker(e.id, tracker) }
+                ExtensionTrackerBridge.unlinkLocal(e, tracker)
+            },
+            onRemoveRemote = { tracker ->
+                val e = entry ?: return@TrackingSheetContent false
+                ExtensionTrackerBridge.deleteFromService(e, tracker)
             },
         )
     }
@@ -118,8 +128,8 @@ private fun TrackingSheetContent(
     media: Media,
     entry: LibraryEntry?,
     onSync: suspend (BoundTracker) -> Boolean,
-    onUnlink: suspend (BoundTracker) -> Boolean,
-    onSaveLocal: (BoundTracker) -> Unit,
+    onUnlink: suspend (BoundTracker) -> Unit,
+    onRemoveRemote: suspend (BoundTracker) -> Boolean,
 ) {
     val scope = rememberCoroutineScope()
     val isAnime = entry?.isAnime ?: (media.anime != null)
@@ -134,8 +144,7 @@ private fun TrackingSheetContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .verticalScroll(rememberScrollState()),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
@@ -169,7 +178,7 @@ private fun TrackingSheetContent(
                                 val prelinked = ExtensionTrackerBridge.resolvePrelinked(entry, service)
                                 busyService = null
                                 if (prelinked != null) {
-                                    onSaveLocal(prelinked)
+                                    scope.launch { ExtensionLibraryStore.setBoundTracker(entry.id, prelinked) }
                                     editingPair = service to prelinked
                                 } else {
                                     searchingService = service
@@ -190,8 +199,12 @@ private fun TrackingSheetContent(
             isAnime = isAnime,
             onPick = { picked ->
                 searchingService = null
-                onSaveLocal(picked)
-                editingPair = service to picked
+                scope.launch {
+                    busyService = service
+                    val hydrated = ExtensionTrackerBridge.hydrateTracker(picked, isAnime)
+                    busyService = null
+                    editingPair = service to hydrated
+                }
             },
             onDismiss = { searchingService = null },
         )
@@ -215,6 +228,13 @@ private fun TrackingSheetContent(
                     editingPair = null
                 }
             },
+            onRemoveRemote = {
+                scope.launch {
+                    val ok = onRemoveRemote(tracker)
+                    snackString(if (ok) savedText else failedText)
+                    if (ok) editingPair = null
+                }
+            },
             onDismiss = { editingPair = null },
         )
     }
@@ -234,8 +254,7 @@ private fun TrackerServiceRow(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .clickable(enabled = loggedIn && !busy, onClick = onClick)
-            .focusable(),
+            .clickable(enabled = loggedIn && !busy, onClick = onClick),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -359,13 +378,32 @@ private fun TrackerEditDialog(
     isAnime: Boolean,
     onSave: (BoundTracker) -> Unit,
     onUnlink: () -> Unit,
+    onRemoveRemote: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var status by remember(tracker) { mutableStateOf(tracker.status) }
     var progress by remember(tracker) { mutableIntStateOf(tracker.progress) }
     var scoreText by remember(tracker) { mutableStateOf(tracker.score?.toString().orEmpty()) }
+    var confirmRemoteDelete by remember { mutableStateOf(false) }
     val statuses = listOf("CURRENT", "PLANNING", "COMPLETED", "PAUSED", "DROPPED", "REPEATING")
     val progressLabel = if (isAnime) stringResource(R.string.episodes) else stringResource(R.string.chapters)
+
+    if (confirmRemoteDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmRemoteDelete = false },
+            title = { Text(stringResource(service.labelRes), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.delete_custom_list_confirm, tracker.title), fontFamily = PoppinsFamily) },
+            confirmButton = {
+                Button(onClick = {
+                    confirmRemoteDelete = false
+                    onRemoveRemote()
+                }) { Text(stringResource(R.string.delete), fontFamily = PoppinsFamily) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemoteDelete = false }) { Text(stringResource(R.string.cancel), fontFamily = PoppinsFamily) }
+            },
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -413,6 +451,7 @@ private fun TrackerEditDialog(
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = onUnlink) { Text(stringResource(R.string.ext_track_unlink), fontFamily = PoppinsFamily) }
+                TextButton(onClick = { confirmRemoteDelete = true }) { Text(stringResource(R.string.delete), fontFamily = PoppinsFamily) }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), fontFamily = PoppinsFamily) }
             }
         },

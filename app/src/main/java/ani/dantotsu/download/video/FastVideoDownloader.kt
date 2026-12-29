@@ -108,7 +108,7 @@ class FastVideoDownloader(
         try {
             val client = network.downloadClient
             val headers = headersMap.toHeaders()
-            val cleanVideoUrl = videoUrl.replace("okhttp://", "https://")
+            val cleanVideoUrl = ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.resolveOkhttpForDownload(videoUrl)
             val isTorrent = cleanVideoUrl.contains("127.0.0.1") || cleanVideoUrl.contains("localhost")
 
             val type = getType(client, cleanVideoUrl, headers)
@@ -126,7 +126,7 @@ class FastVideoDownloader(
                     val resolved = if (cleanSub.startsWith("http", true)) {
                         cleanSub
                     } else {
-                        PlayerSubtitleManager.resolveSubtitleUrl(cleanSub, cleanVideoUrl)
+                        PlayerSubtitleManager.resolveSubtitleUrl(cleanSub, videoUrl.replaceFirst("okhttp://", "https://", ignoreCase = true))
                     }
                     add(TrackResult.Url(resolved, lang.ifBlank { "Subtitle ${idx + 1}" }, args))
                 }

@@ -1,5 +1,9 @@
 package ani.dantotsu.media.manga
 
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,9 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -39,6 +41,7 @@ import ani.dantotsu.openLinkInBrowser
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.components.SheetSurface
+import ani.dantotsu.ui.components.sheetScroller
 import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.ui.theme.padding
 import eu.kanade.tachiyomi.source.model.SManga
@@ -53,6 +56,12 @@ class SMangaAboutSheet : ComposeBottomSheetFragment() {
     var snapshot: MangaMetaSnapshot? = null
     var onRelatedClick: ((SManga) -> Unit)? = null
 
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View = requireContext().sheetScroller { Content() }
+
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     override fun Content() {
@@ -64,7 +73,6 @@ class SMangaAboutSheet : ComposeBottomSheetFragment() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
                     .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {

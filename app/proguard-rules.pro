@@ -198,10 +198,7 @@
 -dontwarn org.osgi.framework.**
 
 #############################################
-# Extension Library & Chapter Music Models (Kotlin Serialization / NanoHTTPD)
+# Extension Library & Streamable Models (extensions-lib 18)
 #############################################
--keep class ani.dantotsu.download.manga.DownloadedMusic** { *; }
 -keep class eu.kanade.tachiyomi.animesource.model.MPVStreamable { public protected *; }
--keep class ani.dantotsu.connections.extensions.** { *; }
--keepclassmembers class ani.dantotsu.connections.extensions.** { *; }
 

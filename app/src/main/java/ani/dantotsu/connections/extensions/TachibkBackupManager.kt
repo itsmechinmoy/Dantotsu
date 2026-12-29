@@ -53,20 +53,23 @@ object TachibkBackupManager {
         }.getOrDefault(emptyMap())
 
         val mangaSourceNames = installedMangaSources + backup.backupSources.associate { it.sourceId to it.name }
-        val animeSourceNames = installedAnimeSources + backup.backupAnimeSources.associate { it.sourceId to it.name }
+        val allBackupAnimeSources = backup.backupAnimeSources + backup.legacyBackupAnimeSources
+        val animeSourceNames = installedAnimeSources + allBackupAnimeSources.associate { it.sourceId to it.name }
 
-        val allBackupCategories = (backup.backupCategories + backup.backupAnimeCategories)
-            .distinctBy { it.order to it.name }
-            .sortedBy { it.order }
+        val mangaCats = backup.backupCategories.sortedBy { it.order }
+        val animeCats = (backup.backupAnimeCategories + backup.legacyBackupAnimeCategories).sortedBy { it.order }
 
         ExtensionLibraryStore.ensureLoaded(context)
-        val (orderToId, createdCount) = ExtensionLibraryStore.ensureCategoriesByName(allBackupCategories.map { it.order to it.name })
+        val (mangaOrderToId, createdMangaCats) = ExtensionLibraryStore.ensureCategoriesByName(mangaCats.map { it.order to it.name })
+        val (animeOrderToId, createdAnimeCats) = ExtensionLibraryStore.ensureCategoriesByName(animeCats.map { it.order to it.name })
+        val createdCount = createdMangaCats + createdAnimeCats
 
         val mangaEntries = backup.backupManga.filter { it.favorite }.map { bm ->
-            toLibraryMangaEntry(bm, mangaSourceNames, orderToId)
+            toLibraryMangaEntry(bm, mangaSourceNames, mangaOrderToId)
         }
-        val animeEntries = backup.backupAnime.filter { it.favorite }.map { ba ->
-            toLibraryAnimeEntry(ba, animeSourceNames, orderToId)
+        val allBackupAnime = (backup.backupAnime + backup.legacyBackupAnime).distinctBy { Triple(it.source, it.url, it.title) }
+        val animeEntries = allBackupAnime.filter { it.favorite }.map { ba ->
+            toLibraryAnimeEntry(ba, animeSourceNames, animeOrderToId)
         }
         val allEntries = mangaEntries + animeEntries
         ExtensionLibraryStore.importEntries(allEntries)
@@ -81,13 +84,14 @@ object TachibkBackupManager {
             BackupCategoryModel(name = cat.name, order = idx.toLong())
         }
 
+        val historyByEntry = snap.history.groupBy { it.entryId }
         val mangaEntries = snap.entries.filter { it.favorite && !it.isAnime }
         val animeEntries = snap.entries.filter { it.favorite && it.isAnime }
 
         val payload = TachibkBackup(
-            backupManga = mangaEntries.map { toBackupManga(it, catOrderById) },
+            backupManga = mangaEntries.map { toBackupManga(it, catOrderById, historyByEntry[it.id].orEmpty()) },
             backupCategories = backupCats,
-            backupAnime = animeEntries.map { toBackupAnime(it, catOrderById) },
+            backupAnime = animeEntries.map { toBackupAnime(it, catOrderById, historyByEntry[it.id].orEmpty()) },
             backupAnimeCategories = backupCats,
             backupSources = mangaEntries.distinctBy { it.sourceId }.map { BackupSourceModel(it.sourceName, it.sourceId) },
             backupAnimeSources = animeEntries.distinctBy { it.sourceId }.map { BackupSourceModel(it.sourceName, it.sourceId) },
@@ -173,6 +177,7 @@ object TachibkBackupManager {
         orderToCatId: Map<Long, Int>,
     ): LibraryEntry {
         val id = ExtensionLibraryStore.entryId(isAnime = true, ba.source, ba.url)
+        val lastHist = ba.history.maxByOrNull { it.lastRead }
         val episodes = ba.episodes.map { ep ->
             LibraryChapterRecord(
                 url = ep.url,
@@ -184,7 +189,7 @@ object TachibkBackupManager {
                 bookmark = ep.bookmark,
             )
         }
-        val lastEp = episodes.lastOrNull { it.read }
+        val lastEp = lastHist?.let { h -> episodes.firstOrNull { it.url == h.url } }
         return LibraryEntry(
             id = id,
             mediaId = ExtensionLibraryStore.stableMediaId(id),
@@ -194,16 +199,18 @@ object TachibkBackupManager {
             url = ba.url,
             title = ba.title,
             coverUrl = ba.thumbnailUrl.orEmpty(),
+            bannerUrl = ba.backgroundUrl,
             author = ba.author,
             artist = ba.artist,
             description = ba.description,
             genres = ba.genre,
             status = ba.status,
+            seasonNumber = ba.seasonNumber.takeIf { it > 0.0 },
             categoryIds = ba.categories.mapNotNull { orderToCatId[it] }.distinct(),
             favorite = true,
             addedAt = ba.dateAdded.takeIf { it > 0L } ?: System.currentTimeMillis(),
-            lastReadAt = lastEp?.dateUpload ?: 0L,
-            lastChapterUrl = lastEp?.url,
+            lastReadAt = lastHist?.lastRead ?: 0L,
+            lastChapterUrl = lastEp?.url ?: lastHist?.url,
             lastChapterName = lastEp?.name,
             chapters = episodes,
             boundTrackers = mapBackupTracking(ba.tracking),
@@ -218,19 +225,93 @@ object TachibkBackupManager {
                 else -> return@mapNotNull null
             }
             val remoteId = tr.mediaId.takeIf { it > 0L } ?: tr.mediaIdInt.takeIf { it > 0 }?.toLong() ?: return@mapNotNull null
+            val statusStr = decodeTrackStatus(serviceId, tr.status)
             BoundTracker(
                 serviceId = serviceId,
                 remoteId = remoteId.toString(),
                 title = tr.title,
-                status = "CURRENT",
+                status = statusStr,
                 progress = tr.lastChapterRead.toInt().coerceAtLeast(0),
                 total = tr.totalChapters.takeIf { it > 0 },
-                score = tr.score.toInt(),
+                score = tr.score.toInt().coerceAtLeast(0),
             )
         }
     }
 
-    private fun toBackupManga(entry: LibraryEntry, catOrderById: Map<Int, Long>) = BackupMangaModel(
+    private fun decodeTrackStatus(serviceId: String, statusCode: Int): String = when (serviceId) {
+        ExtensionTrackingService.MAL.id -> when (statusCode) {
+            2 -> "COMPLETED"
+            3 -> "PAUSED"
+            4 -> "DROPPED"
+            6 -> "PLANNING"
+            else -> "CURRENT"
+        }
+        else -> when (statusCode) {
+            2 -> "COMPLETED"
+            3 -> "PAUSED"
+            4 -> "DROPPED"
+            5 -> "PLANNING"
+            6 -> "REPEATING"
+            else -> "CURRENT"
+        }
+    }
+
+    private fun encodeTrackStatus(serviceId: String, status: String): Int = when (serviceId) {
+        ExtensionTrackingService.MAL.id -> when (status) {
+            "COMPLETED" -> 2
+            "PAUSED" -> 3
+            "DROPPED" -> 4
+            "PLANNING" -> 6
+            else -> 1
+        }
+        else -> when (status) {
+            "COMPLETED" -> 2
+            "PAUSED" -> 3
+            "DROPPED" -> 4
+            "PLANNING" -> 5
+            "REPEATING" -> 6
+            else -> 1
+        }
+    }
+
+    private fun toBackupTracking(list: List<BoundTracker>): List<BackupTrackingModel> {
+        return list.mapNotNull { tr ->
+            val syncId = when (tr.serviceId) {
+                ExtensionTrackingService.MAL.id -> 1
+                ExtensionTrackingService.ANILIST.id -> 2
+                else -> return@mapNotNull null
+            }
+            val rid = tr.remoteId.toLongOrNull() ?: return@mapNotNull null
+            BackupTrackingModel(
+                syncId = syncId,
+                mediaIdInt = rid.toInt(),
+                mediaId = rid,
+                title = tr.title,
+                lastChapterRead = tr.progress.toFloat(),
+                totalChapters = tr.total ?: 0,
+                score = (tr.score ?: 0).toFloat(),
+                status = encodeTrackStatus(tr.serviceId, tr.status),
+            )
+        }
+    }
+
+    private fun buildBackupHistory(entry: LibraryEntry, historyEvents: List<LibraryHistoryEvent>): List<BackupHistoryModel> {
+        val fromEvents = historyEvents
+            .filter { it.chapterUrl.isNotBlank() && it.readAt > 0L }
+            .map { BackupHistoryModel(url = it.chapterUrl, lastRead = it.readAt) }
+        val fallback = if (fromEvents.isEmpty() && entry.lastReadAt > 0L && !entry.lastChapterUrl.isNullOrBlank()) {
+            listOf(BackupHistoryModel(url = entry.lastChapterUrl, lastRead = entry.lastReadAt))
+        } else {
+            emptyList()
+        }
+        return (fromEvents + fallback).distinctBy { it.url }
+    }
+
+    private fun toBackupManga(
+        entry: LibraryEntry,
+        catOrderById: Map<Int, Long>,
+        historyEvents: List<LibraryHistoryEvent>,
+    ) = BackupMangaModel(
         source = entry.sourceId,
         url = entry.url,
         title = entry.title,
@@ -257,11 +338,13 @@ object TachibkBackupManager {
             )
         },
         categories = entry.categoryIds.mapNotNull { catOrderById[it] },
+        tracking = toBackupTracking(entry.boundTrackers),
         favorite = true,
+        history = buildBackupHistory(entry, historyEvents),
         altTitles = entry.altTitles,
         banner = entry.bannerUrl,
         contentRating = entry.contentRating?.let { n -> SManga.ContentRating.entries.indexOfFirst { it.name == n }.takeIf { it >= 0 } },
-        score = entry.ratingScore?.toInt(),
+        score = entry.ratingScore,
         readingMode = entry.readingMode?.let { n -> SManga.ReadingMode.entries.indexOfFirst { it.name == n }.takeIf { it >= 0 } },
         votes = entry.ratingVotes,
         originalLanguage = entry.originalLanguage,
@@ -273,7 +356,11 @@ object TachibkBackupManager {
         extraInfo = entry.extraInfo.map { BackupExtraInfoModel(it.label, it.value) },
     )
 
-    private fun toBackupAnime(entry: LibraryEntry, catOrderById: Map<Int, Long>) = BackupAnimeModel(
+    private fun toBackupAnime(
+        entry: LibraryEntry,
+        catOrderById: Map<Int, Long>,
+        historyEvents: List<LibraryHistoryEvent>,
+    ) = BackupAnimeModel(
         source = entry.sourceId,
         url = entry.url,
         title = entry.title,
@@ -297,7 +384,11 @@ object TachibkBackupManager {
             )
         },
         categories = entry.categoryIds.mapNotNull { catOrderById[it] },
+        tracking = toBackupTracking(entry.boundTrackers),
         favorite = true,
+        history = buildBackupHistory(entry, historyEvents),
+        backgroundUrl = entry.bannerUrl,
+        seasonNumber = entry.seasonNumber ?: -1.0,
     )
 }
 
@@ -305,10 +396,13 @@ object TachibkBackupManager {
 private data class TachibkBackup(
     @ProtoNumber(1) val backupManga: List<BackupMangaModel> = emptyList(),
     @ProtoNumber(2) val backupCategories: List<BackupCategoryModel> = emptyList(),
-    @ProtoNumber(3) val backupAnime: List<BackupAnimeModel> = emptyList(),
-    @ProtoNumber(4) val backupAnimeCategories: List<BackupCategoryModel> = emptyList(),
+    @ProtoNumber(3) val legacyBackupAnime: List<BackupAnimeModel> = emptyList(),
+    @ProtoNumber(4) val legacyBackupAnimeCategories: List<BackupCategoryModel> = emptyList(),
     @ProtoNumber(101) val backupSources: List<BackupSourceModel> = emptyList(),
-    @ProtoNumber(103) val backupAnimeSources: List<BackupSourceModel> = emptyList(),
+    @ProtoNumber(103) val legacyBackupAnimeSources: List<BackupSourceModel> = emptyList(),
+    @ProtoNumber(501) val backupAnime: List<BackupAnimeModel> = emptyList(),
+    @ProtoNumber(502) val backupAnimeCategories: List<BackupCategoryModel> = emptyList(),
+    @ProtoNumber(503) val backupAnimeSources: List<BackupSourceModel> = emptyList(),
 )
 
 @Serializable
@@ -441,4 +535,7 @@ private data class BackupAnimeModel(
     @ProtoNumber(17) val categories: List<Long> = emptyList(),
     @ProtoNumber(18) val tracking: List<BackupTrackingModel> = emptyList(),
     @ProtoNumber(100) val favorite: Boolean = true,
+    @ProtoNumber(104) val history: List<BackupHistoryModel> = emptyList(),
+    @ProtoNumber(500) val backgroundUrl: String? = null,
+    @ProtoNumber(505) val seasonNumber: Double = -1.0,
 )

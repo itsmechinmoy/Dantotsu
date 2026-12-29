@@ -254,7 +254,7 @@ abstract class BaseSources {
     }
 
     open operator fun get(i: Int): BaseParser? {
-        return list[i].get.value
+        return list.getOrNull(i)?.get?.value
     }
 
     fun saveResponse(i: Int, mediaId: Int, response: ShowResponse) {

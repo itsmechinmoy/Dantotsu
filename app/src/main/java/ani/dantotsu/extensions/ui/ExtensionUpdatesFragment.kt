@@ -5,7 +5,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -53,7 +51,9 @@ import ani.dantotsu.snackString
 import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Mihon / Animiru-style Updates tab: newly detected chapters/episodes grouped by date. */
 class ExtensionUpdatesFragment : Fragment() {
@@ -75,7 +75,7 @@ class ExtensionUpdatesFragment : Fragment() {
 private fun ExtensionUpdatesScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { ExtensionLibraryStore.ensureLoaded(context) }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { ExtensionLibraryStore.ensureLoaded(context) } }
     val snapshot by ExtensionLibraryStore.state.collectAsState()
     var refreshing by remember { mutableStateOf(false) }
 
@@ -134,8 +134,7 @@ private fun ExtensionUpdatesScreen() {
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 3.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { entry?.let { openExtensionMediaDetails(context, it, update.chapterUrl) } }
-                                .focusable(),
+                                .clickable { entry?.let { openExtensionMediaDetails(context, it, update.chapterUrl) } },
                         ) {
                             Row(
                                 modifier = Modifier.padding(10.dp),

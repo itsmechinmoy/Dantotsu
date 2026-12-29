@@ -279,7 +279,7 @@ private fun ExtensionStatsPills(entry: LibraryEntry?, sManga: SManga?) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (score != null) {
-            val pct = String.format(java.util.Locale.US, "%.1f%%", score / 100.0)
+            val pct = "${score.coerceIn(0, 100)}%"
             val txt = if (votes != null) "$pct (${formatCompactCount(votes.toLong())})" else pct
             AssistChip(onClick = {}, label = { Text(txt, fontFamily = PoppinsFamily) })
         }

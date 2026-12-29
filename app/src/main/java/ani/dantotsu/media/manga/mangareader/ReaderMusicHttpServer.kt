@@ -64,9 +64,21 @@ class ReaderMusicHttpServer(
 
     /** Pre-resolves [HttpSource.getMusicRequest] ahead of page turn so audio starts immediately. */
     fun prefetch(trackKey: String, source: HttpSource, page: Page): Deferred<Request> {
-        return resolved.getOrPut(trackKey) {
-            scope.async(Dispatchers.IO) { source.getMusicRequest(page) }
+        val existing = resolved[trackKey]
+        if (existing != null && !existing.isCancelled) {
+            return existing
         }
+        lateinit var deferred: Deferred<Request>
+        deferred = scope.async(Dispatchers.IO) {
+            try {
+                source.getMusicRequest(page)
+            } catch (t: Throwable) {
+                resolved.remove(trackKey, deferred)
+                throw t
+            }
+        }
+        resolved[trackKey] = deferred
+        return deferred
     }
 
     fun clearAll() {

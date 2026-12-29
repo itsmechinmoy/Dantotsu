@@ -132,8 +132,24 @@ class MALQueries {
         volumes: Int? = null,
         comments: String? = null,
     ) {
-        if (idMAL == null) return
-        val headers = authHeader ?: return
+        editListChecked(idMAL, isAnime, progress, score, status, rewatch, start, end, clear, volumes, comments)
+    }
+
+    suspend fun editListChecked(
+        idMAL: Int?,
+        isAnime: Boolean,
+        progress: Int?,
+        score: Int?,
+        status: String,
+        rewatch: Int? = null,
+        start: FuzzyDate? = null,
+        end: FuzzyDate? = null,
+        clear: MalClears = MalClears(),
+        volumes: Int? = null,
+        comments: String? = null,
+    ): Boolean {
+        if (idMAL == null) return false
+        val headers = authHeader ?: return false
         val data = buildMALStatusMap(isAnime, status, progress, score, rewatch, start, end).toMutableMap()
         // An empty value clears the date on MAL; only dates the user cleared are sent empty, so a
         // date MAL has and the editor never showed is left alone.
@@ -142,15 +158,19 @@ class MALQueries {
         if (volumes != null && !isAnime) data["num_volumes_read"] = volumes.toString()
         if (comments != null) data["comments"] = comments
         val url = "$apiUrl/${if (isAnime) "anime" else "manga"}/$idMAL/my_list_status"
-        tryWithSuspend {
-            val res = executeRequest { client.put(url, headers, data = data) }
+        return try {
+            var res = executeRequest { client.put(url, headers, data = data) }
             // If MAL ever refuses an empty date, the rest of the change still goes through.
             if (res.code == 400 && (clear.start || clear.end)) {
                 Logger.log("MAL refused cleared dates for $idMAL: ${res.text.take(200)}")
-                executeRequest {
+                res = executeRequest {
                     client.put(url, headers, data = data.filterNot { (k, v) -> v.isEmpty() && k.endsWith("_date") })
                 }
             }
+            res.code in 200..299
+        } catch (e: Exception) {
+            Logger.log("MAL editList failed: ${e.message}")
+            false
         }
     }
 
@@ -158,15 +178,23 @@ class MALQueries {
     data class MalClears(val start: Boolean = false, val end: Boolean = false)
 
     suspend fun deleteList(isAnime: Boolean, idMAL: Int?) {
-        if (idMAL == null) return
-        val headers = authHeader ?: return
-        tryWithSuspend {
-            executeRequest {
+        deleteListChecked(isAnime, idMAL)
+    }
+
+    suspend fun deleteListChecked(isAnime: Boolean, idMAL: Int?): Boolean {
+        if (idMAL == null) return false
+        val headers = authHeader ?: return false
+        return try {
+            val res = executeRequest {
                 client.delete(
                     "$apiUrl/${if (isAnime) "anime" else "manga"}/$idMAL/my_list_status",
                     headers
                 )
             }
+            res.code in 200..299
+        } catch (e: Exception) {
+            Logger.log("MAL deleteList failed: ${e.message}")
+            false
         }
     }
 

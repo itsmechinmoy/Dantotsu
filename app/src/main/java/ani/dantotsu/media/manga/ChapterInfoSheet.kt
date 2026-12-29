@@ -1,6 +1,9 @@
 package ani.dantotsu.media.manga
 
 import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,9 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -39,6 +40,7 @@ import ani.dantotsu.R
 import ani.dantotsu.ui.components.ComposeBottomSheetFragment
 import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.components.SheetSurface
+import ani.dantotsu.ui.components.sheetScroller
 import ani.dantotsu.ui.theme.PoppinsFamily
 import ani.dantotsu.ui.theme.padding
 import eu.kanade.tachiyomi.source.model.SChapter
@@ -51,6 +53,12 @@ class ChapterInfoSheet : ComposeBottomSheetFragment() {
     var onRead: ((MangaChapter) -> Unit)? = null
     var onDownload: ((MangaChapter) -> Unit)? = null
     var onMarkRead: ((MangaChapter) -> Unit)? = null
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View = requireContext().sheetScroller { Content() }
 
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
@@ -67,7 +75,6 @@ class ChapterInfoSheet : ComposeBottomSheetFragment() {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = MaterialTheme.padding.medium, vertical = MaterialTheme.padding.small),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {

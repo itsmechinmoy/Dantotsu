@@ -5,7 +5,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,13 +19,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import ani.dantotsu.ui.components.uniqueKeys
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
@@ -54,7 +50,10 @@ import ani.dantotsu.connections.extensions.ExtensionLibraryStore
 import ani.dantotsu.ui.components.NetworkImage
 import ani.dantotsu.ui.theme.DantotsuTheme
 import ani.dantotsu.ui.theme.PoppinsFamily
+import ani.dantotsu.util.customAlertDialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -79,11 +78,10 @@ class ExtensionHistoryFragment : Fragment() {
 private fun ExtensionHistoryScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { ExtensionLibraryStore.ensureLoaded(context) }
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { ExtensionLibraryStore.ensureLoaded(context) } }
     val snapshot by ExtensionLibraryStore.state.collectAsState()
     var searchVisible by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var confirmClear by remember { mutableStateOf(false) }
 
     val filtered = remember(snapshot.history, searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -107,7 +105,15 @@ private fun ExtensionHistoryScreen() {
             },
         ) {
             if (snapshot.history.isNotEmpty()) {
-                IconButton(onClick = { confirmClear = true }) {
+                IconButton(onClick = {
+                    context.customAlertDialog().apply {
+                        setTitle(R.string.clear_history)
+                        setMessage(context.getString(R.string.ext_clear_history_confirm))
+                        setPosButton(R.string.clear) { scope.launch { ExtensionLibraryStore.clearHistory() } }
+                        setNegButton(R.string.cancel)
+                        show()
+                    }
+                }) {
                     Icon(painterResource(R.drawable.ic_round_delete_24), contentDescription = stringResource(R.string.clear))
                 }
             }
@@ -142,8 +148,7 @@ private fun ExtensionHistoryScreen() {
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 3.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { entry?.let { openExtensionMediaDetails(context, it, event.chapterUrl) } }
-                                .focusable(),
+                                .clickable { entry?.let { openExtensionMediaDetails(context, it, event.chapterUrl) } },
                         ) {
                             Row(
                                 modifier = Modifier.padding(10.dp),
@@ -179,22 +184,5 @@ private fun ExtensionHistoryScreen() {
                 }
             }
         }
-    }
-
-    if (confirmClear) {
-        AlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.clear_history), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
-            text = { Text(stringResource(R.string.ext_clear_history_confirm), fontFamily = PoppinsFamily) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    scope.launch { ExtensionLibraryStore.clearHistory() }
-                }) { Text(stringResource(R.string.clear), fontFamily = PoppinsFamily) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel), fontFamily = PoppinsFamily) }
-            },
-        )
     }
 }

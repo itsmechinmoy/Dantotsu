@@ -594,22 +594,13 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
     }
 
     private fun showExtensionCategoryDialog(entry: LibraryEntry, categories: List<LibraryCategory>) {
-        val labels = categories.map { it.name }.toTypedArray()
-        val checked = categories.map { it.id in entry.categoryIds }.toBooleanArray()
-        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-            .setTitle(R.string.ext_categories)
-            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
-                checked[which] = isChecked
-            }
-            .setPositiveButton(R.string.ok) { _, _ ->
-                val selectedIds = categories.filterIndexed { i, _ -> checked[i] }.map { it.id }
-                scope.launch {
-                    ExtensionLibraryStore.setEntryCategories(setOf(entry.id), selectedIds)
-                    snackString(getString(R.string.success))
-                }
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .show()
+        ani.dantotsu.extensions.ui.showAssignCategoriesDialog(
+            context = this,
+            scope = scope,
+            categories = categories,
+            entryIds = setOf(entry.id),
+            initialSelected = entry.categoryIds,
+        )
     }
 
     private fun setupMediaObservers(rescueMode: Boolean, bannerAnimations: Boolean, isDownload: Boolean) {
