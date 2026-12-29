@@ -57,11 +57,7 @@ object RPCManager {
             clearPresence(context)
             return
         }
-        if (owner is androidx.lifecycle.LifecycleOwner &&
-            !owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
-        ) {
-            return
-        }
+        if (!isOwnerStarted(owner)) return
         this.owner = owner?.let(::WeakReference)
         val appContext = context.applicationContext
         debounceJob?.cancel()
@@ -73,39 +69,47 @@ object RPCManager {
 
         debounceJob = scope.launch {
             if (DEBOUNCE_MS > 0L) delay(DEBOUNCE_MS)
-            if (updateSeq.get() != mySeq) return@launch
-            val currentOwner = this@RPCManager.owner?.get()
-            if (currentOwner is androidx.lifecycle.LifecycleOwner &&
-                !currentOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
-            ) {
-                return@launch
-            }
-            val presence = runCatching { buildPresence(data) }
-                .onFailure { Logger.log("RPCManager: bad presence - ${it.message}") }
-                .getOrNull() ?: return@launch
-            if (updateSeq.get() != mySeq) return@launch
+            if (updateSeq.get() != mySeq || !isOwnerStarted(this@RPCManager.owner?.get())) return@launch
+            publishPresence(appContext, data, hasGateway, hasBinder, mySeq)
+        }
+    }
 
-            if (!DiscordTaskCleanupService.isRunning) {
-                runCatching {
-                    appContext.startService(Intent(appContext, DiscordTaskCleanupService::class.java))
-                }
-            }
+    private fun isOwnerStarted(owner: Any?): Boolean =
+        owner !is androidx.lifecycle.LifecycleOwner ||
+            owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
 
-            if (hasGateway) {
-                client?.shutdown()
-                DiscordGatewayClient.updatePresence(presence)
-            } else if (hasBinder) {
-                val rpc = client ?: DiscordRpcClient(appContext, Discord.application_Id.toLong())
-                    .also { client = it }
-                rpc.setPresence(presence)
-            }
+    private fun publishPresence(
+        appContext: Context,
+        data: RPC.Companion.RPCData,
+        hasGateway: Boolean,
+        hasBinder: Boolean,
+        mySeq: Long,
+    ) {
+        val presence = runCatching { buildPresence(data) }
+            .onFailure { Logger.log("RPCManager: bad presence - ${it.message}") }
+            .getOrNull() ?: return
+        if (updateSeq.get() != mySeq) return
 
-            if (data.state?.contains("Paused", ignoreCase = true) == true) {
-                autoClearJob = scope.launch {
-                    delay(AUTO_CLEAR_INTERVAL_MS)
-                    Logger.log("RPCManager: clearing presence after a long pause")
-                    clearPresence(appContext)
-                }
+        if (!DiscordTaskCleanupService.isRunning) {
+            runCatching {
+                appContext.startService(Intent(appContext, DiscordTaskCleanupService::class.java))
+            }
+        }
+
+        if (hasGateway) {
+            client?.shutdown()
+            DiscordGatewayClient.updatePresence(presence)
+        } else if (hasBinder) {
+            val rpc = client ?: DiscordRpcClient(appContext, Discord.application_Id.toLong())
+                .also { client = it }
+            rpc.setPresence(presence)
+        }
+
+        if (data.state?.contains("Paused", ignoreCase = true) == true) {
+            autoClearJob = scope.launch {
+                delay(AUTO_CLEAR_INTERVAL_MS)
+                Logger.log("RPCManager: clearing presence after a long pause")
+                clearPresence(appContext)
             }
         }
     }
