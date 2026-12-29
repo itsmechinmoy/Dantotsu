@@ -706,11 +706,9 @@ abstract class BaseImageAdapter(
                 }
                 else -> {
                     val imageData = mangaCache.get(link.url)
-                    val cachedBitmap = imageData?.fetchAndProcessImage(
-                        imageData.page,
-                        imageData.source
-                    )
-                    cachedBitmap ?: run {
+                    if (imageData != null) {
+                        imageData.fetchAndProcessImage(imageData.page, imageData.source)
+                    } else {
                         val glideBitmap = try {
                             Glide.with(this)
                                 .asBitmap()

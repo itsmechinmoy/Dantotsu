@@ -1,13 +1,24 @@
 package ani.dantotsu.extensions.ui
 
 import android.widget.ImageView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -69,6 +80,7 @@ import uy.kohesive.injekt.api.get
 data class MigrationSourceOption(
     val sourceId: Long,
     val sourceName: String,
+    val lang: String,
     val isAnime: Boolean,
     val mangaSource: CatalogueSource? = null,
     val animeSource: AnimeCatalogueSource? = null,
@@ -83,22 +95,67 @@ private data class MigrationMatchCandidate(
     val selected: Boolean = false,
 )
 
-fun installedMigrationSources(isAnime: Boolean, excludeSourceId: Long? = null): List<MigrationSourceOption> {
-    return if (isAnime) {
+private fun migrationLangRank(lang: String, preferredLang: String): Int {
+    val clean = lang.trim().lowercase()
+    val pref = preferredLang.trim().lowercase()
+    return when {
+        pref.isNotBlank() && clean == pref -> 0
+        clean == "en" -> 1
+        clean == "all" || clean == "multi" -> 2
+        else -> 3
+    }
+}
+
+private fun <T> pickPrimaryExtensionSource(
+    sources: List<T>,
+    excludeSourceId: Long?,
+    preferredLang: String,
+    idOf: (T) -> Long,
+    langOf: (T) -> String,
+): T? {
+    if (excludeSourceId != null && sources.any { idOf(it) == excludeSourceId }) return null
+    return sources.minWithOrNull(compareBy({ migrationLangRank(langOf(it), preferredLang) }, { langOf(it).lowercase() }))
+}
+
+fun installedMigrationSources(
+    isAnime: Boolean,
+    excludeSourceId: Long? = null,
+    preferredLang: String = "",
+): List<MigrationSourceOption> {
+    val raw = if (isAnime) {
         val exts = runCatching { Injekt.get<AnimeExtensionManager>().installedExtensionsFlow.value }.getOrDefault(emptyList())
-        exts.flatMap { ext ->
-            ext.sources.filterIsInstance<AnimeCatalogueSource>()
-                .filter { it.id != excludeSourceId }
-                .map { src -> MigrationSourceOption(src.id, src.name, true, animeSource = src) }
-        }.sortedBy { it.sourceName.lowercase() }
+        exts.mapNotNull { ext ->
+            val src = pickPrimaryExtensionSource(
+                ext.sources.filterIsInstance<AnimeCatalogueSource>(),
+                excludeSourceId,
+                preferredLang,
+                { it.id },
+                { it.lang },
+            ) ?: return@mapNotNull null
+            MigrationSourceOption(src.id, src.name, src.lang, true, animeSource = src)
+        }
     } else {
         val exts = runCatching { Injekt.get<MangaExtensionManager>().installedExtensionsFlow.value }.getOrDefault(emptyList())
-        exts.flatMap { ext ->
-            ext.sources.filterIsInstance<CatalogueSource>()
-                .filter { it.id != excludeSourceId }
-                .map { src -> MigrationSourceOption(src.id, src.name, false, mangaSource = src) }
-        }.sortedBy { it.sourceName.lowercase() }
+        exts.mapNotNull { ext ->
+            val src = pickPrimaryExtensionSource(
+                ext.sources.filterIsInstance<CatalogueSource>(),
+                excludeSourceId,
+                preferredLang,
+                { it.id },
+                { it.lang },
+            ) ?: return@mapNotNull null
+            MigrationSourceOption(src.id, src.name, src.lang, false, mangaSource = src)
+        }
     }
+    val nameCounts = raw.groupingBy { it.sourceName.lowercase() }.eachCount()
+    return raw.map { opt ->
+        if ((nameCounts[opt.sourceName.lowercase()] ?: 0) > 1 && opt.lang.isNotBlank()) {
+            val langLabel = eu.kanade.tachiyomi.util.system.LocaleHelper.getSourceDisplayName(opt.lang)
+            opt.copy(sourceName = "${opt.sourceName} [$langLabel]")
+        } else {
+            opt
+        }
+    }.sortedBy { it.sourceName.lowercase() }
 }
 
 private suspend fun findFirstMatch(entry: LibraryEntry, target: MigrationSourceOption): MigrationMatchCandidate = withContext(Dispatchers.IO) {
@@ -155,7 +212,10 @@ fun BulkMigrationDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val targets = remember(isAnime, excludeSourceId) { installedMigrationSources(isAnime, excludeSourceId) }
+    val preferredLang = remember(entries) { entries.firstOrNull()?.sourceLang.orEmpty() }
+    val targets = remember(isAnime, excludeSourceId, preferredLang) {
+        installedMigrationSources(isAnime, excludeSourceId, preferredLang)
+    }
     var chosenTarget by remember(targets) { mutableStateOf<MigrationSourceOption?>(null) }
     var scanning by remember { mutableStateOf(false) }
     var migrating by remember { mutableStateOf(false) }
@@ -218,20 +278,58 @@ fun BulkMigrationDialog(
 }
 
 @Composable
+private fun LazyListScrollbarIndicator(
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+) {
+    val canScroll = listState.canScrollForward || listState.canScrollBackward
+    if (!canScroll) return
+    val layout = listState.layoutInfo
+    val totalItems = layout.totalItemsCount.coerceAtLeast(1)
+    val visibleCount = layout.visibleItemsInfo.size.coerceAtLeast(1)
+    val firstIndex = listState.firstVisibleItemIndex.coerceIn(0, (totalItems - 1).coerceAtLeast(0))
+    val thumbFraction = (visibleCount.toFloat() / totalItems.toFloat()).coerceIn(0.15f, 1f)
+    val offsetFraction = (firstIndex.toFloat() / (totalItems - visibleCount).coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    Box(
+        modifier = modifier
+            .width(4.dp)
+            .fillMaxHeight()
+            .padding(vertical = 4.dp)
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.14f), RoundedCornerShape(2.dp)),
+    ) {
+        Column(modifier = Modifier.fillMaxHeight()) {
+            val topWeight = (1f - thumbFraction) * offsetFraction
+            val bottomWeight = (1f - thumbFraction) * (1f - offsetFraction)
+            if (topWeight > 0.001f) Spacer(Modifier.weight(topWeight))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(thumbFraction)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.72f), RoundedCornerShape(2.dp)),
+            )
+            if (bottomWeight > 0.001f) Spacer(Modifier.weight(bottomWeight))
+        }
+    }
+}
+
+@Composable
 private fun MigrationSourcePickerList(
     targets: List<MigrationSourceOption>,
     entryCount: Int,
     onPick: (MigrationSourceOption) -> Unit,
 ) {
+    val listState = rememberLazyListState()
     Text(
         stringResource(R.string.ext_pick_target_source, entryCount),
         style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    LazyColumn(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+    Box(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().padding(end = if (targets.size > 1) 10.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
         itemsIndexed(targets, key = { _, t -> t.sourceId }) { _, target ->
             val icon = rememberExtensionIcon(target.sourceId, target.isAnime)
             Row(
@@ -265,6 +363,13 @@ private fun MigrationSourcePickerList(
                 )
             }
         }
+        }
+        if (targets.size > 1) {
+            LazyListScrollbarIndicator(
+                listState = listState,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
     }
 }
 
@@ -276,6 +381,7 @@ private fun MigrationCandidateList(
     candidates: List<MigrationMatchCandidate>,
     onToggle: (Int) -> Unit,
 ) {
+    val listState = rememberLazyListState()
     Text(
         text = stringResource(R.string.ext_migrating_to, targetName),
         style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
@@ -283,10 +389,12 @@ private fun MigrationCandidateList(
     )
     if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
     val candidateKeys = remember(candidates) { candidates.uniqueKeys { it.entry.id } }
-    LazyColumn(
-        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
+    Box(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().padding(end = if (candidates.size > 1) 10.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
         itemsIndexed(candidates, key = { i, _ -> candidateKeys[i] }) { idx, item ->
             val hasMatch = item.matchTitle != null
             Surface(
@@ -324,6 +432,13 @@ private fun MigrationCandidateList(
                     }
                 }
             }
+        }
+        }
+        if (candidates.size > 1) {
+            LazyListScrollbarIndicator(
+                listState = listState,
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
         }
     }
 }

@@ -365,8 +365,29 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         updateExtensionHeaderStatus()
     }
 
+    private fun updateNotifyButtonShape(hasFav: Boolean) {
+        if (!ani.dantotsu.ui.theme.Expressive.enabled) return
+        val d = resources.displayMetrics.density
+        val fill = getThemeColor(com.google.android.material.R.attr.colorSurfaceContainerHigh)
+        val outer = 20f * d
+        val inner = if (hasFav) 6f * d else outer
+        binding.mediaNotify.background = ani.dantotsu.ui.components.GroupSegmentDrawable(
+            base = fill,
+            outer = outer,
+            inner = inner,
+            first = !hasFav,
+            last = true,
+        )
+        binding.mediaNotify.layoutParams = binding.mediaNotify.layoutParams?.apply {
+            width = ((if (hasFav) 56 else 72) * d).toInt()
+        }
+        binding.mediaNotify.requestLayout()
+    }
+
     private fun createFavButton(targetMedia: Media, rescueMode: Boolean): PopImageButton? {
         return if (Anilist.userid != null && !rescueMode && MediaServiceType.anilistFeatures()) {
+            binding.mediaFav.visibility = View.VISIBLE
+            updateNotifyButtonShape(hasFav = true)
             if (targetMedia.isFav) {
                 binding.mediaFav.setImageDrawable(
                     AppCompatResources.getDrawable(this, R.drawable.ic_round_favorite_24)
@@ -391,6 +412,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             }
         } else {
             binding.mediaFav.visibility = View.GONE
+            updateNotifyButtonShape(hasFav = false)
             null
         }
     }

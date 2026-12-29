@@ -140,7 +140,9 @@ private fun ExtensionHistoryScreen() {
                     }
                     val dayKeys = items.uniqueKeys { it.id }
                     itemsIndexed(items, key = { i, _ -> dayKeys[i] }) { _, event ->
-                        val entry = snapshot.entries.firstOrNull { it.id == event.entryId }
+                        val entry = remember(snapshot.entries, event) {
+                            ExtensionLibraryStore.entryFromHistoryEvent(event)
+                        }
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,

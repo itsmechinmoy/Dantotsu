@@ -666,8 +666,9 @@ internal object ExtensionLoader {
             appInfo.fixBasePaths(privateFile.absolutePath)
         }
 
-        val extName =
-            pkgManager.getApplicationLabel(appInfo).toString().substringAfter("Tachiyomi: ")
+        val extName = pkgManager.getApplicationLabel(appInfo).toString()
+            .substringAfter("Tachiyomi: ")
+            .substringAfter("Mihon: ")
         val versionName = pkgInfo.versionName
         val versionCode = PackageInfoCompat.getLongVersionCode(pkgInfo)
 

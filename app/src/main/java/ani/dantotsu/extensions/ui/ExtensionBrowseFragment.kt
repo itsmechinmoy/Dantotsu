@@ -35,6 +35,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -846,68 +848,101 @@ private fun SectionHeader(title: String) {
 }
 
 @Composable
+private fun SourceRowIcon(src: BrowseSourceItem) {
+    if (src.icon != null) {
+        AndroidView(
+            factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
+            update = { iv -> iv.setImageDrawable(src.icon) },
+            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)),
+        )
+    } else if (!src.iconUrl.isNullOrBlank()) {
+        NetworkImage(src.iconUrl, Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)))
+    } else {
+        Icon(painterResource(R.drawable.ic_extension), null, modifier = Modifier.size(34.dp))
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
 private fun SourceRow(
     src: BrowseSourceItem,
     pinned: Boolean,
     onOpenSource: (BrowseSourceItem, startLatest: Boolean) -> Unit,
     onTogglePin: () -> Unit,
 ) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+    val context = LocalContext.current
+    var menuOpen by remember { mutableStateOf(false) }
+    val rawSource: Any? = src.mangaSource ?: src.animeSource
+    val supportsWebView = ani.dantotsu.others.webview.CookieCatcher.resolveSourceHomeUrl(rawSource) != null
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 3.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable { onOpenSource(src, false) },
+            .padding(horizontal = 12.dp, vertical = 3.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .combinedClickable(
+                    onClick = { onOpenSource(src, false) },
+                    onLongClick = { if (supportsWebView) menuOpen = true },
+                ),
         ) {
-            if (src.icon != null) {
-                AndroidView(
-                    factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
-                    update = { iv -> iv.setImageDrawable(src.icon) },
-                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)),
-                )
-            } else if (!src.iconUrl.isNullOrBlank()) {
-                NetworkImage(src.iconUrl, Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)))
-            } else {
-                Icon(painterResource(R.drawable.ic_extension), null, modifier = Modifier.size(34.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = src.name,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                val kindLabel = when {
-                    src.isAnime -> stringResource(R.string.anime)
-                    src.isNovel -> stringResource(R.string.novel)
-                    else -> stringResource(R.string.manga)
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SourceRowIcon(src)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = src.name,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    val kindLabel = when {
+                        src.isAnime -> stringResource(R.string.anime)
+                        src.isNovel -> stringResource(R.string.novel)
+                        else -> stringResource(R.string.manga)
+                    }
+                    Text(
+                        text = listOf(languageDisplayName(src.lang), kindLabel).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                Text(
-                    text = listOf(languageDisplayName(src.lang), kindLabel).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (src.supportsLatest) {
-                TextButton(onClick = { onOpenSource(src, true) }) {
-                    Text(stringResource(R.string.ext_latest), fontFamily = PoppinsFamily)
+                if (src.supportsLatest) {
+                    TextButton(onClick = { onOpenSource(src, true) }) {
+                        Text(stringResource(R.string.ext_latest), fontFamily = PoppinsFamily)
+                    }
+                }
+                IconButton(onClick = onTogglePin) {
+                    Icon(
+                        painterResource(if (pinned) R.drawable.ic_round_star_24 else R.drawable.ic_round_star_border_24),
+                        contentDescription = null,
+                        tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
-            IconButton(onClick = onTogglePin) {
-                Icon(
-                    painterResource(if (pinned) R.drawable.ic_round_star_24 else R.drawable.ic_round_star_border_24),
-                    contentDescription = null,
-                    tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            if (supportsWebView) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.open_website), fontFamily = PoppinsFamily) },
+                    onClick = {
+                        menuOpen = false
+                        ani.dantotsu.others.webview.CookieCatcher.openSourceWebView(context, rawSource)
+                    },
                 )
             }
+            DropdownMenuItem(
+                text = { Text(stringResource(if (pinned) R.string.ext_unpin_source else R.string.ext_pin_source), fontFamily = PoppinsFamily) },
+                onClick = { menuOpen = false; onTogglePin() },
+            )
         }
     }
 }
@@ -1132,9 +1167,13 @@ private suspend fun runGlobalSearchOrDeeplink(
                                     }
                             }
                             src.isAnime && src.animeSource != null -> {
-                                src.animeSource.getSearchAnime(1, query, AnimeFilterList()).animes
-                                    .take(15)
-                                    .map { ExtensionLibraryStore.fromSAnime(src.sourceId, src.name, src.lang, it) }
+                                if (isUrl && src.animeSource is eu.kanade.tachiyomi.animesource.online.ResolvableAnimeSource) {
+                                    resolveAnimeUrlAsEntries(src, src.animeSource, query)
+                                } else {
+                                    src.animeSource.getSearchAnime(1, query, AnimeFilterList()).animes
+                                        .take(15)
+                                        .map { ExtensionLibraryStore.fromSAnime(src.sourceId, src.name, src.lang, it) }
+                                }
                             }
                             else -> emptyList()
                         }
@@ -1144,6 +1183,25 @@ private suspend fun runGlobalSearchOrDeeplink(
             }
         }.awaitAll().filterNotNull()
     }
+}
+
+private suspend fun resolveAnimeUrlAsEntries(
+    src: BrowseSourceItem,
+    animeSource: eu.kanade.tachiyomi.animesource.online.ResolvableAnimeSource,
+    url: String,
+): List<LibraryEntry> {
+    val sAnime = when (animeSource.getUriType(url)) {
+        eu.kanade.tachiyomi.animesource.online.UriType.Anime -> animeSource.getAnime(url)
+        eu.kanade.tachiyomi.animesource.online.UriType.Episode -> animeSource.getEpisode(url)?.let { ep ->
+            eu.kanade.tachiyomi.animesource.model.SAnime.create().apply {
+                this.url = url
+                title = ep.name
+                thumbnail_url = ep.preview_url
+            }
+        }
+        eu.kanade.tachiyomi.animesource.online.UriType.Unknown -> null
+    } ?: return emptyList()
+    return listOf(ExtensionLibraryStore.fromSAnime(src.sourceId, src.name, src.lang, sAnime))
 }
 
 private suspend fun resolveUrlAsEntries(

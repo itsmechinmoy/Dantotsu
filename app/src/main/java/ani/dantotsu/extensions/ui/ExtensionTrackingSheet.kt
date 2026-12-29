@@ -1,15 +1,19 @@
 package ani.dantotsu.extensions.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,14 +56,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentManager
 import ani.dantotsu.R
-import ani.dantotsu.util.customAlertDialog
 import ani.dantotsu.connections.extensions.BoundTracker
 import ani.dantotsu.connections.extensions.ExtensionLibraryStore
 import ani.dantotsu.connections.extensions.ExtensionTrackerBridge
 import ani.dantotsu.connections.extensions.ExtensionTrackingService
 import ani.dantotsu.connections.extensions.LibraryEntry
+import ani.dantotsu.media.DeleteSaveRow
+import ani.dantotsu.media.EditorShape
+import ani.dantotsu.media.EditorTextStyle
+import ani.dantotsu.media.EditorTitle
 import ani.dantotsu.media.Media
+import ani.dantotsu.media.ProgressRow
 import ani.dantotsu.snackString
+import ani.dantotsu.util.customAlertDialog
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -572,88 +581,83 @@ private fun ExtensionLibraryEditorBody(
     val scope = rememberCoroutineScope()
     val inLibrary = entry?.favorite == true
     val initialProgress = remember(entry?.id) { entry?.chapters?.count { it.read } ?: 0 }
-    var progress by remember(entry?.id) { mutableIntStateOf(initialProgress) }
+    var progressText by remember(entry?.id) { mutableStateOf(initialProgress.toString()) }
     var selectedCats by remember(entry?.id, categories) {
         mutableStateOf(entry?.categoryIds?.takeIf { it.isNotEmpty() }?.toSet() ?: setOf(0))
     }
-    val progressLabel = if (isAnime) stringResource(R.string.episodes) else stringResource(R.string.chapters)
     val trackCount = entry?.boundTrackers?.size ?: 0
     val trackLabel = if (trackCount > 0) stringResource(R.string.ext_track_count, trackCount) else stringResource(R.string.ext_track)
 
-    SheetSurface {
+    SheetSurface(handle = false) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = entry?.title ?: media.userPreferredName,
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                HorizontalDivider()
-                EditorProgressStepper(
-                    label = progressLabel,
-                    progress = progress,
-                    total = total,
-                    onDecrement = { if (progress > 0) progress-- },
-                    onIncrement = { if (total == null || total <= 0 || progress < total) progress++ },
-                )
-                EditorCategoryChips(
-                    categories = categories,
-                    selectedCats = selectedCats,
-                    onToggle = { id ->
-                        val next = if (id in selectedCats) selectedCats - id else selectedCats + id
-                        selectedCats = if (next.isEmpty()) setOf(0) else next
-                    },
-                )
-                OutlinedButton(onClick = onOpenTrackers, modifier = Modifier.fillMaxWidth()) {
-                    Icon(painterResource(R.drawable.ic_round_sync_24), contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(trackLabel, fontFamily = PoppinsFamily)
+            Box(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                Column(Modifier.fillMaxWidth().padding(32.dp)) {
+                    EditorTitle()
+                    Spacer(Modifier.height(16.dp))
+                    ProgressRow(
+                        progress = progressText,
+                        total = total,
+                        onProgress = { progressText = it },
+                        onPlus = {
+                            val next = (progressText.toIntOrNull() ?: 0) + 1
+                            if (total == null || total <= 0 || next <= total) progressText = next.toString()
+                        },
+                        onMinus = {
+                            val next = ((progressText.toIntOrNull() ?: 0) - 1).coerceAtLeast(0)
+                            progressText = next.toString()
+                        },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    EditorCategoryChips(
+                        categories = categories,
+                        selectedCats = selectedCats,
+                        onToggle = { id ->
+                            val next = if (id in selectedCats) selectedCats - id else selectedCats + id
+                            selectedCats = if (next.isEmpty()) setOf(0) else next
+                        },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    OutlinedButton(
+                        onClick = onOpenTrackers,
+                        shape = EditorShape,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer),
+                        contentPadding = PaddingValues(8.dp),
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
+                    ) {
+                        Icon(painterResource(R.drawable.ic_round_sync_24), contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(trackLabel, style = EditorTextStyle)
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    DeleteSaveRow(
+                        deleteLabel = if (inLibrary) null else stringResource(R.string.cancel),
+                        onDelete = {
+                            val target = entry
+                            if (inLibrary && target != null) {
+                                scope.launch {
+                                    ExtensionLibraryStore.removeFromLibrary(setOf(target.id))
+                                    snackString(context.getString(R.string.ext_removed_from_library, target.title))
+                                    onDismiss()
+                                }
+                            } else {
+                                onDismiss()
+                            }
+                        },
+                        onSave = {
+                            val progress = progressText.toIntOrNull()?.coerceAtLeast(0) ?: initialProgress
+                            scope.launch {
+                                saveExtensionLibraryEditor(context, media, entry, selectedCats, progress, initialProgress, inLibrary)
+                                onDismiss()
+                            }
+                        },
+                    )
                 }
-                EditorActionsRow(
-                    inLibrary = inLibrary,
-                    entry = entry,
-                    onRemove = { target ->
-                        scope.launch {
-                            ExtensionLibraryStore.removeFromLibrary(setOf(target.id))
-                            snackString(context.getString(R.string.ext_removed_from_library, target.title))
-                            onDismiss()
-                        }
-                    },
-                    onDismiss = onDismiss,
-                    onSave = {
-                        scope.launch {
-                            saveExtensionLibraryEditor(context, media, entry, selectedCats, progress, initialProgress, inLibrary)
-                            onDismiss()
-                        }
-                    },
+                Box(
+                    Modifier.align(Alignment.TopCenter).padding(top = 14.dp).size(width = 32.dp, height = 4.dp)
+                        .clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.primary),
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun EditorProgressStepper(
-    label: String,
-    progress: Int,
-    total: Int?,
-    onDecrement: () -> Unit,
-    onIncrement: () -> Unit,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label, fontFamily = PoppinsFamily, modifier = Modifier.weight(1f))
-        IconButton(onClick = onDecrement) { Text("-", fontWeight = FontWeight.Bold) }
-        Text(
-            text = "$progress / ${total?.takeIf { it > 0 } ?: "?"}",
-            fontFamily = PoppinsFamily,
-            fontWeight = FontWeight.SemiBold,
-        )
-        IconButton(onClick = onIncrement) { Text("+", fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -676,31 +680,6 @@ private fun EditorCategoryChips(
                 onClick = { onToggle(cat.id) },
                 label = { Text(cat.name, fontFamily = PoppinsFamily) },
             )
-        }
-    }
-}
-
-@Composable
-private fun EditorActionsRow(
-    inLibrary: Boolean,
-    entry: LibraryEntry?,
-    onRemove: (LibraryEntry) -> Unit,
-    onDismiss: () -> Unit,
-    onSave: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (inLibrary && entry != null) {
-            TextButton(onClick = { onRemove(entry) }) { Text(stringResource(R.string.delete), fontFamily = PoppinsFamily) }
-        } else {
-            Spacer(Modifier.width(1.dp))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), fontFamily = PoppinsFamily) }
-            Button(onClick = onSave) { Text(stringResource(R.string.save), fontFamily = PoppinsFamily) }
         }
     }
 }

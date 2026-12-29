@@ -195,6 +195,42 @@ object ExtensionLibraryStore {
 
     fun isInLibrary(entry: LibraryEntry): Boolean = findByUrl(entry) != null
 
+    /**
+     * Resolves an entry for a [LibraryHistoryEvent], reconstructing a transient non-favorite entry
+     * from `event.entryId` if the title was removed from the library.
+     */
+    fun entryFromHistoryEvent(event: LibraryHistoryEvent): LibraryEntry? {
+        if (!loaded) ensureLoaded()
+        _state.value.entries.firstOrNull { it.id == event.entryId }?.let { return it }
+        _state.value.entries.firstOrNull { it.mediaId == event.mediaId }?.let { return it }
+        val parts = event.entryId.split("::", limit = 3)
+        if (parts.size != 3) return null
+        val kind = parts[0]
+        val rawSourceOrPlugin = parts[1]
+        val url = parts[2]
+        if (url.isBlank()) return null
+        val isAnime = kind == "anime" || event.isAnime
+        val isNovel = kind == "novel" || kind == "lnreader"
+        val pluginId = rawSourceOrPlugin.takeIf { kind == "lnreader" && it.isNotBlank() }
+        val sourceId = rawSourceOrPlugin.toLongOrNull() ?: ((rawSourceOrPlugin.hashCode().toLong() and 0x7FFFFFFFL) or (1L shl 60))
+        return LibraryEntry(
+            id = event.entryId,
+            mediaId = event.mediaId,
+            isAnime = isAnime,
+            isNovel = isNovel,
+            novelPluginId = pluginId,
+            sourceId = sourceId,
+            sourceName = event.sourceName,
+            url = url,
+            title = event.entryTitle,
+            coverUrl = event.coverUrl,
+            favorite = false,
+            lastReadAt = event.readAt,
+            lastChapterUrl = event.chapterUrl,
+            lastChapterName = event.chapterName,
+        )
+    }
+
     suspend fun togglePinSource(sourceId: Long) = withContext(Dispatchers.IO) {
         mutex.withLock {
             ensureLoaded()

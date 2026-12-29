@@ -31,6 +31,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,6 +72,7 @@ import ani.dantotsu.connections.extensions.LibraryDisplayMode
 import ani.dantotsu.connections.extensions.LibraryEntry
 import ani.dantotsu.media.manga.contentRatingRank
 import ani.dantotsu.media.manga.contentRatingShortBadge
+import ani.dantotsu.others.webview.CookieCatcher
 import ani.dantotsu.parsers.novel.LnReaderInstalledPlugin
 import ani.dantotsu.parsers.novel.LnReaderNovelParser
 import ani.dantotsu.parsers.novel.NovelExtensionManager
@@ -85,6 +88,8 @@ import eu.kanade.tachiyomi.AppInfo
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.AnimeFilter
 import eu.kanade.tachiyomi.animesource.model.AnimeFilterList
+import eu.kanade.tachiyomi.animesource.online.ResolvableAnimeSource
+import eu.kanade.tachiyomi.animesource.online.UriType as AnimeUriType
 import eu.kanade.tachiyomi.extension.anime.AnimeExtensionManager
 import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import eu.kanade.tachiyomi.source.CatalogueSource
@@ -304,8 +309,16 @@ private fun SourceCatalogScreen(
     var maxRating by remember { mutableIntStateOf(PrefManager.getVal(PrefName.ExtMaxContentRating)) }
     var showRatingBadge by remember { mutableStateOf<Boolean>(PrefManager.getVal(PrefName.ExtShowContentRatingBadge)) }
     var hideInLibrary by remember { mutableStateOf<Boolean>(PrefManager.getVal(PrefName.ExtHideInLibrary)) }
-    var mangaFilters by remember { mutableStateOf(mangaSource?.getFilterList() ?: FilterList()) }
-    var animeFilters by remember { mutableStateOf(animeSource?.getFilterList() ?: AnimeFilterList()) }
+    var mangaFilters by remember { mutableStateOf(FilterList()) }
+    var animeFilters by remember { mutableStateOf(AnimeFilterList()) }
+    var filtersDirty by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(mangaSource, animeSource) {
+        withContext(Dispatchers.IO) {
+            mangaSource?.let { s -> runCatching { s.getFilterList() }.getOrNull()?.let { mangaFilters = it } }
+            animeSource?.let { s -> runCatching { s.getFilterList() }.getOrNull()?.let { animeFilters = it } }
+        }
+    }
 
     val pager = remember(mangaSource, animeSource, novelPlugin, meta) {
         CatalogPagerState(context, scope, mangaSource, animeSource, novelPlugin, isNovel, meta)
@@ -324,7 +337,7 @@ private fun SourceCatalogScreen(
     CatalogPaginationEffect(
         modeTab = modeTab,
         searchQuery = searchQuery,
-        hasFilters = mangaFilters.isNotEmpty() || animeFilters.isNotEmpty(),
+        filtersDirty = filtersDirty,
         displayMode = displayMode,
         hasNextPage = pager.hasNextPage,
         loading = pager.loading,
@@ -336,10 +349,12 @@ private fun SourceCatalogScreen(
         onLoadPage = { targetPage, reset -> pager.loadPage(modeTab, searchQuery, mangaFilters, animeFilters, targetPage, reset) },
     )
 
+    val supportsWebView = CookieCatcher.resolveSourceHomeUrl(mangaSource ?: animeSource) != null
     Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
         SourceCatalogTopBar(
             sourceName = meta.name,
             hasFilters = mangaFilters.isNotEmpty() || animeFilters.isNotEmpty(),
+            supportsWebView = supportsWebView,
             searchVisible = searchVisible,
             searchQuery = searchQuery,
             onBack = onBack,
@@ -347,6 +362,7 @@ private fun SourceCatalogScreen(
             onSearchQueryChange = { searchQuery = it },
             onSubmitSearch = { modeTab = 2; pager.loadPage(2, searchQuery, mangaFilters, animeFilters, 1, reset = true) },
             onOpenFilters = { showFilterDialog = true },
+            onOpenWebView = { CookieCatcher.openSourceWebView(context, mangaSource ?: animeSource) },
             onCycleDisplayMode = { displayMode = nextCatalogDisplayMode(displayMode) },
             onOpenBrowsePrefs = { showBrowsePrefs = true },
         )
@@ -389,10 +405,14 @@ private fun SourceCatalogScreen(
         onToggleHideInLibrary = { v -> hideInLibrary = v; PrefManager.setVal(PrefName.ExtHideInLibrary, v) },
         onDismissBrowsePrefs = { showBrowsePrefs = false },
         onResetFilters = {
-            mangaSource?.let { mangaFilters = it.getFilterList() }
-            animeSource?.let { animeFilters = it.getFilterList() }
+            filtersDirty = false
+            scope.launch(Dispatchers.IO) {
+                mangaSource?.let { s -> runCatching { s.getFilterList() }.getOrNull()?.let { mangaFilters = it } }
+                animeSource?.let { s -> runCatching { s.getFilterList() }.getOrNull()?.let { animeFilters = it } }
+            }
         },
         onApplyFilters = {
+            filtersDirty = true
             showFilterDialog = false
             modeTab = 2
             pager.loadPage(2, searchQuery, mangaFilters, animeFilters, 1, reset = true)
@@ -490,7 +510,7 @@ private fun CatalogModeTabs(modeTab: Int, supportsLatest: Boolean, onSelect: (In
 private fun CatalogPaginationEffect(
     modeTab: Int,
     searchQuery: String,
-    hasFilters: Boolean,
+    filtersDirty: Boolean,
     displayMode: LibraryDisplayMode,
     hasNextPage: Boolean,
     loading: Boolean,
@@ -502,7 +522,7 @@ private fun CatalogPaginationEffect(
     onLoadPage: (Int, Boolean) -> Unit,
 ) {
     LaunchedEffect(modeTab) {
-        if (modeTab != 2 || searchQuery.isNotBlank() || hasFilters) {
+        if (modeTab != 2 || searchQuery.isNotBlank() || filtersDirty) {
             onLoadPage(1, true)
         }
     }
@@ -585,6 +605,12 @@ private suspend fun fetchCatalogEntries(
             hasMore = mp.hasNextPage,
         )
     } else if (animeSource != null) {
+        val isUrl = modeTab == 2 && (query.startsWith("http://") || query.startsWith("https://"))
+        if (isUrl && animeSource is ResolvableAnimeSource) {
+            resolveAnimeCatalogUrl(animeSource, sourceId, sourceName, sourceLang, query)?.let {
+                return@runCatching it
+            }
+        }
         val ap = when (modeTab) {
             1 -> animeSource.getLatestUpdates(targetPage)
             2 -> animeSource.getSearchAnime(targetPage, query, animeFilters)
@@ -645,6 +671,28 @@ private suspend fun resolveCatalogUrl(
     return CatalogFetchResult(listOf(entry), false, links)
 }
 
+private suspend fun resolveAnimeCatalogUrl(
+    animeSource: ResolvableAnimeSource,
+    sourceId: Long,
+    sourceName: String,
+    sourceLang: String,
+    url: String,
+): CatalogFetchResult? {
+    val sAnime = when (animeSource.getUriType(url)) {
+        AnimeUriType.Anime -> animeSource.getAnime(url)
+        AnimeUriType.Episode -> animeSource.getEpisode(url)?.let { ep ->
+            eu.kanade.tachiyomi.animesource.model.SAnime.create().apply {
+                this.url = url
+                title = ep.name
+                thumbnail_url = ep.preview_url
+            }
+        }
+        AnimeUriType.Unknown -> null
+    } ?: return null
+    val entry = ExtensionLibraryStore.fromSAnime(sourceId, sourceName, sourceLang, sAnime)
+    return CatalogFetchResult(listOf(entry), false, emptyMap())
+}
+
 private fun filterCatalogEntries(
     items: List<LibraryEntry>,
     inLibIds: Set<String>,
@@ -663,6 +711,7 @@ private fun filterCatalogEntries(
 private fun SourceCatalogTopBar(
     sourceName: String,
     hasFilters: Boolean,
+    supportsWebView: Boolean,
     searchVisible: Boolean,
     searchQuery: String,
     onBack: () -> Unit,
@@ -670,6 +719,7 @@ private fun SourceCatalogTopBar(
     onSearchQueryChange: (String) -> Unit,
     onSubmitSearch: () -> Unit,
     onOpenFilters: () -> Unit,
+    onOpenWebView: () -> Unit,
     onCycleDisplayMode: () -> Unit,
     onOpenBrowsePrefs: () -> Unit,
 ) {
@@ -680,6 +730,11 @@ private fun SourceCatalogTopBar(
         if (hasFilters) {
             IconButton(onClick = onOpenFilters) {
                 Icon(painterResource(R.drawable.ic_round_filter_list_24), contentDescription = stringResource(R.string.filter))
+            }
+        }
+        if (supportsWebView) {
+            IconButton(onClick = onOpenWebView) {
+                Icon(painterResource(R.drawable.ic_internet), contentDescription = stringResource(R.string.open_website))
             }
         }
         IconButton(onClick = onCycleDisplayMode) {
@@ -963,12 +1018,16 @@ private fun CatalogFilterRow(filter: Any) {
         is AnimeFilter.TriState -> FilterTriRow(filter.name, filter.state) { filter.state = it; tick++ }
         is Filter.Text -> OutlinedTextField(filter.state, { filter.state = it; tick++ }, label = { Text(filter.name, fontFamily = PoppinsFamily) }, singleLine = true, modifier = Modifier.fillMaxWidth())
         is AnimeFilter.Text -> OutlinedTextField(filter.state, { filter.state = it; tick++ }, label = { Text(filter.name, fontFamily = PoppinsFamily) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        is Filter.Select<*> -> FilterSelectRow(filter.name, filter.values.getOrNull(filter.state)?.toString().orEmpty()) {
-            if (filter.values.isNotEmpty()) { filter.state = (filter.state + 1) % filter.values.size; tick++ }
-        }
-        is AnimeFilter.Select<*> -> FilterSelectRow(filter.name, filter.values.getOrNull(filter.state)?.toString().orEmpty()) {
-            if (filter.values.isNotEmpty()) { filter.state = (filter.state + 1) % filter.values.size; tick++ }
-        }
+        is Filter.Select<*> -> FilterSelectRow(
+            filter.name,
+            filter.values.map { it.toString() },
+            filter.state,
+        ) { idx -> filter.state = idx; tick++ }
+        is AnimeFilter.Select<*> -> FilterSelectRow(
+            filter.name,
+            filter.values.map { it.toString() },
+            filter.state,
+        ) { idx -> filter.state = idx; tick++ }
         is Filter.Sort -> FilterSortColumn(
             name = filter.name,
             values = filter.values,
@@ -1022,10 +1081,29 @@ private fun FilterTriRow(label: String, state: Int, onNext: (Int) -> Unit) {
 }
 
 @Composable
-private fun FilterSelectRow(label: String, current: String, onCycle: () -> Unit) {
+private fun FilterSelectRow(
+    label: String,
+    options: List<String>,
+    selectedIdx: Int,
+    onSelect: (Int) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val current = options.getOrNull(selectedIdx).orEmpty()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, fontFamily = PoppinsFamily, modifier = Modifier.weight(1f))
-        TextButton(onClick = onCycle) { Text(current, fontFamily = PoppinsFamily) }
+        Box {
+            TextButton(onClick = { if (options.isNotEmpty()) open = true }) {
+                Text(current, fontFamily = PoppinsFamily, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                options.forEachIndexed { idx, opt ->
+                    DropdownMenuItem(
+                        text = { Text(opt, fontFamily = PoppinsFamily) },
+                        onClick = { open = false; onSelect(idx) },
+                    )
+                }
+            }
+        }
     }
 }
 

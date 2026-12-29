@@ -289,22 +289,11 @@ class MangaReadAdapter(
     }
 
     private fun openSourceWebview(source: Int, state: SourceOptionsState) {
-        if (!WebViewUtil.supportsWebView(fragment.requireContext())) {
-            toast(R.string.webview_not_installed)
-        }
         if (mangaReadSources.names.isEmpty() || source !in 0 until mangaReadSources.names.size) return
-        val sourceHttp = (mangaReadSources[source] as? DynamicMangaParser)?.extension?.sources?.firstOrNull() as? HttpSource
-        val url = sourceHttp?.baseUrl ?: return
-        state.refresh = true
-        val headersMap = try {
-            sourceHttp.headers.toMultimap().mapValues { entry -> entry.value.getOrNull(0) ?: "" }
-        } catch (e: Exception) {
-            emptyMap()
+        val sourceHttp = (mangaReadSources[source] as? DynamicMangaParser)?.extension?.sources?.firstOrNull()
+        if (CookieCatcher.openSourceWebView(fragment.requireContext(), sourceHttp)) {
+            state.refresh = true
         }
-        val intent = Intent(fragment.requireContext(), CookieCatcher::class.java)
-            .putExtra("url", url)
-            .putExtra("headers", headersMap as HashMap<String, String>)
-        startActivity(fragment.requireContext(), intent, null)
     }
 
     private fun confirmResetProgress() {

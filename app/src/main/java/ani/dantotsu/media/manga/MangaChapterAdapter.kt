@@ -218,7 +218,7 @@ class MangaChapterAdapter(
             if (type != 1 && thumbnail != null) {
                 ChapterThumbnailCard(
                     state = EpisodeCardState(
-                        number = chapterNumber?.toInt()?.toString() ?: "",
+                        number = chapterNumber?.let { if (it % 1f == 0f) it.toInt().toString() else it.toString() } ?: "",
                         title = ep.title?.takeIf { it.isNotBlank() } ?: ep.number,
                         thumbnail = thumbnail,
                         date = formatDate(ep.date),

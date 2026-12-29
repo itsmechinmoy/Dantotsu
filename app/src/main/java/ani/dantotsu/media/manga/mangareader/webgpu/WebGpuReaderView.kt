@@ -432,14 +432,17 @@ class WebGpuReaderView(
             val mangaCache = Injekt.get<MangaCache>()
             val imageData = mangaCache.get(url)
             if (imageData != null) {
-                val response = imageData.source.getImage(imageData.page)
-                if (response.isSuccessful) {
-                    val bytes = response.body.byteStream().use { it.readBytes() }
-                    return ByteArrayInputStream(bytes)
-                } else {
-                    Logger.log("WebGpuReaderView: source.getImage response code: ${response.code}")
+                imageData.executePageImage().use { response ->
+                    if (response.isSuccessful) {
+                        val bytes = response.body.byteStream().use { it.readBytes() }
+                        return ByteArrayInputStream(bytes)
+                    } else {
+                        Logger.log("WebGpuReaderView: source.getImage response code: ${response.code}")
+                    }
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logger.log("WebGpuReaderView: source.getImage error: ${e.message}")
         }

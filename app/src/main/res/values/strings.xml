@@ -1931,6 +1931,8 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="ext_sources">Sources</string>
     <string name="ext_migrate">Migrate</string>
     <string name="ext_pinned_sources">Pinned</string>
+    <string name="ext_pin_source">Pin source</string>
+    <string name="ext_unpin_source">Unpin source</string>
     <string name="ext_latest">Latest</string>
     <string name="ext_popular">Popular</string>
     <string name="ext_library_empty">Your extension library is empty</string>

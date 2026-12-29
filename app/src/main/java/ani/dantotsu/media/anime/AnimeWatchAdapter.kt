@@ -349,22 +349,11 @@ class AnimeWatchAdapter(
     }
 
     private fun openSourceWebview(source: Int, state: SourceOptionsState) {
-        if (!WebViewUtil.supportsWebView(fragment.requireContext())) {
-            toast(R.string.webview_not_installed)
-        }
         if (watchSources.names.isEmpty() || source !in 0 until watchSources.names.size) return
-        val sourceHttp = (watchSources[source] as? DynamicAnimeParser)?.extension?.sources?.firstOrNull() as? AnimeHttpSource
-        val url = sourceHttp?.baseUrl ?: return
-        state.refresh = true
-        val headersMap = try {
-            sourceHttp.headers.toMultimap().mapValues { it.value.getOrNull(0) ?: "" }
-        } catch (e: Exception) {
-            emptyMap()
+        val sourceHttp = (watchSources[source] as? DynamicAnimeParser)?.extension?.sources?.firstOrNull()
+        if (CookieCatcher.openSourceWebView(fragment.requireContext(), sourceHttp)) {
+            state.refresh = true
         }
-        val intent = Intent(fragment.requireContext(), CookieCatcher::class.java)
-            .putExtra("url", url)
-            .putExtra("headers", headersMap as HashMap<String, String>)
-        startActivity(fragment.requireContext(), intent, null)
     }
 
     private var subscribeEnabled = false

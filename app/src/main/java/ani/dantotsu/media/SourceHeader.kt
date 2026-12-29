@@ -220,7 +220,10 @@ private fun SourceRows(ui: SourceHeaderUi) {
         )
     }
     if (ui.showSource) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             HeaderDropdown(stringResource(R.string.source), R.drawable.ic_round_source_24, ui.sourceText, ui.sourceNames, ui.onSource, Modifier.weight(1f), ui.onSourceOpen)
             if (ui.showSourceInfo) {
                 Icon(
@@ -237,11 +240,14 @@ private fun SourceRows(ui: SourceHeaderUi) {
     if (ui.languageVisible) {
         HeaderDropdown(
             stringResource(R.string.language), R.drawable.ic_round_source_24, ui.languageText, ui.languageNames, ui.onLanguage,
-            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(bottom = 10.dp),
         )
     }
     if (ui.scanlatorVisible) {
-        HeaderDropdown(ui.scanlatorHint, R.drawable.ic_round_filter_list_24, ui.scanlatorText, ui.scanlatorNames, ui.onScanlator, Modifier.fillMaxWidth())
+        HeaderDropdown(
+            ui.scanlatorHint, R.drawable.ic_round_filter_list_24, ui.scanlatorText, ui.scanlatorNames, ui.onScanlator,
+            Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        )
     }
     // the old FrameLayout reached 12dp past the header padding on both sides
     Row(

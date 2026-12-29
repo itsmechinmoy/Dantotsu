@@ -61,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -382,14 +381,6 @@ fun ExtensionCoverCard(
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             NetworkImage(url = coverUrl, modifier = Modifier.fillMaxSize())
-            if (showTitle && !comfortable) {
-                LibraryCardTitleScrim(
-                    title = title,
-                    startPadding = if (status == SManga.ONGOING) 22.dp else 8.dp,
-                    endPadding = coverScrimEndPadding(onAddClick != null, ratingScore),
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
             ExtensionCoverTopBadges(
                 ratingScore = if (onAddClick != null) ratingScore else null,
                 topStartTag = topStartTag,
@@ -406,7 +397,7 @@ fun ExtensionCoverCard(
                 modifier = Modifier.matchParentSize(),
             )
         }
-        if (showTitle && comfortable) {
+        if (showTitle) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Medium),
@@ -417,12 +408,6 @@ fun ExtensionCoverCard(
             )
         }
     }
-}
-
-private fun coverScrimEndPadding(hasAddButton: Boolean, ratingScore: Int?): Dp = when {
-    hasAddButton -> 42.dp
-    ratingScore != null && ratingScore > 0 -> 54.dp
-    else -> 8.dp
 }
 
 @Composable
@@ -542,30 +527,6 @@ fun ExtensionBadgePill(
             style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
             color = contentColor,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-        )
-    }
-}
-
-@Composable
-private fun LibraryCardTitleScrim(
-    title: String,
-    startPadding: Dp = 8.dp,
-    endPadding: Dp = 8.dp,
-    modifier: Modifier,
-) {
-    Box(modifier = modifier.fillMaxWidth().height(72.dp)) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f)))),
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
-            color = Color.White,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = startPadding, top = 8.dp, end = endPadding, bottom = 8.dp),
         )
     }
 }

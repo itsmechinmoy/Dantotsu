@@ -2,8 +2,11 @@ package ani.dantotsu.others.webview
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Message
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -121,9 +124,18 @@ class CookieCatcher : AppCompatActivity() {
         var proxyEnabled by remember { mutableStateOf(PrefManager.getVal<Boolean>(PrefName.WebViewProxyEnabled)) }
         var webViewInitialized by remember { mutableStateOf(false) }
         var isActive by remember { mutableStateOf(true) }
+        var popupWebView by remember { mutableStateOf<WebView?>(null) }
 
         androidx.compose.runtime.DisposableEffect(Unit) {
-            onDispose { isActive = false }
+            onDispose {
+                isActive = false
+                popupWebView?.apply {
+                    stopLoading()
+                    removeAllViews()
+                    destroy()
+                }
+                popupWebView = null
+            }
         }
 
         val isProxyReady = rememberWebViewProxyReady(proxyEnabled) {
@@ -142,8 +154,20 @@ class CookieCatcher : AppCompatActivity() {
             }
         }
 
-        BackHandler(canGoBack) {
-            webViewRef?.goBack()
+        BackHandler(popupWebView != null || canGoBack) {
+            val activePopup = popupWebView
+            if (activePopup != null) {
+                if (activePopup.canGoBack()) {
+                    activePopup.goBack()
+                } else {
+                    activePopup.stopLoading()
+                    activePopup.destroy()
+                    popupWebView = null
+                    cookies?.flush()
+                }
+            } else {
+                webViewRef?.goBack()
+            }
         }
 
         Column(
@@ -158,7 +182,11 @@ class CookieCatcher : AppCompatActivity() {
                 subtitle = currentUrl,
                 progress = progress,
                 showInfoActive = showInfoBanner || proxyEnabled,
-                onClose = { finish() },
+                onClose = {
+                    cookies?.flush()
+                    networkHelper.cookieJar.flush()
+                    finish()
+                },
                 onRefresh = { webViewRef?.reload() },
                 onToggleInfo = {
                     val next = !showInfoBanner
@@ -187,6 +215,8 @@ class CookieCatcher : AppCompatActivity() {
                                 cookies?.setAcceptThirdPartyCookies(this, true)
                                 setDefaultSettings()
                                 setUserAgent(userAgent)
+                                settings.setSupportMultipleWindows(true)
+                                settings.javaScriptCanOpenWindowsAutomatically = true
                                 webChromeClient = object : WebChromeClient() {
                                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                         progress = newProgress
@@ -194,6 +224,37 @@ class CookieCatcher : AppCompatActivity() {
 
                                     override fun onReceivedTitle(view: WebView?, title: String?) {
                                         pageTitle = title
+                                    }
+
+                                    override fun onCreateWindow(
+                                        view: WebView?,
+                                        isDialog: Boolean,
+                                        isUserGesture: Boolean,
+                                        resultMsg: Message?,
+                                    ): Boolean {
+                                        val parentCtx = view?.context ?: return false
+                                        val child = WebView(parentCtx).apply {
+                                            cookies?.setAcceptThirdPartyCookies(this, true)
+                                            setDefaultSettings()
+                                            setUserAgent(userAgent)
+                                            webChromeClient = object : WebChromeClient() {
+                                                override fun onCloseWindow(window: WebView?) {
+                                                    window?.destroy()
+                                                    popupWebView = null
+                                                    cookies?.flush()
+                                                }
+                                            }
+                                            webViewClient = object : WebViewClient() {
+                                                override fun onPageFinished(v: WebView?, url: String?) {
+                                                    cookies?.flush()
+                                                }
+                                            }
+                                        }
+                                        popupWebView = child
+                                        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                                        transport.webView = child
+                                        resultMsg.sendToTarget()
+                                        return true
                                     }
                                 }
                                 webViewClient = object : WebViewClient() {
@@ -224,6 +285,32 @@ class CookieCatcher : AppCompatActivity() {
                         },
                         modifier = Modifier.fillMaxSize(),
                     )
+                }
+                popupWebView?.let { child ->
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                        AndroidView(
+                            factory = { child },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        IconButton(
+                            onClick = {
+                                child.stopLoading()
+                                child.destroy()
+                                popupWebView = null
+                                cookies?.flush()
+                            },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), androidx.compose.foundation.shape.CircleShape),
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_round_close_24),
+                                contentDescription = stringResource(R.string.close),
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -326,5 +413,53 @@ class CookieCatcher : AppCompatActivity() {
         }
         webViewRef = null
         super.onDestroy()
+    }
+
+    companion object {
+        /**
+         * Resolves a source-level WebView URL using Keiyoushi's [getHomeUrl] when implemented
+         * (either directly on [HttpSource]/[AnimeHttpSource] or reflectively on custom sources),
+         * falling back to `baseUrl` only when `getHomeUrl()` is absent or blank.
+         */
+        fun resolveSourceHomeUrl(source: Any?): String? {
+            if (source == null) return null
+            val fromHttp = when (source) {
+                is eu.kanade.tachiyomi.source.online.HttpSource ->
+                    runCatching { source.getHomeUrl() }.getOrNull()?.takeIf { it.isNotBlank() } ?: source.baseUrl
+                is eu.kanade.tachiyomi.animesource.online.AnimeHttpSource ->
+                    runCatching { source.getHomeUrl() }.getOrNull()?.takeIf { it.isNotBlank() } ?: source.baseUrl
+                else -> {
+                    val home = runCatching { source.javaClass.getMethod("getHomeUrl").invoke(source) as? String }
+                        .getOrNull()?.takeIf { it.isNotBlank() }
+                    home ?: runCatching { source.javaClass.getMethod("getBaseUrl").invoke(source) as? String }
+                        .getOrNull()?.takeIf { it.isNotBlank() }
+                }
+            }
+            return fromHttp?.takeIf { it.isNotBlank() }
+        }
+
+        fun sourceHeadersMap(source: Any?): HashMap<String, String> {
+            val hdrs = when (source) {
+                is eu.kanade.tachiyomi.source.online.HttpSource -> runCatching { source.headers }.getOrNull()
+                is eu.kanade.tachiyomi.animesource.online.AnimeHttpSource -> runCatching { source.headers }.getOrNull()
+                else -> null
+            } ?: return hashMapOf()
+            return runCatching {
+                HashMap(hdrs.toMultimap().mapValues { it.value.firstOrNull().orEmpty() })
+            }.getOrDefault(hashMapOf())
+        }
+
+        fun openSourceWebView(context: Context, source: Any?): Boolean {
+            if (!eu.kanade.tachiyomi.util.system.WebViewUtil.supportsWebView(context)) {
+                ani.dantotsu.toast(R.string.webview_not_installed)
+                return false
+            }
+            val url = resolveSourceHomeUrl(source) ?: return false
+            val intent = Intent(context, CookieCatcher::class.java)
+                .putExtra("url", url)
+                .putExtra("headers", sourceHeadersMap(source))
+            context.startActivity(intent)
+            return true
+        }
     }
 }

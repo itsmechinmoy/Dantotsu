@@ -413,7 +413,8 @@ class MangaDownloaderService : Service() {
         val tracks = mutableListOf<DownloadedMusic.Track>()
         for ((index, pair) in ranges.withIndex()) {
             val (firstPage, range) = pair
-            val source = task.imageData.getOrNull(range.first)?.source ?: continue
+            val source = task.imageData.getOrNull(range.first)?.source as? eu.kanade.tachiyomi.source.online.HttpSource
+                ?: continue
             val name = "music_${(index + 1).toString().padStart(2, '0')}"
             runCatching {
                 val request = source.getMusicRequest(firstPage)
