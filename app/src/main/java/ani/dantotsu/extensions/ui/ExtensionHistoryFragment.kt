@@ -157,7 +157,10 @@ private fun ExtensionHistoryScreen() {
                             ) {
                                 NetworkImage(
                                     url = event.coverUrl,
-                                    modifier = Modifier.size(width = 48.dp, height = 66.dp).clip(RoundedCornerShape(8.dp)),
+                                    modifier = Modifier
+                                        .size(width = 48.dp, height = 66.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { entry?.let { openExtensionMediaDetails(context, it) } },
                                 )
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
@@ -166,6 +169,9 @@ private fun ExtensionHistoryScreen() {
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                         color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { entry?.let { openExtensionMediaDetails(context, it) } },
                                     )
                                     Text(
                                         text = "${event.chapterName} · ${timeFmt.format(Date(event.readAt))}",

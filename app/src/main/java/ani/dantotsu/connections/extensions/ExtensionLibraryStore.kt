@@ -922,6 +922,36 @@ object ExtensionLibraryStore {
         ExtensionTrackerBridge.syncProgressToBoundTrackers(updatedEntry, progressInt)
     }
 
+    suspend fun setProgressCountByMedia(
+        media: Media,
+        progressInt: Int,
+    ) {
+        ensureLoaded()
+        val updatedEntry = mutex.withLock {
+            val cur = _state.value
+            val entry = cur.entries.firstOrNull { it.mediaId == media.id } ?: return@withLock null
+            val now = System.currentTimeMillis()
+            val updatedChapters = entry.chapters.mapIndexed { idx, ch ->
+                val chNum = ani.dantotsu.media.MediaNameAdapter.findEpisodeNumber(ch.number.ifBlank { ch.name })
+                    ?: ch.number.toFloatOrNull()
+                    ?: (idx + 1).toFloat()
+                val shouldRead = progressInt > 0 && chNum <= progressInt.toFloat()
+                if (ch.read != shouldRead) ch.copy(read = shouldRead) else ch
+            }
+            val updated = entry.copy(
+                lastReadAt = if (progressInt > 0) now else entry.lastReadAt,
+                chapters = updatedChapters,
+            )
+            _state.value = cur.copy(
+                entries = cur.entries.map { if (it.id == entry.id) updated else it },
+            )
+            saveLocked()
+            updated
+        } ?: return
+
+        ExtensionTrackerBridge.syncProgressToBoundTrackers(updatedEntry, progressInt)
+    }
+
     fun fromSManga(
         sourceId: Long,
         sourceName: String,

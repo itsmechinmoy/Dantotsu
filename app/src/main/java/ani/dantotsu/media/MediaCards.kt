@@ -157,7 +157,12 @@ private val SkeletonColor = Color(0xFF2A2C36)
 
 @Composable
 internal fun ScoreBadge(media: Media, modifier: Modifier = Modifier) {
-    val bg = if (media.userScore != 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
+    ScoreBadge(scoreText = cardScore(media), isUserScore = media.userScore != 0, modifier = modifier)
+}
+
+@Composable
+fun ScoreBadge(scoreText: String, isUserScore: Boolean = false, modifier: Modifier = Modifier) {
+    val bg = if (isUserScore) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
     Row(
         modifier
             .clip(RoundedCornerShape(topStart = 20.dp))
@@ -166,7 +171,7 @@ internal fun ScoreBadge(media: Media, modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            cardScore(media),
+            scoreText,
             color = MaterialTheme.colorScheme.onPrimary,
             style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 12.sp),
             modifier = Modifier.padding(start = 2.dp, top = 2.dp),
@@ -176,7 +181,7 @@ internal fun ScoreBadge(media: Media, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun OngoingDot(modifier: Modifier = Modifier) {
+fun OngoingDot(modifier: Modifier = Modifier) {
     Box(
         modifier
             .size(16.dp)

@@ -379,6 +379,16 @@ class AnimeWatchFragment : Fragment(), AnimeWatchAdapter.ScanlatorSelectionListe
         viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             ani.dantotsu.connections.extensions.ExtensionLibraryStore.syncLoadedChaptersByMedia(media.id, epRecords)
         }
+
+        val act = activity ?: return
+        val deepUrl = act.intent?.getStringExtra("deeplinkChapterUrl") ?: return
+        act.intent?.removeExtra("deeplinkChapterUrl")
+        val matchKey = media.anime?.episodes?.entries?.firstOrNull { (_, ep) ->
+            ep.link == deepUrl || ep.sEpisode?.url == deepUrl
+        }?.key ?: return
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.Main) {
+            onEpisodeClick(matchKey)
+        }
     }
 
     private fun enrichEpisode(

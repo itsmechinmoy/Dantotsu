@@ -853,7 +853,7 @@ private fun CatalogListItem(
     ) {
         Box {
             NetworkImage(entry.coverUrl, Modifier.size(width = 48.dp, height = 68.dp).clip(RoundedCornerShape(8.dp)))
-            ExtensionOngoingDot(entry.status, Modifier.align(Alignment.TopEnd).padding(3.dp))
+            ExtensionOngoingDot(entry.status, Modifier.align(Alignment.BottomStart).padding(3.dp))
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(

@@ -23,6 +23,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -30,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -142,54 +144,57 @@ private fun TrackingSheetContent(
     val savedText = stringResource(R.string.ext_track_updated)
 
     SheetSurface {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.ext_trackers_heading),
-                style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
-            )
-            Text(
-                text = entry?.title ?: media.userPreferredName,
-                style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            HorizontalDivider()
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.ext_trackers_heading),
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = entry?.title ?: media.userPreferredName,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                HorizontalDivider()
 
-            services.forEach { service ->
-                val bound = entry?.boundTrackers?.firstOrNull { it.serviceId == service.id }
-                val loggedIn = ExtensionTrackerBridge.isLoggedIn(service)
-                TrackerServiceRow(
-                    service = service,
-                    loggedIn = loggedIn,
-                    busy = busyService == service,
-                    bound = bound,
-                    onClick = {
-                        if (entry == null || !loggedIn) return@TrackerServiceRow
-                        if (bound != null) {
-                            editingState = Triple(service, bound, false)
-                        } else {
-                            scope.launch {
-                                busyService = service
-                                val prelinked = ExtensionTrackerBridge.resolvePrelinked(entry, service)
-                                busyService = null
-                                if (prelinked != null) {
-                                    scope.launch { ExtensionLibraryStore.setBoundTracker(entry.id, prelinked) }
-                                    editingState = Triple(service, prelinked, false)
-                                } else {
-                                    searchingService = service
+                services.forEach { service ->
+                    val bound = entry?.boundTrackers?.firstOrNull { it.serviceId == service.id }
+                    val loggedIn = ExtensionTrackerBridge.isLoggedIn(service)
+                    TrackerServiceRow(
+                        service = service,
+                        loggedIn = loggedIn,
+                        busy = busyService == service,
+                        bound = bound,
+                        onClick = {
+                            if (entry == null || !loggedIn) return@TrackerServiceRow
+                            if (bound != null) {
+                                editingState = Triple(service, bound, false)
+                            } else {
+                                scope.launch {
+                                    busyService = service
+                                    val prelinked = ExtensionTrackerBridge.resolvePrelinked(entry, service)
+                                    busyService = null
+                                    if (prelinked != null) {
+                                        scope.launch { ExtensionLibraryStore.setBoundTracker(entry.id, prelinked) }
+                                        editingState = Triple(service, prelinked, false)
+                                    } else {
+                                        searchingService = service
+                                    }
                                 }
                             }
-                        }
-                    },
-                )
+                        },
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 
@@ -295,6 +300,12 @@ private fun TrackerServiceRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            Icon(
+                painterResource(service.iconRes),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(26.dp),
+            )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = stringResource(service.labelRes),
@@ -499,5 +510,226 @@ private fun TrackerEditDialog(
                 ) { Text(stringResource(R.string.save), fontFamily = PoppinsFamily) }
             }
         }
+    }
+}
+
+/**
+ * List/Library editor sheet for Extension service entries, letting the user edit categories,
+ * episode/chapter progress, or jump to remote trackers when tapping `Add to Library` / `In Library`.
+ */
+class ExtensionLibraryEditorSheet : ComposeBottomSheetFragment() {
+
+    var targetMedia: Media? = null
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View = requireContext().sheetScroller { Content() }
+
+    @Composable
+    override fun Content() {
+        val m = targetMedia ?: run { dismissAllowingStateLoss(); return }
+        val snap by ExtensionLibraryStore.state.collectAsState()
+        val entry = snap.entries.firstOrNull { it.mediaId == m.id }
+        val isAnime = entry?.isAnime ?: (m.anime != null)
+        val total = entry?.chapters?.size?.takeIf { it > 0 }
+            ?: if (isAnime) m.anime?.totalEpisodes else m.manga?.totalChapters
+
+        ExtensionLibraryEditorBody(
+            media = m,
+            entry = entry,
+            categories = snap.categories,
+            isAnime = isAnime,
+            total = total,
+            onOpenTrackers = {
+                dismissAllowingStateLoss()
+                ExtensionTrackingSheet.show(parentFragmentManager, m)
+            },
+            onDismiss = { dismissAllowingStateLoss() },
+        )
+    }
+
+    companion object {
+        fun show(fm: FragmentManager, media: Media) {
+            if (fm.findFragmentByTag("ExtensionLibraryEditorSheet") != null) return
+            ExtensionLibraryEditorSheet().apply { targetMedia = media }.show(fm, "ExtensionLibraryEditorSheet")
+        }
+    }
+}
+
+@Composable
+private fun ExtensionLibraryEditorBody(
+    media: Media,
+    entry: LibraryEntry?,
+    categories: List<ani.dantotsu.connections.extensions.LibraryCategory>,
+    isAnime: Boolean,
+    total: Int?,
+    onOpenTrackers: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val inLibrary = entry?.favorite == true
+    val initialProgress = remember(entry?.id) { entry?.chapters?.count { it.read } ?: 0 }
+    var progress by remember(entry?.id) { mutableIntStateOf(initialProgress) }
+    var selectedCats by remember(entry?.id, categories) {
+        mutableStateOf(entry?.categoryIds?.takeIf { it.isNotEmpty() }?.toSet() ?: setOf(0))
+    }
+    val progressLabel = if (isAnime) stringResource(R.string.episodes) else stringResource(R.string.chapters)
+    val trackCount = entry?.boundTrackers?.size ?: 0
+    val trackLabel = if (trackCount > 0) stringResource(R.string.ext_track_count, trackCount) else stringResource(R.string.ext_track)
+
+    SheetSurface {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = entry?.title ?: media.userPreferredName,
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                HorizontalDivider()
+                EditorProgressStepper(
+                    label = progressLabel,
+                    progress = progress,
+                    total = total,
+                    onDecrement = { if (progress > 0) progress-- },
+                    onIncrement = { if (total == null || total <= 0 || progress < total) progress++ },
+                )
+                EditorCategoryChips(
+                    categories = categories,
+                    selectedCats = selectedCats,
+                    onToggle = { id ->
+                        val next = if (id in selectedCats) selectedCats - id else selectedCats + id
+                        selectedCats = if (next.isEmpty()) setOf(0) else next
+                    },
+                )
+                OutlinedButton(onClick = onOpenTrackers, modifier = Modifier.fillMaxWidth()) {
+                    Icon(painterResource(R.drawable.ic_round_sync_24), contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(trackLabel, fontFamily = PoppinsFamily)
+                }
+                EditorActionsRow(
+                    inLibrary = inLibrary,
+                    entry = entry,
+                    onRemove = { target ->
+                        scope.launch {
+                            ExtensionLibraryStore.removeFromLibrary(setOf(target.id))
+                            snackString(context.getString(R.string.ext_removed_from_library, target.title))
+                            onDismiss()
+                        }
+                    },
+                    onDismiss = onDismiss,
+                    onSave = {
+                        scope.launch {
+                            saveExtensionLibraryEditor(context, media, entry, selectedCats, progress, initialProgress, inLibrary)
+                            onDismiss()
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorProgressStepper(
+    label: String,
+    progress: Int,
+    total: Int?,
+    onDecrement: () -> Unit,
+    onIncrement: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, fontFamily = PoppinsFamily, modifier = Modifier.weight(1f))
+        IconButton(onClick = onDecrement) { Text("-", fontWeight = FontWeight.Bold) }
+        Text(
+            text = "$progress / ${total?.takeIf { it > 0 } ?: "?"}",
+            fontFamily = PoppinsFamily,
+            fontWeight = FontWeight.SemiBold,
+        )
+        IconButton(onClick = onIncrement) { Text("+", fontWeight = FontWeight.Bold) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditorCategoryChips(
+    categories: List<ani.dantotsu.connections.extensions.LibraryCategory>,
+    selectedCats: Set<Int>,
+    onToggle: (Int) -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.ext_categories),
+        style = MaterialTheme.typography.labelLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold),
+        color = MaterialTheme.colorScheme.primary,
+    )
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        categories.forEach { cat ->
+            FilterChip(
+                selected = cat.id in selectedCats,
+                onClick = { onToggle(cat.id) },
+                label = { Text(cat.name, fontFamily = PoppinsFamily) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditorActionsRow(
+    inLibrary: Boolean,
+    entry: LibraryEntry?,
+    onRemove: (LibraryEntry) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (inLibrary && entry != null) {
+            TextButton(onClick = { onRemove(entry) }) { Text(stringResource(R.string.delete), fontFamily = PoppinsFamily) }
+        } else {
+            Spacer(Modifier.width(1.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), fontFamily = PoppinsFamily) }
+            Button(onClick = onSave) { Text(stringResource(R.string.save), fontFamily = PoppinsFamily) }
+        }
+    }
+}
+
+private suspend fun saveExtensionLibraryEditor(
+    context: android.content.Context,
+    media: Media,
+    entry: LibraryEntry?,
+    selectedCats: Set<Int>,
+    progress: Int,
+    initialProgress: Int,
+    wasInLibrary: Boolean,
+) {
+    val saved = if (entry != null) {
+        ExtensionLibraryStore.addOrUpdateEntry(entry, markFavorite = true)
+    } else {
+        ExtensionLibraryStore.ensureEntryForMedia(media)?.let {
+            ExtensionLibraryStore.addOrUpdateEntry(it, markFavorite = true)
+        }
+    }
+    if (saved == null) {
+        snackString(context.getString(R.string.ext_library_open_after_load))
+        return
+    }
+    ExtensionLibraryStore.setEntryCategories(setOf(saved.id), selectedCats.toList())
+    if (progress != initialProgress) {
+        ExtensionLibraryStore.setProgressCountByMedia(media, progress)
+    }
+    if (!wasInLibrary) {
+        snackString(context.getString(R.string.ext_added_to_library, saved.title))
     }
 }

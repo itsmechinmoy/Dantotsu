@@ -879,9 +879,10 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra("goToHome", false)) {
-            selectedOption = 1
-            binding.navbar.selectTabAt(1)
-            binding.viewpager.setCurrentItem(1, false)
+            val targetTab = if (MediaServiceType.current() == MediaServiceType.EXTENSIONS) 0 else 1
+            selectedOption = targetTab
+            binding.navbar.selectTabAt(targetTab)
+            binding.viewpager.setCurrentItem(targetTab, false)
         }
         if (Intent.ACTION_VIEW == intent.action) {
             handleViewIntent(intent)

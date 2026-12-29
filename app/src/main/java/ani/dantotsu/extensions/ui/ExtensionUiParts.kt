@@ -42,6 +42,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -168,7 +170,9 @@ fun MihonHeaderBar(
                     )
                 }
             }
-            actions()
+            androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+                actions()
+            }
             if (showAccountButton) HeaderAccountAction()
         }
         AnimatedVisibility(visible = searchVisible && onSearchQueryChange != null) {
@@ -276,7 +280,7 @@ private fun MihonLibraryListRow(
             )
             ExtensionOngoingDot(
                 status = entry.status,
-                modifier = Modifier.align(Alignment.TopEnd).padding(3.dp),
+                modifier = Modifier.align(Alignment.BottomStart).padding(3.dp),
             )
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -379,20 +383,35 @@ fun ExtensionCoverCard(
         ) {
             NetworkImage(url = coverUrl, modifier = Modifier.fillMaxSize())
             if (showTitle && !comfortable) {
+                val hasScorePill = onAddClick == null && ratingScore != null && ratingScore > 0
                 LibraryCardTitleScrim(
                     title = title,
-                    endPadding = if (onAddClick != null) 42.dp else 8.dp,
+                    startPadding = if (status == SManga.ONGOING) 22.dp else 8.dp,
+                    endPadding = when {
+                        onAddClick != null -> 42.dp
+                        hasScorePill -> 54.dp
+                        else -> 8.dp
+                    },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
             ExtensionCoverTopBadges(
-                status = status,
-                ratingScore = ratingScore,
+                ratingScore = if (onAddClick != null) ratingScore else null,
                 topStartTag = topStartTag,
                 topEndTag = topEndTag,
                 topStartBadges = topStartBadges,
                 modifier = Modifier.matchParentSize(),
             )
+            ExtensionOngoingDot(
+                status = status,
+                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+            )
+            if (onAddClick == null) {
+                ExtensionScoreBadge(
+                    score = ratingScore,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                )
+            }
             if (onAddClick != null) {
                 ExtensionCoverAddButton(
                     inLibrary = topStartTag != null,
@@ -419,7 +438,6 @@ fun ExtensionCoverCard(
 
 @Composable
 private fun ExtensionCoverTopBadges(
-    status: Int,
     ratingScore: Int?,
     topStartTag: String?,
     topEndTag: String?,
@@ -440,18 +458,12 @@ private fun ExtensionCoverTopBadges(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (topEndTag != null) {
-                    ExtensionBadgePill(
-                        text = topEndTag,
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                    )
-                }
-                ExtensionOngoingDot(status)
+            if (topEndTag != null) {
+                ExtensionBadgePill(
+                    text = topEndTag,
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
+                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
             }
             ExtensionScoreBadge(ratingScore)
         }
@@ -518,6 +530,7 @@ fun ExtensionBadgePill(
 @Composable
 private fun LibraryCardTitleScrim(
     title: String,
+    startPadding: Dp = 8.dp,
     endPadding: Dp = 8.dp,
     modifier: Modifier,
 ) {
@@ -533,7 +546,7 @@ private fun LibraryCardTitleScrim(
             color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, top = 8.dp, end = endPadding, bottom = 8.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = startPadding, top = 8.dp, end = endPadding, bottom = 8.dp),
         )
     }
 }
@@ -590,14 +603,7 @@ fun ExtensionSourceIconBadge(icon: Drawable, modifier: Modifier = Modifier) {
 
 @Composable
 fun ExtensionOngoingDot(status: Int, modifier: Modifier = Modifier) {
-    if (status != SManga.ONGOING) return
-    Box(
-        modifier = modifier
-            .size(12.dp)
-            .clip(CircleShape)
-            .background(Color(0xFF6BF170))
-            .border(2.dp, Color(0xFF208358), CircleShape),
-    )
+    if (status == SManga.ONGOING) ani.dantotsu.media.OngoingDot(modifier)
 }
 
 @Composable
@@ -607,29 +613,7 @@ fun ExtensionScoreBadge(score: Int?, modifier: Modifier = Modifier) {
         val normalized = if (score > 10) score / 10.0 else score.toDouble()
         String.format(Locale.US, "%.1f", normalized)
     }
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = Color.Black.copy(alpha = 0.72f),
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_round_star_24),
-                contentDescription = null,
-                tint = Color(0xFFFFD54F),
-                modifier = Modifier.size(11.dp),
-            )
-            Text(
-                text = formatted,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
-                color = Color.White,
-            )
-        }
-    }
+    ani.dantotsu.media.ScoreBadge(scoreText = formatted, modifier = modifier)
 }
 
 @Composable
@@ -688,15 +672,17 @@ fun ExtensionSheetDialog(
         containerColor = Color.Transparent,
     ) {
         SheetSurface {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 14.dp)
-                    .navigationBarsPadding(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                content = content,
-            )
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
+                        .navigationBarsPadding(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    content = content,
+                )
+            }
         }
     }
 }

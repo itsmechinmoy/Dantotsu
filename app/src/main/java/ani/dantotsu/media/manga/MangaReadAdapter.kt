@@ -371,7 +371,7 @@ class MangaReadAdapter(
         }
 
         val metaSnap = ExtensionMetaCache.getForMedia(media.id)
-        ui.showSourceInfo = metaSnap != null
+        ui.showSourceInfo = metaSnap != null && media.origin != ani.dantotsu.connections.MediaServiceType.EXTENSIONS.id
         ui.onSourceInfo = {
             ExtensionMetaCache.getForMedia(media.id)?.let { snap ->
                 SMangaAboutSheet.show(fragment.parentFragmentManager, snap) { related ->

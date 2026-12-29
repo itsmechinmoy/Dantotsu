@@ -161,20 +161,29 @@ class MALQueries {
         if (comments != null) data["comments"] = comments
         val url = "$apiUrl/${if (isAnime) "anime" else "manga"}/$idMAL/my_list_status"
         return try {
-            var res = executeRequest { client.put(url, headers, data = data) }
-            // If MAL ever refuses an empty date, the rest of the change still goes through.
-            if (res.code == 400 && (clear.start || clear.end)) {
-                Logger.log("MAL refused cleared dates for $idMAL: ${res.text.take(200)}")
-                res = executeRequest {
-                    client.put(url, headers, data = data.filterNot { (k, v) -> v.isEmpty() && k.endsWith("_date") })
-                }
-            }
+            val res = putMalListStatus(url, headers, data, idMAL, clear)
             val ok = res.code in 200..299
             if (!ok && showError) logError(Exception("MAL editList failed (${res.code})"), false, true)
             ok
         } catch (e: Exception) {
             if (showError) logError(e, false, true) else Logger.log("MAL editList failed: ${e.message}")
             false
+        }
+    }
+
+    private suspend fun putMalListStatus(
+        url: String,
+        headers: Map<String, String>,
+        data: Map<String, String>,
+        idMAL: Int,
+        clear: MalClears,
+    ): com.lagradost.nicehttp.NiceResponse {
+        val res = executeRequest { client.put(url, headers, data = data) }
+        if (res.code != 400 || (!clear.start && !clear.end)) return res
+        // If MAL ever refuses an empty date, retry the rest of the update without empty dates.
+        Logger.log("MAL refused cleared dates for $idMAL: ${res.text.take(200)}")
+        return executeRequest {
+            client.put(url, headers, data = data.filterNot { (k, v) -> v.isEmpty() && k.endsWith("_date") })
         }
     }
 

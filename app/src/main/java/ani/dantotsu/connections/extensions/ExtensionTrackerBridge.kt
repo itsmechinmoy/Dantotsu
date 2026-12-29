@@ -19,12 +19,13 @@ import kotlinx.coroutines.withContext
 enum class ExtensionTrackingService(
     val id: String,
     val labelRes: Int,
+    val iconRes: Int,
     val supportsAnime: Boolean,
 ) {
-    ANILIST("anilist", R.string.anilist, supportsAnime = true),
-    MAL("mal", R.string.myanimelist, supportsAnime = true),
-    MANGABAKA("mangabaka", R.string.mangabaka, supportsAnime = false),
-    COMICK("comick", R.string.comick, supportsAnime = true),
+    ANILIST("anilist", R.string.anilist, R.drawable.ic_anilist, supportsAnime = true),
+    MAL("mal", R.string.myanimelist, R.drawable.ic_myanimelist, supportsAnime = true),
+    MANGABAKA("mangabaka", R.string.mangabaka, R.drawable.ic_mangabaka, supportsAnime = false),
+    COMICK("comick", R.string.comick, R.drawable.ic_comick, supportsAnime = true),
     ;
 
     companion object {

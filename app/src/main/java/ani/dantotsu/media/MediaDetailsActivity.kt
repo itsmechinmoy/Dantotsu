@@ -542,16 +542,10 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 }
             }
             binding.mediaAddToList.setOnClickListener {
-                scope.launch { toggleExtensionLibraryEntry(rescueMode) }
+                ani.dantotsu.extensions.ui.ExtensionLibraryEditorSheet.show(supportFragmentManager, media)
             }
             binding.mediaAddToList.setOnLongClickListener {
-                val snap = ExtensionLibraryStore.state.value
-                val existing = snap.entries.firstOrNull { it.mediaId == media.id }
-                if (existing != null && snap.categories.size > 1) {
-                    showExtensionCategoryDialog(existing, snap.categories)
-                } else {
-                    snackString(getString(R.string.ext_no_custom_categories))
-                }
+                scope.launch { toggleExtensionLibraryEntry(rescueMode) }
                 true
             }
             return
@@ -591,16 +585,6 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             }
         }
         updateMediaProgressUi(rescueMode)
-    }
-
-    private fun showExtensionCategoryDialog(entry: LibraryEntry, categories: List<LibraryCategory>) {
-        ani.dantotsu.extensions.ui.showAssignCategoriesDialog(
-            context = this,
-            scope = scope,
-            categories = categories,
-            entryIds = setOf(entry.id),
-            initialSelected = entry.categoryIds,
-        )
     }
 
     private fun setupMediaObservers(rescueMode: Boolean, bannerAnimations: Boolean, isDownload: Boolean) {

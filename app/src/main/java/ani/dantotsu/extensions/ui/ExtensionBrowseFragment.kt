@@ -208,8 +208,8 @@ private fun languageSortRank(lang: String): Int {
     val device = Locale.getDefault().language.lowercase()
     return when {
         clean.isBlank() -> 4
-        clean == device -> 0
-        clean == "all" || clean == "multi" -> 1
+        clean == "all" || clean == "multi" -> 0
+        clean == device -> 1
         clean == "en" -> 2
         else -> 3
     }
