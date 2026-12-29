@@ -634,6 +634,12 @@ class MangaReaderActivity : AppCompatActivity() {
             RPCManager.clearPresence(context)
         } else if (isOnline(context) && !offline && !incognito && rpcenabled) {
             lifecycleScope.launch {
+                if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) ||
+                    isFinishing ||
+                    isDestroyed
+                ) {
+                    return@launch
+                }
                 val buttons = mutableListOf<RPC.Link>()
                 // The AniList page when the title maps to one; Comick / MangaBaka titles otherwise link their own page.
                 (media.anilistId?.let { "https://anilist.co/manga/$it/" }

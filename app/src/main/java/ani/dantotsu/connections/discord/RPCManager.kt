@@ -57,6 +57,11 @@ object RPCManager {
             clearPresence(context)
             return
         }
+        if (owner is androidx.lifecycle.LifecycleOwner &&
+            !owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+        ) {
+            return
+        }
         this.owner = owner?.let(::WeakReference)
         val appContext = context.applicationContext
         debounceJob?.cancel()
@@ -69,6 +74,12 @@ object RPCManager {
         debounceJob = scope.launch {
             if (DEBOUNCE_MS > 0L) delay(DEBOUNCE_MS)
             if (updateSeq.get() != mySeq) return@launch
+            val currentOwner = this@RPCManager.owner?.get()
+            if (currentOwner is androidx.lifecycle.LifecycleOwner &&
+                !currentOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+            ) {
+                return@launch
+            }
             val presence = runCatching { buildPresence(data) }
                 .onFailure { Logger.log("RPCManager: bad presence - ${it.message}") }
                 .getOrNull() ?: return@launch

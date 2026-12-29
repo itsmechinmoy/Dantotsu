@@ -42,6 +42,33 @@ object Discord {
         PrefManager.setVal(PrefName.DiscordToken, token)
     }
 
+    sealed class VerifyResult {
+        data object Success : VerifyResult()
+        data object Unauthorized : VerifyResult()
+        data object NetworkError : VerifyResult()
+    }
+
+    suspend fun verifyToken(tok: String): VerifyResult {
+        return try {
+            val res = client.get(
+                "https://discord.com/api/v10/users/@me",
+                headers = mapOf("Authorization" to tok, "Accept" to "application/json")
+            )
+            when (res.code) {
+                in 200..299 -> {
+                    val obj = Json.parseToJsonElement(res.text) as? JsonObject ?: return VerifyResult.NetworkError
+                    saveToken(tok)
+                    applyUserProfileJson(obj)
+                    VerifyResult.Success
+                }
+                401, 403 -> VerifyResult.Unauthorized
+                else -> VerifyResult.NetworkError
+            }
+        } catch (_: Exception) {
+            VerifyResult.NetworkError
+        }
+    }
+
     suspend fun getUserData(): Boolean {
         val tok = token ?: return false
         return tryWithSuspend(false) {
@@ -51,24 +78,28 @@ object Discord {
             )
             if (res.code !in 200..299) return@tryWithSuspend false
             val obj = Json.parseToJsonElement(res.text) as? JsonObject ?: return@tryWithSuspend false
-            val id = obj["id"]?.jsonPrimitive?.contentOrNull
-            val name = obj["global_name"]?.jsonPrimitive?.contentOrNull
-                ?: obj["username"]?.jsonPrimitive?.contentOrNull
-            val avatarHash = obj["avatar"]?.jsonPrimitive?.contentOrNull
-            val avatarUrl = if (!id.isNullOrBlank() && !avatarHash.isNullOrBlank()) {
-                val ext = if (avatarHash.startsWith("a_")) "gif" else "png"
-                "https://cdn.discordapp.com/avatars/$id/$avatarHash.$ext"
-            } else {
-                null
-            }
-            userId = id
-            username = name
-            avatar = avatarUrl
-            if (!id.isNullOrBlank()) PrefManager.setVal(PrefName.DiscordId, id)
-            if (!name.isNullOrBlank()) PrefManager.setVal(PrefName.DiscordUserName, name)
-            if (!avatarUrl.isNullOrBlank()) PrefManager.setVal(PrefName.DiscordAvatar, avatarUrl)
+            applyUserProfileJson(obj)
             true
         } ?: false
+    }
+
+    private fun applyUserProfileJson(obj: JsonObject) {
+        val id = obj["id"]?.jsonPrimitive?.contentOrNull
+        val name = obj["global_name"]?.jsonPrimitive?.contentOrNull
+            ?: obj["username"]?.jsonPrimitive?.contentOrNull
+        val avatarHash = obj["avatar"]?.jsonPrimitive?.contentOrNull
+        val avatarUrl = if (!id.isNullOrBlank() && !avatarHash.isNullOrBlank()) {
+            val ext = if (avatarHash.startsWith("a_")) "gif" else "png"
+            "https://cdn.discordapp.com/avatars/$id/$avatarHash.$ext"
+        } else {
+            null
+        }
+        userId = id
+        username = name
+        avatar = avatarUrl
+        if (!id.isNullOrBlank()) PrefManager.setVal(PrefName.DiscordId, id)
+        if (!name.isNullOrBlank()) PrefManager.setVal(PrefName.DiscordUserName, name)
+        if (!avatarUrl.isNullOrBlank()) PrefManager.setVal(PrefName.DiscordAvatar, avatarUrl)
     }
 
     fun removeSavedToken(context: Context) {

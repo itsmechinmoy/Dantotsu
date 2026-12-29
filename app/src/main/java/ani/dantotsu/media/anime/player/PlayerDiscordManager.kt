@@ -2,6 +2,7 @@ package ani.dantotsu.media.anime.player
 
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.connections.discord.Discord
@@ -40,8 +41,17 @@ class PlayerDiscordManager(
 
         if (isOnline(context) && !offline && !incognito && rpcEnabled) {
             activity.lifecycleScope.launch {
+                if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+                    activity.isFinishing ||
+                    activity.isDestroyed
+                ) {
+                    return@launch
+                }
                 val rpcData = buildDiscordRpcData(context, media, episode, player, isPlaying)
-                if (!activity.isFinishing && !activity.isDestroyed) {
+                if (!activity.isFinishing &&
+                    !activity.isDestroyed &&
+                    activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                ) {
                     RPCManager.setPresence(context, rpcData, activity)
                 }
             }

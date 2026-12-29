@@ -2,6 +2,7 @@ package ani.dantotsu.connections.discord
 
 import android.annotation.SuppressLint
 import android.app.Application.getProcessName
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.webkit.JavascriptInterface
@@ -13,7 +14,6 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
-import ani.dantotsu.connections.discord.Discord.saveToken
 import ani.dantotsu.startMainActivity
 import ani.dantotsu.themes.ThemeManager
 import kotlinx.coroutines.Dispatchers
@@ -48,14 +48,21 @@ class Login : AppCompatActivity() {
         wv.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                view?.evaluateJavascript(TOKEN_CAPTURE_SCRIPT, null)
+                if (isDiscordUrl(url)) {
+                    view?.evaluateJavascript(TOKEN_CAPTURE_SCRIPT, null)
+                }
             }
 
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?,
             ): Boolean {
-                view?.postDelayed({ view.evaluateJavascript(TOKEN_CAPTURE_SCRIPT, null) }, 600)
+                val targetUrl = request?.url?.toString()
+                if (isDiscordUrl(targetUrl)) {
+                    view?.postDelayed({
+                        if (isDiscordUrl(view.url)) view.evaluateJavascript(TOKEN_CAPTURE_SCRIPT, null)
+                    }, 600)
+                }
                 return false
             }
 
@@ -82,9 +89,17 @@ class Login : AppCompatActivity() {
         @JavascriptInterface
         fun onToken(raw: String?) {
             val token = unwrapToken(raw) ?: return
-            if (!handled.compareAndSet(false, true)) return
-            runOnUiThread { login(token) }
+            runOnUiThread {
+                if (!isDiscordUrl(webView?.url)) return@runOnUiThread
+                if (!handled.compareAndSet(false, true)) return@runOnUiThread
+                login(token)
+            }
         }
+    }
+
+    private fun isDiscordUrl(url: String?): Boolean {
+        val host = url?.let { runCatching { Uri.parse(it).host?.lowercase() }.getOrNull() } ?: return false
+        return host == "discord.com" || host.endsWith(".discord.com")
     }
 
     private fun unwrapToken(raw: String?): String? {
@@ -96,12 +111,10 @@ class Login : AppCompatActivity() {
     }
 
     private fun login(token: String) {
-        saveToken(token)
         lifecycleScope.launch(Dispatchers.IO) {
-            val ok = Discord.getUserData()
+            val result = Discord.verifyToken(token)
             withContext(Dispatchers.Main) {
-                if (!ok) {
-                    Discord.removeSavedToken(this@Login)
+                if (result !is Discord.VerifyResult.Success) {
                     Toast.makeText(this@Login, R.string.discord_login_failed, Toast.LENGTH_SHORT).show()
                     finish()
                     return@withContext
@@ -116,6 +129,20 @@ class Login : AppCompatActivity() {
     companion object {
         private val TOKEN_CAPTURE_SCRIPT = """
             (function() {
+              function isDiscordHost() {
+                var h = (window.location && window.location.hostname || '').toLowerCase();
+                return h === 'discord.com' || h.slice(-12) === '.discord.com';
+              }
+              function isSameDiscordUrl(u) {
+                if (!u) return false;
+                if (u.charAt(0) === '/' && u.charAt(1) !== '/') return true;
+                try {
+                  var p = new URL(u, window.location.href);
+                  var h = p.hostname.toLowerCase();
+                  return h === 'discord.com' || h.slice(-12) === '.discord.com';
+                } catch (_) { return false; }
+              }
+              if (!isDiscordHost()) return;
               if (window.__dantotsuDiscordInstalled) return;
               window.__dantotsuDiscordInstalled = true;
               function unwrap(v) {
@@ -145,7 +172,7 @@ class Login : AppCompatActivity() {
                 }
               }
               function notify(explicit) {
-                if (window.__dantotsuDiscordSent) return;
+                if (!isDiscordHost() || window.__dantotsuDiscordSent) return;
                 var path = (window.location && window.location.pathname) || '';
                 if (!explicit && (path === '/login' || path.indexOf('/login/') === 0)) return;
                 var tok = unwrap(explicit) || readIframeToken();
@@ -160,14 +187,14 @@ class Login : AppCompatActivity() {
                   var reqUrl = (typeof input === 'string') ? input : (input && input.url) || '';
                   var auth = null;
                   try {
-                    if (init && init.headers) {
+                    if (isSameDiscordUrl(reqUrl) && init && init.headers) {
                       if (init.headers.get) auth = init.headers.get('Authorization') || init.headers.get('authorization');
                       else auth = init.headers.Authorization || init.headers.authorization;
                     }
                   } catch (_) {}
                   return origFetch.apply(this, arguments).then(function(res) {
                     try {
-                      if (res && res.ok) {
+                      if (res && res.ok && isSameDiscordUrl(reqUrl)) {
                         var tok = unwrap(auth);
                         if (tok) notify(tok);
                         if (reqUrl.indexOf('/auth/') !== -1 && res.clone) {
@@ -185,11 +212,11 @@ class Login : AppCompatActivity() {
               var origOpen = XMLHttpRequest.prototype.open;
               var origSet = XMLHttpRequest.prototype.setRequestHeader;
               XMLHttpRequest.prototype.open = function(m, u) { this.__dUrl = String(u || ''); this.__dAuth = null; return origOpen.apply(this, arguments); };
-              XMLHttpRequest.prototype.setRequestHeader = function(n, v) { if (String(n).toLowerCase() === 'authorization') this.__dAuth = unwrap(String(v)); return origSet.apply(this, arguments); };
+              XMLHttpRequest.prototype.setRequestHeader = function(n, v) { if (String(n).toLowerCase() === 'authorization' && isSameDiscordUrl(this.__dUrl)) this.__dAuth = unwrap(String(v)); return origSet.apply(this, arguments); };
               XMLHttpRequest.prototype.send = function() {
                 this.addEventListener('load', function() {
                   try {
-                    if (this.status >= 200 && this.status < 300) {
+                    if (this.status >= 200 && this.status < 300 && isSameDiscordUrl(this.__dUrl)) {
                       if (this.__dAuth) notify(this.__dAuth);
                       if (this.__dUrl && this.__dUrl.indexOf('/auth/') !== -1 && this.responseText) {
                         var j = JSON.parse(this.responseText);
