@@ -383,15 +383,10 @@ fun ExtensionCoverCard(
         ) {
             NetworkImage(url = coverUrl, modifier = Modifier.fillMaxSize())
             if (showTitle && !comfortable) {
-                val hasScorePill = onAddClick == null && ratingScore != null && ratingScore > 0
                 LibraryCardTitleScrim(
                     title = title,
                     startPadding = if (status == SManga.ONGOING) 22.dp else 8.dp,
-                    endPadding = when {
-                        onAddClick != null -> 42.dp
-                        hasScorePill -> 54.dp
-                        else -> 8.dp
-                    },
+                    endPadding = coverScrimEndPadding(onAddClick != null, ratingScore),
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )
             }
@@ -402,26 +397,14 @@ fun ExtensionCoverCard(
                 topStartBadges = topStartBadges,
                 modifier = Modifier.matchParentSize(),
             )
-            ExtensionOngoingDot(
+            ExtensionCoverBottomOverlays(
                 status = status,
-                modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+                ratingScore = ratingScore,
+                inLibrary = topStartTag != null,
+                selected = selected,
+                onAddClick = onAddClick,
+                modifier = Modifier.matchParentSize(),
             )
-            if (onAddClick == null) {
-                ExtensionScoreBadge(
-                    score = ratingScore,
-                    modifier = Modifier.align(Alignment.BottomEnd),
-                )
-            }
-            if (onAddClick != null) {
-                ExtensionCoverAddButton(
-                    inLibrary = topStartTag != null,
-                    onClick = onAddClick,
-                    modifier = Modifier.align(Alignment.BottomEnd),
-                )
-            }
-            if (selected) {
-                ExtensionCoverSelectionOverlay()
-            }
         }
         if (showTitle && comfortable) {
             Text(
@@ -433,6 +416,42 @@ fun ExtensionCoverCard(
                 modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp, bottom = 4.dp),
             )
         }
+    }
+}
+
+private fun coverScrimEndPadding(hasAddButton: Boolean, ratingScore: Int?): Dp = when {
+    hasAddButton -> 42.dp
+    ratingScore != null && ratingScore > 0 -> 54.dp
+    else -> 8.dp
+}
+
+@Composable
+private fun ExtensionCoverBottomOverlays(
+    status: Int,
+    ratingScore: Int?,
+    inLibrary: Boolean,
+    selected: Boolean,
+    onAddClick: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        ExtensionOngoingDot(
+            status = status,
+            modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
+        )
+        if (onAddClick != null) {
+            ExtensionCoverAddButton(
+                inLibrary = inLibrary,
+                onClick = onAddClick,
+                modifier = Modifier.align(Alignment.BottomEnd),
+            )
+        } else {
+            ExtensionScoreBadge(
+                score = ratingScore,
+                modifier = Modifier.align(Alignment.BottomEnd),
+            )
+        }
+        if (selected) ExtensionCoverSelectionOverlay()
     }
 }
 
