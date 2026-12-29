@@ -70,6 +70,10 @@
 
 # Keep NanoHTTPD for anime extensions and local proxy servers
 -keep class fi.iki.elonen.** { *; }
+
+# Keep AndroidX WebKit & Chromium support_lib_boundary interfaces used by extension WebView helpers
+-keep class org.chromium.support_lib_boundary.** { *; }
+-keep class androidx.webkit.** { *; }
 -dontwarn fi.iki.elonen.**
 -keep class org.nanohttpd.** { *; }
 -dontwarn org.nanohttpd.**
