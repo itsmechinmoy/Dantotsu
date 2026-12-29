@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -42,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentManager
 import ani.dantotsu.R
+import ani.dantotsu.util.customAlertDialog
 import ani.dantotsu.connections.extensions.BoundTracker
 import ani.dantotsu.connections.extensions.ExtensionLibraryStore
 import ani.dantotsu.connections.extensions.ExtensionTrackerBridge
@@ -135,7 +136,7 @@ private fun TrackingSheetContent(
     val isAnime = entry?.isAnime ?: (media.anime != null)
     val services = remember(isAnime) { ExtensionTrackingService.servicesFor(isAnime) }
     var searchingService by remember { mutableStateOf<ExtensionTrackingService?>(null) }
-    var editingPair by remember { mutableStateOf<Pair<ExtensionTrackingService, BoundTracker>?>(null) }
+    var editingState by remember { mutableStateOf<Triple<ExtensionTrackingService, BoundTracker, Boolean>?>(null) }
     var busyService by remember { mutableStateOf<ExtensionTrackingService?>(null) }
     val failedText = stringResource(R.string.ext_track_sync_failed)
     val savedText = stringResource(R.string.ext_track_updated)
@@ -171,7 +172,7 @@ private fun TrackingSheetContent(
                     onClick = {
                         if (entry == null || !loggedIn) return@TrackerServiceRow
                         if (bound != null) {
-                            editingPair = service to bound
+                            editingState = Triple(service, bound, false)
                         } else {
                             scope.launch {
                                 busyService = service
@@ -179,7 +180,7 @@ private fun TrackingSheetContent(
                                 busyService = null
                                 if (prelinked != null) {
                                     scope.launch { ExtensionLibraryStore.setBoundTracker(entry.id, prelinked) }
-                                    editingPair = service to prelinked
+                                    editingState = Triple(service, prelinked, false)
                                 } else {
                                     searchingService = service
                                 }
@@ -192,50 +193,83 @@ private fun TrackingSheetContent(
         }
     }
 
+    TrackingSheetDialogs(
+        searchingService = searchingService,
+        editingState = editingState,
+        entryTitle = entry?.title ?: media.userPreferredName,
+        isAnime = isAnime,
+        savedText = savedText,
+        failedText = failedText,
+        onPickSearchResult = { service, picked ->
+            searchingService = null
+            scope.launch {
+                busyService = service
+                val hydration = ExtensionTrackerBridge.hydrateTracker(picked, isAnime)
+                busyService = null
+                editingState = Triple(service, hydration.tracker, !hydration.fetchedRemote)
+            }
+        },
+        onDismissSearch = { searchingService = null },
+        onEditDismiss = { editingState = null },
+        onSync = onSync,
+        onUnlink = onUnlink,
+        onRemoveRemote = onRemoveRemote,
+    )
+}
+
+@Composable
+private fun TrackingSheetDialogs(
+    searchingService: ExtensionTrackingService?,
+    editingState: Triple<ExtensionTrackingService, BoundTracker, Boolean>?,
+    entryTitle: String,
+    isAnime: Boolean,
+    savedText: String,
+    failedText: String,
+    onPickSearchResult: (ExtensionTrackingService, BoundTracker) -> Unit,
+    onDismissSearch: () -> Unit,
+    onEditDismiss: () -> Unit,
+    onSync: suspend (BoundTracker) -> Boolean,
+    onUnlink: suspend (BoundTracker) -> Unit,
+    onRemoveRemote: suspend (BoundTracker) -> Boolean,
+) {
+    val scope = rememberCoroutineScope()
     searchingService?.let { service ->
         TrackerSearchDialog(
             service = service,
-            initialQuery = entry?.title ?: media.userPreferredName,
+            initialQuery = entryTitle,
             isAnime = isAnime,
-            onPick = { picked ->
-                searchingService = null
-                scope.launch {
-                    busyService = service
-                    val hydrated = ExtensionTrackerBridge.hydrateTracker(picked, isAnime)
-                    busyService = null
-                    editingPair = service to hydrated
-                }
-            },
-            onDismiss = { searchingService = null },
+            onPick = { picked -> onPickSearchResult(service, picked) },
+            onDismiss = onDismissSearch,
         )
     }
 
-    editingPair?.let { (service, tracker) ->
+    editingState?.let { (service, tracker, hydrateWarning) ->
         TrackerEditDialog(
             service = service,
             tracker = tracker,
             isAnime = isAnime,
+            hydrateWarning = hydrateWarning,
             onSave = { updated ->
                 scope.launch {
                     val ok = onSync(updated)
                     snackString(if (ok) savedText else failedText)
-                    if (ok) editingPair = null
+                    if (ok) onEditDismiss()
                 }
             },
             onUnlink = {
                 scope.launch {
                     onUnlink(tracker)
-                    editingPair = null
+                    onEditDismiss()
                 }
             },
             onRemoveRemote = {
                 scope.launch {
                     val ok = onRemoveRemote(tracker)
                     snackString(if (ok) savedText else failedText)
-                    if (ok) editingPair = null
+                    if (ok) onEditDismiss()
                 }
             },
-            onDismiss = { editingPair = null },
+            onDismiss = onEditDismiss,
         )
     }
 }
@@ -321,53 +355,51 @@ private fun TrackerSearchDialog(
 
     LaunchedEffect(Unit) { runSearch() }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(service.labelRes), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Button(onClick = { runSearch() }) { Text(stringResource(R.string.search), fontFamily = PoppinsFamily) }
-                }
-                if (loading) {
-                    Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                } else if (results.isEmpty()) {
-                    Text(stringResource(R.string.no_results_found), fontFamily = PoppinsFamily)
-                } else {
-                    LazyColumn(modifier = Modifier.fillMaxWidth().height(260.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(results) { item ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onPick(item) }
-                                    .padding(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                NetworkImage(item.coverUrl.orEmpty(), Modifier.size(40.dp, 56.dp).clip(RoundedCornerShape(6.dp)))
-                                Column(Modifier.weight(1f)) {
-                                    Text(item.title, fontFamily = PoppinsFamily, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text("ID: ${item.remoteId}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
+    ExtensionSheetDialog(onDismiss = onDismiss) {
+        Text(
+            text = stringResource(service.labelRes),
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
+        )
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = { runSearch() }) { Text(stringResource(R.string.search), fontFamily = PoppinsFamily) }
+        }
+        if (loading) {
+            Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (results.isEmpty()) {
+            Text(stringResource(R.string.no_results_found), fontFamily = PoppinsFamily)
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxWidth().height(260.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(results) { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onPick(item) }
+                            .padding(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        NetworkImage(item.coverUrl.orEmpty(), Modifier.size(40.dp, 56.dp).clip(RoundedCornerShape(6.dp)))
+                        Column(Modifier.weight(1f)) {
+                            Text(item.title, fontFamily = PoppinsFamily, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("ID: ${item.remoteId}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
+        }
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), fontFamily = PoppinsFamily) }
-        },
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -376,84 +408,96 @@ private fun TrackerEditDialog(
     service: ExtensionTrackingService,
     tracker: BoundTracker,
     isAnime: Boolean,
+    hydrateWarning: Boolean,
     onSave: (BoundTracker) -> Unit,
     onUnlink: () -> Unit,
     onRemoveRemote: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
     var status by remember(tracker) { mutableStateOf(tracker.status) }
     var progress by remember(tracker) { mutableIntStateOf(tracker.progress) }
     var scoreText by remember(tracker) { mutableStateOf(tracker.score?.toString().orEmpty()) }
-    var confirmRemoteDelete by remember { mutableStateOf(false) }
     val statuses = listOf("CURRENT", "PLANNING", "COMPLETED", "PAUSED", "DROPPED", "REPEATING")
     val progressLabel = if (isAnime) stringResource(R.string.episodes) else stringResource(R.string.chapters)
 
-    if (confirmRemoteDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmRemoteDelete = false },
-            title = { Text(stringResource(service.labelRes), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
-            text = { Text(stringResource(R.string.delete_custom_list_confirm, tracker.title), fontFamily = PoppinsFamily) },
-            confirmButton = {
-                Button(onClick = {
-                    confirmRemoteDelete = false
-                    onRemoveRemote()
-                }) { Text(stringResource(R.string.delete), fontFamily = PoppinsFamily) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmRemoteDelete = false }) { Text(stringResource(R.string.cancel), fontFamily = PoppinsFamily) }
-            },
+    ExtensionSheetDialog(onDismiss = onDismiss) {
+        Text(
+            text = stringResource(service.labelRes),
+            style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold),
         )
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Column {
-                Text(stringResource(service.labelRes), fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold)
-                Text(tracker.title, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    statuses.forEach { st ->
-                        FilterChip(
-                            selected = status == st,
-                            onClick = { status = st },
-                            label = { Text(st, fontFamily = PoppinsFamily) },
-                        )
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(progressLabel, fontFamily = PoppinsFamily, modifier = Modifier.weight(1f))
-                    IconButton(onClick = { if (progress > 0) progress-- }) { Text("-", fontWeight = FontWeight.Bold) }
-                    Text("$progress / ${tracker.total?.takeIf { it > 0 } ?: "?"}", fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)
-                    IconButton(onClick = { progress++ }) { Text("+", fontWeight = FontWeight.Bold) }
-                }
-                OutlinedTextField(
-                    value = scoreText,
-                    onValueChange = { scoreText = it.filter { ch -> ch.isDigit() } },
-                    label = { Text(stringResource(R.string.score), fontFamily = PoppinsFamily) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+        Text(
+            text = tracker.title,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (hydrateWarning) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = stringResource(R.string.ext_track_hydrate_failed),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(10.dp),
                 )
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val parsedScore = scoreText.toIntOrNull()?.coerceIn(0, 100) ?: 0
-                    onSave(tracker.copy(status = status, progress = progress, score = parsedScore))
-                },
-            ) { Text(stringResource(R.string.save), fontFamily = PoppinsFamily) }
-        },
-        dismissButton = {
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            statuses.forEach { st ->
+                FilterChip(
+                    selected = status == st,
+                    onClick = { status = st },
+                    label = { Text(st, fontFamily = PoppinsFamily) },
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(progressLabel, fontFamily = PoppinsFamily, modifier = Modifier.weight(1f))
+            IconButton(onClick = { if (progress > 0) progress-- }) { Text("-", fontWeight = FontWeight.Bold) }
+            Text("$progress / ${tracker.total?.takeIf { it > 0 } ?: "?"}", fontFamily = PoppinsFamily, fontWeight = FontWeight.SemiBold)
+            IconButton(onClick = { progress++ }) { Text("+", fontWeight = FontWeight.Bold) }
+        }
+        OutlinedTextField(
+            value = scoreText,
+            onValueChange = { scoreText = it.filter { ch -> ch.isDigit() } },
+            label = { Text(stringResource(R.string.score), fontFamily = PoppinsFamily) },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = onUnlink) { Text(stringResource(R.string.ext_track_unlink), fontFamily = PoppinsFamily) }
-                TextButton(onClick = { confirmRemoteDelete = true }) { Text(stringResource(R.string.delete), fontFamily = PoppinsFamily) }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), fontFamily = PoppinsFamily) }
+                TextButton(
+                    onClick = {
+                        context.customAlertDialog().apply {
+                            setTitle(context.getString(service.labelRes))
+                            setMessage(context.getString(R.string.delete_custom_list_confirm, tracker.title))
+                            setPosButton(R.string.delete) { onRemoveRemote() }
+                            setNegButton(R.string.cancel)
+                            show()
+                        }
+                    },
+                ) { Text(stringResource(R.string.delete), fontFamily = PoppinsFamily) }
             }
-        },
-    )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), fontFamily = PoppinsFamily) }
+                Button(
+                    onClick = {
+                        val parsedScore = scoreText.toIntOrNull()?.coerceIn(0, 100) ?: 0
+                        onSave(tracker.copy(status = status, progress = progress, score = parsedScore))
+                    },
+                ) { Text(stringResource(R.string.save), fontFamily = PoppinsFamily) }
+            }
+        }
+    }
 }

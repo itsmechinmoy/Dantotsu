@@ -121,16 +121,16 @@ class SourceSearchDialogFragment : ComposeBottomSheetFragment() {
     private fun resolveSource(media: Media): ani.dantotsu.parsers.BaseParser? {
         return if (isNovel) {
             val novelSourceIndex = media.selected!!.sourceIndex.let {
-                if (it >= model.novelSources.names.size) 0 else it
+                if (it !in model.novelSources.names.indices) 0 else it
             }
             i = novelSourceIndex
             model.novelSources[novelSourceIndex]
         } else if (media.anime != null) {
-            if (i == null) i = media.selected?.sourceIndex ?: 0
+            if (i == null || (i ?: -1) < 0) i = media.selected?.sourceIndex?.takeIf { it >= 0 } ?: 0
             (if (media.isAdult) HAnimeSources else AnimeSources)[i!!]
         } else {
             anime = false
-            if (i == null) i = media.selected?.sourceIndex ?: 0
+            if (i == null || (i ?: -1) < 0) i = media.selected?.sourceIndex?.takeIf { it >= 0 } ?: 0
             (if (media.isAdult) HMangaSources else MangaSources)[i!!]
         }
     }

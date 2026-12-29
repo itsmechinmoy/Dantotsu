@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
@@ -172,30 +171,34 @@ fun BulkMigrationDialog(
         scanning = false
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!migrating) onDismiss() },
-        title = { Text(title, fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold) },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                when {
-                    targets.isEmpty() -> Text(stringResource(R.string.ext_no_migration_targets), fontFamily = PoppinsFamily)
-                    chosenTarget == null -> MigrationSourcePickerList(targets, entries.size) { chosenTarget = it }
-                    else -> MigrationCandidateList(
-                        targetName = chosenTarget?.sourceName.orEmpty(),
-                        loading = scanning || migrating,
-                        migrating = migrating,
-                        candidates = candidates,
-                        onToggle = { idx ->
-                            candidates = candidates.mapIndexed { i, c -> if (i == idx) c.copy(selected = !c.selected) else c }
-                        },
-                    )
+    ExtensionSheetDialog(onDismiss = { if (!migrating) onDismiss() }) {
+        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold))
+        when {
+            targets.isEmpty() -> Text(stringResource(R.string.ext_no_migration_targets), fontFamily = PoppinsFamily)
+            chosenTarget == null -> MigrationSourcePickerList(targets, entries.size) { chosenTarget = it }
+            else -> MigrationCandidateList(
+                targetName = chosenTarget?.sourceName.orEmpty(),
+                loading = scanning || migrating,
+                migrating = migrating,
+                candidates = candidates,
+                onToggle = { idx ->
+                    candidates = candidates.mapIndexed { i, c -> if (i == idx) c.copy(selected = !c.selected) else c }
+                },
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (chosenTarget != null && !migrating) {
+                TextButton(onClick = { chosenTarget = null; candidates = emptyList() }) {
+                    Text(stringResource(R.string.back), fontFamily = PoppinsFamily)
                 }
             }
-        },
-        confirmButton = {
+            TextButton(enabled = !migrating, onClick = onDismiss) {
+                Text(stringResource(R.string.cancel), fontFamily = PoppinsFamily)
+            }
             BulkMigrationConfirmButton(
                 chosenTarget = chosenTarget,
                 candidates = candidates,
@@ -207,20 +210,8 @@ fun BulkMigrationDialog(
                     onCompleted(migrated)
                 },
             )
-        },
-        dismissButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (chosenTarget != null && !migrating) {
-                    TextButton(onClick = { chosenTarget = null; candidates = emptyList() }) {
-                        Text(stringResource(R.string.back), fontFamily = PoppinsFamily)
-                    }
-                }
-                TextButton(enabled = !migrating, onClick = onDismiss) {
-                    Text(stringResource(R.string.cancel), fontFamily = PoppinsFamily)
-                }
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -234,7 +225,10 @@ private fun MigrationSourcePickerList(
         style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
         itemsIndexed(targets, key = { _, t -> t.sourceId }) { _, target ->
             Row(
                 modifier = Modifier
@@ -267,7 +261,10 @@ private fun MigrationCandidateList(
     )
     if (loading) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
     val candidateKeys = remember(candidates) { candidates.uniqueKeys { it.entry.id } }
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         itemsIndexed(candidates, key = { i, _ -> candidateKeys[i] }) { idx, item ->
             val hasMatch = item.matchTitle != null
             Surface(

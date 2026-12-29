@@ -68,6 +68,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import ani.dantotsu.R
@@ -378,7 +379,11 @@ fun ExtensionCoverCard(
         ) {
             NetworkImage(url = coverUrl, modifier = Modifier.fillMaxSize())
             if (showTitle && !comfortable) {
-                LibraryCardTitleScrim(title, Modifier.align(Alignment.BottomCenter))
+                LibraryCardTitleScrim(
+                    title = title,
+                    endPadding = if (onAddClick != null) 42.dp else 8.dp,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                )
             }
             ExtensionCoverTopBadges(
                 status = status,
@@ -511,7 +516,11 @@ fun ExtensionBadgePill(
 }
 
 @Composable
-private fun LibraryCardTitleScrim(title: String, modifier: Modifier) {
+private fun LibraryCardTitleScrim(
+    title: String,
+    endPadding: Dp = 8.dp,
+    modifier: Modifier,
+) {
     Box(modifier = modifier.fillMaxWidth().height(72.dp)) {
         Box(
             modifier = Modifier
@@ -524,7 +533,7 @@ private fun LibraryCardTitleScrim(title: String, modifier: Modifier) {
             color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart).padding(8.dp),
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, top = 8.dp, end = endPadding, bottom = 8.dp),
         )
     }
 }

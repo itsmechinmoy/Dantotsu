@@ -354,6 +354,8 @@ class AnilistMutations {
         Anilist.query.invalidateUserStatusCache()
         Anilist.query.invalidateHomePageCache()
         Anilist.responseCache.invalidateCategory(AnilistCacheCategory.MEDIA_DETAILS)
+        Anilist.responseCache.invalidateCategory(AnilistCacheCategory.USER_LIST)
+        Anilist.responseCache.invalidateCategory(AnilistCacheCategory.USER_PROFILE)
         return res["data"]?.jsonObject
             ?.get("DeleteMediaListEntry")?.jsonObject
             ?.get("deleted")?.jsonPrimitive?.contentOrNull == "true"

@@ -292,7 +292,7 @@ private fun SourceCatalogScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snapshot by ExtensionLibraryStore.state.collectAsState()
-    val inLibIds = remember(snapshot.entries) { snapshot.entries.mapTo(HashSet()) { it.id } }
+    val inLibIds = remember(snapshot.entries) { snapshot.entries.filter { it.favorite }.mapTo(HashSet()) { it.id } }
     val meta = remember(mangaSource, animeSource, novelPlugin) { resolveCatalogMeta(mangaSource, animeSource, novelPlugin) }
 
     var modeTab by rememberSaveable { mutableIntStateOf(if (startLatest && meta.supportsLatest) 1 else 0) }
@@ -328,6 +328,7 @@ private fun SourceCatalogScreen(
         displayMode = displayMode,
         hasNextPage = pager.hasNextPage,
         loading = pager.loading,
+        hasError = pager.errorMessage != null,
         itemCount = pager.items.size,
         page = pager.page,
         gridState = gridState,
@@ -437,6 +438,38 @@ private fun CatalogBodyContent(
             modifier = Modifier.weight(1f),
         )
         if (loading && items.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (!loading && errorMessage != null && visibleItems.isNotEmpty()) {
+            CatalogNextPageErrorBanner(errorMessage = errorMessage, onRetry = onRetry)
+        }
+    }
+}
+
+@Composable
+private fun CatalogNextPageErrorBanner(
+    errorMessage: String,
+    onRetry: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.ext_next_page_failed, errorMessage),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onRetry) {
+                Text(stringResource(R.string.refresh), fontFamily = PoppinsFamily)
+            }
+        }
     }
 }
 
@@ -461,6 +494,7 @@ private fun CatalogPaginationEffect(
     displayMode: LibraryDisplayMode,
     hasNextPage: Boolean,
     loading: Boolean,
+    hasError: Boolean,
     itemCount: Int,
     page: Int,
     gridState: LazyGridState,
@@ -472,14 +506,14 @@ private fun CatalogPaginationEffect(
             onLoadPage(1, true)
         }
     }
-    val shouldLoadMore by remember(displayMode, hasNextPage, loading, itemCount) {
+    val shouldLoadMore by remember(displayMode, hasNextPage, loading, hasError, itemCount) {
         derivedStateOf {
             val last = if (displayMode == LibraryDisplayMode.List) {
                 listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             } else {
                 gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
             }
-            hasNextPage && !loading && itemCount > 0 && last >= itemCount - 6
+            hasNextPage && !loading && !hasError && itemCount > 0 && last >= itemCount - 6
         }
     }
     LaunchedEffect(shouldLoadMore) {

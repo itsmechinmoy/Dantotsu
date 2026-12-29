@@ -162,7 +162,7 @@ class AnilistQueries {
             try {
                 val typeArg = if (type != null) "type: $type," else ""
                 val response = executeQuery<Query.Media>(
-                    """{Media($typeArg${if (!mal) "id:" else "idMal:"}$id){id idMal status chapters episodes nextAiringEpisode{episode}previousAiringEpisode{episode}type meanScore isAdult isFavourite format bannerImage coverImage{large}title{english romaji userPreferred}mediaListEntry{progress private score(format:POINT_100)status}}}""",
+                    """{Media($typeArg${if (!mal) "id:" else "idMal:"}$id){id idMal status chapters episodes nextAiringEpisode{episode}previousAiringEpisode{episode}type meanScore isAdult isFavourite format bannerImage coverImage{large}title{english romaji userPreferred}mediaListEntry{id progress private score(format:POINT_100)status}}}""",
                     force = true,
                     cacheSpec = AnilistCacheSpec(
                         category = AnilistCacheCategory.MEDIA_DETAILS,

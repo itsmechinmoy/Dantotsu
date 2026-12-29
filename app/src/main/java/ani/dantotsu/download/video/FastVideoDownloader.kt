@@ -328,7 +328,16 @@ class FastVideoDownloader(
     }
 
     private fun formatTrackInput(track: DownloadTrack): String {
-        val extraArgs = formatFfmpegArgs(track.ffmpegStreamArgs)
+        val isLocal = !track.ffmpegInput.contains("http://", ignoreCase = true) &&
+            !track.ffmpegInput.contains("https://", ignoreCase = true)
+        val filteredArgs = if (isLocal) {
+            track.ffmpegStreamArgs.filterNot { (k, _) ->
+                k.trimStart('-').lowercase() in HTTP_ONLY_FFMPEG_ARGS
+            }
+        } else {
+            track.ffmpegStreamArgs
+        }
+        val extraArgs = formatFfmpegArgs(filteredArgs)
         return if (extraArgs.isEmpty()) track.ffmpegInput else "$extraArgs ${track.ffmpegInput}"
     }
 
@@ -406,5 +415,27 @@ class FastVideoDownloader(
         private const val VIDEO_WEIGHT = 100.0
         private const val AUDIO_WEIGHT = 8.0
         private const val SUBTITLE_WEIGHT = 0.5
+        private val HTTP_ONLY_FFMPEG_ARGS = setOf(
+            "headers",
+            "user_agent",
+            "referer",
+            "cookies",
+            "http_proxy",
+            "tls_verify",
+            "reconnect",
+            "reconnect_at_eof",
+            "reconnect_streamed",
+            "reconnect_delay_max",
+            "reconnect_on_network_error",
+            "reconnect_on_http_error",
+            "rw_timeout",
+            "timeout",
+            "method",
+            "post_data",
+            "seekable",
+            "multiple_requests",
+            "icy",
+            "send_expect_100",
+        )
     }
 }

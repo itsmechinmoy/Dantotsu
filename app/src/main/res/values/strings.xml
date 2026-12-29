@@ -2023,4 +2023,7 @@ Non quae tempore quo provident laudantium qui illo dolor vel quia dolor et exerc
     <string name="ext_tachibk_imported">Imported %1$d entries (%2$d categories)</string>
     <string name="ext_tachibk_import_failed">Failed to import .tachibk backup</string>
     <string name="ext_tachibk_exported">Exported .tachibk backup</string>
+    <string name="ext_corrupt_library_warning">Saved extension library was corrupted and backed up to extension_library.json.corrupt</string>
+    <string name="ext_track_hydrate_failed">Could not load remote tracker progress; saving may overwrite it</string>
+    <string name="ext_next_page_failed">Failed to load next page: %1$s</string>
 </resources>

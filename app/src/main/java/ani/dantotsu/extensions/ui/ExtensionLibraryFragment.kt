@@ -122,6 +122,7 @@ private fun ExtensionLibraryScreen(onOpenBrowse: () -> Unit) {
     LaunchedEffect(Unit) { withContext(Dispatchers.IO) { ExtensionLibraryStore.ensureLoaded(context) } }
 
     val snapshot by ExtensionLibraryStore.state.collectAsState()
+    val corruptRecovered by ExtensionLibraryStore.corruptRecovered.collectAsState()
     var selectedCategoryIdx by rememberSaveable { mutableIntStateOf(0) }
     var searchVisible by rememberSaveable { mutableStateOf(false) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -235,11 +236,13 @@ private fun ExtensionLibraryScreen(onOpenBrowse: () -> Unit) {
                     val date = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
                     exportBackupLauncher.launch("dantotsu_$date.tachibk")
                 },
-                onEnterSelectMode = {
-                    val firstId = filteredEntries.firstOrNull()?.id
-                    if (firstId != null) selectedIds = setOf(firstId)
-                },
             )
+
+            if (corruptRecovered) {
+                CorruptLibraryWarningBanner(
+                    onDismiss = { ExtensionLibraryStore.dismissCorruptNotice() },
+                )
+            }
 
             if (refreshing) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
@@ -567,7 +570,6 @@ private fun LibraryHeaderBar(
     onAutoMigrate: () -> Unit,
     onImportBackup: () -> Unit,
     onExportBackup: () -> Unit,
-    onEnterSelectMode: () -> Unit,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -616,7 +618,7 @@ private fun LibraryHeaderBar(
                 if (filteredEntries.isNotEmpty()) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.select_all), fontFamily = PoppinsFamily) },
-                        onClick = { showOverflowMenu = false; onEnterSelectMode() },
+                        onClick = { showOverflowMenu = false; onSelectAll() },
                     )
                 }
                 DropdownMenuItem(
@@ -650,6 +652,33 @@ private fun LibraryHeaderBar(
                         context.startActivity(Intent(context, SettingsActivity::class.java))
                     },
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CorruptLibraryWarningBanner(
+    onDismiss: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.ext_corrupt_library_warning),
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close), fontFamily = PoppinsFamily)
             }
         }
     }

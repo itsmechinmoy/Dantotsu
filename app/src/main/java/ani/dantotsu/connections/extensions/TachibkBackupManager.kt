@@ -28,7 +28,7 @@ import kotlin.math.abs
  */
 object TachibkBackupManager {
 
-    private val proto = ProtoBuf { encodeDefaults = false }
+    private val proto = ProtoBuf { encodeDefaults = true }
 
     data class ImportResult(
         val importedCount: Int,
@@ -226,6 +226,12 @@ object TachibkBackupManager {
             }
             val remoteId = tr.mediaId.takeIf { it > 0L } ?: tr.mediaIdInt.takeIf { it > 0 }?.toLong() ?: return@mapNotNull null
             val statusStr = decodeTrackStatus(serviceId, tr.status)
+            val rawScore = if (serviceId == ExtensionTrackingService.MAL.id) {
+                if (tr.score in 0f..10f) Math.round(tr.score * 10f).coerceIn(0, 100)
+                else tr.score.toInt().coerceIn(0, 100)
+            } else {
+                tr.score.toInt().coerceIn(0, 100)
+            }
             BoundTracker(
                 serviceId = serviceId,
                 remoteId = remoteId.toString(),
@@ -233,7 +239,7 @@ object TachibkBackupManager {
                 status = statusStr,
                 progress = tr.lastChapterRead.toInt().coerceAtLeast(0),
                 total = tr.totalChapters.takeIf { it > 0 },
-                score = tr.score.toInt().coerceAtLeast(0),
+                score = rawScore,
             )
         }
     }
@@ -243,38 +249,40 @@ object TachibkBackupManager {
             2 -> "COMPLETED"
             3 -> "PAUSED"
             4 -> "DROPPED"
-            6 -> "PLANNING"
+            6, 16 -> "PLANNING"
+            7, 17 -> "REPEATING"
             else -> "CURRENT"
         }
         else -> when (statusCode) {
             2 -> "COMPLETED"
             3 -> "PAUSED"
             4 -> "DROPPED"
-            5 -> "PLANNING"
-            6 -> "REPEATING"
+            5, 15 -> "PLANNING"
+            6, 16 -> "REPEATING"
             else -> "CURRENT"
         }
     }
 
-    private fun encodeTrackStatus(serviceId: String, status: String): Int = when (serviceId) {
+    private fun encodeTrackStatus(serviceId: String, isAnime: Boolean, status: String): Int = when (serviceId) {
         ExtensionTrackingService.MAL.id -> when (status) {
             "COMPLETED" -> 2
             "PAUSED" -> 3
             "DROPPED" -> 4
-            "PLANNING" -> 6
-            else -> 1
+            "PLANNING" -> if (isAnime) 16 else 6
+            "REPEATING" -> if (isAnime) 17 else 7
+            else -> if (isAnime) 11 else 1
         }
         else -> when (status) {
             "COMPLETED" -> 2
             "PAUSED" -> 3
             "DROPPED" -> 4
-            "PLANNING" -> 5
-            "REPEATING" -> 6
-            else -> 1
+            "PLANNING" -> if (isAnime) 15 else 5
+            "REPEATING" -> if (isAnime) 16 else 6
+            else -> if (isAnime) 11 else 1
         }
     }
 
-    private fun toBackupTracking(list: List<BoundTracker>): List<BackupTrackingModel> {
+    private fun toBackupTracking(list: List<BoundTracker>, isAnime: Boolean): List<BackupTrackingModel> {
         return list.mapNotNull { tr ->
             val syncId = when (tr.serviceId) {
                 ExtensionTrackingService.MAL.id -> 1
@@ -282,6 +290,11 @@ object TachibkBackupManager {
                 else -> return@mapNotNull null
             }
             val rid = tr.remoteId.toLongOrNull() ?: return@mapNotNull null
+            val exportedScore = if (tr.serviceId == ExtensionTrackingService.MAL.id) {
+                Math.round((tr.score ?: 0) / 10.0f).coerceIn(0, 10).toFloat()
+            } else {
+                (tr.score ?: 0).coerceIn(0, 100).toFloat()
+            }
             BackupTrackingModel(
                 syncId = syncId,
                 mediaIdInt = rid.toInt(),
@@ -289,8 +302,8 @@ object TachibkBackupManager {
                 title = tr.title,
                 lastChapterRead = tr.progress.toFloat(),
                 totalChapters = tr.total ?: 0,
-                score = (tr.score ?: 0).toFloat(),
-                status = encodeTrackStatus(tr.serviceId, tr.status),
+                score = exportedScore,
+                status = encodeTrackStatus(tr.serviceId, isAnime, tr.status),
             )
         }
     }
@@ -338,7 +351,7 @@ object TachibkBackupManager {
             )
         },
         categories = entry.categoryIds.mapNotNull { catOrderById[it] },
-        tracking = toBackupTracking(entry.boundTrackers),
+        tracking = toBackupTracking(entry.boundTrackers, isAnime = false),
         favorite = true,
         history = buildBackupHistory(entry, historyEvents),
         altTitles = entry.altTitles,
@@ -384,7 +397,7 @@ object TachibkBackupManager {
             )
         },
         categories = entry.categoryIds.mapNotNull { catOrderById[it] },
-        tracking = toBackupTracking(entry.boundTrackers),
+        tracking = toBackupTracking(entry.boundTrackers, isAnime = true),
         favorite = true,
         history = buildBackupHistory(entry, historyEvents),
         backgroundUrl = entry.bannerUrl,

@@ -836,6 +836,11 @@ class MediaDetailsViewModel : ViewModel() {
     }
 
     suspend fun loadEpisodes(media: Media, i: Int, invalidate: Boolean = false) {
+        if (i < 0) {
+            epsLoaded[i] = mutableMapOf()
+            episodes.postValue(epsLoaded)
+            return
+        }
         val isOffline = watchSources?.get(i) is OfflineAnimeParser
         val current = epsLoaded[i]
         if (current.isNullOrEmpty() || invalidate || isOffline) {
@@ -1038,6 +1043,7 @@ class MediaDetailsViewModel : ViewModel() {
         val link = ep.link ?: return false
 
         if (ep.extractors?.find { it.server.name == server || it.isPreferred } == null) {
+            if (selected.sourceIndex < 0) return false
             Log.d("AnimeDownloader", "Loading Video Server for episode: ${ep.number}, selected server: $server")
             val loaded = watchSources?.get(selected.sourceIndex)?.let {
                 if (!post && !it.allowsPreloading) null
@@ -1127,6 +1133,11 @@ class MediaDetailsViewModel : ViewModel() {
     }
 
     suspend fun loadMangaChapters(media: Media, i: Int, invalidate: Boolean = false) {
+        if (i < 0) {
+            mangaLoaded[i] = mutableMapOf()
+            mangaChapters.postValue(mangaLoaded)
+            return
+        }
         Logger.log("Loading Manga Chapters : $mangaLoaded")
         val isOffline = mangaReadSources?.get(i) is OfflineMangaParser
         val current = mangaLoaded[i]
@@ -1169,6 +1180,7 @@ class MediaDetailsViewModel : ViewModel() {
         selected: Selected,
         post: Boolean = true
     ): Boolean {
+        if (selected.sourceIndex < 0) return false
 
         return tryWithSuspend(true) {
             chapter.addImages(
@@ -1212,6 +1224,11 @@ class MediaDetailsViewModel : ViewModel() {
     }
 
     suspend fun loadNovelChapters(media: Media, i: Int, invalidate: Boolean = false) {
+        if (i < 0) {
+            novelLoaded[i] = emptyList()
+            novelChapters.postValue(novelLoaded)
+            return
+        }
         val isOffline = novelSources[i] is OfflineNovelParser
         val current = novelLoaded[i]
         if (current.isNullOrEmpty() || invalidate || isOffline) {

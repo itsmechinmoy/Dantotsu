@@ -129,9 +129,11 @@ import eu.kanade.tachiyomi.source.online.ResolvableSource as LegacyResolvableSou
 /** Mihon / Animiru-style Browse tab with Sources (+ Global search & deeplinks), Extensions, and Migrate. */
 class ExtensionBrowseFragment : Fragment(), ExtensionsPrefHost {
     private var extPrefShown by mutableStateOf(false)
+    private var extContainerView: androidx.fragment.app.FragmentContainerView? = null
 
     override fun setPrefFragmentShown(shown: Boolean, titleName: String?) {
         extPrefShown = shown
+        extContainerView?.visibility = if (shown) View.VISIBLE else View.GONE
     }
 
     override fun onCreateView(
@@ -139,11 +141,10 @@ class ExtensionBrowseFragment : Fragment(), ExtensionsPrefHost {
         container: ViewGroup?,
         savedInstanceState: Bundle?,
     ): View {
-        extPrefShown = childFragmentManager.findFragmentById(R.id.fragmentExtensionsContainer) != null
-        childFragmentManager.addOnBackStackChangedListener {
-            extPrefShown = childFragmentManager.findFragmentById(R.id.fragmentExtensionsContainer) != null
-        }
-        return ComposeView(requireContext()).apply {
+        val ctx = requireContext()
+        val hasPref = childFragmentManager.findFragmentById(R.id.fragmentExtensionsContainer) != null
+        extPrefShown = hasPref
+        val compose = ComposeView(ctx).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 DantotsuTheme {
@@ -154,6 +155,31 @@ class ExtensionBrowseFragment : Fragment(), ExtensionsPrefHost {
                 }
             }
         }
+        val extContainer = androidx.fragment.app.FragmentContainerView(ctx).apply {
+            id = R.id.fragmentExtensionsContainer
+            visibility = if (hasPref) View.VISIBLE else View.GONE
+        }
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(extContainer) { v, insets ->
+            val bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        extContainerView = extContainer
+        childFragmentManager.addOnBackStackChangedListener {
+            val shown = childFragmentManager.findFragmentById(R.id.fragmentExtensionsContainer) != null
+            extPrefShown = shown
+            extContainerView?.visibility = if (shown) View.VISIBLE else View.GONE
+        }
+        return FrameLayout(ctx).apply {
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            addView(compose, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            addView(extContainer, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+    }
+
+    override fun onDestroyView() {
+        extContainerView = null
+        super.onDestroyView()
     }
 }
 
@@ -419,7 +445,7 @@ private fun BrowseMainArea(
         when {
             globalResults != null && activeTab != 1 -> GlobalSearchResultsView(
                 results = globalResults,
-                inLibraryIds = snapshot.entries.mapTo(HashSet()) { it.id },
+                inLibraryIds = snapshot.entries.filter { it.favorite }.mapTo(HashSet()) { it.id },
                 onBackToSources = onClearGlobal,
                 onOpenEntry = { entry, chapterUrl -> openExtensionMediaDetails(context, entry, chapterUrl) },
                 onToggleLibrary = { entry -> scope.launch { toggleEntryLibrary(context, entry) } },
@@ -689,11 +715,6 @@ private fun EmbeddedExtensionsView(
                     pager.visibility = if (extPrefShown) android.view.View.GONE else android.view.View.VISIBLE
                     if (pager.currentItem != selectedTab) pager.currentItem = selectedTab
                 },
-                modifier = Modifier.fillMaxSize(),
-            )
-            AndroidView(
-                factory = { ctx -> FrameLayout(ctx).apply { id = R.id.fragmentExtensionsContainer } },
-                update = { it.visibility = if (extPrefShown) android.view.View.VISIBLE else android.view.View.GONE },
                 modifier = Modifier.fillMaxSize(),
             )
         }

@@ -64,17 +64,28 @@ object ExtensionTrackerBridge {
         }
     }
 
+    data class HydrationResult(
+        val tracker: BoundTracker,
+        val fetchedRemote: Boolean,
+    )
+
     suspend fun resolvePrelinked(
         entry: LibraryEntry,
         service: ExtensionTrackingService,
     ): BoundTracker? = withContext(Dispatchers.IO) {
         val remoteId = prelinkedIdFor(entry, service) ?: return@withContext null
-        when (service) {
-            ExtensionTrackingService.ANILIST -> resolveAnilistPrelinked(entry, remoteId)
-            ExtensionTrackingService.MAL -> resolveMalPrelinked(entry, remoteId)
-            ExtensionTrackingService.MANGABAKA -> resolveMangaBakaPrelinked(entry, remoteId)
-            ExtensionTrackingService.COMICK -> resolveComickPrelinked(entry, remoteId)
-        }
+        resolveWithStatus(entry, service, remoteId).tracker
+    }
+
+    private suspend fun resolveWithStatus(
+        entry: LibraryEntry,
+        service: ExtensionTrackingService,
+        remoteId: String,
+    ): HydrationResult = when (service) {
+        ExtensionTrackingService.ANILIST -> resolveAnilistPrelinked(entry, remoteId)
+        ExtensionTrackingService.MAL -> resolveMalPrelinked(entry, remoteId)
+        ExtensionTrackingService.MANGABAKA -> resolveMangaBakaPrelinked(entry, remoteId)
+        ExtensionTrackingService.COMICK -> resolveComickPrelinked(entry, remoteId)
     }
 
     private fun prelinkedIdFor(entry: LibraryEntry, service: ExtensionTrackingService): String? {
@@ -87,37 +98,40 @@ object ExtensionTrackerBridge {
         return raw?.trim()?.takeIf { it.isNotEmpty() }
     }
 
-    private suspend fun resolveAnilistPrelinked(entry: LibraryEntry, remoteId: String): BoundTracker? {
-        val id = remoteId.toIntOrNull() ?: return null
+    private suspend fun resolveAnilistPrelinked(entry: LibraryEntry, remoteId: String): HydrationResult {
+        val id = remoteId.toIntOrNull()
+            ?: return HydrationResult(BoundTracker(ExtensionTrackingService.ANILIST.id, remoteId, entry.title, entry.coverUrl), false)
         val type = if (entry.isAnime) "ANIME" else "MANGA"
         val m = runCatching { Anilist.query.getMedia(id, false, type) }.getOrNull()
-            ?: return BoundTracker(ExtensionTrackingService.ANILIST.id, remoteId, entry.title, entry.coverUrl)
-        return toBoundTracker(ExtensionTrackingService.ANILIST, remoteId, m)
+            ?: return HydrationResult(BoundTracker(ExtensionTrackingService.ANILIST.id, remoteId, entry.title, entry.coverUrl), false)
+        return HydrationResult(toBoundTracker(ExtensionTrackingService.ANILIST, remoteId, m), true)
     }
 
-    private suspend fun resolveMalPrelinked(entry: LibraryEntry, remoteId: String): BoundTracker? {
-        val id = remoteId.toIntOrNull() ?: return null
+    private suspend fun resolveMalPrelinked(entry: LibraryEntry, remoteId: String): HydrationResult {
+        val id = remoteId.toIntOrNull()
+            ?: return HydrationResult(BoundTracker(ExtensionTrackingService.MAL.id, remoteId, entry.title, entry.coverUrl), false)
         val node = runCatching {
             if (entry.isAnime) MAL.query.getAnimeDetails(id) else MAL.query.getMangaDetails(id)
-        }.getOrNull() ?: return BoundTracker(ExtensionTrackingService.MAL.id, remoteId, entry.title, entry.coverUrl)
-        return toBoundTracker(ExtensionTrackingService.MAL, remoteId, Media(node, entry.isAnime))
+        }.getOrNull() ?: return HydrationResult(BoundTracker(ExtensionTrackingService.MAL.id, remoteId, entry.title, entry.coverUrl), false)
+        return HydrationResult(toBoundTracker(ExtensionTrackingService.MAL, remoteId, Media(node, entry.isAnime)), true)
     }
 
-    private suspend fun resolveMangaBakaPrelinked(entry: LibraryEntry, remoteId: String): BoundTracker? {
-        val mbId = remoteId.toLongOrNull() ?: return null
+    private suspend fun resolveMangaBakaPrelinked(entry: LibraryEntry, remoteId: String): HydrationResult {
+        val mbId = remoteId.toLongOrNull()
+            ?: return HydrationResult(BoundTracker(ExtensionTrackingService.MANGABAKA.id, remoteId, entry.title, entry.coverUrl), false)
         val stub = syntheticMedia(ExtensionTrackingService.MANGABAKA, remoteId, entry.isAnime)
         val detailed = runCatching { MangaBaka.query.mediaDetails(stub) }.getOrNull()
-            ?: return BoundTracker(ExtensionTrackingService.MANGABAKA.id, mbId.toString(), entry.title, entry.coverUrl)
-        return toBoundTracker(ExtensionTrackingService.MANGABAKA, mbId.toString(), detailed)
+            ?: return HydrationResult(BoundTracker(ExtensionTrackingService.MANGABAKA.id, mbId.toString(), entry.title, entry.coverUrl), false)
+        return HydrationResult(toBoundTracker(ExtensionTrackingService.MANGABAKA, mbId.toString(), detailed), true)
     }
 
-    private suspend fun resolveComickPrelinked(entry: LibraryEntry, remoteId: String): BoundTracker {
+    private suspend fun resolveComickPrelinked(entry: LibraryEntry, remoteId: String): HydrationResult {
         val mediaId = ComickQueries.mediaIdFor(remoteId)
         PrefManager.setCustomVal(ComickQueries.hidKey(mediaId), remoteId)
         val stub = syntheticMedia(ExtensionTrackingService.COMICK, remoteId, entry.isAnime)
         val detailed = runCatching { Comick.query.mediaDetails(stub) }.getOrNull()
-            ?: return BoundTracker(ExtensionTrackingService.COMICK.id, remoteId, entry.title, entry.coverUrl)
-        return toBoundTracker(ExtensionTrackingService.COMICK, remoteId, detailed)
+            ?: return HydrationResult(BoundTracker(ExtensionTrackingService.COMICK.id, remoteId, entry.title, entry.coverUrl), false)
+        return HydrationResult(toBoundTracker(ExtensionTrackingService.COMICK, remoteId, detailed), true)
     }
 
     /**
@@ -127,8 +141,9 @@ object ExtensionTrackerBridge {
     suspend fun hydrateTracker(
         tracker: BoundTracker,
         isAnime: Boolean,
-    ): BoundTracker = withContext(Dispatchers.IO) {
-        val service = ExtensionTrackingService.fromId(tracker.serviceId) ?: return@withContext tracker
+    ): HydrationResult = withContext(Dispatchers.IO) {
+        val service = ExtensionTrackingService.fromId(tracker.serviceId)
+            ?: return@withContext HydrationResult(tracker, false)
         val stub = LibraryEntry(
             id = "",
             mediaId = 0,
@@ -139,13 +154,12 @@ object ExtensionTrackerBridge {
             title = tracker.title,
             coverUrl = tracker.coverUrl.orEmpty(),
         )
-        val detailed = when (service) {
-            ExtensionTrackingService.ANILIST -> resolveAnilistPrelinked(stub, tracker.remoteId)
-            ExtensionTrackingService.MAL -> resolveMalPrelinked(stub, tracker.remoteId)
-            ExtensionTrackingService.MANGABAKA -> if (isAnime) null else resolveMangaBakaPrelinked(stub, tracker.remoteId)
-            ExtensionTrackingService.COMICK -> resolveComickPrelinked(stub, tracker.remoteId)
+        val res = if (isAnime && service == ExtensionTrackingService.MANGABAKA) {
+            HydrationResult(tracker, false)
+        } else {
+            resolveWithStatus(stub, service, tracker.remoteId)
         }
-        detailed ?: tracker
+        if (res.fetchedRemote) res else HydrationResult(tracker, false)
     }
 
     suspend fun pushUpdate(
@@ -224,13 +238,23 @@ object ExtensionTrackerBridge {
     suspend fun syncProgressToBoundTrackers(entry: LibraryEntry, progressInt: Int) {
         if (entry.boundTrackers.isEmpty() || progressInt < 0) return
         entry.boundTrackers.forEach { bound ->
-            if (progressInt <= bound.progress) return@forEach
+            val service = ExtensionTrackingService.fromId(bound.serviceId) ?: return@forEach
+            if (!isLoggedIn(service)) return@forEach
+            val remote = hydrateTracker(bound, entry.isAnime)
+            if (!remote.fetchedRemote) return@forEach
+            val base = remote.tracker
+            if (progressInt <= maxOf(bound.progress, base.progress)) {
+                if (base.progress > bound.progress) {
+                    ExtensionLibraryStore.setBoundTracker(entry.id, base)
+                }
+                return@forEach
+            }
             val nextStatus = when {
-                bound.total != null && bound.total > 0 && progressInt >= bound.total -> "COMPLETED"
-                bound.status == "COMPLETED" || bound.status == "REPEATING" -> bound.status
+                base.total != null && base.total > 0 && progressInt >= base.total -> "COMPLETED"
+                base.status == "COMPLETED" || base.status == "REPEATING" -> base.status
                 else -> "CURRENT"
             }
-            pushUpdate(entry, bound.copy(progress = progressInt, status = nextStatus))
+            pushUpdate(entry, base.copy(progress = progressInt, status = nextStatus))
         }
     }
 

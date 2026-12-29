@@ -63,11 +63,18 @@ object ExtensionLibraryStore {
     private val _state = MutableStateFlow(ExtensionLibrarySnapshot())
     val state: StateFlow<ExtensionLibrarySnapshot> = _state.asStateFlow()
 
+    private val _corruptRecovered = MutableStateFlow(false)
+    val corruptRecovered: StateFlow<Boolean> = _corruptRecovered.asStateFlow()
+
     @Volatile
     private var loaded = false
 
     @Volatile
     private var loadCorrupt = false
+
+    fun dismissCorruptNotice() {
+        _corruptRecovered.value = false
+    }
 
     fun entryId(
         isAnime: Boolean,
@@ -96,19 +103,30 @@ object ExtensionLibraryStore {
             if (file.isFile) {
                 val mainOk = tryDecodeFile(file)
                 if (!mainOk) {
-                    runCatching {
-                        val corruptFile = File(context.filesDir, CORRUPT_FILE_NAME)
-                        if (!corruptFile.exists()) file.copyTo(corruptFile, overwrite = false)
-                    }
+                    val archived = archiveCorruptFile(context, file)
                     val bakOk = bakFile.isFile && tryDecodeFile(bakFile)
-                    loadCorrupt = !bakOk
+                    loadCorrupt = !bakOk && !archived
+                    if (!bakOk) _corruptRecovered.value = true
                 }
-            } else if (bakFile.isFile) {
-                loadCorrupt = !tryDecodeFile(bakFile)
+            } else if (bakFile.isFile && !tryDecodeFile(bakFile)) {
+                val archived = archiveCorruptFile(context, bakFile)
+                loadCorrupt = !archived
+                _corruptRecovered.value = true
             }
             loaded = true
         }
     }
+
+    private fun archiveCorruptFile(context: Context, source: File): Boolean = runCatching {
+        val primary = File(context.filesDir, CORRUPT_FILE_NAME)
+        val dest = if (!primary.exists()) {
+            primary
+        } else {
+            File(context.filesDir, "$CORRUPT_FILE_NAME.${System.currentTimeMillis()}")
+        }
+        source.copyTo(dest, overwrite = false)
+        true
+    }.getOrDefault(File(context.filesDir, CORRUPT_FILE_NAME).exists())
 
     private fun tryDecodeFile(target: File): Boolean = runCatching {
         val decoded = json.decodeFromString<ExtensionLibrarySnapshot>(target.readText())
@@ -464,9 +482,10 @@ object ExtensionLibraryStore {
         if (migratedByOldId.isNotEmpty()) {
             mutex.withLock {
                 val latest = _state.value
+                val resolvedByOldId = HashMap<String, LibraryEntry>()
                 val mergedEntries = latest.entries.map { curEntry ->
                     val mig = migratedByOldId[curEntry.id] ?: return@map curEntry
-                    mig.copy(
+                    val merged = mig.copy(
                         categoryIds = curEntry.categoryIds,
                         favorite = curEntry.favorite,
                         lastReadAt = maxOf(curEntry.lastReadAt, mig.lastReadAt),
@@ -475,12 +494,51 @@ object ExtensionLibraryStore {
                         chapters = curEntry.chapters.ifEmpty { mig.chapters },
                         boundTrackers = curEntry.boundTrackers.ifEmpty { mig.boundTrackers },
                     )
+                    resolvedByOldId[curEntry.id] = merged
+                    merged
                 }.distinctBy { it.id }
-                _state.value = latest.copy(entries = mergedEntries)
+                _state.value = remapHistoryAndUpdates(latest.copy(entries = mergedEntries), resolvedByOldId)
                 saveLocked()
             }
         }
         migratedByOldId.size
+    }
+
+    private fun remapHistoryAndUpdates(
+        snapshot: ExtensionLibrarySnapshot,
+        remapped: Map<String, LibraryEntry>,
+    ): ExtensionLibrarySnapshot {
+        if (remapped.isEmpty()) return snapshot
+        val nextHistory = snapshot.history.map { ev ->
+            val next = remapped[ev.entryId] ?: return@map ev
+            ev.copy(
+                id = "${next.id}::${ev.chapterUrl}",
+                entryId = next.id,
+                mediaId = next.mediaId,
+                entryTitle = next.title,
+                coverUrl = next.coverUrl,
+                sourceName = next.sourceName,
+            )
+        }
+        val nextUpdates = snapshot.updates.map { ev ->
+            val next = remapped[ev.entryId] ?: return@map ev
+            ev.copy(
+                id = "${next.id}::${ev.chapterUrl}",
+                entryId = next.id,
+                mediaId = next.mediaId,
+                entryTitle = next.title,
+                coverUrl = next.coverUrl,
+                sourceName = next.sourceName,
+            )
+        }
+        return snapshot.copy(history = nextHistory, updates = nextUpdates)
+    }
+
+    private suspend fun remapMigratedReferences(oldEntryId: String, saved: LibraryEntry) {
+        mutex.withLock {
+            _state.value = remapHistoryAndUpdates(_state.value, mapOf(oldEntryId to saved))
+            saveLocked()
+        }
     }
 
     /** Refreshes chapters/episodes for every library entry (or filtered by category). */
@@ -566,6 +624,7 @@ object ExtensionLibraryStore {
         )
         removeFromLibrary(setOf(oldEntryId))
         val saved = addOrUpdateEntry(newEntry, markFavorite = true)
+        remapMigratedReferences(oldEntryId, saved)
         if (old.chapters.any { it.read || it.bookmark }) {
             val readNumbers = old.chapters.filter { it.read }.mapNotNull { ch ->
                 ch.number.ifBlank { ch.name }.trim().takeIf { it.isNotEmpty() }
@@ -623,6 +682,7 @@ object ExtensionLibraryStore {
         )
         removeFromLibrary(setOf(oldEntryId))
         val saved = addOrUpdateEntry(newEntry, markFavorite = true)
+        remapMigratedReferences(oldEntryId, saved)
         if (old.chapters.any { it.read || it.bookmark }) {
             val readNumbers = old.chapters.filter { it.read }.mapNotNull { ch ->
                 ch.number.ifBlank { ch.name }.trim().takeIf { it.isNotEmpty() }
@@ -1135,10 +1195,10 @@ object ExtensionLibraryStore {
         findByMediaId(m.id)?.let { return it }
         val mangaMeta = ExtensionMetaCache.getForMedia(m.id)
         if (mangaMeta != null) {
-            return fromSManga(mangaMeta.sourceId, mangaMeta.sourceName, "", mangaMeta.sManga)
+            return fromSManga(mangaMeta.sourceId, mangaMeta.sourceName, "", mangaMeta.sManga).copy(favorite = false)
         }
         val animeMeta = ExtensionMetaCache.getAnimeForMedia(m.id) ?: return null
-        return fromSAnime(animeMeta.sourceId, animeMeta.sourceName, "", animeMeta.sAnime)
+        return fromSAnime(animeMeta.sourceId, animeMeta.sourceName, "", animeMeta.sAnime).copy(favorite = false)
     }
 
     private suspend fun loadMangaEntryDetails(entry: LibraryEntry, fallback: Media): Media {
@@ -1148,7 +1208,9 @@ object ExtensionLibraryStore {
         val sManga = toSManga(entry)
         val update = runCatching { source.getMangaUpdate(sManga, emptyList(), fetchDetails = true, fetchChapters = false) }.getOrNull()
         @Suppress("DEPRECATION")
-        val details = update?.manga() ?: runCatching { source.getMangaDetails(sManga) }.getOrNull() ?: return fallback
+        val details = runCatching { update?.manga() }.getOrNull()
+            ?: runCatching { source.getMangaDetails(sManga) }.getOrNull()
+            ?: return fallback
         val related = update?.related?.let { r -> runCatching { r() }.getOrNull() }.orEmpty()
         sManga.copyFrom(details)
         val refreshed = mergeUserState(fromSManga(entry.sourceId, entry.sourceName, entry.sourceLang, sManga), entry)

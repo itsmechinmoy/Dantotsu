@@ -1,5 +1,6 @@
 package ani.dantotsu.connections.mal
 
+import ani.dantotsu.logError
 import ani.dantotsu.util.Logger
 import ani.dantotsu.client
 import ani.dantotsu.connections.anilist.api.FuzzyDate
@@ -132,7 +133,7 @@ class MALQueries {
         volumes: Int? = null,
         comments: String? = null,
     ) {
-        editListChecked(idMAL, isAnime, progress, score, status, rewatch, start, end, clear, volumes, comments)
+        editListChecked(idMAL, isAnime, progress, score, status, rewatch, start, end, clear, volumes, comments, showError = true)
     }
 
     suspend fun editListChecked(
@@ -147,6 +148,7 @@ class MALQueries {
         clear: MalClears = MalClears(),
         volumes: Int? = null,
         comments: String? = null,
+        showError: Boolean = false,
     ): Boolean {
         if (idMAL == null) return false
         val headers = authHeader ?: return false
@@ -167,9 +169,11 @@ class MALQueries {
                     client.put(url, headers, data = data.filterNot { (k, v) -> v.isEmpty() && k.endsWith("_date") })
                 }
             }
-            res.code in 200..299
+            val ok = res.code in 200..299
+            if (!ok && showError) logError(Exception("MAL editList failed (${res.code})"), false, true)
+            ok
         } catch (e: Exception) {
-            Logger.log("MAL editList failed: ${e.message}")
+            if (showError) logError(e, false, true) else Logger.log("MAL editList failed: ${e.message}")
             false
         }
     }
@@ -178,10 +182,10 @@ class MALQueries {
     data class MalClears(val start: Boolean = false, val end: Boolean = false)
 
     suspend fun deleteList(isAnime: Boolean, idMAL: Int?) {
-        deleteListChecked(isAnime, idMAL)
+        deleteListChecked(isAnime, idMAL, showError = true)
     }
 
-    suspend fun deleteListChecked(isAnime: Boolean, idMAL: Int?): Boolean {
+    suspend fun deleteListChecked(isAnime: Boolean, idMAL: Int?, showError: Boolean = false): Boolean {
         if (idMAL == null) return false
         val headers = authHeader ?: return false
         return try {
@@ -191,9 +195,11 @@ class MALQueries {
                     headers
                 )
             }
-            res.code in 200..299
+            val ok = res.code in 200..299
+            if (!ok && showError) logError(Exception("MAL deleteList failed (${res.code})"), false, true)
+            ok
         } catch (e: Exception) {
-            Logger.log("MAL deleteList failed: ${e.message}")
+            if (showError) logError(e, false, true) else Logger.log("MAL deleteList failed: ${e.message}")
             false
         }
     }

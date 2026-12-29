@@ -487,7 +487,7 @@ class MangaReadAdapter(
     }
 
     private fun setLanguageList(lang: Int, source: Int) {
-        if (mangaReadSources is MangaSources) {
+        if (mangaReadSources is MangaSources && source in mangaReadSources.names.indices) {
             val parser = mangaReadSources[source] as? DynamicMangaParser
             if (parser != null) {
                 parser.sourceLanguage = lang

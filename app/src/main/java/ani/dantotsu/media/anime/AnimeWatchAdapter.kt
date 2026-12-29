@@ -561,7 +561,7 @@ class AnimeWatchAdapter(
     }
 
     private fun setLanguageList(lang: Int, source: Int) {
-        if (watchSources is AnimeSources) {
+        if (watchSources is AnimeSources && source in watchSources.names.indices) {
             val parser = watchSources[source] as? DynamicAnimeParser
             if (parser != null) {
                 val languages = parser.extension.sources.map {
