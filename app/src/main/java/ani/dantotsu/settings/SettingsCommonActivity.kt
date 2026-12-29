@@ -60,8 +60,18 @@ class SettingsCommonActivity : SettingsScreenActivity() {
 
     private lateinit var launcher: LauncherWrapper
     private lateinit var openDocumentLauncher: ActivityResultLauncher<Array<String>>
+    private var savedBackupSelections: BooleanArray? = null
+    private var backupDialogOpen: Boolean = false
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        savedBackupSelections?.let { outState.putBooleanArray(KEY_BACKUP_SELECTIONS, it) }
+        outState.putBoolean(KEY_BACKUP_DIALOG_OPEN, backupDialogOpen)
+    }
 
     override fun onScreenCreate(savedInstanceState: Bundle?) {
+        savedBackupSelections = savedInstanceState?.getBooleanArray(KEY_BACKUP_SELECTIONS)
+        backupDialogOpen = savedInstanceState?.getBoolean(KEY_BACKUP_DIALOG_OPEN, false) ?: false
         openDocumentLauncher =
             registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
                 if (uri != null) {
@@ -106,6 +116,9 @@ class SettingsCommonActivity : SettingsScreenActivity() {
             }
         val contract = ActivityResultContracts.OpenDocumentTree()
         launcher = LauncherWrapper(this, contract)
+        if (backupDialogOpen) {
+            window.decorView.post { if (!isFinishing && !isDestroyed) showBackupRestoreDialog() }
+        }
     }
 
     private fun passwordAlertDialog(
@@ -243,7 +256,14 @@ class SettingsCommonActivity : SettingsScreenActivity() {
         val context = this
         StoragePermissions.downloadsPermission(context)
         val filteredLocations = Location.entries.filter { it.exportable }
-        val selectedArray = BooleanArray(filteredLocations.size) { false }
+        val restored = savedBackupSelections
+        val selectedArray = if (restored != null && restored.size == filteredLocations.size) {
+            restored.copyOf()
+        } else {
+            BooleanArray(filteredLocations.size) { false }
+        }
+        savedBackupSelections = selectedArray
+        backupDialogOpen = true
         context.customAlertDialog().apply {
             setTitle(R.string.backup_restore)
             multiChoiceItems(
@@ -253,11 +273,16 @@ class SettingsCommonActivity : SettingsScreenActivity() {
                 for (i in updatedSelection.indices) {
                     selectedArray[i] = updatedSelection[i]
                 }
+                savedBackupSelections = selectedArray.copyOf()
             }
             setPosButton(R.string.button_restore) {
+                backupDialogOpen = false
+                savedBackupSelections = null
                 openDocumentLauncher.launch(arrayOf("*/*"))
             }
             setNegButton(R.string.button_backup) {
+                backupDialogOpen = false
+                savedBackupSelections = null
                 if (!selectedArray.contains(true)) {
                     toast(R.string.no_location_selected)
                     return@setNegButton
@@ -285,9 +310,23 @@ class SettingsCommonActivity : SettingsScreenActivity() {
                     )
                 }
             }
-            setNeutralButton(R.string.cancel) {}
+            setNeutralButton(R.string.cancel) {
+                backupDialogOpen = false
+                savedBackupSelections = null
+            }
+            onDismiss {
+                if (!isChangingConfigurations) {
+                    backupDialogOpen = false
+                    savedBackupSelections = null
+                }
+            }
             show()
         }
+    }
+
+    companion object {
+        private const val KEY_BACKUP_SELECTIONS = "backup_location_selections"
+        private const val KEY_BACKUP_DIALOG_OPEN = "backup_dialog_open"
     }
 
     internal fun showChangeDownloadLocationDialog() {
@@ -372,6 +411,8 @@ object CommonScreen : SettingsScreen("common", R.string.common, R.drawable.ic_li
                 }),
             choiceRow(PrefName.DohProvider, R.string.selected_dns, R.drawable.ic_round_dns_24,
                 labels = { DNS }, onChange = { host, _ -> host.activity.restartApp() }),
+            switchRow(PrefName.WebViewProxyEnabled, R.string.webview_proxy, R.string.webview_proxy_desc,
+                R.drawable.ic_round_dns_24),
             switchRow(PrefName.ContinueMedia, R.string.always_continue_content, R.string.always_continue_content_desc,
                 R.drawable.ic_round_delete_24),
             switchRow(PrefName.SearchSources, R.string.search_source_list, R.string.search_source_list_desc,

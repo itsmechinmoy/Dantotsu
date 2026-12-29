@@ -75,7 +75,7 @@ abstract class WebViewInterceptor(
             .filter { (name, value) ->
                 isRequestHeaderSafe(name, value)
             }
-            .groupBy(keySelector = { (name, _) -> name }) { (_, value) -> value }
+            .groupBy(keySelector = { (name, _) -> name.lowercase(Locale.ENGLISH) }) { (_, value) -> value }
             .mapValues { it.value.getOrNull(0).orEmpty() }
     }
 
@@ -83,11 +83,11 @@ abstract class WebViewInterceptor(
         await(30, TimeUnit.SECONDS)
     }
 
-    fun createWebView(request: Request): WebView {
+    fun createWebView(request: Request, userAgentOverride: String? = null): WebView {
         return WebView(context).apply {
             setDefaultSettings()
             // Avoid sending empty User-Agent, Chromium WebView will reset to default if empty
-            val ua = request.header("User-Agent") ?: defaultUserAgentProvider()
+            val ua = userAgentOverride ?: request.header("User-Agent") ?: defaultUserAgentProvider()
             setUserAgent(ua)
         }
     }
@@ -110,5 +110,6 @@ private val unsafeHeaderNames = listOf(
     "cookie2",
     "keep-alive",
     "transfer-encoding",
-    "set-cookie"
+    "set-cookie",
+    "origin",
 )

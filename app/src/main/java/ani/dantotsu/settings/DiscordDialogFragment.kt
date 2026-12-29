@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -131,7 +132,7 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                         )
                     }
                 }
-                ToggleRow(stringResource(R.string.use_anilist_icon), showIcon, top = 16, bottom = 16) {
+                ToggleRow(stringResource(R.string.discord_small_icon), showIcon, top = 16, bottom = 16) {
                     showIcon = it
                     PrefManager.setVal(iconPref(manga), it)
                 }
@@ -188,10 +189,17 @@ class DiscordDialogFragment : ComposeBottomSheetFragment() {
                             "mal" -> Discord.small_Image_MAL
                             else -> Discord.small_Image
                         }
-                        NetworkImage(
-                            iconUrl,
-                            Modifier.align(Alignment.BottomEnd).size(32.dp).clip(CircleShape).background(bg).padding(3.dp),
-                        )
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(bg)
+                                .padding(3.dp)
+                                .clip(CircleShape),
+                        ) {
+                            NetworkImage(iconUrl, Modifier.fillMaxSize().clip(CircleShape))
+                        }
                     }
                 }
                 Column(Modifier.weight(1f).padding(start = 16.dp)) {

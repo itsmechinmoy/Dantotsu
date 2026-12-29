@@ -2,6 +2,7 @@ package ani.dantotsu.media.anime.player
 
 import android.content.Context
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import ani.dantotsu.R
 import ani.dantotsu.connections.discord.Discord
@@ -32,15 +33,27 @@ class PlayerDiscordManager(
         val incognito = PrefManager.getVal<Boolean>(PrefName.Incognito)
         val rpcEnabled = PrefManager.getVal(PrefName.rpcEnabled, true)
 
-        if (RPCManager.shouldSuppressForAdultMedia(media.isAdult)) {
+        val isAdultMedia = media.isAdult || media.genres.any { it.equals("Hentai", ignoreCase = true) }
+        if (RPCManager.shouldSuppressForAdultMedia(isAdultMedia)) {
             RPCManager.clearPresence(context)
             return
         }
 
         if (isOnline(context) && !offline && !incognito && rpcEnabled) {
             activity.lifecycleScope.launch {
+                if (!activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) ||
+                    activity.isFinishing ||
+                    activity.isDestroyed
+                ) {
+                    return@launch
+                }
                 val rpcData = buildDiscordRpcData(context, media, episode, player, isPlaying)
-                RPCManager.setPresence(context, rpcData, activity)
+                if (!activity.isFinishing &&
+                    !activity.isDestroyed &&
+                    activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                ) {
+                    RPCManager.setPresence(context, rpcData, activity)
+                }
             }
         }
     }
