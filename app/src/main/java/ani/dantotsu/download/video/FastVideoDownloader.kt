@@ -185,11 +185,18 @@ class FastVideoDownloader(
                 }
             }
 
+            val videoStreamArgs = ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.getTrackArgs(videoUrl)
+                .ifEmpty { ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.getTrackArgs(cleanVideoUrl) }
+            val videoOutputArgs = ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.getVideoArgs(videoUrl)
+                .ifEmpty { ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.getVideoArgs(cleanVideoUrl) }
+            val formattedVideoInput = formatTrackInput(DownloadTrack("vid", videoInput, videoStreamArgs))
+
             onProgress(93, 0.0)
             remuxToMatroska(
-                videoInput = videoInput,
+                videoInput = formattedVideoInput,
                 subtitleTracks = subDownloadTracks,
                 audioTracks = audDownloadTracks,
+                videoOutputArgs = videoOutputArgs,
                 outputPath = outputPath,
                 onRemuxProgress = { pct, durMs ->
                     val scaled = (93 + pct * 0.06f).toInt().coerceIn(93, 99)
@@ -312,19 +319,24 @@ class FastVideoDownloader(
         is TrackResult.Playlist -> track
     }
 
-    private fun formatTrackInput(track: DownloadTrack): String {
-        if (track.ffmpegStreamArgs.isEmpty()) return track.ffmpegInput
-        val extraArgs = track.ffmpegStreamArgs.joinToString(" ") { (k, v) ->
+    private fun formatFfmpegArgs(args: List<Pair<String, String>>): String {
+        if (args.isEmpty()) return ""
+        return args.joinToString(" ") { (k, v) ->
             val flag = if (k.startsWith("-")) k else "-$k"
             "$flag \"${v.replace("\"", "\\\"")}\""
         }
-        return "$extraArgs ${track.ffmpegInput}"
+    }
+
+    private fun formatTrackInput(track: DownloadTrack): String {
+        val extraArgs = formatFfmpegArgs(track.ffmpegStreamArgs)
+        return if (extraArgs.isEmpty()) track.ffmpegInput else "$extraArgs ${track.ffmpegInput}"
     }
 
     private suspend fun remuxToMatroska(
         videoInput: String,
         subtitleTracks: List<DownloadTrack>,
         audioTracks: List<DownloadTrack>,
+        videoOutputArgs: List<Pair<String, String>>,
         outputPath: String,
         onRemuxProgress: (percent: Int, durationMs: Double) -> Unit,
     ) {
@@ -335,6 +347,7 @@ class FastVideoDownloader(
         val audMaps = audioTracks.indices.joinToString(" ") { "-map ${it + 1 + subtitleTracks.size}:a" }
         val subMeta = subtitleTracks.mapIndexed { i, t -> "-metadata:s:s:$i \"title=${t.name.replace("\"", "'")}\"" }.joinToString(" ")
         val audMeta = audioTracks.mapIndexed { i, t -> "-metadata:s:a:$i \"title=${t.name.replace("\"", "'")}\"" }.joinToString(" ")
+        val extraVideoOut = formatFfmpegArgs(videoOutputArgs)
 
         val command = listOf(
             "-hide_banner",
@@ -347,6 +360,7 @@ class FastVideoDownloader(
             subMaps,
             "-map 0:s? -map 0:t?",
             "-f matroska -c:a copy -c:v copy -c:s copy",
+            extraVideoOut,
             subMeta,
             audMeta,
             "-y \"$outputPath\"",

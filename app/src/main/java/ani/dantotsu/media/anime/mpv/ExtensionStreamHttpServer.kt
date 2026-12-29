@@ -27,6 +27,7 @@ object ExtensionStreamHttpServer {
     private val activeStreams = ConcurrentHashMap<String, AtomicInteger>()
     private val okhttpFactoriesByUrl = ConcurrentHashMap<String, (String) -> MPVStreamable>()
     private val trackArgsByUrl = ConcurrentHashMap<String, List<Pair<String, String>>>()
+    private val videoArgsByUrl = ConcurrentHashMap<String, List<Pair<String, String>>>()
 
     @Volatile
     private var server: ServerImpl? = null
@@ -67,6 +68,15 @@ object ExtensionStreamHttpServer {
 
     fun getTrackArgs(url: String): List<Pair<String, String>> =
         trackArgsByUrl[url] ?: trackArgsByUrl[url.replace("okhttp://", "https://")].orEmpty()
+
+    fun recordVideoArgs(url: String, args: List<Pair<String, String>>) {
+        if (args.isEmpty()) return
+        videoArgsByUrl[url] = args
+        videoArgsByUrl[url.replace("okhttp://", "https://")] = args
+    }
+
+    fun getVideoArgs(url: String): List<Pair<String, String>> =
+        videoArgsByUrl[url] ?: videoArgsByUrl[url.replace("okhttp://", "https://")].orEmpty()
 
     fun register(rawUri: String, factory: (String) -> MPVStreamable): String {
         val srv = ensureStarted()

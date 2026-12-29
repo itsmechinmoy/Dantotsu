@@ -1081,6 +1081,8 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
         } else {
             videoUrl
         }
+        ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.recordTrackArgs(servedUrl, aniVideo.ffmpegStreamArgs)
+        ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.recordVideoArgs(servedUrl, aniVideo.ffmpegVideoArgs)
 
         val format = determineVideoFormat(videoUrl, servedUrl, aniVideo)
 
