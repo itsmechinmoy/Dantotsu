@@ -192,6 +192,22 @@ class MangaChapterAdapter(
         }
     }
 
+    private fun chapterDownloadUi(ep: MangaChapter): DownloadUi {
+        val unique = ep.uniqueNumber()
+        return when {
+            media.format == "LOCAL" -> DownloadUi.HIDDEN
+            activeDownloads.contains(unique) || activeDownloads.contains(ep.number) -> DownloadUi.RUNNING
+            isDownloaded(ep) -> DownloadUi.DONE
+            else -> DownloadUi.IDLE
+        }
+    }
+
+    private fun formatBadgeNumber(chapterNumber: Float?): String =
+        chapterNumber?.let { if (it % 1f == 0f) it.toInt().toString() else it.toString() } ?: ""
+
+    private fun capitalizeScanlator(scanlator: String?): String? =
+        scanlator?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         setAnimation(holder.itemView.context, holder.itemView)
         val ep = arr[position]
@@ -199,26 +215,20 @@ class MangaChapterAdapter(
         val chapterNumber = MediaNameAdapter.findChapterNumber(ep.number)
         val viewed = media.userProgress != null && (chapterNumber ?: 9999f) <= media.userProgress!!.toFloat()
         val long: (() -> Unit)? = if (media.userProgress != null && !viewed) {
-            { updateProgress(media, MediaNameAdapter.findChapterNumber(ep.number).toString()) }
+            { updateProgress(media, chapterNumber.toString()) }
         } else null
-        val unique = ep.uniqueNumber()
-        val downloading = activeDownloads.contains(unique) || activeDownloads.contains(ep.number)
-        val download = when {
-            media.format == "LOCAL" -> DownloadUi.HIDDEN
-            downloading -> DownloadUi.RUNNING
-            isDownloaded(ep) -> DownloadUi.DONE
-            else -> DownloadUi.IDLE
-        }
+        val download = chapterDownloadUi(ep)
         val thumbnail: Any? = ep.sChapter.thumbnail?.url?.takeIf { it.isNotBlank() }
             ?.let { glideUrl(FileUrl(it, imageHeaders())) }
             ?: coverFallback()
         val badges = ep.sChapter.chapterBadges(holder.itemView.context)
         val infoClick: () -> Unit = { fragment.onMangaChapterInfoClick(ep) }
+        val badgeNumber = formatBadgeNumber(chapterNumber)
         holderCompose.show {
             if (type != 1 && thumbnail != null) {
                 ChapterThumbnailCard(
                     state = EpisodeCardState(
-                        number = chapterNumber?.let { if (it % 1f == 0f) it.toInt().toString() else it.toString() } ?: "",
+                        number = badgeNumber,
                         title = ep.title?.takeIf { it.isNotBlank() } ?: ep.number,
                         thumbnail = thumbnail,
                         date = formatDate(ep.date),
@@ -226,8 +236,7 @@ class MangaChapterAdapter(
                         downloadStatus = ep.progress,
                         download = download,
                     ),
-                    scanlator = ep.scanlator?.takeIf { it != "Unknown" }
-                        ?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() },
+                    scanlator = capitalizeScanlator(ep.scanlator?.takeIf { it != "Unknown" }),
                     thumbnailWidth = thumbnailWidth,
                     onClick = { fragment.onMangaChapterClick(ep) }, onLongClick = long,
                     onDownloadClick = { onDownloadClick(ep) },
@@ -238,7 +247,7 @@ class MangaChapterAdapter(
             } else if (type == 1) {
                 EpisodeCompactCard(
                     EpisodeCardState(
-                        number = chapterNumber?.toInt()?.toString() ?: ep.number, title = "", thumbnail = null,
+                        number = badgeNumber.ifEmpty { ep.number }, title = "", thumbnail = null,
                         viewed = viewed,
                     ),
                     onClick = { fragment.onMangaChapterClick(ep) }, onLongClick = long,
@@ -246,7 +255,7 @@ class MangaChapterAdapter(
             } else {
                 ChapterListCard(
                     number = ep.number, status = ep.progress, date = formatDate(ep.date),
-                    scanlator = ep.scanlator?.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() },
+                    scanlator = capitalizeScanlator(ep.scanlator),
                     viewed = viewed, download = download,
                     onClick = { fragment.onMangaChapterClick(ep) }, onLongClick = long,
                     onDownloadClick = { onDownloadClick(ep) },

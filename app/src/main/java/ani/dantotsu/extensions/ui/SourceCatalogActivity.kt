@@ -561,68 +561,101 @@ private suspend fun fetchCatalogEntries(
     mangaFilters: FilterList,
     animeFilters: AnimeFilterList,
 ): Result<CatalogFetchResult> = runCatching {
-    if (novelPlugin != null) {
-        val list = LnReaderNovelParser(novelPlugin).search(if (modeTab == 2) query else "")
-        CatalogFetchResult(
-            entries = list.map { resp ->
+    when {
+        novelPlugin != null -> fetchNovelCatalogEntries(novelPlugin, sourceId, sourceName, sourceLang, modeTab, query)
+        mangaSource != null -> fetchMangaCatalogEntries(mangaSource, isNovel, sourceId, sourceName, sourceLang, modeTab, targetPage, query, mangaFilters)
+        animeSource != null -> fetchAnimeCatalogEntries(animeSource, sourceId, sourceName, sourceLang, modeTab, targetPage, query, animeFilters)
+        else -> CatalogFetchResult()
+    }
+}
+
+private suspend fun fetchNovelCatalogEntries(
+    novelPlugin: LnReaderInstalledPlugin,
+    sourceId: Long,
+    sourceName: String,
+    sourceLang: String,
+    modeTab: Int,
+    query: String,
+): CatalogFetchResult {
+    val list = LnReaderNovelParser(novelPlugin).search(if (modeTab == 2) query else "")
+    return CatalogFetchResult(
+        entries = list.map { resp ->
+            ExtensionLibraryStore.fromNovel(
+                sourceId = sourceId,
+                sourceName = sourceName,
+                sourceLang = sourceLang,
+                pluginId = novelPlugin.id,
+                title = resp.name,
+                url = resp.link,
+                coverUrl = resp.coverUrl.url,
+            )
+        },
+        hasMore = false,
+    )
+}
+
+private suspend fun fetchMangaCatalogEntries(
+    mangaSource: CatalogueSource,
+    isNovel: Boolean,
+    sourceId: Long,
+    sourceName: String,
+    sourceLang: String,
+    modeTab: Int,
+    targetPage: Int,
+    query: String,
+    mangaFilters: FilterList,
+): CatalogFetchResult {
+    val isUrl = modeTab == 2 && (query.startsWith("http://") || query.startsWith("https://"))
+    if (isUrl) return resolveCatalogUrl(mangaSource, sourceId, sourceName, sourceLang, query, isNovel)
+    val mp = when (modeTab) {
+        1 -> mangaSource.getLatestUpdates(targetPage)
+        2 -> mangaSource.getSearchManga(targetPage, query, mangaFilters)
+        else -> mangaSource.getPopularManga(targetPage)
+    }
+    return CatalogFetchResult(
+        entries = mp.mangas.map { m ->
+            if (isNovel) {
                 ExtensionLibraryStore.fromNovel(
                     sourceId = sourceId,
                     sourceName = sourceName,
                     sourceLang = sourceLang,
-                    pluginId = novelPlugin.id,
-                    title = resp.name,
-                    url = resp.link,
-                    coverUrl = resp.coverUrl.url,
+                    pluginId = null,
+                    title = m.title,
+                    url = m.url,
+                    coverUrl = m.thumbnail_url.orEmpty(),
+                    sManga = m,
                 )
-            },
-            hasMore = false,
-        )
-    } else if (mangaSource != null) {
-        val isUrl = modeTab == 2 && (query.startsWith("http://") || query.startsWith("https://"))
-        if (isUrl) return@runCatching resolveCatalogUrl(mangaSource, sourceId, sourceName, sourceLang, query, isNovel)
-        val mp = when (modeTab) {
-            1 -> mangaSource.getLatestUpdates(targetPage)
-            2 -> mangaSource.getSearchManga(targetPage, query, mangaFilters)
-            else -> mangaSource.getPopularManga(targetPage)
-        }
-        CatalogFetchResult(
-            entries = mp.mangas.map { m ->
-                if (isNovel) {
-                    ExtensionLibraryStore.fromNovel(
-                        sourceId = sourceId,
-                        sourceName = sourceName,
-                        sourceLang = sourceLang,
-                        pluginId = null,
-                        title = m.title,
-                        url = m.url,
-                        coverUrl = m.thumbnail_url.orEmpty(),
-                        sManga = m,
-                    )
-                } else {
-                    ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, m)
-                }
-            },
-            hasMore = mp.hasNextPage,
-        )
-    } else if (animeSource != null) {
-        val isUrl = modeTab == 2 && (query.startsWith("http://") || query.startsWith("https://"))
-        if (isUrl && animeSource is ResolvableAnimeSource) {
-            resolveAnimeCatalogUrl(animeSource, sourceId, sourceName, sourceLang, query)?.let {
-                return@runCatching it
+            } else {
+                ExtensionLibraryStore.fromSManga(sourceId, sourceName, sourceLang, m)
             }
-        }
-        val ap = when (modeTab) {
-            1 -> animeSource.getLatestUpdates(targetPage)
-            2 -> animeSource.getSearchAnime(targetPage, query, animeFilters)
-            else -> animeSource.getPopularAnime(targetPage)
-        }
-        CatalogFetchResult(
-            entries = ap.animes.map { ExtensionLibraryStore.fromSAnime(sourceId, sourceName, sourceLang, it) },
-            hasMore = ap.hasNextPage,
-        )
-    } else {
-        CatalogFetchResult()
+        },
+        hasMore = mp.hasNextPage,
+    )
+}
+
+private suspend fun fetchAnimeCatalogEntries(
+    animeSource: AnimeCatalogueSource,
+    sourceId: Long,
+    sourceName: String,
+    sourceLang: String,
+    modeTab: Int,
+    targetPage: Int,
+    query: String,
+    animeFilters: AnimeFilterList,
+): CatalogFetchResult {
+    val isUrl = modeTab == 2 && (query.startsWith("http://") || query.startsWith("https://"))
+    if (isUrl && animeSource is ResolvableAnimeSource) {
+        resolveAnimeCatalogUrl(animeSource, sourceId, sourceName, sourceLang, query)?.let { return it }
     }
+    val ap = when (modeTab) {
+        1 -> animeSource.getLatestUpdates(targetPage)
+        2 -> animeSource.getSearchAnime(targetPage, query, animeFilters)
+        else -> animeSource.getPopularAnime(targetPage)
+    }
+    return CatalogFetchResult(
+        entries = ap.animes.map { ExtensionLibraryStore.fromSAnime(sourceId, sourceName, sourceLang, it) },
+        hasMore = ap.hasNextPage,
+    )
 }
 
 private suspend fun resolveCatalogUrl(
