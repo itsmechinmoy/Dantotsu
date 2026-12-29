@@ -60,17 +60,20 @@ object DiscordGatewayClient {
     private val externalAssetCache = ConcurrentHashMap<String, String>()
     private val presenceSeq = AtomicLong(0L)
     private const val ASSET_CACHE_MAX = 256
-    private const val CLEAR_FLUSH_MS = 300L
+    private const val CLEAR_FLUSH_MS = 450L
 
     @Volatile private var socket: WebSocket? = null
     @Volatile private var ready = false
     @Volatile private var seq: Int? = null
     private var heartbeatJob: Job? = null
+    private var disconnectFlushJob: Job? = null
     @Volatile private var pendingPresence: DiscordPresence? = null
     @Volatile private var pendingClearOnly = false
 
     fun updatePresence(presence: DiscordPresence) {
         val token = Discord.token?.takeIf { it.isNotBlank() } ?: return
+        disconnectFlushJob?.cancel()
+        disconnectFlushJob = null
         pendingPresence = presence
         pendingClearOnly = false
         val ws = socket
@@ -92,7 +95,8 @@ object DiscordGatewayClient {
     fun clearAndDisconnect(blocking: Boolean = false) {
         pendingPresence = null
         pendingClearOnly = true
-        presenceSeq.incrementAndGet()
+        val clearSeq = presenceSeq.incrementAndGet()
+        disconnectFlushJob?.cancel()
         val ws = socket
         var sentClear = false
         if (ws != null && ready) {
@@ -109,10 +113,20 @@ object DiscordGatewayClient {
                 sentClear = ws.send(payload)
             }
         }
-        if (blocking && sentClear) {
-            runCatching { Thread.sleep(CLEAR_FLUSH_MS) }
+        if (blocking) {
+            if (sentClear) runCatching { Thread.sleep(CLEAR_FLUSH_MS) }
+            disconnectImmediate()
+        } else if (sentClear) {
+            // Allow OkHttp's WebSocket writer thread to transmit the op=3 clear frame before closing TLS.
+            disconnectFlushJob = scope.launch {
+                delay(CLEAR_FLUSH_MS)
+                if (presenceSeq.get() == clearSeq && pendingClearOnly) {
+                    disconnectImmediate()
+                }
+            }
+        } else {
+            disconnectImmediate()
         }
-        disconnectImmediate()
     }
 
     fun disconnectImmediate() {

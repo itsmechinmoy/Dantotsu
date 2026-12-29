@@ -77,6 +77,7 @@ class App : Application(), GraphProvider<AppGraph> {
     override fun onCreate() {
         super.onCreate()
         PrefManager.init(this)
+        ani.dantotsu.connections.discord.Discord.getSavedToken()
         ani.dantotsu.themes.CustomFontManager.restoreMissingFont(this)
         graph.inject(this)
         Injekt.importModule(interopModule)
@@ -246,11 +247,13 @@ class App : Application(), GraphProvider<AppGraph> {
     fun updateDiscordPresence(activity: Activity) {
         val rpcEnabled = PrefManager.getVal(PrefName.rpcEnabled, true)
         if (!rpcEnabled) {
+            RPCManager.clearPresence(activity)
             return
         }
 
         val incognito = PrefManager.getVal(PrefName.Incognito, false)
         if (incognito) {
+            RPCManager.clearPresence(activity)
             return
         }
 
@@ -275,6 +278,11 @@ class App : Application(), GraphProvider<AppGraph> {
                 runCatching {
                     val media = mediaDetailsActivity?.media
                     if (media != null) {
+                        val isAdultMedia = media.isAdult || media.genres.any { it.equals("Hentai", ignoreCase = true) }
+                        if (RPCManager.shouldSuppressForAdultMedia(isAdultMedia)) {
+                            RPCManager.clearPresence(activity)
+                            return
+                        }
                         details = if (media.anime != null) "Browsing Anime Info" else "Browsing Manga Info"
                         state = media.userPreferredName
                         media.cover?.let {

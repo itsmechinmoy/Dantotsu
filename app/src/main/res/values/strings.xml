@@ -522,6 +522,9 @@
     <string name="discord_anime_presence">Anime Presence</string>
     <string name="discord_manga_presence">Manga Presence</string>
     <string name="discord_disable_adult_media_rpc">Disable RPC on adult media</string>
+    <string name="discord_small_icon">Small Icon</string>
+    <string name="discord_login_failed">Failed to log in to Discord</string>
+    <string name="logged_in">Logged in successfully</string>
     <string name="discord_no_tracker_link">No Tracker Link (Hidden)</string>
     <string name="view_profile_in_dantotsu">Dantotsu Profile</string>
     <string name="discord_view_profile">View Profile</string>
