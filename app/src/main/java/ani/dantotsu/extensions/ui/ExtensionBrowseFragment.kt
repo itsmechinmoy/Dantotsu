@@ -288,11 +288,7 @@ private fun ExtensionBrowseScreen(
     val mangaSources = remember(mangaExts) { sortSourcesByLanguage(buildMangaSources(mangaExts)) }
     val novelSources = remember(novelExts, tsundokuSources) { sortSourcesByLanguage(buildNovelSources(novelExts, tsundokuSources)) }
     val allSources = remember(animeSources, mangaSources, novelSources) { animeSources + mangaSources + novelSources }
-    val currentSectionSources = when (sourcesMediaTab) {
-        0 -> animeSources
-        1 -> mangaSources
-        else -> novelSources
-    }
+    val currentSectionSources = sectionSourcesFor(sourcesMediaTab, animeSources, mangaSources, novelSources)
 
     Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         BrowseScreenTopBar(
@@ -303,28 +299,26 @@ private fun ExtensionBrowseScreen(
             hostFragment = hostFragment,
             searchVisible = searchVisible,
             searchQuery = searchQuery,
-            onSearchQueryChange = {
-                searchQuery = it
-                forwardExtQuery(hostFragment, activeTab, extPagerTab, it)
-                if (activeTab != 1 && it.isBlank()) globalResults = null
+            onSearchQueryChange = { q ->
+                searchQuery = q
+                forwardExtQuery(hostFragment, activeTab, extPagerTab, q)
+                if (activeTab != 1 && q.isBlank()) globalResults = null
             },
             onSearchSubmit = { q ->
                 val trimmed = q.trim()
-                if (activeTab != 1 && trimmed.isNotEmpty()) {
-                    scope.launch {
-                        searchingGlobal = true
-                        globalResults = runGlobalSearchOrDeeplink(context, trimmed, allSources)
-                        searchingGlobal = false
-                    }
+                if (activeTab == 1 || trimmed.isEmpty()) return@BrowseScreenTopBar
+                scope.launch {
+                    searchingGlobal = true
+                    globalResults = runGlobalSearchOrDeeplink(context, trimmed, allSources)
+                    searchingGlobal = false
                 }
             },
             onToggleSearch = {
                 searchVisible = !searchVisible
-                if (!searchVisible) {
-                    searchQuery = ""
-                    globalResults = null
-                    forwardExtQuery(hostFragment, activeTab, extPagerTab, "")
-                }
+                if (searchVisible) return@BrowseScreenTopBar
+                searchQuery = ""
+                globalResults = null
+                forwardExtQuery(hostFragment, activeTab, extPagerTab, "")
             },
             onSourceLangPicked = { sourceLangFilter = it },
             onOpenBrowsePrefs = { showBrowsePrefs = true },
@@ -332,66 +326,32 @@ private fun ExtensionBrowseScreen(
 
         if (searchingGlobal) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
 
-        val shownGlobal = globalResults
-        if (shownGlobal == null && !extPrefShown) {
-            PrimaryTabRow(selectedTabIndex = activeTab) {
-                Tab(activeTab == 0, { activeTab = 0 }, text = { Text(stringResource(R.string.ext_sources), fontFamily = PoppinsFamily) })
-                Tab(activeTab == 1, { activeTab = 1 }, text = { Text(stringResource(R.string.extensions), fontFamily = PoppinsFamily) })
-                Tab(activeTab == 2, { activeTab = 2 }, text = { Text(stringResource(R.string.ext_migrate), fontFamily = PoppinsFamily) })
-            }
-        }
+        BrowseTabsHeader(
+            visible = globalResults == null && !extPrefShown,
+            activeTab = activeTab,
+            onSelectTab = { activeTab = it },
+        )
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (shownGlobal != null && activeTab != 1) {
-                GlobalSearchResultsView(
-                    results = shownGlobal,
-                    inLibraryIds = snapshot.entries.mapTo(HashSet()) { it.id },
-                    onBackToSources = { globalResults = null },
-                    onOpenEntry = { entry, chapterUrl -> openExtensionMediaDetails(context, entry, chapterUrl) },
-                    onToggleLibrary = { entry -> scope.launch { toggleEntryLibrary(context, entry) } },
-                )
-            } else if (activeTab == 0) {
-                SourcesTabContent(
-                    sourcesMediaTab = sourcesMediaTab,
-                    animeSources = animeSources,
-                    mangaSources = mangaSources,
-                    novelSources = novelSources,
-                    currentSectionSources = currentSectionSources,
-                    pinnedIds = snapshot.pinnedSourceIds,
-                    sourceLangFilter = sourceLangFilter,
-                    onSelectMediaTab = { sourcesMediaTab = it; sourceLangFilter = "all" },
-                )
-            } else if (activeTab == 2) {
-                MigrateSourcesView(
-                    entries = snapshot.entries,
-                    allSources = allSources,
-                    onAutoMigrate = {
-                        scope.launch {
-                            val moved = ExtensionLibraryStore.runAutoMigrators()
-                            snackString(context.getString(R.string.ext_auto_migrated_count, moved))
-                        }
-                    },
-                    onMigrateEntry = { oldEntry, targetSrc, targetManga ->
-                        scope.launch {
-                            ExtensionLibraryStore.migrateEntry(oldEntry.id, targetSrc.sourceId, targetSrc.name, targetManga)
-                            snackString(context.getString(R.string.ext_migrated_entry, oldEntry.title))
-                        }
-                    },
-                )
-            }
-
-            if (extTabMounted || extPrefShown) {
-                val showExt = activeTab == 1 && shownGlobal == null
-                Box(modifier = if (showExt) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
-                    EmbeddedExtensionsView(
-                        hostFragment = hostFragment,
-                        selectedTab = extPagerTab,
-                        extPrefShown = extPrefShown,
-                        onSelectTab = { extPagerTab = it },
-                    )
-                }
-            }
-        }
+        BrowseMainArea(
+            hostFragment = hostFragment,
+            activeTab = activeTab,
+            extPrefShown = extPrefShown,
+            extTabMounted = extTabMounted,
+            extPagerTab = extPagerTab,
+            sourcesMediaTab = sourcesMediaTab,
+            sourceLangFilter = sourceLangFilter,
+            animeSources = animeSources,
+            mangaSources = mangaSources,
+            novelSources = novelSources,
+            currentSectionSources = currentSectionSources,
+            allSources = allSources,
+            snapshot = snapshot,
+            globalResults = globalResults,
+            onSelectMediaTab = { sourcesMediaTab = it; sourceLangFilter = "all" },
+            onSelectExtTab = { extPagerTab = it },
+            onClearGlobal = { globalResults = null },
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+        )
     }
 
     if (showBrowsePrefs) {
@@ -404,6 +364,105 @@ private fun ExtensionBrowseScreen(
             onToggleHideInLibrary = { v -> hideInLibrary = v; PrefManager.setVal(PrefName.ExtHideInLibrary, v) },
             onDismiss = { showBrowsePrefs = false },
         )
+    }
+}
+
+private fun sectionSourcesFor(
+    tab: Int,
+    anime: List<BrowseSourceItem>,
+    manga: List<BrowseSourceItem>,
+    novel: List<BrowseSourceItem>,
+): List<BrowseSourceItem> = when (tab) {
+    0 -> anime
+    1 -> manga
+    else -> novel
+}
+
+@Composable
+private fun BrowseTabsHeader(
+    visible: Boolean,
+    activeTab: Int,
+    onSelectTab: (Int) -> Unit,
+) {
+    if (!visible) return
+    PrimaryTabRow(selectedTabIndex = activeTab) {
+        Tab(activeTab == 0, { onSelectTab(0) }, text = { Text(stringResource(R.string.ext_sources), fontFamily = PoppinsFamily) })
+        Tab(activeTab == 1, { onSelectTab(1) }, text = { Text(stringResource(R.string.extensions), fontFamily = PoppinsFamily) })
+        Tab(activeTab == 2, { onSelectTab(2) }, text = { Text(stringResource(R.string.ext_migrate), fontFamily = PoppinsFamily) })
+    }
+}
+
+@Composable
+private fun BrowseMainArea(
+    hostFragment: Fragment,
+    activeTab: Int,
+    extPrefShown: Boolean,
+    extTabMounted: Boolean,
+    extPagerTab: Int,
+    sourcesMediaTab: Int,
+    sourceLangFilter: String,
+    animeSources: List<BrowseSourceItem>,
+    mangaSources: List<BrowseSourceItem>,
+    novelSources: List<BrowseSourceItem>,
+    currentSectionSources: List<BrowseSourceItem>,
+    allSources: List<BrowseSourceItem>,
+    snapshot: ani.dantotsu.connections.extensions.ExtensionLibrarySnapshot,
+    globalResults: List<GlobalSearchSourceResult>?,
+    onSelectMediaTab: (Int) -> Unit,
+    onSelectExtTab: (Int) -> Unit,
+    onClearGlobal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    Box(modifier = modifier) {
+        when {
+            globalResults != null && activeTab != 1 -> GlobalSearchResultsView(
+                results = globalResults,
+                inLibraryIds = snapshot.entries.mapTo(HashSet()) { it.id },
+                onBackToSources = onClearGlobal,
+                onOpenEntry = { entry, chapterUrl -> openExtensionMediaDetails(context, entry, chapterUrl) },
+                onToggleLibrary = { entry -> scope.launch { toggleEntryLibrary(context, entry) } },
+            )
+            activeTab == 0 -> SourcesTabContent(
+                sourcesMediaTab = sourcesMediaTab,
+                animeSources = animeSources,
+                mangaSources = mangaSources,
+                novelSources = novelSources,
+                currentSectionSources = currentSectionSources,
+                pinnedIds = snapshot.pinnedSourceIds,
+                sourceLangFilter = sourceLangFilter,
+                onSelectMediaTab = onSelectMediaTab,
+            )
+            activeTab == 2 -> MigrateSourcesView(
+                entries = snapshot.entries,
+                allSources = allSources,
+                onAutoMigrate = {
+                    scope.launch {
+                        val moved = ExtensionLibraryStore.runAutoMigrators()
+                        snackString(context.getString(R.string.ext_auto_migrated_count, moved))
+                    }
+                },
+                onMigrateEntry = { oldEntry, targetSrc, targetManga ->
+                    scope.launch {
+                        ExtensionLibraryStore.migrateEntry(oldEntry.id, targetSrc.sourceId, targetSrc.name, targetManga)
+                        snackString(context.getString(R.string.ext_migrated_entry, oldEntry.title))
+                    }
+                },
+            )
+        }
+
+        if (extTabMounted || extPrefShown) {
+            val showExt = activeTab == 1 && globalResults == null
+            Box(modifier = if (showExt) Modifier.fillMaxSize() else Modifier.size(0.dp)) {
+                EmbeddedExtensionsView(
+                    hostFragment = hostFragment,
+                    selectedTab = extPagerTab,
+                    extPrefShown = extPrefShown,
+                    onSelectTab = onSelectExtTab,
+                )
+            }
+        }
     }
 }
 

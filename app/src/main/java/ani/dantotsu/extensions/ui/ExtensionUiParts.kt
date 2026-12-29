@@ -380,62 +380,23 @@ fun ExtensionCoverCard(
             if (showTitle && !comfortable) {
                 LibraryCardTitleScrim(title, Modifier.align(Alignment.BottomCenter))
             }
-            Row(
-                modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (topStartTag != null) ExtensionBadgePill(topStartTag)
-                topStartBadges()
-            }
-            Column(
-                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (topEndTag != null) {
-                        ExtensionBadgePill(
-                            text = topEndTag,
-                            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                    }
-                    ExtensionOngoingDot(status)
-                }
-                ExtensionScoreBadge(ratingScore)
-            }
+            ExtensionCoverTopBadges(
+                status = status,
+                ratingScore = ratingScore,
+                topStartTag = topStartTag,
+                topEndTag = topEndTag,
+                topStartBadges = topStartBadges,
+                modifier = Modifier.matchParentSize(),
+            )
             if (onAddClick != null) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(6.dp)
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onAddClick),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            painterResource(if (topStartTag != null) R.drawable.ic_check else R.drawable.ic_add),
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
+                ExtensionCoverAddButton(
+                    inLibrary = topStartTag != null,
+                    onClick = onAddClick,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                )
             }
             if (selected) {
-                Box(
-                    modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
-                }
+                ExtensionCoverSelectionOverlay()
             }
         }
         if (showTitle && comfortable) {
@@ -448,6 +409,83 @@ fun ExtensionCoverCard(
                 modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp, bottom = 4.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun ExtensionCoverTopBadges(
+    status: Int,
+    ratingScore: Int?,
+    topStartTag: String?,
+    topEndTag: String?,
+    topStartBadges: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        Row(
+            modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (topStartTag != null) ExtensionBadgePill(topStartTag)
+            topStartBadges()
+        }
+        Column(
+            modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (topEndTag != null) {
+                    ExtensionBadgePill(
+                        text = topEndTag,
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.92f),
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                }
+                ExtensionOngoingDot(status)
+            }
+            ExtensionScoreBadge(ratingScore)
+        }
+    }
+}
+
+@Composable
+private fun ExtensionCoverAddButton(
+    inLibrary: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+        modifier = modifier
+            .padding(6.dp)
+            .size(28.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(if (inLibrary) R.drawable.ic_check else R.drawable.ic_add),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ExtensionCoverSelectionOverlay() {
+    Box(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(R.drawable.ic_check), contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
     }
 }
 

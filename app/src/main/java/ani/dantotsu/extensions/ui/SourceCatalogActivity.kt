@@ -217,6 +217,69 @@ private fun nextCatalogDisplayMode(current: LibraryDisplayMode): LibraryDisplayM
     else -> LibraryDisplayMode.CompactGrid
 }
 
+private class CatalogPagerState(
+    private val context: Context,
+    private val scope: kotlinx.coroutines.CoroutineScope,
+    private val mangaSource: CatalogueSource?,
+    private val animeSource: AnimeCatalogueSource?,
+    private val novelPlugin: LnReaderInstalledPlugin?,
+    private val isNovel: Boolean,
+    private val meta: SourceCatalogMeta,
+) {
+    var items by mutableStateOf<List<LibraryEntry>>(emptyList())
+    var deeplinkChapters by mutableStateOf<Map<String, String>>(emptyMap())
+    var page by mutableIntStateOf(1)
+    var hasNextPage by mutableStateOf(false)
+    var loading by mutableStateOf(false)
+    var errorMessage by mutableStateOf<String?>(null)
+    private var loadJob: Job? = null
+    private var loadGen = 0
+
+    fun loadPage(
+        modeTab: Int,
+        query: String,
+        mangaFilters: FilterList,
+        animeFilters: AnimeFilterList,
+        targetPage: Int,
+        reset: Boolean,
+    ) {
+        loadJob?.cancel()
+        val myGen = ++loadGen
+        loadJob = scope.launch {
+            loading = true
+            errorMessage = null
+            if (reset) items = emptyList()
+            val outcome = withContext(Dispatchers.IO) {
+                fetchCatalogEntries(
+                    mangaSource = mangaSource,
+                    animeSource = animeSource,
+                    novelPlugin = novelPlugin,
+                    isNovel = isNovel,
+                    sourceId = meta.id,
+                    sourceName = meta.name,
+                    sourceLang = meta.lang,
+                    modeTab = modeTab,
+                    targetPage = targetPage,
+                    query = query.trim(),
+                    mangaFilters = mangaFilters,
+                    animeFilters = animeFilters,
+                )
+            }
+            if (myGen != loadGen) return@launch
+            outcome.onSuccess { result ->
+                deeplinkChapters = if (reset) result.deeplinks else deeplinkChapters + result.deeplinks
+                items = if (reset) result.entries else (items + result.entries).distinctBy { it.id }
+                page = targetPage
+                hasNextPage = result.hasMore
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                errorMessage = err.message ?: context.getString(R.string.error)
+            }
+            loading = false
+        }
+    }
+}
+
 @Composable
 private fun SourceCatalogScreen(
     mangaSource: CatalogueSource?,
@@ -241,61 +304,19 @@ private fun SourceCatalogScreen(
     var maxRating by remember { mutableIntStateOf(PrefManager.getVal(PrefName.ExtMaxContentRating)) }
     var showRatingBadge by remember { mutableStateOf<Boolean>(PrefManager.getVal(PrefName.ExtShowContentRatingBadge)) }
     var hideInLibrary by remember { mutableStateOf<Boolean>(PrefManager.getVal(PrefName.ExtHideInLibrary)) }
-    var deeplinkChapters by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var mangaFilters by remember { mutableStateOf(mangaSource?.getFilterList() ?: FilterList()) }
     var animeFilters by remember { mutableStateOf(animeSource?.getFilterList() ?: AnimeFilterList()) }
 
-    var items by remember { mutableStateOf<List<LibraryEntry>>(emptyList()) }
-    var page by remember { mutableIntStateOf(1) }
-    var hasNextPage by remember { mutableStateOf(false) }
-    var loading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
-    var loadJob by remember { mutableStateOf<Job?>(null) }
-    var loadGen by remember { mutableIntStateOf(0) }
+    val pager = remember(mangaSource, animeSource, novelPlugin, meta) {
+        CatalogPagerState(context, scope, mangaSource, animeSource, novelPlugin, isNovel, meta)
+    }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { ExtensionLibraryStore.ensureLoaded(context) }
     }
 
-    fun loadPage(targetPage: Int, reset: Boolean) {
-        loadJob?.cancel()
-        val myGen = ++loadGen
-        loadJob = scope.launch {
-            loading = true
-            errorMessage = null
-            if (reset) items = emptyList()
-            val outcome = withContext(Dispatchers.IO) {
-                fetchCatalogEntries(
-                    mangaSource = mangaSource,
-                    animeSource = animeSource,
-                    novelPlugin = novelPlugin,
-                    isNovel = isNovel,
-                    sourceId = meta.id,
-                    sourceName = meta.name,
-                    sourceLang = meta.lang,
-                    modeTab = modeTab,
-                    targetPage = targetPage,
-                    query = searchQuery.trim(),
-                    mangaFilters = mangaFilters,
-                    animeFilters = animeFilters,
-                )
-            }
-            if (myGen != loadGen) return@launch
-            outcome.onSuccess { result ->
-                deeplinkChapters = if (reset) result.deeplinks else deeplinkChapters + result.deeplinks
-                items = if (reset) result.entries else (items + result.entries).distinctBy { it.id }
-                page = targetPage
-                hasNextPage = result.hasMore
-            }.onFailure { err ->
-                if (err is CancellationException) throw err
-                errorMessage = err.message ?: context.getString(R.string.error)
-            }
-            loading = false
-        }
-    }
-
-    val visibleItems = remember(items, inLibIds, hideInLibrary, maxRating) {
-        filterCatalogEntries(items, inLibIds, hideInLibrary, maxRating)
+    val visibleItems = remember(pager.items, inLibIds, hideInLibrary, maxRating) {
+        filterCatalogEntries(pager.items, inLibIds, hideInLibrary, maxRating)
     }
 
     val gridState = rememberLazyGridState()
@@ -305,13 +326,13 @@ private fun SourceCatalogScreen(
         searchQuery = searchQuery,
         hasFilters = mangaFilters.isNotEmpty() || animeFilters.isNotEmpty(),
         displayMode = displayMode,
-        hasNextPage = hasNextPage,
-        loading = loading,
-        itemCount = items.size,
-        page = page,
+        hasNextPage = pager.hasNextPage,
+        loading = pager.loading,
+        itemCount = pager.items.size,
+        page = pager.page,
         gridState = gridState,
         listState = listState,
-        onLoadPage = ::loadPage,
+        onLoadPage = { targetPage, reset -> pager.loadPage(modeTab, searchQuery, mangaFilters, animeFilters, targetPage, reset) },
     )
 
     Column(modifier = Modifier.fillMaxSize().navigationBarsPadding()) {
@@ -323,31 +344,33 @@ private fun SourceCatalogScreen(
             onBack = onBack,
             onToggleSearch = { searchVisible = !searchVisible },
             onSearchQueryChange = { searchQuery = it },
-            onSubmitSearch = { modeTab = 2; loadPage(1, reset = true) },
+            onSubmitSearch = { modeTab = 2; pager.loadPage(2, searchQuery, mangaFilters, animeFilters, 1, reset = true) },
             onOpenFilters = { showFilterDialog = true },
             onCycleDisplayMode = { displayMode = nextCatalogDisplayMode(displayMode) },
             onOpenBrowsePrefs = { showBrowsePrefs = true },
         )
 
-        CatalogModeTabs(modeTab = modeTab, supportsLatest = meta.supportsLatest, onSelect = { modeTab = it })
-
-        if (loading && items.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
-
-        SourceCatalogResults(
-            loading = loading,
-            errorMessage = errorMessage,
+        CatalogBodyContent(
+            modeTab = modeTab,
+            supportsLatest = meta.supportsLatest,
+            loading = pager.loading,
+            errorMessage = pager.errorMessage,
+            items = pager.items,
             visibleItems = visibleItems,
             displayMode = displayMode,
             gridState = gridState,
             listState = listState,
             inLibIds = inLibIds,
             showRatingBadge = showRatingBadge,
-            onRetry = { loadPage(if (items.isEmpty()) 1 else page + 1, reset = items.isEmpty()) },
-            onOpenEntry = { entry -> openExtensionMediaDetails(context, entry, deeplinkChapters[entry.id]) },
+            onSelectMode = { modeTab = it },
+            onRetry = {
+                val reset = pager.items.isEmpty()
+                pager.loadPage(modeTab, searchQuery, mangaFilters, animeFilters, if (reset) 1 else pager.page + 1, reset)
+            },
+            onOpenEntry = { entry -> openExtensionMediaDetails(context, entry, pager.deeplinkChapters[entry.id]) },
             onToggleLibrary = { entry -> scope.launch { toggleEntryLibrary(context, entry) } },
             modifier = Modifier.weight(1f),
         )
-        if (loading && items.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 
     SourceCatalogDialogs(
@@ -368,9 +391,53 @@ private fun SourceCatalogScreen(
             mangaSource?.let { mangaFilters = it.getFilterList() }
             animeSource?.let { animeFilters = it.getFilterList() }
         },
-        onApplyFilters = { showFilterDialog = false; modeTab = 2; loadPage(1, reset = true) },
+        onApplyFilters = {
+            showFilterDialog = false
+            modeTab = 2
+            pager.loadPage(2, searchQuery, mangaFilters, animeFilters, 1, reset = true)
+        },
         onDismissFilter = { showFilterDialog = false },
     )
+}
+
+@Composable
+private fun CatalogBodyContent(
+    modeTab: Int,
+    supportsLatest: Boolean,
+    loading: Boolean,
+    errorMessage: String?,
+    items: List<LibraryEntry>,
+    visibleItems: List<LibraryEntry>,
+    displayMode: LibraryDisplayMode,
+    gridState: LazyGridState,
+    listState: LazyListState,
+    inLibIds: Set<String>,
+    showRatingBadge: Boolean,
+    onSelectMode: (Int) -> Unit,
+    onRetry: () -> Unit,
+    onOpenEntry: (LibraryEntry) -> Unit,
+    onToggleLibrary: (LibraryEntry) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        CatalogModeTabs(modeTab = modeTab, supportsLatest = supportsLatest, onSelect = onSelectMode)
+        if (loading && items.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+        SourceCatalogResults(
+            loading = loading,
+            errorMessage = errorMessage,
+            visibleItems = visibleItems,
+            displayMode = displayMode,
+            gridState = gridState,
+            listState = listState,
+            inLibIds = inLibIds,
+            showRatingBadge = showRatingBadge,
+            onRetry = onRetry,
+            onOpenEntry = onOpenEntry,
+            onToggleLibrary = onToggleLibrary,
+            modifier = Modifier.weight(1f),
+        )
+        if (loading && items.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
 }
 
 @Composable

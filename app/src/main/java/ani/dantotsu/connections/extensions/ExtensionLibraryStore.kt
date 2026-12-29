@@ -1126,79 +1126,67 @@ object ExtensionLibraryStore {
     /** Refreshes full [SManga] / [SAnime] details & chapter list for `MediaDetailsViewModel`. */
     suspend fun loadExtensionMediaDetails(m: Media): Media = withContext(Dispatchers.IO) {
         ensureLoaded()
-        val entry = findByMediaId(m.id) ?: run {
-            val mangaMeta = ExtensionMetaCache.getForMedia(m.id)
-            val animeMeta = ExtensionMetaCache.getAnimeForMedia(m.id)
-            when {
-                mangaMeta != null -> fromSManga(mangaMeta.sourceId, mangaMeta.sourceName, "", mangaMeta.sManga)
-                animeMeta != null -> fromSAnime(animeMeta.sourceId, animeMeta.sourceName, "", animeMeta.sAnime)
-                else -> null
-            }
-        } ?: return@withContext m
+        val entry = findOrBuildEntry(m) ?: return@withContext m
         if (entry.isNovel) return@withContext m
-        if (!entry.isAnime) {
-            val mangaExts = runCatching { Injekt.get<MangaExtensionManager>().installedExtensionsFlow.value }.getOrDefault(emptyList())
-            val source = mangaExts.asSequence().flatMap { it.sources.asSequence() }.firstOrNull { it.id == entry.sourceId }
-            val sManga = toSManga(entry)
-            val update = source?.let {
-                runCatching { it.getMangaUpdate(sManga, emptyList(), fetchDetails = true, fetchChapters = false) }.getOrNull()
-            }
-            val details = update?.let { u -> runCatching { u.manga() }.getOrNull() }
-                ?: source?.let {
-                    @Suppress("DEPRECATION")
-                    runCatching { it.getMangaDetails(sManga) }.getOrNull()
-                }
-            val related = update?.related?.let { r -> runCatching { r() }.getOrNull() }.orEmpty()
-            if (details != null) {
-                sManga.copyFrom(details)
-                val refreshed = fromSManga(entry.sourceId, entry.sourceName, entry.sourceLang, sManga)
-                    .copy(
-                        categoryIds = entry.categoryIds,
-                        favorite = entry.favorite,
-                        addedAt = entry.addedAt,
-                        lastUpdatedAt = System.currentTimeMillis(),
-                        lastReadAt = entry.lastReadAt,
-                        lastChapterUrl = entry.lastChapterUrl,
-                        lastChapterName = entry.lastChapterName,
-                        chapters = entry.chapters,
-                        boundTrackers = entry.boundTrackers,
-                    )
-                if (entry.favorite) addOrUpdateEntry(refreshed, markFavorite = true)
-                ExtensionMetaCache.put(entry.sourceName, entry.url, sManga, related, sourceId = entry.sourceId, sourceName = entry.sourceName)
-                ExtensionMetaCache.bindMedia(refreshed.mediaId, entry.sourceName, entry.url)
-                return@withContext toMedia(refreshed)
-            }
-        } else {
-            val animeExts = runCatching { Injekt.get<AnimeExtensionManager>().installedExtensionsFlow.value }.getOrDefault(emptyList())
-            val source = animeExts.asSequence().flatMap { it.sources.asSequence() }.firstOrNull { it.id == entry.sourceId }
-            val sAnime = toSAnime(entry)
-            val details = source?.let { runCatching { it.getAnimeDetails(sAnime) }.getOrNull() }
-            if (details != null) {
-                sAnime.copyFrom(details)
-                val relatedGroups = if (source.supportsRelatedAnime) {
-                    runCatching { source.getRelatedAnimeList(sAnime) }.getOrDefault(emptyList())
-                } else emptyList()
-                val seasons = if (sAnime.fetch_type == eu.kanade.tachiyomi.animesource.model.FetchType.Seasons) {
-                    runCatching { source.getSeasonList(sAnime) }.getOrDefault(emptyList())
-                } else emptyList()
-                val refreshed = fromSAnime(entry.sourceId, entry.sourceName, entry.sourceLang, sAnime)
-                    .copy(
-                        categoryIds = entry.categoryIds,
-                        favorite = entry.favorite,
-                        addedAt = entry.addedAt,
-                        lastUpdatedAt = System.currentTimeMillis(),
-                        lastReadAt = entry.lastReadAt,
-                        lastChapterUrl = entry.lastChapterUrl,
-                        lastChapterName = entry.lastChapterName,
-                        chapters = entry.chapters,
-                        boundTrackers = entry.boundTrackers,
-                    )
-                if (entry.favorite) addOrUpdateEntry(refreshed, markFavorite = true)
-                ExtensionMetaCache.putAnime(entry.sourceName, entry.url, sAnime, relatedGroups, seasons, sourceId = entry.sourceId, sourceName = entry.sourceName)
-                ExtensionMetaCache.bindAnimeMedia(refreshed.mediaId, entry.sourceName, entry.url)
-                return@withContext toMedia(refreshed)
-            }
-        }
-        m
+        if (entry.isAnime) loadAnimeEntryDetails(entry, m) else loadMangaEntryDetails(entry, m)
     }
+
+    private fun findOrBuildEntry(m: Media): LibraryEntry? {
+        findByMediaId(m.id)?.let { return it }
+        val mangaMeta = ExtensionMetaCache.getForMedia(m.id)
+        if (mangaMeta != null) {
+            return fromSManga(mangaMeta.sourceId, mangaMeta.sourceName, "", mangaMeta.sManga)
+        }
+        val animeMeta = ExtensionMetaCache.getAnimeForMedia(m.id) ?: return null
+        return fromSAnime(animeMeta.sourceId, animeMeta.sourceName, "", animeMeta.sAnime)
+    }
+
+    private suspend fun loadMangaEntryDetails(entry: LibraryEntry, fallback: Media): Media {
+        val mangaExts = runCatching { Injekt.get<MangaExtensionManager>().installedExtensionsFlow.value }.getOrDefault(emptyList())
+        val source = mangaExts.asSequence().flatMap { it.sources.asSequence() }.firstOrNull { it.id == entry.sourceId }
+            ?: return fallback
+        val sManga = toSManga(entry)
+        val update = runCatching { source.getMangaUpdate(sManga, emptyList(), fetchDetails = true, fetchChapters = false) }.getOrNull()
+        @Suppress("DEPRECATION")
+        val details = update?.manga() ?: runCatching { source.getMangaDetails(sManga) }.getOrNull() ?: return fallback
+        val related = update?.related?.let { r -> runCatching { r() }.getOrNull() }.orEmpty()
+        sManga.copyFrom(details)
+        val refreshed = mergeUserState(fromSManga(entry.sourceId, entry.sourceName, entry.sourceLang, sManga), entry)
+        if (entry.favorite) addOrUpdateEntry(refreshed, markFavorite = true)
+        ExtensionMetaCache.put(entry.sourceName, entry.url, sManga, related, sourceId = entry.sourceId, sourceName = entry.sourceName)
+        ExtensionMetaCache.bindMedia(refreshed.mediaId, entry.sourceName, entry.url)
+        return toMedia(refreshed)
+    }
+
+    private suspend fun loadAnimeEntryDetails(entry: LibraryEntry, fallback: Media): Media {
+        val animeExts = runCatching { Injekt.get<AnimeExtensionManager>().installedExtensionsFlow.value }.getOrDefault(emptyList())
+        val source = animeExts.asSequence().flatMap { it.sources.asSequence() }.firstOrNull { it.id == entry.sourceId }
+            ?: return fallback
+        val sAnime = toSAnime(entry)
+        val details = runCatching { source.getAnimeDetails(sAnime) }.getOrNull() ?: return fallback
+        sAnime.copyFrom(details)
+        val relatedGroups = if (source.supportsRelatedAnime) {
+            runCatching { source.getRelatedAnimeList(sAnime) }.getOrDefault(emptyList())
+        } else emptyList()
+        val seasons = if (sAnime.fetch_type == eu.kanade.tachiyomi.animesource.model.FetchType.Seasons) {
+            runCatching { source.getSeasonList(sAnime) }.getOrDefault(emptyList())
+        } else emptyList()
+        val refreshed = mergeUserState(fromSAnime(entry.sourceId, entry.sourceName, entry.sourceLang, sAnime), entry)
+        if (entry.favorite) addOrUpdateEntry(refreshed, markFavorite = true)
+        ExtensionMetaCache.putAnime(entry.sourceName, entry.url, sAnime, relatedGroups, seasons, sourceId = entry.sourceId, sourceName = entry.sourceName)
+        ExtensionMetaCache.bindAnimeMedia(refreshed.mediaId, entry.sourceName, entry.url)
+        return toMedia(refreshed)
+    }
+
+    private fun mergeUserState(refreshed: LibraryEntry, existing: LibraryEntry): LibraryEntry = refreshed.copy(
+        categoryIds = existing.categoryIds,
+        favorite = existing.favorite,
+        addedAt = existing.addedAt,
+        lastUpdatedAt = System.currentTimeMillis(),
+        lastReadAt = existing.lastReadAt,
+        lastChapterUrl = existing.lastChapterUrl,
+        lastChapterName = existing.lastChapterName,
+        chapters = existing.chapters,
+        boundTrackers = existing.boundTrackers,
+    )
 }
