@@ -598,11 +598,24 @@ private fun SliderControl(
     onValue: (Float) -> Unit,
 ) {
     val steps = if (kind.step > 0f) ((kind.to - kind.from) / kind.step).roundToInt() - 1 else 0
+    // Track the snapped value synchronously so a tap or quick release never sees a pre-recomposition value.
+    val latestValue = remember { mutableFloatStateOf(value) }
+    val currentKind by rememberUpdatedState(kind)
+    val currentHost by rememberUpdatedState(host)
+    val currentOnValue by rememberUpdatedState(onValue)
+    if (latestValue.floatValue != value) latestValue.floatValue = value
     ani.dantotsu.ui.components.AppSlider(
         value = value,
-        onValueChange = { onValue(RowSnap.snap(it, kind.from, kind.to, kind.step)) },
+        onValueChange = { raw ->
+            val snapped = RowSnap.snap(raw, currentKind.from, currentKind.to, currentKind.step)
+            latestValue.floatValue = snapped
+            currentOnValue(snapped)
+        },
         // A drag saves once, on release (some sliders restart the app).
-        onValueChangeFinished = { if (value != kind.get()) kind.set(host, value) },
+        onValueChangeFinished = {
+            val v = latestValue.floatValue
+            if (v != currentKind.get()) currentKind.set(currentHost, v)
+        },
         valueRange = kind.from..kind.to,
         steps = steps.coerceAtLeast(0),
         enabled = enabled,

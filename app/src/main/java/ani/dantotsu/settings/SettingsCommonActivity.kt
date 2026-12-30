@@ -43,8 +43,8 @@ import ani.dantotsu.settings.saving.PrefManager
 import ani.dantotsu.settings.saving.PrefName
 import ani.dantotsu.settings.saving.internal.Location
 import ani.dantotsu.settings.saving.internal.PreferenceKeystore
-import ani.dantotsu.settings.saving.internal.PreferencePackager
 import ani.dantotsu.toast
+import ani.dantotsu.ui.components.restoreUnpackedJsonWithProgress
 import ani.dantotsu.util.LauncherWrapper
 import ani.dantotsu.util.StoragePermissions
 import ani.dantotsu.util.customAlertDialog
@@ -97,14 +97,14 @@ class SettingsCommonActivity : SettingsScreenActivity() {
                                             toast(getString(R.string.incorrect_password))
                                             return@passwordAlertDialog
                                         }
-                                    if (PreferencePackager.unpack(decryptedJson)) restartApp()
+                                    restoreUnpackedJsonWithProgress(getString(R.string.restore_backup), decryptedJson) { restartApp() }
                                 } else {
                                     toast(getString(R.string.password_cannot_be_empty))
                                 }
                             }
                         } else if (name.endsWith(".ani")) {
                             val decryptedJson = jsonString.toString(Charsets.UTF_8)
-                            if (PreferencePackager.unpack(decryptedJson)) restartApp()
+                            restoreUnpackedJsonWithProgress(getString(R.string.restore_backup), decryptedJson) { restartApp() }
                         } else {
                             toast(getString(R.string.unknown_file_type))
                         }

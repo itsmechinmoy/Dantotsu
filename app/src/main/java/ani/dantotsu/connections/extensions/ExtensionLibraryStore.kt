@@ -816,35 +816,41 @@ object ExtensionLibraryStore {
         }
     }
 
-    suspend fun importEntries(imported: List<LibraryEntry>) = withContext(Dispatchers.IO) {
+    suspend fun importEntries(
+        imported: List<LibraryEntry>,
+        onProgress: ((processed: Int, total: Int) -> Unit)? = null,
+    ) = withContext(Dispatchers.IO) {
         if (imported.isEmpty()) return@withContext
         mutex.withLock {
             ensureLoaded()
             val cur = _state.value
             val byId = cur.entries.associateBy { it.id }.toMutableMap()
-            imported.forEach { incoming ->
-                val existing = byId[incoming.id]
-                byId[incoming.id] = if (existing != null) {
-                    val mergedChapters = mergeImportedChapters(existing.chapters, incoming.chapters)
-                    val mergedTrackers = (existing.boundTrackers + incoming.boundTrackers)
-                        .distinctBy { it.serviceId }
-                    incoming.copy(
-                        favorite = true,
-                        categoryIds = (existing.categoryIds + incoming.categoryIds).distinct(),
-                        addedAt = minOf(existing.addedAt.takeIf { it > 0L } ?: Long.MAX_VALUE, incoming.addedAt),
-                        lastReadAt = maxOf(existing.lastReadAt, incoming.lastReadAt),
-                        lastChapterUrl = existing.lastChapterUrl ?: incoming.lastChapterUrl,
-                        lastChapterName = existing.lastChapterName ?: incoming.lastChapterName,
-                        chapters = mergedChapters,
-                        boundTrackers = mergedTrackers,
-                    )
-                } else {
-                    incoming
+            val total = imported.size
+            imported.forEachIndexed { idx, incoming ->
+                byId[incoming.id] = mergeImportedEntry(byId[incoming.id], incoming)
+                if (onProgress != null && (idx % 10 == 0 || idx == total - 1)) {
+                    onProgress(idx + 1, total)
                 }
             }
             _state.value = cur.copy(entries = byId.values.toList())
             saveLocked()
         }
+    }
+
+    private fun mergeImportedEntry(existing: LibraryEntry?, incoming: LibraryEntry): LibraryEntry {
+        if (existing == null) return incoming
+        val mergedChapters = mergeImportedChapters(existing.chapters, incoming.chapters)
+        val mergedTrackers = (existing.boundTrackers + incoming.boundTrackers).distinctBy { it.serviceId }
+        return incoming.copy(
+            favorite = true,
+            categoryIds = (existing.categoryIds + incoming.categoryIds).distinct(),
+            addedAt = minOf(existing.addedAt.takeIf { it > 0L } ?: Long.MAX_VALUE, incoming.addedAt),
+            lastReadAt = maxOf(existing.lastReadAt, incoming.lastReadAt),
+            lastChapterUrl = existing.lastChapterUrl ?: incoming.lastChapterUrl,
+            lastChapterName = existing.lastChapterName ?: incoming.lastChapterName,
+            chapters = mergedChapters,
+            boundTrackers = mergedTrackers,
+        )
     }
 
     private fun mergeImportedChapters(

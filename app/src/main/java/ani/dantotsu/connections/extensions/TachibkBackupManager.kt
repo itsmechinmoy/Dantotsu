@@ -31,53 +31,95 @@ object TachibkBackupManager {
 
     private val proto = ProtoBuf
 
+    data class BackupProgress(
+        val processed: Int = 0,
+        val total: Int = 0,
+        val stage: String = "",
+    )
+
     data class ImportResult(
         val importedCount: Int,
         val createdCategories: Int,
     )
 
-    suspend fun importFromUri(context: Context, uri: Uri): ImportResult = withContext(Dispatchers.IO) {
+    suspend fun importFromUri(
+        context: Context,
+        uri: Uri,
+        onProgress: ((BackupProgress) -> Unit)? = null,
+    ): ImportResult = withContext(Dispatchers.IO) {
+        onProgress?.invoke(BackupProgress(stage = "Reading backup file..."))
         val rawBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw IllegalStateException("Unable to open backup file")
+        onProgress?.invoke(BackupProgress(stage = "Decoding backup..."))
         val protoBytes = ungzipIfNeeded(rawBytes)
         val backup = proto.decodeFromByteArray<TachibkBackup>(protoBytes)
 
-        val installedMangaSources = runCatching {
-            Injekt.get<MangaExtensionManager>().installedExtensionsFlow.value
-                .flatMap { it.sources }
-                .associate { it.id to it.name }
-        }.getOrDefault(emptyMap())
-        val installedAnimeSources = runCatching {
-            Injekt.get<AnimeExtensionManager>().installedExtensionsFlow.value
-                .flatMap { it.sources }
-                .associate { it.id to it.name }
-        }.getOrDefault(emptyMap())
-
-        val mangaSourceNames = installedMangaSources + backup.backupSources.associate { it.sourceId to it.name }
+        val mangaSourceNames = buildSourceNameMap<MangaExtensionManager>(backup.backupSources) {
+            it.installedExtensionsFlow.value.flatMap { ext -> ext.sources }.associate { s -> s.id to s.name }
+        }
         val allBackupAnimeSources = backup.backupAnimeSources + backup.legacyBackupAnimeSources
-        val animeSourceNames = installedAnimeSources + allBackupAnimeSources.associate { it.sourceId to it.name }
+        val animeSourceNames = buildSourceNameMap<AnimeExtensionManager>(allBackupAnimeSources) {
+            it.installedExtensionsFlow.value.flatMap { ext -> ext.sources }.associate { s -> s.id to s.name }
+        }
 
         val mangaCats = backup.backupCategories.sortedBy { it.order }
         val animeCats = (backup.backupAnimeCategories + backup.legacyBackupAnimeCategories).sortedBy { it.order }
 
+        onProgress?.invoke(BackupProgress(stage = "Preparing categories..."))
         ExtensionLibraryStore.ensureLoaded(context)
         val (mangaOrderToId, createdMangaCats) = ExtensionLibraryStore.ensureCategoriesByName(mangaCats.map { it.order to it.name })
         val (animeOrderToId, createdAnimeCats) = ExtensionLibraryStore.ensureCategoriesByName(animeCats.map { it.order to it.name })
         val createdCount = createdMangaCats + createdAnimeCats
 
-        val mangaEntries = backup.backupManga.filter { it.favorite }.map { bm ->
+        val rawManga = backup.backupManga.filter { it.favorite }
+        val rawAnime = (backup.backupAnime + backup.legacyBackupAnime)
+            .distinctBy { Triple(it.source, it.url, it.title) }
+            .filter { it.favorite }
+        val total = rawManga.size + rawAnime.size
+
+        val mangaEntries = mapWithProgress(rawManga, 0, total, "Preparing entries...", onProgress) { bm ->
             toLibraryMangaEntry(bm, mangaSourceNames, mangaOrderToId)
         }
-        val allBackupAnime = (backup.backupAnime + backup.legacyBackupAnime).distinctBy { Triple(it.source, it.url, it.title) }
-        val animeEntries = allBackupAnime.filter { it.favorite }.map { ba ->
+        val animeEntries = mapWithProgress(rawAnime, rawManga.size, total, "Preparing entries...", onProgress) { ba ->
             toLibraryAnimeEntry(ba, animeSourceNames, animeOrderToId)
         }
         val allEntries = mangaEntries + animeEntries
-        ExtensionLibraryStore.importEntries(allEntries)
+        onProgress?.invoke(BackupProgress(0, allEntries.size, "Saving library..."))
+        ExtensionLibraryStore.importEntries(allEntries) { done, count ->
+            onProgress?.invoke(BackupProgress(done, count, "Saving library..."))
+        }
         ImportResult(importedCount = allEntries.size, createdCategories = createdCount)
     }
 
-    suspend fun exportToUri(context: Context, uri: Uri): Int = withContext(Dispatchers.IO) {
+    private inline fun <reified T : Any> buildSourceNameMap(
+        backupSources: List<BackupSourceModel>,
+        installedLookup: (T) -> Map<Long, String>,
+    ): Map<Long, String> {
+        val installed = runCatching { installedLookup(Injekt.get()) }.getOrDefault(emptyMap())
+        return installed + backupSources.associate { it.sourceId to it.name }
+    }
+
+    private inline fun <T, R> mapWithProgress(
+        items: List<T>,
+        baseOffset: Int,
+        total: Int,
+        stage: String,
+        noinline onProgress: ((BackupProgress) -> Unit)?,
+        transform: (T) -> R,
+    ): List<R> = items.mapIndexed { idx, item ->
+        val done = baseOffset + idx + 1
+        if (onProgress != null && (idx % 10 == 0 || idx == items.lastIndex)) {
+            onProgress(BackupProgress(done, total, stage))
+        }
+        transform(item)
+    }
+
+    suspend fun exportToUri(
+        context: Context,
+        uri: Uri,
+        onProgress: ((BackupProgress) -> Unit)? = null,
+    ): Int = withContext(Dispatchers.IO) {
+        onProgress?.invoke(BackupProgress(stage = "Preparing backup..."))
         ExtensionLibraryStore.ensureLoaded(context)
         val snap = ExtensionLibraryStore.state.value
         val catOrderById = snap.categories.filter { it.id != 0 }.mapIndexed { idx, cat -> cat.id to idx.toLong() }.toMap()
@@ -88,20 +130,28 @@ object TachibkBackupManager {
         val historyByEntry = snap.history.groupBy { it.entryId }
         val mangaEntries = snap.entries.filter { it.favorite && !it.isAnime }
         val animeEntries = snap.entries.filter { it.favorite && it.isAnime }
+        val total = mangaEntries.size + animeEntries.size
 
+        val backupManga = mapWithProgress(mangaEntries, 0, total, "Packing entries...", onProgress) {
+            toBackupManga(it, catOrderById, historyByEntry[it.id].orEmpty())
+        }
+        val backupAnime = mapWithProgress(animeEntries, mangaEntries.size, total, "Packing entries...", onProgress) {
+            toBackupAnime(it, catOrderById, historyByEntry[it.id].orEmpty())
+        }
         val payload = TachibkBackup(
-            backupManga = mangaEntries.map { toBackupManga(it, catOrderById, historyByEntry[it.id].orEmpty()) },
+            backupManga = backupManga,
             backupCategories = backupCats,
-            backupAnime = animeEntries.map { toBackupAnime(it, catOrderById, historyByEntry[it.id].orEmpty()) },
+            backupAnime = backupAnime,
             backupAnimeCategories = backupCats,
             backupSources = mangaEntries.distinctBy { it.sourceId }.map { BackupSourceModel(it.sourceName, it.sourceId) },
             backupAnimeSources = animeEntries.distinctBy { it.sourceId }.map { BackupSourceModel(it.sourceName, it.sourceId) },
         )
+        onProgress?.invoke(BackupProgress(total, total, "Writing backup file..."))
         val bytes = proto.encodeToByteArray(payload)
         context.contentResolver.openOutputStream(uri)?.use { out ->
             GZIPOutputStream(out).use { gz -> gz.write(bytes) }
         } ?: throw IllegalStateException("Unable to write backup file")
-        mangaEntries.size + animeEntries.size
+        total
     }
 
     private fun ungzipIfNeeded(bytes: ByteArray): ByteArray {

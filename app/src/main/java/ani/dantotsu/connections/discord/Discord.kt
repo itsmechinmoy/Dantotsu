@@ -105,7 +105,13 @@ object Discord {
     fun removeSavedToken(context: Context) {
         listOf(PrefName.DiscordToken, PrefName.DiscordId, PrefName.DiscordUserName, PrefName.DiscordAvatar)
             .forEach { PrefManager.removeVal(it) }
-        PrefManager.removeCustomVal("discord_activity_token")
+        listOf(
+            "discord_activity_token",
+            "discord_oauth_access",
+            "discord_oauth_refresh",
+            "discord_oauth_expires_at",
+            "discord_oauth_token_sig",
+        ).forEach { PrefManager.removeCustomVal(it) }
         token = null
         userId = null
         username = null

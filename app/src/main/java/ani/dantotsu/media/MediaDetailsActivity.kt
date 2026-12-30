@@ -669,6 +669,9 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 }
                 updateMediaProgressUi(rescueMode)
                 maybeStartTrailerBanner(bannerAnimations)
+                if (!compactPlayerActive && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                    (application as? ani.dantotsu.App)?.updateDiscordPresence(this)
+                }
             }
         }
         model.getMangaChapters().observe(this) { chapters ->

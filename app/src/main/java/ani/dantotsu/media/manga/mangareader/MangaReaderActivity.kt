@@ -688,8 +688,7 @@ class MangaReaderActivity : AppCompatActivity() {
         val offline: Boolean = PrefManager.getVal(PrefName.OfflineMode)
         val incognito: Boolean = PrefManager.getVal(PrefName.Incognito)
         val rpcenabled: Boolean = PrefManager.getVal(PrefName.rpcEnabled, true)
-        val isAdultMedia = media.isAdult || media.genres.any { it.equals("Hentai", ignoreCase = true) }
-        if (RPCManager.shouldSuppressForAdultMedia(isAdultMedia)) {
+        if (RPCManager.shouldSuppressForAdultMedia(RPCManager.isAdultMedia(media))) {
             RPCManager.clearPresence(context)
         } else if (isOnline(context) && !offline && !incognito && rpcenabled) {
             lifecycleScope.launch {

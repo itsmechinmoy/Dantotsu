@@ -138,29 +138,47 @@ private fun ExtensionLibraryScreen(onOpenBrowse: () -> Unit) {
     var showAssignCategoriesDialog by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf(emptySet<String>()) }
+    var backupTitle by remember { mutableStateOf("") }
+    var backupProgress by remember { mutableStateOf<ani.dantotsu.connections.extensions.TachibkBackupManager.BackupProgress?>(null) }
 
     val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        backupTitle = context.getString(R.string.ext_import_tachibk)
+        backupProgress = ani.dantotsu.connections.extensions.TachibkBackupManager.BackupProgress(stage = "Reading backup...")
         scope.launch {
-            runCatching {
-                ani.dantotsu.connections.extensions.TachibkBackupManager.importFromUri(context, uri)
-            }.onSuccess { res ->
-                snackString(context.getString(R.string.ext_tachibk_imported, res.importedCount, res.createdCategories))
-            }.onFailure {
-                snackString(context.getString(R.string.ext_tachibk_import_failed))
+            try {
+                runCatching {
+                    ani.dantotsu.connections.extensions.TachibkBackupManager.importFromUri(context, uri) { p ->
+                        scope.launch(Dispatchers.Main) { backupProgress = p }
+                    }
+                }.onSuccess { res ->
+                    snackString(context.getString(R.string.ext_tachibk_imported, res.importedCount, res.createdCategories))
+                }.onFailure {
+                    snackString(context.getString(R.string.ext_tachibk_import_failed))
+                }
+            } finally {
+                backupProgress = null
             }
         }
     }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/x-tachibk")) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
+        backupTitle = context.getString(R.string.ext_export_tachibk)
+        backupProgress = ani.dantotsu.connections.extensions.TachibkBackupManager.BackupProgress(stage = "Preparing backup...")
         scope.launch {
-            runCatching {
-                ani.dantotsu.connections.extensions.TachibkBackupManager.exportToUri(context, uri)
-            }.onSuccess {
-                snackString(context.getString(R.string.ext_tachibk_exported))
-            }.onFailure { err ->
-                snackString(err.message ?: context.getString(R.string.error))
+            try {
+                runCatching {
+                    ani.dantotsu.connections.extensions.TachibkBackupManager.exportToUri(context, uri) { p ->
+                        scope.launch(Dispatchers.Main) { backupProgress = p }
+                    }
+                }.onSuccess {
+                    snackString(context.getString(R.string.ext_tachibk_exported))
+                }.onFailure { err ->
+                    snackString(err.message ?: context.getString(R.string.error))
+                }
+            } finally {
+                backupProgress = null
             }
         }
     }
@@ -320,6 +338,16 @@ private fun ExtensionLibraryScreen(onOpenBrowse: () -> Unit) {
         onClearAssign = { selectedIds = emptySet(); showAssignCategoriesDialog = false },
         onDismissAssign = { showAssignCategoriesDialog = false },
     )
+    backupProgress?.let { prog ->
+        ani.dantotsu.ui.components.BackupProgressAlert(
+            title = backupTitle,
+            state = ani.dantotsu.ui.components.BackupProgressState(
+                processed = prog.processed,
+                total = prog.total,
+                stage = prog.stage,
+            ),
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -53,7 +53,11 @@ class PreferencePackager {
         /**
          * @return true if successful, false if error
          */
-        fun unpack(decryptedJson: String): Boolean {
+        fun unpack(
+            decryptedJson: String,
+            onProgress: ((processed: Int, total: Int, stage: String) -> Unit)? = null,
+        ): Boolean {
+            onProgress?.invoke(0, 0, "Validating backup...")
             // nothing is written unless the whole backup is readable
             val check = BackupCheck.of(decryptedJson)
             if (check is BackupCheck.Invalid) {
@@ -61,40 +65,42 @@ class PreferencePackager {
                 ani.dantotsu.toast(ani.dantotsu.R.string.error_importing_settings)
                 return false
             }
+            onProgress?.invoke(0, 0, "Parsing preferences...")
             val gson = Gson()
             val type = object :
                 TypeToken<Map<String, Map<String, Map<String, Any>>>>() {}.type  //oh god...
             val rawPrefsMap: Map<String, Map<String, Map<String, Any>>> =
                 gson.fromJson(decryptedJson, type)
 
-
+            val totalGroups = rawPrefsMap.size
             val deserializedMap = mutableMapOf<String, Map<String, Any?>>()
 
-            rawPrefsMap.forEach { (prefName, prefValueMap) ->
-                val innerMap = mutableMapOf<String, Any?>()
-
-                prefValueMap.forEach { (key, typeValueMap) ->
-
-                    val typeName = typeValueMap["type"] as? String
-                    val value = typeValueMap["value"]
-
-                    innerMap[key] =
-                        when (typeName) {  //weirdly null sometimes so cast to string
-                            "kotlin.Int" -> (value as? Double)?.toInt()
-                            "kotlin.String" -> value.toString()
-                            "kotlin.Boolean" -> value as? Boolean
-                            "kotlin.Float" -> value.toString().toFloatOrNull()
-                            "kotlin.Long" -> (value as? Double)?.toLong()
-                            "java.util.HashSet" -> value as? ArrayList<*>
-                            else -> null
-                        }
-                }
-                deserializedMap[prefName] = innerMap
+            rawPrefsMap.entries.forEachIndexed { idx, (prefName, prefValueMap) ->
+                deserializedMap[prefName] = deserializePrefGroup(prefValueMap)
+                onProgress?.invoke(idx + 1, totalGroups, "Parsing preferences...")
             }
-            val restored = unpackagePreferences(deserializedMap)
+            val restored = unpackagePreferences(deserializedMap, onProgress)
             // the backup names the custom font but does not carry the file
             ani.dantotsu.themes.CustomFontManager.restoreMissingFont(uy.kohesive.injekt.Injekt.get<android.app.Application>())
             return restored
+        }
+
+        private fun deserializePrefGroup(prefValueMap: Map<String, Map<String, Any>>): Map<String, Any?> {
+            val innerMap = mutableMapOf<String, Any?>()
+            prefValueMap.forEach { (key, typeValueMap) ->
+                val typeName = typeValueMap["type"] as? String
+                val value = typeValueMap["value"]
+                innerMap[key] = when (typeName) {
+                    "kotlin.Int" -> (value as? Double)?.toInt()
+                    "kotlin.String" -> value.toString()
+                    "kotlin.Boolean" -> value as? Boolean
+                    "kotlin.Float" -> value.toString().toFloatOrNull()
+                    "kotlin.Long" -> (value as? Double)?.toLong()
+                    "java.util.HashSet" -> value as? ArrayList<*>
+                    else -> null
+                }
+            }
+            return innerMap
         }
 
         /**
@@ -119,9 +125,14 @@ class PreferencePackager {
         /**
          * @return true if successful, false if error
          */
-        private fun unpackagePreferences(map: Map<String, Map<String, *>>): Boolean {
+        private fun unpackagePreferences(
+            map: Map<String, Map<String, *>>,
+            onProgress: ((Int, Int, String) -> Unit)? = null,
+        ): Boolean {
             var success = true
-            map.forEach { (location, prefMap) ->
+            val total = map.size
+            map.entries.forEachIndexed { idx, (location, prefMap) ->
+                onProgress?.invoke(idx + 1, total, "Restoring preferences...")
                 val locationEnum = Location.entries.find { it.name == location }
                 if (locationEnum != null) {
                     if (locationEnum != Location.ExtensionSettings) {

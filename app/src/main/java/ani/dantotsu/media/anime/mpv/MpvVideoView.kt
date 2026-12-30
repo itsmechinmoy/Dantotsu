@@ -385,7 +385,7 @@ class MpvVideoView @JvmOverloads constructor(
 
         val baseSubSize = (PrefManager.getVal<Int>(PrefName.FontSize).coerceIn(10, 80) * 55 + 10) / 20f
         val pipScale = if (isInPipMode) 0.55f else 1.0f
-        val scaledSubFontSize = kotlin.math.round(baseSubSize * pipScale)
+        val scaledSubFontSize = kotlin.math.round(baseSubSize * fontSpec.sizeScale * pipScale)
             .toInt()
             .coerceIn(14, 220)
         setOpt("sub-font-size", scaledSubFontSize.toString())
@@ -1182,17 +1182,19 @@ class MpvVideoView @JvmOverloads constructor(
     private data class MpvSubtitleFont(
         val familyName: String,
         val isBold: Boolean,
+        // Normalize libass typographic bbox height against Poppins SemiBold so switching fonts keeps visual size uniform.
+        val sizeScale: Float = 1.0f,
     )
 
     companion object {
         private val SUBTITLE_FONTS = listOf(
-            MpvSubtitleFont("Poppins SemiBold", isBold = false),
-            MpvSubtitleFont("Poppins", isBold = true),
-            MpvSubtitleFont("Poppins", isBold = false),
-            MpvSubtitleFont("Poppins Thin", isBold = false),
-            MpvSubtitleFont("Century Gothic", isBold = false),
-            MpvSubtitleFont("Levenim MT", isBold = true),
-            MpvSubtitleFont("Minecraft", isBold = false),
+            MpvSubtitleFont("Poppins SemiBold", isBold = false, sizeScale = 1.00f),
+            MpvSubtitleFont("Poppins", isBold = true, sizeScale = 1.16f),
+            MpvSubtitleFont("Poppins", isBold = false, sizeScale = 1.18f),
+            MpvSubtitleFont("Poppins Thin", isBold = false, sizeScale = 1.00f),
+            MpvSubtitleFont("Century Gothic", isBold = false, sizeScale = 0.85f),
+            MpvSubtitleFont("Levenim MT", isBold = true, sizeScale = 0.97f),
+            MpvSubtitleFont("Minecraft", isBold = false, sizeScale = 0.72f),
         )
     }
 }
