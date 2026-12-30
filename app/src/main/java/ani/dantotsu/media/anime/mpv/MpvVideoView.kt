@@ -385,7 +385,7 @@ class MpvVideoView @JvmOverloads constructor(
 
         val baseSubSize = (PrefManager.getVal<Int>(PrefName.FontSize).coerceIn(10, 80) * 55 + 10) / 20f
         val pipScale = if (isInPipMode) 0.55f else 1.0f
-        val scaledSubFontSize = kotlin.math.round(baseSubSize * fontSpec.sizeScale * pipScale)
+        val scaledSubFontSize = kotlin.math.round(baseSubSize * pipScale)
             .toInt()
             .coerceIn(14, 220)
         setOpt("sub-font-size", scaledSubFontSize.toString())
@@ -719,9 +719,15 @@ class MpvVideoView @JvmOverloads constructor(
         }
 
         val state = when {
-            !isFileLoaded -> if (pendingMediaState != null) PlaybackState.BUFFERING else PlaybackState.IDLE
+            !isFileLoaded -> when {
+                pendingMediaState == null -> PlaybackState.IDLE
+                playWhenReady -> PlaybackState.BUFFERING
+                else -> PlaybackState.PAUSED
+            }
             eof && !wasBackgrounded -> PlaybackState.ENDED
-            !initialBufferingDone || waitingForPlaybackStart || seeking || pausedForCache -> PlaybackState.BUFFERING
+            seeking -> PlaybackState.BUFFERING
+            !playWhenReady -> PlaybackState.PAUSED
+            !initialBufferingDone || waitingForPlaybackStart || pausedForCache -> PlaybackState.BUFFERING
             isPaused -> PlaybackState.PAUSED
             isCoreIdle -> PlaybackState.BUFFERING
             else -> PlaybackState.PLAYING
@@ -873,8 +879,10 @@ class MpvVideoView @JvmOverloads constructor(
         playWhenReady = true
         if (!isInitialized || isShutdown.get()) return
         if (!waitingForPlaybackStart) {
+            propCache["pause"] = "no"
             mpv?.command("set", "pause", "no")
         }
+        refreshPlayerState()
     }
 
     fun pause() {
@@ -882,7 +890,9 @@ class MpvVideoView @JvmOverloads constructor(
         waitingForPlaybackStart = false
         mainHandler.removeCallbacks(startPlaybackFallbackRunnable)
         if (!isInitialized || isShutdown.get()) return
+        propCache["pause"] = "yes"
         mpv?.command("set", "pause", "yes")
+        refreshPlayerState()
     }
 
     fun togglePlayPause() {
@@ -1172,18 +1182,17 @@ class MpvVideoView @JvmOverloads constructor(
     private data class MpvSubtitleFont(
         val familyName: String,
         val isBold: Boolean,
-        val sizeScale: Float,
     )
 
     companion object {
         private val SUBTITLE_FONTS = listOf(
-            MpvSubtitleFont("Poppins SemiBold", isBold = false, sizeScale = 1.00f),
-            MpvSubtitleFont("Poppins", isBold = true, sizeScale = 1.16f),
-            MpvSubtitleFont("Poppins", isBold = false, sizeScale = 1.18f),
-            MpvSubtitleFont("Poppins Thin", isBold = false, sizeScale = 1.00f),
-            MpvSubtitleFont("Century Gothic", isBold = false, sizeScale = 0.88f),
-            MpvSubtitleFont("Levenim MT", isBold = true, sizeScale = 1.00f),
-            MpvSubtitleFont("Minecraft", isBold = false, sizeScale = 0.72f),
+            MpvSubtitleFont("Poppins SemiBold", isBold = false),
+            MpvSubtitleFont("Poppins", isBold = true),
+            MpvSubtitleFont("Poppins", isBold = false),
+            MpvSubtitleFont("Poppins Thin", isBold = false),
+            MpvSubtitleFont("Century Gothic", isBold = false),
+            MpvSubtitleFont("Levenim MT", isBold = true),
+            MpvSubtitleFont("Minecraft", isBold = false),
         )
     }
 }

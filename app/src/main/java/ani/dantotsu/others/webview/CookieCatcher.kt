@@ -130,46 +130,22 @@ class CookieCatcher : AppCompatActivity() {
         androidx.compose.runtime.DisposableEffect(Unit) {
             onDispose {
                 isActive = false
-                popupWebView?.apply {
-                    stopLoading()
-                    removeAllViews()
-                    destroy()
-                }
+                disposeWebView(popupWebView)
                 popupWebView = null
                 popupUrl = null
             }
         }
 
-        val isProxyReady = rememberWebViewProxyReady(proxyEnabled) {
-            webViewRef?.reload()
-        }
+        val isProxyReady = rememberWebViewProxyReady(proxyEnabled) { webViewRef?.reload() }
         if (isProxyReady) webViewInitialized = true
-
-        fun clearSiteCookiesAndReload() {
-            val targetUrl = currentUrl
-            scope.launch(Dispatchers.IO) {
-                networkHelper.cookieJar.clearForUrl(targetUrl)
-                withContext(Dispatchers.Main) {
-                    snackString(getString(R.string.webview_cookies_cleared))
-                    webViewRef?.reload()
-                }
-            }
-        }
 
         BackHandler(popupWebView != null || canGoBack) {
             val activePopup = popupWebView
-            if (activePopup != null) {
-                if (activePopup.canGoBack()) {
-                    activePopup.goBack()
-                } else {
-                    activePopup.stopLoading()
-                    activePopup.destroy()
-                    popupWebView = null
-                    popupUrl = null
-                    cookies?.flush()
-                }
-            } else {
+            if (activePopup == null) {
                 webViewRef?.goBack()
+            } else if (!handlePopupBack(activePopup, cookies)) {
+                popupWebView = null
+                popupUrl = null
             }
         }
 
@@ -181,20 +157,15 @@ class CookieCatcher : AppCompatActivity() {
                 .imePadding(),
         ) {
             WebViewHeaderBar(
-                title = pageTitle?.takeIf { it.isNotBlank() } ?: (popupUrl ?: currentUrl),
+                title = resolveWebViewTitle(pageTitle, popupUrl, currentUrl),
                 subtitle = popupUrl ?: currentUrl,
                 progress = progress,
                 showInfoActive = showInfoBanner || proxyEnabled,
-                onClose = {
-                    cookies?.flush()
-                    networkHelper.cookieJar.flush()
-                    finish()
-                },
+                onClose = { flushAndFinish(cookies, networkHelper) },
                 onRefresh = { webViewRef?.reload() },
                 onToggleInfo = {
-                    val next = !showInfoBanner
-                    showInfoBanner = next
-                    if (!next) infoDismissed = true
+                    showInfoBanner = !showInfoBanner
+                    if (!showInfoBanner) infoDismissed = true
                 },
             )
             WebViewProxyInfoBanner(
@@ -204,128 +175,249 @@ class CookieCatcher : AppCompatActivity() {
                     proxyEnabled = enabled
                     PrefManager.setVal(PrefName.WebViewProxyEnabled, enabled)
                 },
-                onClearCookies = ::clearSiteCookiesAndReload,
+                onClearCookies = { clearSiteCookies(scope, currentUrl, networkHelper) },
                 onDismiss = {
                     showInfoBanner = false
                     infoDismissed = true
                 },
             )
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                if (webViewInitialized) {
-                    AndroidView(
-                        factory = { ctx ->
-                            WebView(ctx).apply {
-                                cookies?.setAcceptThirdPartyCookies(this, true)
-                                setDefaultSettings()
-                                setUserAgent(userAgent)
-                                settings.setSupportMultipleWindows(true)
-                                settings.javaScriptCanOpenWindowsAutomatically = true
-                                webChromeClient = object : WebChromeClient() {
-                                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                        progress = newProgress
-                                    }
-
-                                    override fun onReceivedTitle(view: WebView?, title: String?) {
-                                        pageTitle = title
-                                    }
-
-                                    override fun onCreateWindow(
-                                        view: WebView?,
-                                        isDialog: Boolean,
-                                        isUserGesture: Boolean,
-                                        resultMsg: Message?,
-                                    ): Boolean {
-                                        if (!isUserGesture) return false
-                                        val parentCtx = view?.context ?: return false
-                                        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
-                                        popupWebView?.apply {
-                                            stopLoading()
-                                            destroy()
-                                        }
-                                        val child = WebView(parentCtx).apply {
-                                            cookies?.setAcceptThirdPartyCookies(this, true)
-                                            setDefaultSettings()
-                                            setUserAgent(userAgent)
-                                            webChromeClient = object : WebChromeClient() {
-                                                override fun onCloseWindow(window: WebView?) {
-                                                    window?.destroy()
-                                                    if (popupWebView === window) {
-                                                        popupWebView = null
-                                                        popupUrl = null
-                                                    }
-                                                    cookies?.flush()
-                                                }
-                                            }
-                                            webViewClient = object : WebViewClient() {
-                                                override fun onPageFinished(v: WebView?, url: String?) {
-                                                    if (popupWebView === v) popupUrl = url
-                                                    cookies?.flush()
-                                                }
-                                            }
-                                        }
-                                        popupWebView = child
-                                        transport.webView = child
-                                        resultMsg.sendToTarget()
-                                        return true
-                                    }
-                                }
-                                webViewClient = object : WebViewClient() {
-                                    override fun onPageFinished(view: WebView?, finishedUrl: String?) {
-                                        super.onPageFinished(view, finishedUrl)
-                                        finishedUrl?.let { currentUrl = it }
-                                        canGoBack = view?.canGoBack() == true
-                                        cookies?.flush()
-                                        if (!infoDismissed && !showInfoBanner && view != null) {
-                                            detectCloudflareBanner(view) { detected ->
-                                                if (detected && !infoDismissed) showInfoBanner = true
-                                            }
-                                        }
-                                    }
-
-                                    override fun onRenderProcessGone(
-                                        view: WebView?,
-                                        detail: RenderProcessGoneDetail?,
-                                    ): Boolean {
-                                        if (!isActive) return true
-                                        finish()
-                                        return true
-                                    }
-                                }
-                                loadUrl(initialUrl, headers)
-                                webViewRef = this
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                popupWebView?.let { child ->
-                    androidx.compose.runtime.key(child) {
-                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                            AndroidView(
-                                factory = { child },
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            IconButton(
-                                onClick = {
-                                    child.stopLoading()
-                                    child.destroy()
-                                    popupWebView = null
-                                    popupUrl = null
-                                    cookies?.flush()
-                                },
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(8.dp)
-                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), androidx.compose.foundation.shape.CircleShape),
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.ic_round_close_24),
-                                    contentDescription = stringResource(R.string.close),
-                                    tint = MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
+            WebViewStage(
+                webViewInitialized = webViewInitialized,
+                popupWebView = popupWebView,
+                initialUrl = initialUrl,
+                headers = headers,
+                userAgent = userAgent,
+                cookies = cookies,
+                isActive = { isActive },
+                onProgress = { progress = it },
+                onTitle = { pageTitle = it },
+                onPageFinished = { view, finishedUrl ->
+                    finishedUrl?.let { currentUrl = it }
+                    canGoBack = view?.canGoBack() == true
+                    cookies?.flush()
+                    maybeShowCloudflareBanner(view, infoDismissed, showInfoBanner) { showInfoBanner = true }
+                },
+                getPopup = { popupWebView },
+                onOpenPopup = { popupWebView = it },
+                setPopupUrl = { popupUrl = it },
+                onClosePopup = { window ->
+                    if (window == null || popupWebView === window) {
+                        popupWebView = null
+                        popupUrl = null
                     }
+                },
+            )
+        }
+    }
+
+    private fun disposeWebView(view: WebView?) {
+        view?.apply {
+            stopLoading()
+            removeAllViews()
+            destroy()
+        }
+    }
+
+    private fun handlePopupBack(popup: WebView, cookies: CookieManager?): Boolean {
+        if (popup.canGoBack()) {
+            popup.goBack()
+            return true
+        }
+        popup.stopLoading()
+        popup.destroy()
+        cookies?.flush()
+        return false
+    }
+
+    private fun resolveWebViewTitle(pageTitle: String?, popupUrl: String?, currentUrl: String): String =
+        pageTitle?.takeIf { it.isNotBlank() } ?: (popupUrl ?: currentUrl)
+
+    private fun flushAndFinish(cookies: CookieManager?, networkHelper: NetworkHelper) {
+        cookies?.flush()
+        networkHelper.cookieJar.flush()
+        finish()
+    }
+
+    private fun clearSiteCookies(
+        scope: kotlinx.coroutines.CoroutineScope,
+        targetUrl: String,
+        networkHelper: NetworkHelper,
+    ) {
+        scope.launch(Dispatchers.IO) {
+            networkHelper.cookieJar.clearForUrl(targetUrl)
+            withContext(Dispatchers.Main) {
+                snackString(getString(R.string.webview_cookies_cleared))
+                webViewRef?.reload()
+            }
+        }
+    }
+
+    private fun maybeShowCloudflareBanner(
+        view: WebView?,
+        infoDismissed: Boolean,
+        showInfoBanner: Boolean,
+        onDetected: () -> Unit,
+    ) {
+        if (infoDismissed || showInfoBanner || view == null) return
+        detectCloudflareBanner(view) { detected ->
+            if (detected && !infoDismissed) onDetected()
+        }
+    }
+
+    @Composable
+    private fun androidx.compose.foundation.layout.ColumnScope.WebViewStage(
+        webViewInitialized: Boolean,
+        popupWebView: WebView?,
+        initialUrl: String,
+        headers: Map<String, String>,
+        userAgent: String,
+        cookies: CookieManager?,
+        isActive: () -> Boolean,
+        onProgress: (Int) -> Unit,
+        onTitle: (String?) -> Unit,
+        onPageFinished: (WebView?, String?) -> Unit,
+        getPopup: () -> WebView?,
+        onOpenPopup: (WebView) -> Unit,
+        setPopupUrl: (String?) -> Unit,
+        onClosePopup: (WebView?) -> Unit,
+    ) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (webViewInitialized) {
+                AndroidView(
+                    factory = { ctx ->
+                        createMainWebView(
+                            ctx = ctx,
+                            initialUrl = initialUrl,
+                            headers = headers,
+                            userAgent = userAgent,
+                            cookies = cookies,
+                            onProgress = onProgress,
+                            onTitle = onTitle,
+                            onPageFinished = onPageFinished,
+                            onRenderGone = { if (isActive()) { finish(); true } else true },
+                            onOpenPopup = onOpenPopup,
+                            getPopup = getPopup,
+                            setPopupUrl = setPopupUrl,
+                            onClosePopup = onClosePopup,
+                        )
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            popupWebView?.let { child ->
+                PopupWebViewOverlay(
+                    child = child,
+                    onClose = {
+                        child.stopLoading()
+                        child.destroy()
+                        onClosePopup(child)
+                        cookies?.flush()
+                    },
+                )
+            }
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createMainWebView(
+        ctx: android.content.Context,
+        initialUrl: String,
+        headers: Map<String, String>,
+        userAgent: String,
+        cookies: CookieManager?,
+        onProgress: (Int) -> Unit,
+        onTitle: (String?) -> Unit,
+        onPageFinished: (WebView?, String?) -> Unit,
+        onRenderGone: () -> Boolean,
+        onOpenPopup: (WebView) -> Unit,
+        getPopup: () -> WebView?,
+        setPopupUrl: (String?) -> Unit,
+        onClosePopup: (WebView?) -> Unit,
+    ): WebView = WebView(ctx).apply {
+        cookies?.setAcceptThirdPartyCookies(this, true)
+        setDefaultSettings()
+        setUserAgent(userAgent)
+        settings.setSupportMultipleWindows(true)
+        settings.javaScriptCanOpenWindowsAutomatically = true
+        webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) = onProgress(newProgress)
+            override fun onReceivedTitle(view: WebView?, title: String?) = onTitle(title)
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?,
+            ): Boolean {
+                if (!isUserGesture) return false
+                val parentCtx = view?.context ?: return false
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                getPopup()?.apply {
+                    stopLoading()
+                    destroy()
+                }
+                val child = createPopupWebView(parentCtx, userAgent, cookies, getPopup, setPopupUrl, onClosePopup)
+                onOpenPopup(child)
+                transport.webView = child
+                resultMsg.sendToTarget()
+                return true
+            }
+        }
+        webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+                super.onPageFinished(view, finishedUrl)
+                onPageFinished(view, finishedUrl)
+            }
+
+            override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean = onRenderGone()
+        }
+        loadUrl(initialUrl, headers)
+        webViewRef = this
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createPopupWebView(
+        ctx: android.content.Context,
+        userAgent: String,
+        cookies: CookieManager?,
+        getPopup: () -> WebView?,
+        setPopupUrl: (String?) -> Unit,
+        onClosePopup: (WebView?) -> Unit,
+    ): WebView = WebView(ctx).apply {
+        cookies?.setAcceptThirdPartyCookies(this, true)
+        setDefaultSettings()
+        setUserAgent(userAgent)
+        webChromeClient = object : WebChromeClient() {
+            override fun onCloseWindow(window: WebView?) {
+                window?.destroy()
+                onClosePopup(window)
+                cookies?.flush()
+            }
+        }
+        webViewClient = object : WebViewClient() {
+            override fun onPageFinished(v: WebView?, url: String?) {
+                if (getPopup() === v) setPopupUrl(url)
+                cookies?.flush()
+            }
+        }
+    }
+
+    @Composable
+    private fun PopupWebViewOverlay(child: WebView, onClose: () -> Unit) {
+        androidx.compose.runtime.key(child) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                AndroidView(factory = { child }, modifier = Modifier.fillMaxSize())
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), androidx.compose.foundation.shape.CircleShape),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_round_close_24),
+                        contentDescription = stringResource(R.string.close),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
                 }
             }
         }

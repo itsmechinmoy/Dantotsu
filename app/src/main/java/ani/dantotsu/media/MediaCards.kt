@@ -80,11 +80,10 @@ internal fun cardTotalChapters(media: Media): Int? {
         ?.latest
         ?.toInt()
         ?.takeIf { it > 0 }
-    return when {
-        extLatest != null && serviceOrMapper != null -> maxOf(extLatest, serviceOrMapper)
-        extLatest != null -> extLatest
-        else -> serviceOrMapper
-    }
+    val loadedLatest = media.manga.chapters?.values?.maxOfOrNull {
+        MediaNameAdapter.findChapterNumber(it.number)?.toInt() ?: 0
+    }?.takeIf { it > 0 }
+    return listOfNotNull(serviceOrMapper, extLatest, loadedLatest).maxOrNull()
 }
 
 internal fun cardAnimeCompact(media: Media): String {

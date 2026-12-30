@@ -9,10 +9,10 @@ object MediaNameAdapter {
     private const val REGEX_ITEM = "[\\s:.\\-]*(\\d+\\.?\\d*)[\\s:.\\-]*"
     private const val REGEX_PART_NUMBER = "(?<!part\\s)\\b(\\d+)\\b"
     private const val REGEX_EPISODE =
-        "(episode|episodio|ep|e)${REGEX_ITEM}\\(?\\s*(sub|subbed|dub|dubbed)*\\s*\\)?\\s*"
-    private const val REGEX_SEASON = "(season|s)[\\s:.\\-]*(\\d+)[\\s:.\\-]*"
+        "\\b(episode|episodio|ep|e)${REGEX_ITEM}\\(?\\s*(sub|subbed|dub|dubbed)*\\s*\\)?\\s*"
+    private const val REGEX_SEASON = "\\b(season|s)[\\s:.\\-]*(\\d+)[\\s:.\\-]*"
     private const val REGEX_SUBDUB = "^(soft)?[\\s-]*(sub|dub|mixed)(bed|s)?\\s*$"
-    private const val REGEX_CHAPTER = "(chapter|chap|ch|c)${REGEX_ITEM}"
+    private const val REGEX_CHAPTER = "\\b(chapter|chap|ch|c)${REGEX_ITEM}"
 
     private val SUBDUB_PATTERN = Pattern.compile(REGEX_SUBDUB, Pattern.CASE_INSENSITIVE)
     private val SEASON_PATTERN = Pattern.compile(REGEX_SEASON, Pattern.CASE_INSENSITIVE)

@@ -1746,14 +1746,19 @@ class ProfileViewModel : ViewModel() {
         if (res?.data != null) ProfileCache.update(id) { it.copy(favAnime = animeList, favManga = mangaList) }
     }
 
+    private suspend fun fetchActivity(id: Int): Map<java.time.LocalDate, Int>? = try {
+        Anilist.query.getUserActivityHistory(id)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Logger.log(e)
+        null
+    }
+
     private suspend fun loadActivity(id: Int, hasCache: Boolean) {
-        val days = try {
-            Anilist.query.getUserActivityHistory(id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Logger.log(e)
-            null
+        val days = fetchActivity(id) ?: run {
+            kotlinx.coroutines.delay(1500)
+            fetchActivity(id)
         }
         if (days == null) {
             if (!hasCache) activity.postValue(emptyMap())

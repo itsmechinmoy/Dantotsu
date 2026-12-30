@@ -462,7 +462,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             if (media.anime != null) {
                 appendAnimeTotalText(white)
             } else {
-                bold { color(white) { append("${media.manga!!.totalChapters ?: "??"}") } }
+                bold { color(white) { append("${cardTotalChapters(media) ?: "??"}") } }
             }
         }
         binding.mediaTotal.text = text
@@ -669,6 +669,11 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 }
                 updateMediaProgressUi(rescueMode)
                 maybeStartTrailerBanner(bannerAnimations)
+            }
+        }
+        model.getMangaChapters().observe(this) { chapters ->
+            if (chapters != null && ::media.isInitialized) {
+                updateMediaTotalText()
             }
         }
     }
@@ -893,6 +898,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         isUserLeaveHint = false
         if (!::binding.isInitialized) return
         syncExtensionPrefsUi()
+        if (this::media.isInitialized) updateMediaTotalText()
         if (compactPlayerActive) {
             val mpv = compactPlayerManager?.mpvView
             val isPlaying = mpv?.let {

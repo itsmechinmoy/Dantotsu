@@ -101,13 +101,13 @@ class ActivityFragment : Fragment() {
             Icon(
                 painterResource(R.drawable.ic_round_filter_alt_24), getString(R.string.filter),
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(end = 4.dp).size(36.dp).clickable { showFilterBottomSheet() }.padding(8.dp),
+                modifier = Modifier.padding(end = 4.dp).size(36.dp).clickable { showFilterBottomSheet() }.padding(6.dp),
             )
             if (showAdd) {
                 Icon(
                     painterResource(R.drawable.ic_add), getString(R.string.reply),
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(36.dp).clickable { handleTitleImageClick() },
+                    modifier = Modifier.size(36.dp).clickable { handleTitleImageClick() }.padding(6.dp),
                 )
             }
         }

@@ -1120,9 +1120,10 @@ class MpvPlayerActivity : AppCompatActivity() {
         exoPlay.setOnClickListener {
             if (playerManager.isInitialized) {
                 val mpv = playerManager.mpvView
+                val activePlayback = mpv.playWhenReady || mpv.isPlaying.value
                 isPlayerPlaying = mpv.isPlaying.value
                 exoPlay.startIconAnimation()
-                if (isPlayerPlaying || castManager.isCasting()) {
+                if (activePlayback || castManager.isCasting()) {
                     exoPlay.loadAnimatedImage(R.drawable.anim_pause_to_play)
                     mpv.pause()
                     castManager.pause()

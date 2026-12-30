@@ -32,8 +32,14 @@ class AlertDialogBuilder(private val context: Context) {
     private var onCancel: (() -> Unit)? = null
     private var cancelable: Boolean = true
     private var dismissOnSelect: Boolean = true
+    private var softInputVisible: Boolean = false
     fun setCancelable(cancelable: Boolean): AlertDialogBuilder {
         this.cancelable = cancelable
+        return this
+    }
+
+    fun setSoftInputVisible(visible: Boolean = true): AlertDialogBuilder {
+        this.softInputVisible = visible
         return this
     }
 
@@ -232,6 +238,9 @@ class AlertDialogBuilder(private val context: Context) {
                 params.flags = params.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
                 params.setBlurBehindRadius(20)
                 attributes = params
+            }
+            if (softInputVisible) {
+                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
             }
         }
         dialog.show()

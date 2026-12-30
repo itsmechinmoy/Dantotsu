@@ -731,7 +731,7 @@ class MediaInfoFragment : Fragment() {
     }
 
     private fun totalCount(m: Media): String {
-        val a = m.anime ?: return (m.manga?.totalChapters ?: "~").toString()
+        val a = m.anime ?: return (cardTotalChapters(m) ?: "~").toString()
         return if (a.nextAiringEpisode != null) "${a.nextAiringEpisode} | ${a.totalEpisodes ?: "~"}" else (a.totalEpisodes ?: "~").toString()
     }
 
