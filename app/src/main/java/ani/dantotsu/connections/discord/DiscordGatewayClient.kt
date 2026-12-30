@@ -218,7 +218,7 @@ object DiscordGatewayClient {
 
     private fun ensureFreshAccessToken(userToken: String): String? {
         invalidateIfUserTokenChanged(userToken)
-        val current = PrefManager.getNullableCustomVal(KEY_ACCESS_TOKEN, null as String?)?.takeIf { it.isNotBlank() }
+        val current = getStrPref(KEY_ACCESS_TOKEN)
         val expiresAt = PrefManager.getCustomVal(KEY_EXPIRES_AT, 0L)
         val now = System.currentTimeMillis()
         if (current != null && (expiresAt <= 0L || now < expiresAt - PROACTIVE_REFRESH_BUFFER_MS)) {
@@ -229,11 +229,11 @@ object DiscordGatewayClient {
 
     private fun refreshAccessToken(userToken: String, failedAccess: String?): String? {
         invalidateIfUserTokenChanged(userToken)
-        val current = PrefManager.getNullableCustomVal(KEY_ACCESS_TOKEN, null as String?)?.takeIf { it.isNotBlank() }
+        val current = getStrPref(KEY_ACCESS_TOKEN)
         if (failedAccess != null && current != null && current != failedAccess) return current
         if (System.currentTimeMillis() < oauthRateLimitUntilMs) return null
 
-        val refreshTok = PrefManager.getNullableCustomVal(KEY_REFRESH_TOKEN, null as String?)?.takeIf { it.isNotBlank() }
+        val refreshTok = getStrPref(KEY_REFRESH_TOKEN)
         if (refreshTok != null) {
             val refreshed = tryRefreshToken(userToken, refreshTok)
             if (refreshed != null) return refreshed
@@ -414,7 +414,7 @@ object DiscordGatewayClient {
     }
 
     private fun invalidateIfUserTokenChanged(userToken: String) {
-        val storedSig = PrefManager.getNullableCustomVal(KEY_TOKEN_SIG, null as String?)
+        val storedSig = getStrPref(KEY_TOKEN_SIG)
         if (storedSig != tokenSignature(userToken)) clearLocalOAuthState()
     }
 
@@ -428,13 +428,15 @@ object DiscordGatewayClient {
 
     private fun currentAccessTokenIfMatched(userToken: String?): String? {
         if (userToken == null) return null
-        val storedSig = PrefManager.getNullableCustomVal(KEY_TOKEN_SIG, null as String?) ?: return null
+        val storedSig = getStrPref(KEY_TOKEN_SIG) ?: return null
         if (storedSig != tokenSignature(userToken)) return null
-        return PrefManager.getNullableCustomVal(KEY_ACCESS_TOKEN, null as String?)?.takeIf { it.isNotBlank() }
+        return getStrPref(KEY_ACCESS_TOKEN)
     }
 
-    private fun loadActivityToken(): String? =
-        PrefManager.getNullableCustomVal(KEY_ACTIVITY_TOKEN, null as String?)?.takeIf { it.isNotBlank() }
+    private fun loadActivityToken(): String? = getStrPref(KEY_ACTIVITY_TOKEN)
+
+    private fun getStrPref(key: String): String? =
+        PrefManager.getNullableCustomVal(key, null, String::class.java)?.takeIf { it.isNotBlank() }
 
     private fun saveActivityToken(tok: String?) {
         if (tok.isNullOrBlank()) PrefManager.removeCustomVal(KEY_ACTIVITY_TOKEN)
