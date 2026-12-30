@@ -125,6 +125,7 @@ class CookieCatcher : AppCompatActivity() {
         var webViewInitialized by remember { mutableStateOf(false) }
         var isActive by remember { mutableStateOf(true) }
         var popupWebView by remember { mutableStateOf<WebView?>(null) }
+        var popupUrl by remember { mutableStateOf<String?>(null) }
 
         androidx.compose.runtime.DisposableEffect(Unit) {
             onDispose {
@@ -135,6 +136,7 @@ class CookieCatcher : AppCompatActivity() {
                     destroy()
                 }
                 popupWebView = null
+                popupUrl = null
             }
         }
 
@@ -163,6 +165,7 @@ class CookieCatcher : AppCompatActivity() {
                     activePopup.stopLoading()
                     activePopup.destroy()
                     popupWebView = null
+                    popupUrl = null
                     cookies?.flush()
                 }
             } else {
@@ -178,8 +181,8 @@ class CookieCatcher : AppCompatActivity() {
                 .imePadding(),
         ) {
             WebViewHeaderBar(
-                title = pageTitle?.takeIf { it.isNotBlank() } ?: currentUrl,
-                subtitle = currentUrl,
+                title = pageTitle?.takeIf { it.isNotBlank() } ?: (popupUrl ?: currentUrl),
+                subtitle = popupUrl ?: currentUrl,
                 progress = progress,
                 showInfoActive = showInfoBanner || proxyEnabled,
                 onClose = {
@@ -232,7 +235,13 @@ class CookieCatcher : AppCompatActivity() {
                                         isUserGesture: Boolean,
                                         resultMsg: Message?,
                                     ): Boolean {
+                                        if (!isUserGesture) return false
                                         val parentCtx = view?.context ?: return false
+                                        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                                        popupWebView?.apply {
+                                            stopLoading()
+                                            destroy()
+                                        }
                                         val child = WebView(parentCtx).apply {
                                             cookies?.setAcceptThirdPartyCookies(this, true)
                                             setDefaultSettings()
@@ -240,18 +249,21 @@ class CookieCatcher : AppCompatActivity() {
                                             webChromeClient = object : WebChromeClient() {
                                                 override fun onCloseWindow(window: WebView?) {
                                                     window?.destroy()
-                                                    popupWebView = null
+                                                    if (popupWebView === window) {
+                                                        popupWebView = null
+                                                        popupUrl = null
+                                                    }
                                                     cookies?.flush()
                                                 }
                                             }
                                             webViewClient = object : WebViewClient() {
                                                 override fun onPageFinished(v: WebView?, url: String?) {
+                                                    if (popupWebView === v) popupUrl = url
                                                     cookies?.flush()
                                                 }
                                             }
                                         }
                                         popupWebView = child
-                                        val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
                                         transport.webView = child
                                         resultMsg.sendToTarget()
                                         return true
@@ -287,28 +299,31 @@ class CookieCatcher : AppCompatActivity() {
                     )
                 }
                 popupWebView?.let { child ->
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                        AndroidView(
-                            factory = { child },
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                        IconButton(
-                            onClick = {
-                                child.stopLoading()
-                                child.destroy()
-                                popupWebView = null
-                                cookies?.flush()
-                            },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(8.dp)
-                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), androidx.compose.foundation.shape.CircleShape),
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.ic_round_close_24),
-                                contentDescription = stringResource(R.string.close),
-                                tint = MaterialTheme.colorScheme.onSurface,
+                    androidx.compose.runtime.key(child) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                            AndroidView(
+                                factory = { child },
+                                modifier = Modifier.fillMaxSize(),
                             )
+                            IconButton(
+                                onClick = {
+                                    child.stopLoading()
+                                    child.destroy()
+                                    popupWebView = null
+                                    popupUrl = null
+                                    cookies?.flush()
+                                },
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
+                                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.85f), androidx.compose.foundation.shape.CircleShape),
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_round_close_24),
+                                    contentDescription = stringResource(R.string.close),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     }
                 }

@@ -3,6 +3,7 @@ package ani.dantotsu.settings.extensionprefs
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.view.View
 import androidx.core.os.bundleOf
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceFragmentCompat
@@ -32,6 +33,13 @@ class AnimeSourcePreferencesFragment : PreferenceFragmentCompat() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ThemeManager(requireActivity()).applyTheme()
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        view.setBackgroundColor(requireContext().getThemeColor(com.google.android.material.R.attr.backgroundColor))
+        view.isClickable = true
+        view.isFocusable = true
     }
 
     private var onCloseAction: (() -> Unit)? = null

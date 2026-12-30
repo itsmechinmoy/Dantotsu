@@ -189,11 +189,13 @@ private fun TrackingSheetContent(
                             } else {
                                 scope.launch {
                                     busyService = service
-                                    val prelinked = ExtensionTrackerBridge.resolvePrelinked(entry, service)
+                                    val prelinked = ExtensionTrackerBridge.resolvePrelinkedWithStatus(entry, service)
                                     busyService = null
                                     if (prelinked != null) {
-                                        scope.launch { ExtensionLibraryStore.setBoundTracker(entry.id, prelinked) }
-                                        editingState = Triple(service, prelinked, false)
+                                        if (prelinked.fetchedRemote) {
+                                            scope.launch { ExtensionLibraryStore.setBoundTracker(entry.id, prelinked.tracker) }
+                                        }
+                                        editingState = Triple(service, prelinked.tracker, !prelinked.fetchedRemote)
                                     } else {
                                         searchingService = service
                                     }

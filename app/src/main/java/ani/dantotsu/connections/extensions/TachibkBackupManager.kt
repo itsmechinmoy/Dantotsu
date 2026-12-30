@@ -10,6 +10,7 @@ import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import eu.kanade.tachiyomi.source.model.SManga
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromByteArray
 import kotlinx.serialization.encodeToByteArray
@@ -28,7 +29,7 @@ import kotlin.math.abs
  */
 object TachibkBackupManager {
 
-    private val proto = ProtoBuf { encodeDefaults = true }
+    private val proto = ProtoBuf
 
     data class ImportResult(
         val importedCount: Int,
@@ -420,102 +421,102 @@ private data class TachibkBackup(
 
 @Serializable
 private data class BackupCategoryModel(
-    @ProtoNumber(1) val name: String = "",
-    @ProtoNumber(2) val order: Long = 0,
-    @ProtoNumber(100) val flags: Long = 0,
+    @EncodeDefault @ProtoNumber(1) val name: String = "",
+    @EncodeDefault @ProtoNumber(2) val order: Long = 0,
+    @EncodeDefault @ProtoNumber(100) val flags: Long = 0,
 )
 
 @Serializable
 private data class BackupSourceModel(
-    @ProtoNumber(1) val name: String = "",
-    @ProtoNumber(2) val sourceId: Long = 0,
+    @EncodeDefault @ProtoNumber(1) val name: String = "",
+    @EncodeDefault @ProtoNumber(2) val sourceId: Long = 0,
 )
 
 @Serializable
 private data class BackupExternalLinkModel(
-    @ProtoNumber(1) val label: String = "",
-    @ProtoNumber(2) val url: String = "",
+    @EncodeDefault @ProtoNumber(1) val label: String = "",
+    @EncodeDefault @ProtoNumber(2) val url: String = "",
     @ProtoNumber(3) val language: String? = null,
 )
 
 @Serializable
 private data class BackupExtraInfoModel(
-    @ProtoNumber(1) val label: String = "",
-    @ProtoNumber(2) val value: String = "",
+    @EncodeDefault @ProtoNumber(1) val label: String = "",
+    @EncodeDefault @ProtoNumber(2) val value: String = "",
 )
 
 @Serializable
 private data class BackupHistoryModel(
-    @ProtoNumber(1) val url: String = "",
-    @ProtoNumber(2) val lastRead: Long = 0,
-    @ProtoNumber(3) val readDuration: Long = 0,
+    @EncodeDefault @ProtoNumber(1) val url: String = "",
+    @EncodeDefault @ProtoNumber(2) val lastRead: Long = 0,
+    @EncodeDefault @ProtoNumber(3) val readDuration: Long = 0,
 )
 
 @Serializable
 private data class BackupTrackingModel(
-    @ProtoNumber(1) val syncId: Int = 0,
-    @ProtoNumber(2) val libraryId: Long = 0,
-    @ProtoNumber(3) val mediaIdInt: Int = 0,
-    @ProtoNumber(4) val trackingUrl: String = "",
-    @ProtoNumber(5) val title: String = "",
-    @ProtoNumber(6) val lastChapterRead: Float = 0F,
-    @ProtoNumber(7) val totalChapters: Int = 0,
-    @ProtoNumber(8) val score: Float = 0F,
-    @ProtoNumber(9) val status: Int = 0,
-    @ProtoNumber(100) val mediaId: Long = 0,
+    @EncodeDefault @ProtoNumber(1) val syncId: Int = 0,
+    @EncodeDefault @ProtoNumber(2) val libraryId: Long = 0,
+    @EncodeDefault @ProtoNumber(3) val mediaIdInt: Int = 0,
+    @EncodeDefault @ProtoNumber(4) val trackingUrl: String = "",
+    @EncodeDefault @ProtoNumber(5) val title: String = "",
+    @EncodeDefault @ProtoNumber(6) val lastChapterRead: Float = 0F,
+    @EncodeDefault @ProtoNumber(7) val totalChapters: Int = 0,
+    @EncodeDefault @ProtoNumber(8) val score: Float = 0F,
+    @EncodeDefault @ProtoNumber(9) val status: Int = 0,
+    @EncodeDefault @ProtoNumber(100) val mediaId: Long = 0,
 )
 
 @Serializable
 private data class BackupChapterModel(
-    @ProtoNumber(1) val url: String = "",
-    @ProtoNumber(2) val name: String = "",
+    @EncodeDefault @ProtoNumber(1) val url: String = "",
+    @EncodeDefault @ProtoNumber(2) val name: String = "",
     @ProtoNumber(3) val scanlator: String? = null,
-    @ProtoNumber(4) val read: Boolean = false,
-    @ProtoNumber(5) val bookmark: Boolean = false,
-    @ProtoNumber(6) val lastPageRead: Long = 0,
-    @ProtoNumber(7) val dateFetch: Long = 0,
-    @ProtoNumber(8) val dateUpload: Long = 0,
-    @ProtoNumber(9) val chapterNumber: Float = 0F,
-    @ProtoNumber(10) val sourceOrder: Long = 0,
+    @EncodeDefault @ProtoNumber(4) val read: Boolean = false,
+    @EncodeDefault @ProtoNumber(5) val bookmark: Boolean = false,
+    @EncodeDefault @ProtoNumber(6) val lastPageRead: Long = 0,
+    @EncodeDefault @ProtoNumber(7) val dateFetch: Long = 0,
+    @EncodeDefault @ProtoNumber(8) val dateUpload: Long = 0,
+    @EncodeDefault @ProtoNumber(9) val chapterNumber: Float = 0F,
+    @EncodeDefault @ProtoNumber(10) val sourceOrder: Long = 0,
     @ProtoNumber(14) val volume: String? = null,
     @ProtoNumber(15) val number: String? = null,
     @ProtoNumber(16) val scanlators: List<String> = emptyList(),
     @ProtoNumber(17) val language: String? = null,
-    @ProtoNumber(18) val contentAccess: Int = 0,
-    @ProtoNumber(25) val hasMusic: Boolean = false,
+    @EncodeDefault @ProtoNumber(18) val contentAccess: Int = 0,
+    @EncodeDefault @ProtoNumber(25) val hasMusic: Boolean = false,
 )
 
 @Serializable
 private data class BackupEpisodeModel(
-    @ProtoNumber(1) val url: String = "",
-    @ProtoNumber(2) val name: String = "",
+    @EncodeDefault @ProtoNumber(1) val url: String = "",
+    @EncodeDefault @ProtoNumber(2) val name: String = "",
     @ProtoNumber(3) val scanlator: String? = null,
-    @ProtoNumber(4) val seen: Boolean = false,
-    @ProtoNumber(5) val bookmark: Boolean = false,
-    @ProtoNumber(6) val lastSecondSeen: Long = 0,
-    @ProtoNumber(7) val dateFetch: Long = 0,
-    @ProtoNumber(8) val dateUpload: Long = 0,
-    @ProtoNumber(9) val episodeNumber: Float = 0F,
-    @ProtoNumber(10) val sourceOrder: Long = 0,
-    @ProtoNumber(16) val totalSeconds: Long = 0,
+    @EncodeDefault @ProtoNumber(4) val seen: Boolean = false,
+    @EncodeDefault @ProtoNumber(5) val bookmark: Boolean = false,
+    @EncodeDefault @ProtoNumber(6) val lastSecondSeen: Long = 0,
+    @EncodeDefault @ProtoNumber(7) val dateFetch: Long = 0,
+    @EncodeDefault @ProtoNumber(8) val dateUpload: Long = 0,
+    @EncodeDefault @ProtoNumber(9) val episodeNumber: Float = 0F,
+    @EncodeDefault @ProtoNumber(10) val sourceOrder: Long = 0,
+    @EncodeDefault @ProtoNumber(16) val totalSeconds: Long = 0,
 )
 
 @Serializable
 private data class BackupMangaModel(
-    @ProtoNumber(1) val source: Long = 0,
-    @ProtoNumber(2) val url: String = "",
-    @ProtoNumber(3) val title: String = "",
+    @EncodeDefault @ProtoNumber(1) val source: Long = 0,
+    @EncodeDefault @ProtoNumber(2) val url: String = "",
+    @EncodeDefault @ProtoNumber(3) val title: String = "",
     @ProtoNumber(4) val artist: String? = null,
     @ProtoNumber(5) val author: String? = null,
     @ProtoNumber(6) val description: String? = null,
     @ProtoNumber(7) val genre: List<String> = emptyList(),
-    @ProtoNumber(8) val status: Int = 0,
+    @EncodeDefault @ProtoNumber(8) val status: Int = 0,
     @ProtoNumber(9) val thumbnailUrl: String? = null,
-    @ProtoNumber(13) val dateAdded: Long = 0,
+    @EncodeDefault @ProtoNumber(13) val dateAdded: Long = 0,
     @ProtoNumber(16) val chapters: List<BackupChapterModel> = emptyList(),
     @ProtoNumber(17) val categories: List<Long> = emptyList(),
     @ProtoNumber(18) val tracking: List<BackupTrackingModel> = emptyList(),
-    @ProtoNumber(100) val favorite: Boolean = true,
+    @EncodeDefault @ProtoNumber(100) val favorite: Boolean = true,
     @ProtoNumber(104) val history: List<BackupHistoryModel> = emptyList(),
     @ProtoNumber(114) val altTitles: List<String> = emptyList(),
     @ProtoNumber(115) val banner: String? = null,
@@ -534,21 +535,21 @@ private data class BackupMangaModel(
 
 @Serializable
 private data class BackupAnimeModel(
-    @ProtoNumber(1) val source: Long = 0,
-    @ProtoNumber(2) val url: String = "",
-    @ProtoNumber(3) val title: String = "",
+    @EncodeDefault @ProtoNumber(1) val source: Long = 0,
+    @EncodeDefault @ProtoNumber(2) val url: String = "",
+    @EncodeDefault @ProtoNumber(3) val title: String = "",
     @ProtoNumber(4) val artist: String? = null,
     @ProtoNumber(5) val author: String? = null,
     @ProtoNumber(6) val description: String? = null,
     @ProtoNumber(7) val genre: List<String> = emptyList(),
-    @ProtoNumber(8) val status: Int = 0,
+    @EncodeDefault @ProtoNumber(8) val status: Int = 0,
     @ProtoNumber(9) val thumbnailUrl: String? = null,
-    @ProtoNumber(13) val dateAdded: Long = 0,
+    @EncodeDefault @ProtoNumber(13) val dateAdded: Long = 0,
     @ProtoNumber(16) val episodes: List<BackupEpisodeModel> = emptyList(),
     @ProtoNumber(17) val categories: List<Long> = emptyList(),
     @ProtoNumber(18) val tracking: List<BackupTrackingModel> = emptyList(),
-    @ProtoNumber(100) val favorite: Boolean = true,
+    @EncodeDefault @ProtoNumber(100) val favorite: Boolean = true,
     @ProtoNumber(104) val history: List<BackupHistoryModel> = emptyList(),
     @ProtoNumber(500) val backgroundUrl: String? = null,
-    @ProtoNumber(505) val seasonNumber: Double = -1.0,
+    @EncodeDefault @ProtoNumber(505) val seasonNumber: Double = -1.0,
 )

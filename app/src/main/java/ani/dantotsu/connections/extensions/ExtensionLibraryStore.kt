@@ -103,13 +103,16 @@ object ExtensionLibraryStore {
             if (file.isFile) {
                 val mainOk = tryDecodeFile(file)
                 if (!mainOk) {
-                    val archived = archiveCorruptFile(context, file)
+                    val archivedMain = archiveCorruptFile(context, file, CORRUPT_FILE_NAME)
                     val bakOk = bakFile.isFile && tryDecodeFile(bakFile)
-                    loadCorrupt = !bakOk && !archived
+                    val archivedBak = if (!bakOk && bakFile.isFile) {
+                        archiveCorruptFile(context, bakFile, "$CORRUPT_FILE_NAME.bak")
+                    } else true
+                    loadCorrupt = !bakOk && !(archivedMain && archivedBak)
                     if (!bakOk) _corruptRecovered.value = true
                 }
             } else if (bakFile.isFile && !tryDecodeFile(bakFile)) {
-                val archived = archiveCorruptFile(context, bakFile)
+                val archived = archiveCorruptFile(context, bakFile, "$CORRUPT_FILE_NAME.bak")
                 loadCorrupt = !archived
                 _corruptRecovered.value = true
             }
@@ -117,16 +120,16 @@ object ExtensionLibraryStore {
         }
     }
 
-    private fun archiveCorruptFile(context: Context, source: File): Boolean = runCatching {
-        val primary = File(context.filesDir, CORRUPT_FILE_NAME)
+    private fun archiveCorruptFile(context: Context, source: File, destName: String): Boolean = runCatching {
+        val primary = File(context.filesDir, destName)
         val dest = if (!primary.exists()) {
             primary
         } else {
-            File(context.filesDir, "$CORRUPT_FILE_NAME.${System.currentTimeMillis()}")
+            File(context.filesDir, "$destName.${System.currentTimeMillis()}")
         }
         source.copyTo(dest, overwrite = false)
         true
-    }.getOrDefault(File(context.filesDir, CORRUPT_FILE_NAME).exists())
+    }.getOrDefault(File(context.filesDir, destName).exists())
 
     private fun tryDecodeFile(target: File): Boolean = runCatching {
         val decoded = json.decodeFromString<ExtensionLibrarySnapshot>(target.readText())
@@ -548,25 +551,16 @@ object ExtensionLibraryStore {
         val nextHistory = snapshot.history.map { ev ->
             val next = remapped[ev.entryId] ?: return@map ev
             ev.copy(
-                id = "${next.id}::${ev.chapterUrl}",
+                id = "${next.id}::",
                 entryId = next.id,
                 mediaId = next.mediaId,
                 entryTitle = next.title,
                 coverUrl = next.coverUrl,
                 sourceName = next.sourceName,
+                chapterUrl = "",
             )
         }
-        val nextUpdates = snapshot.updates.map { ev ->
-            val next = remapped[ev.entryId] ?: return@map ev
-            ev.copy(
-                id = "${next.id}::${ev.chapterUrl}",
-                entryId = next.id,
-                mediaId = next.mediaId,
-                entryTitle = next.title,
-                coverUrl = next.coverUrl,
-                sourceName = next.sourceName,
-            )
-        }
+        val nextUpdates = snapshot.updates.filterNot { it.entryId in remapped }
         return snapshot.copy(history = nextHistory, updates = nextUpdates)
     }
 
@@ -654,7 +648,7 @@ object ExtensionLibraryStore {
         ).copy(
             categoryIds = old.categoryIds,
             lastReadAt = old.lastReadAt,
-            lastChapterUrl = old.lastChapterUrl,
+            lastChapterUrl = null,
             lastChapterName = old.lastChapterName,
             boundTrackers = old.boundTrackers,
         )
@@ -712,7 +706,7 @@ object ExtensionLibraryStore {
         ).copy(
             categoryIds = old.categoryIds,
             lastReadAt = old.lastReadAt,
-            lastChapterUrl = old.lastChapterUrl,
+            lastChapterUrl = null,
             lastChapterName = old.lastChapterName,
             boundTrackers = old.boundTrackers,
         )
@@ -899,6 +893,16 @@ object ExtensionLibraryStore {
         syncChaptersForEntry(entry.id, records, recordUpdates = false)
     }
 
+    private fun extractChapterOrEpisodeNumber(raw: String, isAnime: Boolean): Float? {
+        val clean = raw.trim()
+        if (clean.isEmpty()) return null
+        return if (isAnime) {
+            ani.dantotsu.media.MediaNameAdapter.findEpisodeNumber(clean) ?: clean.toFloatOrNull()
+        } else {
+            ani.dantotsu.media.MediaNameAdapter.findChapterNumber(clean) ?: clean.toFloatOrNull()
+        }
+    }
+
     suspend fun recordProgressByMedia(
         media: Media,
         rawNumber: String,
@@ -911,15 +915,15 @@ object ExtensionLibraryStore {
             val now = System.currentTimeMillis()
             val cleanNum = rawNumber.trim()
             val updatedChapters = entry.chapters.map { ch ->
-                val chNum = ani.dantotsu.media.MediaNameAdapter.findEpisodeNumber(ch.number.ifBlank { ch.name })
-                    ?: ch.number.toFloatOrNull()
+                val raw = ch.number.ifBlank { ch.name }
+                val chNum = extractChapterOrEpisodeNumber(raw, entry.isAnime)
                 val reached = (chNum != null && chNum <= progressInt.toFloat()) ||
                     ch.number.trim() == cleanNum
                 if (reached && !ch.read) ch.copy(read = true) else ch
             }
             val matched = updatedChapters.lastOrNull { ch ->
-                val chNum = ani.dantotsu.media.MediaNameAdapter.findEpisodeNumber(ch.number.ifBlank { ch.name })
-                    ?: ch.number.toFloatOrNull()
+                val raw = ch.number.ifBlank { ch.name }
+                val chNum = extractChapterOrEpisodeNumber(raw, entry.isAnime)
                 (chNum != null && chNum.toInt() == progressInt) || ch.number.trim() == cleanNum
             }
             val updated = entry.copy(
@@ -963,29 +967,31 @@ object ExtensionLibraryStore {
         progressInt: Int,
     ) {
         ensureLoaded()
-        val updatedEntry = mutex.withLock {
+        val result = mutex.withLock {
             val cur = _state.value
             val entry = cur.entries.firstOrNull { it.mediaId == media.id } ?: return@withLock null
             val now = System.currentTimeMillis()
+            val targetCount = progressInt.coerceAtLeast(0)
             val updatedChapters = entry.chapters.mapIndexed { idx, ch ->
-                val chNum = ani.dantotsu.media.MediaNameAdapter.findEpisodeNumber(ch.number.ifBlank { ch.name })
-                    ?: ch.number.toFloatOrNull()
-                    ?: (idx + 1).toFloat()
-                val shouldRead = progressInt > 0 && chNum <= progressInt.toFloat()
+                val shouldRead = idx < targetCount
                 if (ch.read != shouldRead) ch.copy(read = shouldRead) else ch
             }
+            val lastMarked = updatedChapters.lastOrNull { it.read }
+            val trackerProgress = lastMarked?.let { ch ->
+                extractChapterOrEpisodeNumber(ch.number.ifBlank { ch.name }, entry.isAnime)?.toInt()
+            } ?: targetCount
             val updated = entry.copy(
-                lastReadAt = if (progressInt > 0) now else entry.lastReadAt,
+                lastReadAt = if (targetCount > 0) now else entry.lastReadAt,
                 chapters = updatedChapters,
             )
             _state.value = cur.copy(
                 entries = cur.entries.map { if (it.id == entry.id) updated else it },
             )
             saveLocked()
-            updated
+            updated to trackerProgress
         } ?: return
 
-        ExtensionTrackerBridge.syncProgressToBoundTrackers(updatedEntry, progressInt)
+        ExtensionTrackerBridge.syncProgressToBoundTrackers(result.first, result.second)
     }
 
     fun fromSManga(

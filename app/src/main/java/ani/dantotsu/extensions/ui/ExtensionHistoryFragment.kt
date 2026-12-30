@@ -150,7 +150,12 @@ private fun ExtensionHistoryScreen() {
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 3.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { entry?.let { openExtensionMediaDetails(context, it, event.chapterUrl) } },
+                                .clickable {
+                                    entry?.let {
+                                        val chapterUrl = event.chapterUrl.takeIf { u -> u.isNotBlank() }
+                                        openExtensionMediaDetails(context, it, chapterUrl)
+                                    }
+                                },
                         ) {
                             Row(
                                 modifier = Modifier.padding(10.dp),

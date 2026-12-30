@@ -2,6 +2,7 @@ package ani.dantotsu.settings.extensionprefs
 
 import android.content.Context
 import android.os.Bundle
+import android.view.View
 import androidx.core.os.bundleOf
 import androidx.lifecycle.LifecycleCoroutineScope
 import androidx.lifecycle.lifecycleScope
@@ -11,7 +12,9 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceGroup
 import androidx.preference.forEach
 import androidx.preference.getOnBindEditTextListener
+import ani.dantotsu.getThemeColor
 import ani.dantotsu.snackString
+import ani.dantotsu.themes.ThemeManager
 import eu.kanade.tachiyomi.PreferenceScreen
 import eu.kanade.tachiyomi.data.preference.SharedPreferencesDataStore
 import eu.kanade.tachiyomi.source.ConfigurableSource
@@ -22,8 +25,20 @@ import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
 class MangaSourcePreferencesFragment : PreferenceFragmentCompat() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        ThemeManager(requireActivity()).applyTheme()
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         preferenceScreen = populateMangaPreferenceScreen()
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        view.setBackgroundColor(requireContext().getThemeColor(com.google.android.material.R.attr.backgroundColor))
+        view.isClickable = true
+        view.isFocusable = true
     }
 
     private var onCloseAction: (() -> Unit)? = null

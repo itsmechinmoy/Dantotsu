@@ -157,7 +157,12 @@ class AnilistQueries {
         return true
     }
 
-    suspend fun getMedia(id: Int, mal: Boolean = false, type: String? = null): Media? {
+    suspend fun getMedia(
+        id: Int,
+        mal: Boolean = false,
+        type: String? = null,
+        allowOfflineFallback: Boolean = true,
+    ): Media? {
         if (!Anilist.shouldBypassAnilistForFallback()) {
             try {
                 val typeArg = if (type != null) "type: $type," else ""
@@ -176,6 +181,7 @@ class AnilistQueries {
                 Logger.log("getMedia online query failed: ${e.message}")
             }
         }
+        if (!allowOfflineFallback) return null
         val isAnime = if (type != null) type.uppercase() == "ANIME" else null
         val targetId = if (mal) {
             IdMapper.getAnilistId(id, isAnime = isAnime ?: true) ?: id

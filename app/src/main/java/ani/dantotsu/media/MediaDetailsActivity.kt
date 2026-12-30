@@ -4,7 +4,6 @@ import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.MediaServiceType
 import ani.dantotsu.connections.extensions.ExtensionLibraryStore
-import ani.dantotsu.connections.extensions.LibraryCategory
 import ani.dantotsu.connections.extensions.LibraryEntry
 import ani.dantotsu.media.manga.ExtensionMetaCache
 import android.animation.ObjectAnimator

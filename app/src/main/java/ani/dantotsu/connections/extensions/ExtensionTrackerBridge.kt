@@ -70,13 +70,18 @@ object ExtensionTrackerBridge {
         val fetchedRemote: Boolean,
     )
 
+    suspend fun resolvePrelinkedWithStatus(
+        entry: LibraryEntry,
+        service: ExtensionTrackingService,
+    ): HydrationResult? = withContext(Dispatchers.IO) {
+        val remoteId = prelinkedIdFor(entry, service) ?: return@withContext null
+        resolveWithStatus(entry, service, remoteId)
+    }
+
     suspend fun resolvePrelinked(
         entry: LibraryEntry,
         service: ExtensionTrackingService,
-    ): BoundTracker? = withContext(Dispatchers.IO) {
-        val remoteId = prelinkedIdFor(entry, service) ?: return@withContext null
-        resolveWithStatus(entry, service, remoteId).tracker
-    }
+    ): BoundTracker? = resolvePrelinkedWithStatus(entry, service)?.tracker
 
     private suspend fun resolveWithStatus(
         entry: LibraryEntry,
@@ -95,15 +100,20 @@ object ExtensionTrackerBridge {
             ExtensionTrackingService.MAL -> entry.trackers[SManga.Tracker.MyAnimeList.name]
             ExtensionTrackingService.MANGABAKA -> if (entry.isAnime) null else entry.trackers[SManga.Tracker.MangaBaka.name]
             ExtensionTrackingService.COMICK -> entry.trackers[SManga.Tracker.Comick.name]
+        }?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val isValid = when (service) {
+            ExtensionTrackingService.ANILIST, ExtensionTrackingService.MAL -> raw.toIntOrNull() != null
+            ExtensionTrackingService.MANGABAKA -> raw.toLongOrNull() != null
+            ExtensionTrackingService.COMICK -> true
         }
-        return raw?.trim()?.takeIf { it.isNotEmpty() }
+        return raw.takeIf { isValid }
     }
 
     private suspend fun resolveAnilistPrelinked(entry: LibraryEntry, remoteId: String): HydrationResult {
         val id = remoteId.toIntOrNull()
             ?: return HydrationResult(BoundTracker(ExtensionTrackingService.ANILIST.id, remoteId, entry.title, entry.coverUrl), false)
         val type = if (entry.isAnime) "ANIME" else "MANGA"
-        val m = runCatching { Anilist.query.getMedia(id, false, type) }.getOrNull()
+        val m = runCatching { Anilist.query.getMedia(id, false, type, allowOfflineFallback = false) }.getOrNull()
             ?: return HydrationResult(BoundTracker(ExtensionTrackingService.ANILIST.id, remoteId, entry.title, entry.coverUrl), false)
         return HydrationResult(toBoundTracker(ExtensionTrackingService.ANILIST, remoteId, m), true)
     }
@@ -213,7 +223,7 @@ object ExtensionTrackerBridge {
             ExtensionTrackingService.ANILIST -> {
                 val alId = tracker.remoteId.toIntOrNull() ?: return@withContext false
                 val details = runCatching {
-                    Anilist.query.getMedia(alId, false, if (entry.isAnime) "ANIME" else "MANGA")
+                    Anilist.query.getMedia(alId, false, if (entry.isAnime) "ANIME" else "MANGA", allowOfflineFallback = false)
                 }.getOrNull()
                 val listId = details?.userListId ?: return@withContext false
                 runCatching { Anilist.mutation.deleteListChecked(listId) }.getOrDefault(false)

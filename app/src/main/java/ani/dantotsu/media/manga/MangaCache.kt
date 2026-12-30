@@ -56,7 +56,7 @@ data class ImageData(
                 val originalUrl = page.imageUrl.orEmpty()
                 val compressedUrl = createDataSaver().compress(originalUrl)
                 val decodeOptions = BitmapFactory.Options().apply {
-                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                    inPreferredConfig = Bitmap.Config.RGB_565
                 }
 
                 if (compressedUrl != originalUrl) {

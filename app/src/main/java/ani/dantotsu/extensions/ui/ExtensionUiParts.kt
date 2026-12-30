@@ -402,9 +402,14 @@ fun ExtensionCoverCard(
                 text = title,
                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 2,
+                maxLines = if (comfortable) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp, bottom = 4.dp),
+                modifier = Modifier.padding(
+                    top = if (comfortable) 6.dp else 4.dp,
+                    start = 2.dp,
+                    end = 2.dp,
+                    bottom = if (comfortable) 4.dp else 2.dp,
+                ),
             )
         }
     }

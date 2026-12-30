@@ -715,12 +715,13 @@ private fun LibraryEntriesCollection(
             }
         }
     } else {
+        val isCompact = displayMode == LibraryDisplayMode.CompactGrid
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 112.dp),
+            columns = GridCells.Adaptive(minSize = if (isCompact) 96.dp else 114.dp),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 104.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 12.dp),
         ) {
             itemsIndexed(entries, key = { i, _ -> itemKeys[i] }) { _, entry ->
                 MihonLibraryItemCard(

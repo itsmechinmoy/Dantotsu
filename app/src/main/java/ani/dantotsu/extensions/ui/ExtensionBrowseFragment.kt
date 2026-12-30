@@ -954,7 +954,7 @@ private fun MigrateSourcesView(
     onAutoMigrate: () -> Unit,
     onMigrateEntry: (LibraryEntry, BrowseSourceItem, SManga) -> Unit,
 ) {
-    val groupedBySource = remember(entries) { entries.filter { !it.isAnime }.groupBy { it.sourceId } }
+    val groupedBySource = remember(entries) { entries.filter { it.favorite && !it.isAnime }.groupBy { it.sourceId } }
     var activeEntryToMigrate by remember { mutableStateOf<LibraryEntry?>(null) }
     var bulkSourceGroup by remember { mutableStateOf<List<LibraryEntry>?>(null) }
 

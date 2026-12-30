@@ -19,14 +19,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -113,43 +109,39 @@ private fun <T> pickPrimaryExtensionSource(
     idOf: (T) -> Long,
     langOf: (T) -> String,
 ): T? {
-    if (excludeSourceId != null && sources.any { idOf(it) == excludeSourceId }) return null
-    return sources.minWithOrNull(compareBy({ migrationLangRank(langOf(it), preferredLang) }, { langOf(it).lowercase() }))
+    return sources
+        .filter { idOf(it) != excludeSourceId }
+        .minWithOrNull(compareBy({ migrationLangRank(langOf(it), preferredLang) }, { langOf(it).lowercase() }))
 }
 
 fun installedMigrationSources(
     isAnime: Boolean,
     excludeSourceId: Long? = null,
     preferredLang: String = "",
+    allLanguages: Boolean = false,
 ): List<MigrationSourceOption> {
     val raw = if (isAnime) {
         val exts = runCatching { Injekt.get<AnimeExtensionManager>().installedExtensionsFlow.value }.getOrDefault(emptyList())
-        exts.mapNotNull { ext ->
-            val src = pickPrimaryExtensionSource(
-                ext.sources.filterIsInstance<AnimeCatalogueSource>(),
-                excludeSourceId,
-                preferredLang,
-                { it.id },
-                { it.lang },
-            ) ?: return@mapNotNull null
-            MigrationSourceOption(src.id, src.name, src.lang, true, animeSource = src)
+        exts.flatMap { ext ->
+            val filtered = ext.sources.filterIsInstance<AnimeCatalogueSource>().filter { it.id != excludeSourceId }
+            val chosen = if (allLanguages) filtered else listOfNotNull(
+                pickPrimaryExtensionSource(filtered, excludeSourceId, preferredLang, { it.id }, { it.lang }),
+            )
+            chosen.map { src -> MigrationSourceOption(src.id, src.name, src.lang, true, animeSource = src) }
         }
     } else {
         val exts = runCatching { Injekt.get<MangaExtensionManager>().installedExtensionsFlow.value }.getOrDefault(emptyList())
-        exts.mapNotNull { ext ->
-            val src = pickPrimaryExtensionSource(
-                ext.sources.filterIsInstance<CatalogueSource>(),
-                excludeSourceId,
-                preferredLang,
-                { it.id },
-                { it.lang },
-            ) ?: return@mapNotNull null
-            MigrationSourceOption(src.id, src.name, src.lang, false, mangaSource = src)
+        exts.flatMap { ext ->
+            val filtered = ext.sources.filterIsInstance<CatalogueSource>().filter { it.id != excludeSourceId }
+            val chosen = if (allLanguages) filtered else listOfNotNull(
+                pickPrimaryExtensionSource(filtered, excludeSourceId, preferredLang, { it.id }, { it.lang }),
+            )
+            chosen.map { src -> MigrationSourceOption(src.id, src.name, src.lang, false, mangaSource = src) }
         }
     }
     val nameCounts = raw.groupingBy { it.sourceName.lowercase() }.eachCount()
     return raw.map { opt ->
-        if ((nameCounts[opt.sourceName.lowercase()] ?: 0) > 1 && opt.lang.isNotBlank()) {
+        if ((allLanguages || (nameCounts[opt.sourceName.lowercase()] ?: 0) > 1) && opt.lang.isNotBlank()) {
             val langLabel = eu.kanade.tachiyomi.util.system.LocaleHelper.getSourceDisplayName(opt.lang)
             opt.copy(sourceName = "${opt.sourceName} [$langLabel]")
         } else {
@@ -213,8 +205,9 @@ fun BulkMigrationDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val preferredLang = remember(entries) { entries.firstOrNull()?.sourceLang.orEmpty() }
-    val targets = remember(isAnime, excludeSourceId, preferredLang) {
-        installedMigrationSources(isAnime, excludeSourceId, preferredLang)
+    var showAllLanguages by remember { mutableStateOf(false) }
+    val targets = remember(isAnime, excludeSourceId, preferredLang, showAllLanguages) {
+        installedMigrationSources(isAnime, excludeSourceId, preferredLang, allLanguages = showAllLanguages)
     }
     var chosenTarget by remember(targets) { mutableStateOf<MigrationSourceOption?>(null) }
     var scanning by remember { mutableStateOf(false) }
@@ -238,7 +231,13 @@ fun BulkMigrationDialog(
         Text(title, style = MaterialTheme.typography.titleLarge.copy(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold))
         when {
             targets.isEmpty() -> Text(stringResource(R.string.ext_no_migration_targets), fontFamily = PoppinsFamily)
-            chosenTarget == null -> MigrationSourcePickerList(targets, entries.size) { chosenTarget = it }
+            chosenTarget == null -> MigrationSourcePickerList(
+                targets = targets,
+                entryCount = entries.size,
+                allLanguages = showAllLanguages,
+                onToggleAllLanguages = { showAllLanguages = !showAllLanguages },
+                onPick = { chosenTarget = it },
+            )
             else -> MigrationCandidateList(
                 targetName = chosenTarget?.sourceName.orEmpty(),
                 loading = scanning || migrating,
@@ -316,14 +315,28 @@ private fun LazyListScrollbarIndicator(
 private fun MigrationSourcePickerList(
     targets: List<MigrationSourceOption>,
     entryCount: Int,
+    allLanguages: Boolean,
+    onToggleAllLanguages: () -> Unit,
     onPick: (MigrationSourceOption) -> Unit,
 ) {
     val listState = rememberLazyListState()
-    Text(
-        stringResource(R.string.ext_pick_target_source, entryCount),
-        style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.ext_pick_target_source, entryCount),
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = PoppinsFamily),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        FilterChip(
+            selected = allLanguages,
+            onClick = onToggleAllLanguages,
+            label = { Text(stringResource(R.string.language), fontFamily = PoppinsFamily) },
+        )
+    }
     Box(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
         LazyColumn(
             state = listState,
