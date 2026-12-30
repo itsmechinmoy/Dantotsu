@@ -278,8 +278,7 @@ class App : Application(), GraphProvider<AppGraph> {
                 runCatching {
                     val media = mediaDetailsActivity?.media
                     if (media != null) {
-                        val isAdultMedia = media.isAdult || media.genres.any { it.equals("Hentai", ignoreCase = true) }
-                        if (RPCManager.shouldSuppressForAdultMedia(isAdultMedia)) {
+                        if (RPCManager.shouldSuppressForAdultMedia(RPCManager.isAdultMedia(media))) {
                             RPCManager.clearPresence(activity)
                             return
                         }

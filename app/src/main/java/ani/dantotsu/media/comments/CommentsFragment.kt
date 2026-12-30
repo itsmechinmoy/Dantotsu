@@ -736,9 +736,11 @@ class CommentsFragment : Fragment() {
                 total?.takeIf { it > 0 }?.let { "1–$it" } ?: "$label number",
                 singleLine = true,
                 numberMaxLength = 4,
+                autoFocus = true,
             )
             setTitle("Tag $label (optional)")
             setCustomView(customView)
+            setSoftInputVisible(true)
             setPosButton("Send") {
                 val entered = box.text.toIntOrNull()
                 applyCommentTag(entered, total, label)

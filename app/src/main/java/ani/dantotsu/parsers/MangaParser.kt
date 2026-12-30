@@ -82,6 +82,7 @@ data class MangaChapter(
     val scanlator: String,
     val sChapter: SChapter,
     val date: Long? = null,
+    val scanlators: List<String> = emptyList(),
 )
 
 data class MangaImage(

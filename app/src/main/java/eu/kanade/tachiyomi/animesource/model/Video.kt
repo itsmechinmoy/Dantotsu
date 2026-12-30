@@ -8,7 +8,22 @@ import kotlinx.serialization.json.JsonObject
 import okhttp3.Headers
 
 @Serializable
-data class Track(val url: String, val lang: String)
+data class Track(
+    val url: String,
+    val lang: String,
+    val ffmpegStreamArgs: List<Pair<String, String>> = emptyList(),
+) {
+    constructor(url: String, lang: String) : this(
+        url = url,
+        lang = lang,
+        ffmpegStreamArgs = emptyList(),
+    )
+
+    fun copy(
+        url: String = this.url,
+        lang: String = this.lang,
+    ) = Track(url, lang, emptyList())
+}
 
 @Serializable
 enum class ChapterType {

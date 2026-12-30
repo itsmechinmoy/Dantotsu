@@ -227,6 +227,40 @@ class AnilistMutations {
         customList: List<String>? = null,
         advancedScores: List<Double>? = null
     ) {
+        editListChecked(
+            mediaID = mediaID,
+            progress = progress,
+            progressVolumes = progressVolumes,
+            score = score,
+            repeat = repeat,
+            notes = notes,
+            status = status,
+            private = private,
+            priority = priority,
+            hiddenFromStatusLists = hiddenFromStatusLists,
+            startedAt = startedAt,
+            completedAt = completedAt,
+            customList = customList,
+            advancedScores = advancedScores,
+        )
+    }
+
+    suspend fun editListChecked(
+        mediaID: Int,
+        progress: Int? = null,
+        progressVolumes: Int? = null,
+        score: Int? = null,
+        repeat: Int? = null,
+        notes: String? = null,
+        status: String? = null,
+        private: Boolean? = null,
+        priority: Int? = null,
+        hiddenFromStatusLists: Boolean? = null,
+        startedAt: FuzzyDate? = null,
+        completedAt: FuzzyDate? = null,
+        customList: List<String>? = null,
+        advancedScores: List<Double>? = null
+    ): Boolean {
         val headerParams = mutableListOf(
             "${"$"}mediaID: Int",
             "${"$"}progress: Int",
@@ -291,16 +325,22 @@ class AnilistMutations {
 
         val variables = buildMutationVariables(mediaID, private, priority, hiddenFromStatusLists, progress, progressVolumes, score, repeat, notes, status, customList, advancedScores)
 
-                println(variables)
-        executeQuery<JsonObject>(query, variables, show = true)
+        println(variables)
+        val res = executeQuery<JsonObject>(query, variables, show = true) ?: return false
+        if (res["errors"] != null) return false
         Anilist.query.invalidateUserStatusCache()
         Anilist.query.invalidateHomePageCache()
         Anilist.responseCache.invalidateMedia(mediaID)
         Anilist.responseCache.invalidateCategory(AnilistCacheCategory.USER_LIST)
         Anilist.responseCache.invalidateCategory(AnilistCacheCategory.USER_PROFILE)
+        return true
     }
 
     suspend fun deleteList(listId: Int) {
+        deleteListChecked(listId)
+    }
+
+    suspend fun deleteListChecked(listId: Int): Boolean {
         val query = """
             mutation(${"$"}id: Int) {
                 DeleteMediaListEntry(id: ${"$"}id) {
@@ -309,12 +349,16 @@ class AnilistMutations {
             }
         """.trimIndent()
         val variables = """{"id":"$listId"}"""
-        executeQuery<JsonObject>(query, variables)
+        val res = executeQuery<JsonObject>(query, variables) ?: return false
+        if (res["errors"] != null) return false
         Anilist.query.invalidateUserStatusCache()
         Anilist.query.invalidateHomePageCache()
         Anilist.responseCache.invalidateCategory(AnilistCacheCategory.MEDIA_DETAILS)
         Anilist.responseCache.invalidateCategory(AnilistCacheCategory.USER_LIST)
         Anilist.responseCache.invalidateCategory(AnilistCacheCategory.USER_PROFILE)
+        return res["data"]?.jsonObject
+            ?.get("DeleteMediaListEntry")?.jsonObject
+            ?.get("deleted")?.jsonPrimitive?.contentOrNull == "true"
     }
 
     suspend fun rateReview(reviewId: Int, rating: String): Query.RateReviewResponse? {

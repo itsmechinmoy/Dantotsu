@@ -62,8 +62,8 @@ internal fun initialStatus(media: Media, statuses: Array<String>, labels: Array<
 internal fun initialScore(media: Media): String =
     if (media.userScore != 0) (media.userScore / 10.0).toString() else ""
 
-private val EditorShape = RoundedCornerShape(16.dp)
-private val EditorTextStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+internal val EditorShape = RoundedCornerShape(16.dp)
+internal val EditorTextStyle = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp)
 
 /** `text_input_stroke_color`: the container colour until the field has focus. */
 @Composable
@@ -228,7 +228,7 @@ internal fun OtherHeader(open: Boolean, onToggle: () -> Unit) {
 }
 
 @Composable
-internal fun DeleteSaveRow(onDelete: () -> Unit, onSave: () -> Unit) {
+internal fun DeleteSaveRow(onDelete: () -> Unit, onSave: () -> Unit, deleteLabel: String? = null) {
     val stroke = BorderStroke(1.dp, MaterialTheme.colorScheme.primaryContainer)
     val label = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 16.sp)
     Row(Modifier.fillMaxWidth()) {
@@ -236,7 +236,7 @@ internal fun DeleteSaveRow(onDelete: () -> Unit, onSave: () -> Unit) {
             onClick = onDelete, shape = EditorShape, border = stroke,
             contentPadding = PaddingValues(8.dp),
             modifier = Modifier.width(128.dp).height(56.dp),
-        ) { Text(stringResource(R.string.delete), style = label) }
+        ) { Text(deleteLabel ?: stringResource(R.string.delete), style = label) }
         OutlinedButton(
             onClick = onSave, shape = EditorShape, border = stroke,
             contentPadding = PaddingValues(8.dp),

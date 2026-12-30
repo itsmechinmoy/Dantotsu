@@ -132,6 +132,7 @@ class MangaReaderViews(private val context: Context) {
     val mangaReaderTitle = TextHandle()
     val mangaReaderDownload = IconHandle(R.drawable.ic_download_24, visible = false)
     val mangaReaderTranslate = IconHandle(R.drawable.ic_round_translate_24)
+    val mangaReaderMusic = IconHandle(R.drawable.ic_round_music_note_24, visible = false)
     val mangaReaderSettings = IconHandle(R.drawable.ic_round_settings_24)
     val mangaReaderSource = TextHandle()
     val mangaReaderTopLayout = MarginHandle()
@@ -161,6 +162,7 @@ class MangaReaderViews(private val context: Context) {
 
     init {
         mangaReaderTranslate.contentDescription = context.getString(R.string.manga_translator)
+        mangaReaderMusic.contentDescription = context.getString(R.string.reader_play_music)
         mangaReaderSlider.contentDescription = context.getString(R.string.current_page)
         mangaReaderPreviousChapter.contentDescription = context.getString(R.string.previous)
         mangaReaderNextChapter.contentDescription = context.getString(R.string.next)
@@ -279,6 +281,7 @@ private fun MangaTopBar(v: MangaReaderViews) {
                 }
                 Row {
                     HandleIconButton(v.mangaReaderDownload, width = 48.dp, tint = null, buttonBackground = true)
+                    HandleIconButton(v.mangaReaderMusic, iconSize = 24.dp, buttonBackground = true)
                     HandleIconButton(v.mangaReaderTranslate, iconSize = 24.dp, buttonBackground = true)
                     HandleIconButton(v.mangaReaderSettings, iconSize = 24.dp, buttonBackground = true)
                 }

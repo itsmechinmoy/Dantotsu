@@ -1,5 +1,6 @@
 package ani.dantotsu.connections.mal
 
+import ani.dantotsu.logError
 import ani.dantotsu.util.Logger
 import ani.dantotsu.client
 import ani.dantotsu.connections.anilist.api.FuzzyDate
@@ -132,8 +133,25 @@ class MALQueries {
         volumes: Int? = null,
         comments: String? = null,
     ) {
-        if (idMAL == null) return
-        val headers = authHeader ?: return
+        editListChecked(idMAL, isAnime, progress, score, status, rewatch, start, end, clear, volumes, comments, showError = true)
+    }
+
+    suspend fun editListChecked(
+        idMAL: Int?,
+        isAnime: Boolean,
+        progress: Int?,
+        score: Int?,
+        status: String,
+        rewatch: Int? = null,
+        start: FuzzyDate? = null,
+        end: FuzzyDate? = null,
+        clear: MalClears = MalClears(),
+        volumes: Int? = null,
+        comments: String? = null,
+        showError: Boolean = false,
+    ): Boolean {
+        if (idMAL == null) return false
+        val headers = authHeader ?: return false
         val data = buildMALStatusMap(isAnime, status, progress, score, rewatch, start, end).toMutableMap()
         // An empty value clears the date on MAL; only dates the user cleared are sent empty, so a
         // date MAL has and the editor never showed is left alone.
@@ -142,15 +160,30 @@ class MALQueries {
         if (volumes != null && !isAnime) data["num_volumes_read"] = volumes.toString()
         if (comments != null) data["comments"] = comments
         val url = "$apiUrl/${if (isAnime) "anime" else "manga"}/$idMAL/my_list_status"
-        tryWithSuspend {
-            val res = executeRequest { client.put(url, headers, data = data) }
-            // If MAL ever refuses an empty date, the rest of the change still goes through.
-            if (res.code == 400 && (clear.start || clear.end)) {
-                Logger.log("MAL refused cleared dates for $idMAL: ${res.text.take(200)}")
-                executeRequest {
-                    client.put(url, headers, data = data.filterNot { (k, v) -> v.isEmpty() && k.endsWith("_date") })
-                }
-            }
+        return try {
+            val res = putMalListStatus(url, headers, data, idMAL, clear)
+            val ok = res.code in 200..299
+            if (!ok && showError) logError(Exception("MAL editList failed (${res.code})"), false, true)
+            ok
+        } catch (e: Exception) {
+            if (showError) logError(e, false, true) else Logger.log("MAL editList failed: ${e.message}")
+            false
+        }
+    }
+
+    private suspend fun putMalListStatus(
+        url: String,
+        headers: Map<String, String>,
+        data: Map<String, String>,
+        idMAL: Int,
+        clear: MalClears,
+    ): com.lagradost.nicehttp.NiceResponse {
+        val res = executeRequest { client.put(url, headers, data = data) }
+        if (res.code != 400 || (!clear.start && !clear.end)) return res
+        // If MAL ever refuses an empty date, retry the rest of the update without empty dates.
+        Logger.log("MAL refused cleared dates for $idMAL: ${res.text.take(200)}")
+        return executeRequest {
+            client.put(url, headers, data = data.filterNot { (k, v) -> v.isEmpty() && k.endsWith("_date") })
         }
     }
 
@@ -158,15 +191,25 @@ class MALQueries {
     data class MalClears(val start: Boolean = false, val end: Boolean = false)
 
     suspend fun deleteList(isAnime: Boolean, idMAL: Int?) {
-        if (idMAL == null) return
-        val headers = authHeader ?: return
-        tryWithSuspend {
-            executeRequest {
+        deleteListChecked(isAnime, idMAL, showError = true)
+    }
+
+    suspend fun deleteListChecked(isAnime: Boolean, idMAL: Int?, showError: Boolean = false): Boolean {
+        if (idMAL == null) return false
+        val headers = authHeader ?: return false
+        return try {
+            val res = executeRequest {
                 client.delete(
                     "$apiUrl/${if (isAnime) "anime" else "manga"}/$idMAL/my_list_status",
                     headers
                 )
             }
+            val ok = res.code in 200..299
+            if (!ok && showError) logError(Exception("MAL deleteList failed (${res.code})"), false, true)
+            ok
+        } catch (e: Exception) {
+            if (showError) logError(e, false, true) else Logger.log("MAL deleteList failed: ${e.message}")
+            false
         }
     }
 

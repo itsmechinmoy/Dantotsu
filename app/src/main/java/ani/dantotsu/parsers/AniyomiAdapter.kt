@@ -21,6 +21,8 @@ import eu.kanade.tachiyomi.source.online.ResolvableSource as LegacyResolvableSou
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.AnimeSource
 import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
+import eu.kanade.tachiyomi.animesource.online.ResolvableAnimeSource
+import eu.kanade.tachiyomi.animesource.online.UriType as AnimeUriType
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Hoster.Companion.NO_HOSTER_LIST
@@ -37,6 +39,7 @@ import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
 import eu.kanade.tachiyomi.animesource.online.ParsedAnimeHttpSource
 import eu.kanade.tachiyomi.extension.anime.model.AnimeExtension
 import eu.kanade.tachiyomi.extension.manga.model.MangaExtension
+import eu.kanade.tachiyomi.network.HttpException
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.interceptor.CloudflareBypassException
 import eu.kanade.tachiyomi.source.CatalogueSource
@@ -57,15 +60,25 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Request
 import org.json.JSONObject
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
-import java.io.UnsupportedEncodingException
 import java.net.MalformedURLException
 import java.net.URL
 import java.net.URLDecoder
 import java.util.Locale
+
+private suspend fun notifyExtensionFailure(sourceName: String, error: Throwable) {
+    val msg = when (error) {
+        is CloudflareBypassException -> "$sourceName: Failed to bypass Cloudflare"
+        is HttpException -> "$sourceName: HTTP ${error.code}"
+        is LinkageError -> "$sourceName: Incompatible extension API (${error.javaClass.simpleName})"
+        else -> "$sourceName: ${error.message ?: error.javaClass.simpleName}"
+    }
+    withContext(Dispatchers.Main) { snackString(msg) }
+}
 
 class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
     val extension: AnimeExtension.Installed
@@ -91,6 +104,13 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
 
     @Volatile
     private var activeHttpServer: HttpServer? = null
+
+    fun stopHttpServer() {
+        synchronized(this) {
+            runCatching { activeHttpServer?.stop() }
+            activeHttpServer = null
+        }
+    }
 
     private fun ensureHttpServerStarted(source: AnimeSource, video: Video): Video {
         if (!video.usesHttpServer() || source !is AnimeHttpSource) return video
@@ -292,8 +312,11 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
 
             val sortedEpisodes = sortLoadedEpisodes(res)
             return@withContext sortedEpisodes.map { sEpisodeToEpisode(it) }
-        } catch (e: Exception) {
-            Logger.log("Exception: $e")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Logger.log("loadEpisodes error for ${source.name}: ${e.stackTraceToString()}")
+            notifyExtensionFailure(source.name, e)
         }
         return@withContext emptyList()
     }
@@ -322,8 +345,11 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
             val videos = getVideoList(source, sEpisode)
 
             videos.map { videoToVideoServer(it, source) }
-        } catch (e: Exception) {
-            Logger.log("Exception occurred: ${e.message}")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Logger.log("loadVideoServers error for ${source.name}: ${e.stackTraceToString()}")
+            notifyExtensionFailure(source.name, e)
             emptyList()
         }
     }
@@ -373,23 +399,44 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
         source: AnimeSource,
         episode: SEpisode
     ): List<Video> = withContext(Dispatchers.IO) {
-        val hosters = runCatching {
+        var hosterErr: Throwable? = null
+        val hosters = try {
             source.getHosterList(episode)
-        }.getOrElse { emptyList() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            hosterErr = e
+            emptyList()
+        }
 
         // If hosters exist (lib 16), don't call deprecated getVideoList(episode) which throws
+        var directErr: Throwable? = null
         val directVideos = if (hosters.isEmpty()) {
-            runCatching {
+            try {
                 source.getVideoList(episode)
-            }.getOrElse { emptyList() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                directErr = e
+                emptyList()
+            }
         } else {
             emptyList()
         }
 
         val hostersToFetch = getActiveHostersToFetch(source, hosters)
-        val hosterVideos = fetchHosterVideos(source, hostersToFetch)
+        var hosterVideos = fetchHosterVideos(source, hostersToFetch)
+        if (hosterVideos.isEmpty() && hosters.any { it.lazy } && hostersToFetch.none { it.lazy }) {
+            hosterVideos = fetchHosterVideos(source, hosters.filter { it.lazy }.take(1))
+        }
         val resolvedDirect = resolveDirectVideos(source, directVideos)
         val allVideos = filterAndDeduplicateVideos(resolvedDirect + hosterVideos)
+        if (allVideos.isEmpty()) {
+            (hosterErr ?: directErr)?.let {
+                Logger.log("getVideoList failed for ${source.name}: ${it.stackTraceToString()}")
+                notifyExtensionFailure(source.name, it)
+            }
+        }
 
         return@withContext runCatching {
             if (source is AnimeHttpSource) source.run { allVideos.sortVideos() } else allVideos
@@ -465,6 +512,7 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
         val source = (extension.sources.getOrNull(sourceLanguage)
             ?: extension.sources.firstOrNull()) as? AnimeCatalogueSource
             ?: return emptyList()
+        resolveAnimeUrl(source, query)?.let { return listOf(it) }
         return try {
             val res = try {
                 source.getSearchAnime(1, query, source.getFilterList())
@@ -476,18 +524,29 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
 
             Logger.log("query: $query")
             convertAnimesPageToShowResponse(res)
-        } catch (e: CloudflareBypassException) {
-            Logger.log("Exception in search: $e")
-            Logger.log(e)
-            withContext(Dispatchers.Main) {
-                snackString("Failed to bypass Cloudflare")
-            }
-            emptyList()
-        } catch (e: Exception) {
-            Logger.log("General exception in search: $e")
-            Logger.log(e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Logger.log("Anime search error for ${source.name}: ${e.stackTraceToString()}")
+            notifyExtensionFailure(source.name, e)
             emptyList()
         }
+    }
+
+    private suspend fun resolveAnimeUrl(source: AnimeSource, query: String): ShowResponse? {
+        val url = query.trim().takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return null
+        if (source !is ResolvableAnimeSource) return null
+        return runCatching {
+            when (source.getUriType(url)) {
+                AnimeUriType.Anime -> source.getAnime(url)?.let {
+                    ShowResponse(it.title, it.url, FileUrl(it.thumbnail_url.orEmpty()), sAnime = it)
+                }
+                AnimeUriType.Episode -> source.getEpisode(url)?.let { ep ->
+                    ShowResponse(ep.name, url, FileUrl(ep.preview_url.orEmpty()))
+                }
+                AnimeUriType.Unknown -> null
+            }
+        }.onFailure { Logger.log("Resolving anime url failed on ${source.name}: ${it.message}") }.getOrNull()
     }
 
 
@@ -555,13 +614,18 @@ class DynamicAnimeParser(extension: AnimeExtension.Installed) : AnimeParser() {
         return coroutineScope {
             hostersToFetch.map { hoster ->
                 async(Dispatchers.IO) {
-                    val videos = when {
-                        !hoster.videoList.isNullOrEmpty() -> hoster.videoList
-                        else -> runCatching { source.getVideoList(hoster) }.getOrElse { emptyList() }
+                    val videos = withTimeoutOrNull(25_000L) {
+                        when {
+                            !hoster.videoList.isNullOrEmpty() -> hoster.videoList
+                            else -> runCatching { source.getVideoList(hoster) }.getOrElse { emptyList() }
+                        }
+                    } ?: run {
+                        Logger.log("Timed out fetching hoster ${hoster.hosterName}")
+                        emptyList()
                     }
 
                     videos.map { video ->
-                        val resolved = resolveVideo(source, video)
+                        val resolved = withTimeoutOrNull(15_000L) { resolveVideo(source, video) } ?: video
                         val named = hoster.hosterName.isNotBlank() && hoster.hosterName != NO_HOSTER_LIST
                         val title = if (named) "${hoster.hosterName} - ${resolved.videoTitle}" else resolved.videoTitle
 
@@ -662,22 +726,35 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
         return try {
             val (networkManga, res) = try {
                 val update = runCatching { source.getMangaUpdate(sManga, emptyList(), fetchDetails = true, fetchChapters = true) }.getOrNull()
-                // tachiyomix 1.7 updates are lazy: fetch details and chapters together, each on its own
-                val (updatedManga, updatedChapters) = update?.let {
+                val (updatedManga, updatedChapters, relatedMangas) = update?.let {
                     coroutineScope {
                         val details = async { runCatching { it.manga() }.getOrNull() }
                         val chapters = async { runCatching { it.chapters() }.getOrNull() }
-                        details.await() to chapters.await()
+                        val related = async { it.related?.let { r -> runCatching { r() }.getOrNull() }.orEmpty() }
+                        Triple(details.await(), chapters.await(), related.await())
                     }
-                } ?: (null to null)
-                if (!updatedChapters.isNullOrEmpty() || updatedManga?.title?.isNotBlank() == true) {
+                } ?: Triple(null, null, emptyList())
+                val merged = if (!updatedChapters.isNullOrEmpty() || updatedManga?.title?.isNotBlank() == true) {
+                    if (updatedManga != null) sManga.copyFrom(updatedManga)
+                    ani.dantotsu.media.manga.ExtensionMetaCache.put(
+                        saveName, mangaLink, sManga, relatedMangas, source.id, source.name
+                    )
                     Pair(updatedManga, updatedChapters.orEmpty())
                 } else {
                     val details = runCatching { source.getMangaDetails(sManga) }.getOrNull()
                     val chapters = runCatching { source.getChapterList(sManga) }.getOrDefault(emptyList())
+                    if (details != null) sManga.copyFrom(details)
+                    ani.dantotsu.media.manga.ExtensionMetaCache.put(
+                        saveName, mangaLink, sManga, relatedMangas, source.id, source.name
+                    )
                     Pair(details, chapters)
                 }
-            } catch (e: Exception) {
+                merged
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Logger.log("loadChapters error for ${source.name}: ${e.stackTraceToString()}")
+                notifyExtensionFailure(source.name, e)
                 Pair(null, emptyList<eu.kanade.tachiyomi.source.model.SChapter>())
             }
 
@@ -687,8 +764,11 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
             val reversedRes = res.reversed()
             val chapterList = reversedRes.map { sChapterToMangaChapter(it) }
             chapterList
-        } catch (e: Exception) {
-            Logger.log("loadChapters Exception: $e")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Logger.log("loadChapters Exception: ${e.stackTraceToString()}")
+            notifyExtensionFailure(source.name, e)
             emptyList()
         }
     }
@@ -696,9 +776,8 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
 
     override suspend fun loadImages(chapterLink: String, sChapter: SChapter): List<MangaImage> {
         val source = (extension.sources.getOrNull(sourceLanguage)
-            ?: extension.sources.firstOrNull()) as? HttpSource ?: return emptyList()
-        val imageDataList: MutableList<ImageData> = mutableListOf()
-        val ret = coroutineScope {
+            ?: extension.sources.firstOrNull()) as? MangaSource ?: return emptyList()
+        return coroutineScope {
             try {
                 Logger.log("source.name " + source.name)
                 val res = source.getPageList(sChapter)
@@ -709,8 +788,10 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
                 val deferreds = reIndexedPages.map { page ->
                     async(Dispatchers.IO) {
                         semaphore.withPermit {
-                            val imageUrl = if (page.imageUrl.isNullOrBlank()) {
-                                runCatching { source.getImageUrl(page) }.getOrNull() ?: page.imageUrl
+                            val imageUrl = if (page.imageUrl.isNullOrBlank() && source is HttpSource) {
+                                runCatching { source.getImageUrl(page) }
+                                    .onFailure { Logger.log("getImageUrl failed for ${source.name}: ${it.message}") }
+                                    .getOrNull() ?: page.imageUrl
                             } else {
                                 page.imageUrl
                             }
@@ -719,28 +800,27 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
                             } else {
                                 page
                             }
-                            mangaCache.put(resolvedPage.imageUrl ?: "", ImageData(resolvedPage, source))
-                            imageDataList += ImageData(resolvedPage, source)
-                            Logger.log("put page: ${resolvedPage.imageUrl}")
-                            pageToMangaImage(resolvedPage)
+                            mangaCache.put(resolvedPage.imageUrl ?: resolvedPage.url, ImageData(resolvedPage, source))
+                            pageToMangaImage(resolvedPage, source)
                         }
                     }
                 }
 
                 deferreds.awaitAll()
 
-            } catch (e: Exception) {
-                Logger.log("loadImages Exception: $e")
-                snackString("Failed to load images: $e")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Logger.log("loadImages Exception: ${e.stackTraceToString()}")
+                notifyExtensionFailure(source.name, e)
                 emptyList()
             }
         }
-        return ret
     }
 
     suspend fun imageList(sChapter: SChapter): List<ImageData> {
         val source = (extension.sources.getOrNull(sourceLanguage)
-            ?: extension.sources.firstOrNull()) as? HttpSource ?: return emptyList()
+            ?: extension.sources.firstOrNull()) as? MangaSource ?: return emptyList()
 
         return coroutineScope {
             try {
@@ -753,8 +833,10 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
                 val deferreds = reIndexedPages.map { page ->
                     async(Dispatchers.IO) {
                         semaphore.withPermit {
-                            val imageUrl = if (page.imageUrl.isNullOrBlank()) {
-                                runCatching { source.getImageUrl(page) }.getOrNull() ?: page.imageUrl
+                            val imageUrl = if (page.imageUrl.isNullOrBlank() && source is HttpSource) {
+                                runCatching { source.getImageUrl(page) }
+                                    .onFailure { Logger.log("getImageUrl failed for ${source.name}: ${it.message}") }
+                                    .getOrNull() ?: page.imageUrl
                             } else {
                                 page.imageUrl
                             }
@@ -769,9 +851,11 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
                 }
 
                 deferreds.awaitAll()
-            } catch (e: Exception) {
-                Logger.log("loadImages Exception: $e")
-                snackString("Failed to load images: $e")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Logger.log("loadImages Exception: ${e.stackTraceToString()}")
+                notifyExtensionFailure(source.name, e)
                 emptyList()
             }
         }
@@ -779,9 +863,16 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
 
     override suspend fun autoSearch(mediaObj: Media): ShowResponse? {
         mediaObj.selected?.langIndex?.let { sourceLanguage = it }
-        loadSavedShowResponse(mediaObj.id)?.let { return super.autoSearch(mediaObj) }
-        val source = (extension.sources.getOrNull(sourceLanguage)
-            ?: extension.sources.firstOrNull()) as? TrackerSearchSource
+        val activeSource = (extension.sources.getOrNull(sourceLanguage)
+            ?: extension.sources.firstOrNull()) as? MangaSource
+        loadSavedShowResponse(mediaObj.id)?.let { saved ->
+            val migrated = activeSource?.let {
+                ExtensionSourceMigrator.migrateSavedResponseIfNeeded(mediaObj.id, this, it.id, saved)
+            } ?: saved
+            if (migrated.link != saved.link) return migrated
+            return super.autoSearch(mediaObj)
+        }
+        val source = activeSource as? TrackerSearchSource
         if (source != null) {
             setUserText("Searching by tracker : ${mediaObj.mainName()}")
             val match = searchByTrackers(mediaObj, source.supportedTrackers) { tracker, externalId ->
@@ -818,37 +909,74 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
             }
             Logger.log("res observable: $res")
             convertMangasPageToShowResponse(res)
-        } catch (e: CloudflareBypassException) {
-            Logger.log("Exception in search: $e")
-            withContext(Dispatchers.Main) {
-                snackString("Failed to bypass Cloudflare")
-            }
-            emptyList()
-        } catch (e: Exception) {
-            Logger.log("General exception in search: $e")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Logger.log("Manga search error for ${source.name}: ${e.stackTraceToString()}")
+            notifyExtensionFailure(source.name, e)
             emptyList()
         }
     }
 
 
-    /** The manga a url from the source's own site points to, when the source can resolve it. */
-    private suspend fun resolveUrl(source: MangaSource, query: String): ShowResponse? {
+    /** Resolves a source URL into a [ShowResponse] and optional target chapter for deeplinks. */
+    suspend fun resolveDeeplink(query: String): Pair<ShowResponse, SChapter?>? {
+        val source = (extension.sources.getOrNull(sourceLanguage)
+            ?: extension.sources.firstOrNull()) as? MangaSource ?: return null
         val url = query.trim().takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return null
-        val manga = try {
+        return try {
             when {
-                source is ResolvableSource && source.isResolvable(url) ->
-                    (source.resolve(url) as? ResolvableSource.Resource.Manga)?.manga
-                source is LegacyResolvableSource && source.getUriType(url) == UriType.Manga ->
-                    source.getManga(url)
-                else -> return null
+                source is ResolvableSource && source.isResolvable(url) -> {
+                    val res = source.resolve(url) as? ResolvableSource.Resource.Manga ?: return null
+                    val extra = res.chapter?.let { ch ->
+                        mutableMapOf("deeplinkChapterUrl" to ch.url, "deeplinkChapterName" to ch.name)
+                    }
+                    ShowResponse(
+                        name = res.manga.title,
+                        link = res.manga.url,
+                        coverUrl = FileUrl(res.manga.thumbnail_url.orEmpty()),
+                        sManga = res.manga,
+                        extra = extra,
+                    ) to res.chapter
+                }
+                source is LegacyResolvableSource && source.getUriType(url) == UriType.Manga -> {
+                    val manga = source.getManga(url) ?: return null
+                    ShowResponse(
+                        name = manga.title,
+                        link = manga.url,
+                        coverUrl = FileUrl(manga.thumbnail_url.orEmpty()),
+                        sManga = manga,
+                    ) to null
+                }
+                source is LegacyResolvableSource && source.getUriType(url) == UriType.Chapter -> {
+                    val chapter = source.getChapter(url) ?: return null
+                    val extra = mutableMapOf("deeplinkChapterUrl" to chapter.url, "deeplinkChapterName" to chapter.name)
+                    val sManga = SManga.create().apply {
+                        this.url = url
+                        title = chapter.name
+                        thumbnail_url = chapter.thumbnail?.url
+                    }
+                    ShowResponse(
+                        name = chapter.name,
+                        link = url,
+                        coverUrl = FileUrl(chapter.thumbnail?.url.orEmpty()),
+                        sManga = sManga,
+                        extra = extra,
+                    ) to chapter
+                }
+                else -> null
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Logger.log("Resolving $url on ${source.name} failed: $e")
             null
-        } ?: return null
-        return ShowResponse(manga.title, manga.url, manga.thumbnail_url.orEmpty(), manga)
+        }
+    }
+
+    /** The manga a url from the source's own site points to, when the source can resolve it. */
+    private suspend fun resolveUrl(source: MangaSource, query: String): ShowResponse? {
+        return resolveDeeplink(query)?.first
     }
 
     private fun convertMangasPageToShowResponse(mangasPage: MangasPage): List<ShowResponse> {
@@ -863,29 +991,13 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
         }
     }
 
-    private fun pageToMangaImage(page: Page): MangaImage {
-        var headersMap = mapOf<String, String>()
-        var url = ""
-
-        page.imageUrl?.let {
-            val splitUrl = it.split("&")
-            url = it
-
-            headersMap = splitUrl.mapNotNull { part ->
-                val idx = part.indexOf("=")
-                if (idx != -1) {
-                    try {
-                        val key = URLDecoder.decode(part.substring(0, idx), "UTF-8")
-                        val value = URLDecoder.decode(part.substring(idx + 1), "UTF-8")
-                        Pair(key, value)
-                    } catch (e: UnsupportedEncodingException) {
-                        null
-                    }
-                } else {
-                    null
-                }
-            }.toMap()
-        }
+    private fun pageToMangaImage(page: Page, source: MangaSource): MangaImage {
+        val url = page.imageUrl?.takeIf { it.isNotBlank() } ?: page.url
+        val headersMap = (source as? HttpSource)?.let { http ->
+            runCatching {
+                http.headers.toMultimap().mapValues { it.value.firstOrNull().orEmpty() }
+            }.getOrNull()
+        }.orEmpty()
 
         return MangaImage(
             FileUrl(url, headersMap),
@@ -903,7 +1015,8 @@ class DynamicMangaParser(extension: MangaExtension.Installed) : MangaParser() {
             null,
             sChapter.scanlator?.trim()?.takeIf { it.isNotBlank() } ?: "Unknown",
             sChapter,
-            sChapter.date_upload
+            sChapter.date_upload,
+            sChapter.scanlators,
         )
     }
 }
@@ -918,8 +1031,13 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
             ?.takeIf { it.isNotEmpty() }
             ?: videoServer.embed.headers
         val videoUrl = vidList.firstOrNull()?.file?.url ?: ""
-        val subList = videoServer.video?.subtitleTracks?.map { trackToSubtitle(it, videoUrl, headersMap) } ?: emptyList()
-        val audioList = videoServer.video?.audioTracks ?: emptyList()
+        val subList = videoServer.video?.subtitleTracks?.map { track ->
+            ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.recordTrackArgs(track.url, track.ffmpegStreamArgs)
+            trackToSubtitle(track, videoUrl, headersMap)
+        } ?: emptyList()
+        val audioList = videoServer.video?.audioTracks.orEmpty().onEach { track ->
+            ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.recordTrackArgs(track.url, track.ffmpegStreamArgs)
+        }
 
         return if (vidList.isNotEmpty()) {
             VideoContainer(vidList, subList, audioList)
@@ -975,11 +1093,12 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
         }
     }
 
-    private fun determineVideoFormat(videoUrl: String, aniVideo: Video): VideoType {
+    private fun determineVideoFormat(videoUrl: String, resolvedUrl: String, aniVideo: Video): VideoType {
+        val inspectUrl = videoUrl.replace("okhttp://", "https://")
         try {
-            val urlObj = java.net.URL(videoUrl)
+            val urlObj = java.net.URL(inspectUrl)
             return getVideoType(urlObj.path)
-                ?: parseFormatFromQuery(urlObj.query, videoUrl)
+                ?: parseFormatFromQuery(urlObj.query, inspectUrl)
                 ?: parseFormatFromStream(urlObj)
                 ?: parseFormatFromTitle(aniVideo)
                 ?: run {
@@ -987,8 +1106,8 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
                     VideoType.CONTAINER
                 }
         } catch (malformed: java.net.MalformedURLException) {
-            if (videoUrl.startsWith("magnet:") || videoUrl.endsWith(".torrent")) {
-                return VideoType.CONTAINER
+            if (videoUrl.startsWith("magnet:") || videoUrl.endsWith(".torrent") || resolvedUrl != videoUrl) {
+                return parseFormatFromTitle(aniVideo) ?: VideoType.CONTAINER
             }
             throw malformed
         }
@@ -1003,7 +1122,25 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
             ?: aniVideo.url.takeIf { it.isNotBlank() && it != "null" }
             ?: throw Exception("Video URL is null")
 
-        val format = determineVideoFormat(videoUrl, aniVideo)
+        val streamFactory = runCatching { videoServer.source?.createMPVStreamFactory() }.getOrNull()
+        val servedUrl = if (streamFactory != null && videoUrl.startsWith("okhttp://", ignoreCase = true)) {
+            ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.registerOkhttpFactory(streamFactory, videoUrl)
+            videoUrl
+        } else if (
+            streamFactory != null &&
+            !videoUrl.startsWith("http://127.0.0.1") &&
+            !videoUrl.startsWith("magnet:") &&
+            !videoUrl.startsWith("content:") &&
+            !videoUrl.startsWith("file:")
+        ) {
+            ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.register(videoUrl, streamFactory)
+        } else {
+            videoUrl
+        }
+        ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.recordTrackArgs(servedUrl, aniVideo.ffmpegStreamArgs)
+        ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.recordVideoArgs(servedUrl, aniVideo.ffmpegVideoArgs)
+
+        val format = determineVideoFormat(videoUrl, servedUrl, aniVideo)
 
         val headersMap: Map<String, String> =
             aniVideo.headers?.toMultimap()?.mapValues { it.value.firstOrNull() ?: it.value.joinToString() }
@@ -1014,7 +1151,7 @@ class VideoServerPassthrough(private val videoServer: VideoServer) : VideoExtrac
         return Video(
             number,
             format,
-            FileUrl(videoUrl, headersMap),
+            FileUrl(servedUrl, headersMap),
             null,
             hosterName,
             parseDrmInfo(aniVideo.internalData),

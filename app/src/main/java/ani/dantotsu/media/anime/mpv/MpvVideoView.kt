@@ -316,6 +316,7 @@ class MpvVideoView @JvmOverloads constructor(
         }
 
         mpv = instance
+        ExtensionStreamHttpServer.applyToMpv()
         instance.addObserver(eventObserver)
         instance.addLogObserver(logObserver)
         observeProperties(instance)
@@ -718,9 +719,15 @@ class MpvVideoView @JvmOverloads constructor(
         }
 
         val state = when {
-            !isFileLoaded -> if (pendingMediaState != null) PlaybackState.BUFFERING else PlaybackState.IDLE
+            !isFileLoaded -> when {
+                pendingMediaState == null -> PlaybackState.IDLE
+                playWhenReady -> PlaybackState.BUFFERING
+                else -> PlaybackState.PAUSED
+            }
             eof && !wasBackgrounded -> PlaybackState.ENDED
-            !initialBufferingDone || waitingForPlaybackStart || seeking || pausedForCache -> PlaybackState.BUFFERING
+            seeking -> PlaybackState.BUFFERING
+            !playWhenReady -> PlaybackState.PAUSED
+            !initialBufferingDone || waitingForPlaybackStart || pausedForCache -> PlaybackState.BUFFERING
             isPaused -> PlaybackState.PAUSED
             isCoreIdle -> PlaybackState.BUFFERING
             else -> PlaybackState.PLAYING
@@ -872,8 +879,10 @@ class MpvVideoView @JvmOverloads constructor(
         playWhenReady = true
         if (!isInitialized || isShutdown.get()) return
         if (!waitingForPlaybackStart) {
+            propCache["pause"] = "no"
             mpv?.command("set", "pause", "no")
         }
+        refreshPlayerState()
     }
 
     fun pause() {
@@ -881,7 +890,9 @@ class MpvVideoView @JvmOverloads constructor(
         waitingForPlaybackStart = false
         mainHandler.removeCallbacks(startPlaybackFallbackRunnable)
         if (!isInitialized || isShutdown.get()) return
+        propCache["pause"] = "yes"
         mpv?.command("set", "pause", "yes")
+        refreshPlayerState()
     }
 
     fun togglePlayPause() {
@@ -1171,7 +1182,8 @@ class MpvVideoView @JvmOverloads constructor(
     private data class MpvSubtitleFont(
         val familyName: String,
         val isBold: Boolean,
-        val sizeScale: Float,
+        // Normalize libass typographic bbox height against Poppins SemiBold so switching fonts keeps visual size uniform.
+        val sizeScale: Float = 1.0f,
     )
 
     companion object {
@@ -1180,8 +1192,8 @@ class MpvVideoView @JvmOverloads constructor(
             MpvSubtitleFont("Poppins", isBold = true, sizeScale = 1.16f),
             MpvSubtitleFont("Poppins", isBold = false, sizeScale = 1.18f),
             MpvSubtitleFont("Poppins Thin", isBold = false, sizeScale = 1.00f),
-            MpvSubtitleFont("Century Gothic", isBold = false, sizeScale = 0.88f),
-            MpvSubtitleFont("Levenim MT", isBold = true, sizeScale = 1.00f),
+            MpvSubtitleFont("Century Gothic", isBold = false, sizeScale = 0.85f),
+            MpvSubtitleFont("Levenim MT", isBold = true, sizeScale = 0.97f),
             MpvSubtitleFont("Minecraft", isBold = false, sizeScale = 0.72f),
         )
     }

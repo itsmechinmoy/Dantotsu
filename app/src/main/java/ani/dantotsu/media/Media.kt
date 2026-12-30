@@ -147,6 +147,7 @@ data class Media(
         isFav = apiMedia.isFavourite!!,
         isAdult = apiMedia.isAdult ?: false,
         isListPrivate = apiMedia.mediaListEntry?.private ?: false,
+        userListId = apiMedia.mediaListEntry?.id,
         userProgress = apiMedia.mediaListEntry?.progress,
         userProgressVolumes = apiMedia.mediaListEntry?.progressVolumes,
         userScore = apiMedia.mediaListEntry?.score?.toInt() ?: 0,

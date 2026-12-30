@@ -222,6 +222,7 @@ class MediaDetailsViews(private val context: Context) {
             mediaAddToList,
             LinearLayout.LayoutParams(match, dp(48)).apply {
                 gravity = Gravity.BOTTOM
+                bottomMargin = dp(2)
                 if (landscape) {
                     topMargin = dp(8)
                 } else {

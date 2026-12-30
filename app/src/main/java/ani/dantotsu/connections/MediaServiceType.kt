@@ -10,7 +10,8 @@ enum class MediaServiceType(val id: String) {
     ANILIST("anilist"),
     MAL("mal"),
     MANGABAKA("mangabaka"),
-    COMICK("comick");
+    COMICK("comick"),
+    EXTENSIONS("extensions");
 
     companion object {
         fun fromId(id: String?): MediaServiceType =

@@ -3,6 +3,9 @@ package ani.dantotsu.media
 import ani.dantotsu.connections.mangabaka.MangaBaka
 import ani.dantotsu.connections.comick.Comick
 import ani.dantotsu.connections.MediaServiceType
+import ani.dantotsu.connections.extensions.ExtensionLibraryStore
+import ani.dantotsu.connections.extensions.LibraryEntry
+import ani.dantotsu.media.manga.ExtensionMetaCache
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -358,11 +361,32 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             media.cover ?: "",
             "#222222"
         )
-        binding.mediaStatus.text = media.status ?: ""
+        updateExtensionHeaderStatus()
+    }
+
+    private fun updateNotifyButtonShape(hasFav: Boolean) {
+        if (!ani.dantotsu.ui.theme.Expressive.enabled) return
+        val d = resources.displayMetrics.density
+        val fill = getThemeColor(com.google.android.material.R.attr.colorSurfaceContainerHigh)
+        val outer = 20f * d
+        val inner = if (hasFav) 6f * d else outer
+        binding.mediaNotify.background = ani.dantotsu.ui.components.GroupSegmentDrawable(
+            base = fill,
+            outer = outer,
+            inner = inner,
+            first = !hasFav,
+            last = true,
+        )
+        binding.mediaNotify.layoutParams = binding.mediaNotify.layoutParams?.apply {
+            width = ((if (hasFav) 56 else 72) * d).toInt()
+        }
+        binding.mediaNotify.requestLayout()
     }
 
     private fun createFavButton(targetMedia: Media, rescueMode: Boolean): PopImageButton? {
         return if (Anilist.userid != null && !rescueMode && MediaServiceType.anilistFeatures()) {
+            binding.mediaFav.visibility = View.VISIBLE
+            updateNotifyButtonShape(hasFav = true)
             if (targetMedia.isFav) {
                 binding.mediaFav.setImageDrawable(
                     AppCompatResources.getDrawable(this, R.drawable.ic_round_favorite_24)
@@ -387,6 +411,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             }
         } else {
             binding.mediaFav.visibility = View.GONE
+            updateNotifyButtonShape(hasFav = false)
             null
         }
     }
@@ -409,6 +434,13 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
 
     @SuppressLint("ResourceType")
     private fun updateMediaTotalText() {
+        val extEntry = if (media.origin == MediaServiceType.EXTENSIONS.id) {
+            ExtensionLibraryStore.findByMediaId(media.id)
+        } else null
+        if (extEntry != null) {
+            updateExtensionMediaTotalText(extEntry)
+            return
+        }
         val text = SpannableStringBuilder().apply {
             val white = this@MediaDetailsActivity.getThemeColor(com.google.android.material.R.attr.colorOnBackground)
             if (media.userStatus != null) {
@@ -428,19 +460,66 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 )
             }
             if (media.anime != null) {
-                if (media.anime!!.nextAiringEpisode != null) {
-                    bold { color(white) { append("${media.anime!!.nextAiringEpisode}") } }
-                    append(" / ")
-                }
-                bold { color(white) { append("${media.anime!!.totalEpisodes ?: "??"}") } }
+                appendAnimeTotalText(white)
             } else {
-                bold { color(white) { append("${media.manga!!.totalChapters ?: "??"}") } }
+                bold { color(white) { append("${cardTotalChapters(media) ?: "??"}") } }
             }
         }
         binding.mediaTotal.text = text
     }
 
+    private fun SpannableStringBuilder.appendAnimeTotalText(white: Int) {
+        if (media.anime?.nextAiringEpisode != null) {
+            bold { color(white) { append("${media.anime!!.nextAiringEpisode}") } }
+            append(" / ")
+        }
+        bold { color(white) { append("${media.anime?.totalEpisodes ?: "??"}") } }
+    }
+
+    @SuppressLint("ResourceType")
+    private fun updateExtensionMediaTotalText(extEntry: LibraryEntry) {
+        val readCount = extEntry.chapters.count { it.read }
+        val totalCount = extEntry.chapters.size.takeIf { it > 0 }
+            ?: if (media.anime != null) media.anime?.totalEpisodes else media.manga?.totalChapters
+        val text = SpannableStringBuilder().apply {
+            val white = this@MediaDetailsActivity.getThemeColor(com.google.android.material.R.attr.colorOnBackground)
+            val colorSecondary = getThemeColor(com.google.android.material.R.attr.colorSecondary)
+            append(if (media.anime != null) getString(R.string.watched_num) else getString(R.string.read_num))
+            bold { color(colorSecondary) { append("$readCount") } }
+            append(if (media.anime != null) getString(R.string.episodes_out_of) else getString(R.string.chapters_out_of))
+            bold { color(white) { append("${totalCount ?: "??"}") } }
+        }
+        binding.mediaTotal.text = text
+    }
+
+    private fun updateExtensionHeaderStatus() {
+        if (media.origin != MediaServiceType.EXTENSIONS.id) {
+            binding.mediaStatus.text = media.status ?: ""
+            return
+        }
+        val entry = ExtensionLibraryStore.findByMediaId(media.id)
+        val extMeta = ExtensionMetaCache.getForMedia(media.id)
+        val animeMeta = ExtensionMetaCache.getAnimeForMedia(media.id)
+        val statusText = when {
+            extMeta != null -> ani.dantotsu.media.manga.formatMangaStatus(this, extMeta.sManga.status)
+            animeMeta != null -> ani.dantotsu.media.manga.formatAnimeStatus(this, animeMeta.sAnime.status)
+            entry != null && !entry.isAnime -> ani.dantotsu.media.manga.formatMangaStatus(this, entry.status)
+            entry != null && entry.isAnime -> ani.dantotsu.media.manga.formatAnimeStatus(this, entry.status)
+            else -> media.status ?: ""
+        }
+        binding.mediaStatus.text = statusText
+    }
+
     private fun updateMediaProgressUi(rescueMode: Boolean) {
+        if (media.origin == MediaServiceType.EXTENSIONS.id) {
+            val inLibrary = ExtensionLibraryStore.findByMediaId(media.id)?.favorite == true
+            binding.mediaTotal.visibility = View.VISIBLE
+            binding.mediaAddToList.setText(if (inLibrary) R.string.ext_in_library else R.string.ext_add_to_library)
+            updateExtensionHeaderStatus()
+            updateMediaTotalText()
+            updateBigScreenHeader()
+            return
+        }
         val statuses: Array<String> = resources.getStringArray(R.array.status)
         val statusStrings = if (media.manga == null) {
             resources.getStringArray(R.array.status_anime)
@@ -475,6 +554,23 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
 
     private fun setupAddToListButton(rescueMode: Boolean) {
         updateMediaProgressUi(rescueMode)
+        if (media.origin == MediaServiceType.EXTENSIONS.id) {
+            scope.launch {
+                ExtensionLibraryStore.state.collectLatest {
+                    if (::media.isInitialized && ::binding.isInitialized) {
+                        updateMediaProgressUi(rescueMode)
+                    }
+                }
+            }
+            binding.mediaAddToList.setOnClickListener {
+                ani.dantotsu.extensions.ui.ExtensionLibraryEditorSheet.show(supportFragmentManager, media)
+            }
+            binding.mediaAddToList.setOnLongClickListener {
+                scope.launch { toggleExtensionLibraryEntry(rescueMode) }
+                true
+            }
+            return
+        }
         binding.mediaAddToList.setOnClickListener {
             val signIn = listSignInMessage(rescueMode)
             if (signIn != null) snackString(signIn)
@@ -487,6 +583,29 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
             snackString(getString(R.string.auto_update_reset))
             true
         }
+    }
+
+    private suspend fun toggleExtensionLibraryEntry(rescueMode: Boolean) {
+        val existing = ExtensionLibraryStore.findByMediaId(media.id)
+        if (existing?.favorite == true) {
+            ExtensionLibraryStore.removeFromLibrary(setOf(existing.id))
+            snackString(getString(R.string.ext_removed_from_library, media.userPreferredName))
+        } else {
+            val extMeta = ExtensionMetaCache.getForMedia(media.id)
+            val animeMeta = ExtensionMetaCache.getAnimeForMedia(media.id)
+            val toAdd = existing ?: extMeta?.let {
+                ExtensionLibraryStore.fromSManga(it.sourceId, it.sourceName, "", it.sManga)
+            } ?: animeMeta?.let {
+                ExtensionLibraryStore.fromSAnime(it.sourceId, it.sourceName, "", it.sAnime)
+            }
+            if (toAdd != null) {
+                ExtensionLibraryStore.addOrUpdateEntry(toAdd, markFavorite = true)
+                snackString(getString(R.string.ext_added_to_library, media.userPreferredName))
+            } else {
+                snackString(getString(R.string.ext_library_open_after_load))
+            }
+        }
+        updateMediaProgressUi(rescueMode)
     }
 
     private fun setupMediaObservers(rescueMode: Boolean, bannerAnimations: Boolean, isDownload: Boolean) {
@@ -520,19 +639,25 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                     if (media.isFav != favIcon?.clicked) favIcon?.clicked()
                 }
 
+                val resolvedShareLink = if (media.origin == MediaServiceType.EXTENSIONS.id) {
+                    ExtensionLibraryStore.findByMediaId(media.id)?.url?.takeIf { it.startsWith("http") }
+                        ?: media.shareLink
+                } else {
+                    media.shareLink
+                }
                 binding.mediaNotify.setOnClickListener {
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, media.shareLink)
+                        putExtra(Intent.EXTRA_TEXT, resolvedShareLink)
                     }
                     startActivity(Intent.createChooser(shareIntent, media.userPreferredName))
                 }
                 binding.mediaNotify.setOnLongClickListener {
-                    openLinkInBrowser(media.shareLink)
+                    openLinkInBrowser(resolvedShareLink)
                     true
                 }
                 binding.mediaCover.setOnClickListener {
-                    openLinkInBrowser(media.shareLink)
+                    openLinkInBrowser(resolvedShareLink)
                 }
 
                 if (oldId == 0 && media.id != 0) {
@@ -544,6 +669,14 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
                 }
                 updateMediaProgressUi(rescueMode)
                 maybeStartTrailerBanner(bannerAnimations)
+                if (!compactPlayerActive && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                    (application as? ani.dantotsu.App)?.updateDiscordPresence(this)
+                }
+            }
+        }
+        model.getMangaChapters().observe(this) { chapters ->
+            if (chapters != null && ::media.isInitialized) {
+                updateMediaTotalText()
             }
         }
     }
@@ -597,7 +730,12 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         setupViewPagerAdapter(viewPager)
 
         val commentsEnabled = commentsAvailable()
-        selected = if (!commentsEnabled && media.selected!!.window == 2) 1 else media.selected!!.window
+        val hasDeeplinkChapter = !intent.getStringExtra("deeplinkChapterUrl").isNullOrBlank()
+        selected = when {
+            hasDeeplinkChapter -> 1
+            !commentsEnabled && media.selected!!.window == 2 -> 1
+            else -> media.selected!!.window
+        }
         binding.mediaTitle.translationX = -screenWidth
 
         setupBottomNavTabs(commentsEnabled, rescueMode, isDownload)
@@ -763,6 +901,7 @@ class MediaDetailsActivity : AppCompatActivity(), AppBarLayout.OnOffsetChangedLi
         isUserLeaveHint = false
         if (!::binding.isInitialized) return
         syncExtensionPrefsUi()
+        if (this::media.isInitialized) updateMediaTotalText()
         if (compactPlayerActive) {
             val mpv = compactPlayerManager?.mpvView
             val isPlaying = mpv?.let {

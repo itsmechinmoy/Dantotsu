@@ -406,6 +406,7 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
     private fun DataTab(activity: MangaReaderActivity, settings: CurrentReaderSettings) {
         var preload by remember { mutableFloatStateOf(settings.preloadAmount.toFloat()) }
         var chapterTransition by remember { mutableStateOf(settings.alwaysShowChapterTransition) }
+        var playMusic by remember { mutableStateOf(PrefManager.getVal<Boolean>(PrefName.ReaderPlayMusic)) }
         var mode by remember { mutableIntStateOf(settings.dataSaverMode) }
         var quality by remember { mutableFloatStateOf(settings.dataSaverImageQuality.toFloat()) }
         var ignoreJpeg by remember { mutableStateOf(settings.dataSaverIgnoreJpeg) }
@@ -430,6 +431,10 @@ class ReaderSettingsDialogFragment : ComposeBottomSheetFragment() {
             settings.alwaysShowChapterTransition = it
             PrefManager.setVal(PrefName.AlwaysShowChapterTransition, it)
             activity.saveCurrentSettings()
+        }
+        SwitchLine(stringResource(R.string.reader_play_music), R.drawable.ic_round_music_note_24, playMusic) {
+            playMusic = it
+            activity.setMusicPlaybackEnabled(it)
         }
         SectionLabel(stringResource(R.string.data_saver), top = 16)
         IconChoiceLine(

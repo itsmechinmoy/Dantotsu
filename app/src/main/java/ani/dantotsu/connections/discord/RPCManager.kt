@@ -142,6 +142,23 @@ object RPCManager {
         return isAdultMedia && PrefManager.getVal(PrefName.DiscordRPCDisableAdultMedia, false)
     }
 
+    fun isAdultMedia(media: ani.dantotsu.media.Media?): Boolean {
+        if (media == null) return false
+        if (media.isAdult) return true
+        val hasAdultGenre = media.genres.any { genre ->
+            val g = genre.trim()
+            g.equals("Hentai", ignoreCase = true) ||
+                g.equals("Adult", ignoreCase = true) ||
+                g.equals("Erotica", ignoreCase = true) ||
+                g.equals("Smut", ignoreCase = true) ||
+                g.equals("NSFW", ignoreCase = true) ||
+                g.equals("18+", ignoreCase = true)
+        }
+        if (hasAdultGenre) return true
+        val extRating = ani.dantotsu.media.manga.ExtensionMetaCache.getForMedia(media.id)?.sManga?.contentRating
+        return extRating == eu.kanade.tachiyomi.source.model.SManga.ContentRating.Adults
+    }
+
     // ─── Private helpers ──────────────────────────────────────────────────────────────────
 
     /** Discord fetches external image URLs itself, so covers are sent as URLs. */

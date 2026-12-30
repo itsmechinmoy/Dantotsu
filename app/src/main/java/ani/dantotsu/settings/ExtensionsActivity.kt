@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
+import androidx.fragment.app.FragmentActivity
+import androidx.fragment.app.FragmentManager
 import androidx.viewpager2.adapter.FragmentStateAdapter
 import androidx.viewpager2.widget.ViewPager2
 import ani.dantotsu.R
@@ -66,17 +68,15 @@ import eu.kanade.tachiyomi.extension.manga.MangaExtensionManager
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.get
 
-class ExtensionsActivity : AppCompatActivity() {
-    private val tabs = listOf(
-        "Installed Anime", "Available Anime", "Installed Manga", "Available Manga", "Installed Novels", "Available Novels"
-    )
+class ExtensionsActivity : AppCompatActivity(), ExtensionsPrefHost {
+    private val tabs = EXTENSION_MANAGER_TABS
     private var selectedTab by mutableIntStateOf(0)
     private var query by mutableStateOf("")
     private var prefShown by mutableStateOf(false)
     private var title by mutableStateOf("")
 
     /** Called by installed-extension fragments when they open a settings page over the lists. */
-    fun setPrefFragmentShown(shown: Boolean, titleName: String? = null) {
+    override fun setPrefFragmentShown(shown: Boolean, titleName: String?) {
         prefShown = shown
         title = if (shown) titleName ?: "" else getString(R.string.extensions)
     }
@@ -216,63 +216,87 @@ class ExtensionsActivity : AppCompatActivity() {
             })
         }
 
-    private fun createTab(position: Int): Fragment = when (position) {
-        0 -> InstalledAnimeExtensionsFragment()
-        1 -> AnimeExtensionsFragment()
-        2 -> InstalledMangaExtensionsFragment()
-        3 -> MangaExtensionsFragment()
-        4 -> InstalledNovelExtensionsFragment()
-        5 -> NovelExtensionsFragment()
-        else -> AnimeExtensionsFragment()
-    }
+    private fun createTab(position: Int): Fragment = createExtensionManagerTab(position)
 
-    private fun selectedMediaType(): MediaType {
-        val name = tabs[selectedTab]
-        return when {
-            name.contains("Manga") -> MediaType.MANGA
-            name.contains("Novels") -> MediaType.NOVEL
-            else -> MediaType.ANIME
-        }
-    }
-
-    /** The languages the added repositories have extensions in, for the selected tab. */
-    private fun repoLanguages(): Set<String> = when (selectedMediaType()) {
-        MediaType.ANIME -> ExtensionPagingHelper.availableLanguages(
-            Injekt.get<AnimeExtensionManager>().availableExtensionsFlow.value
-        )
-        MediaType.MANGA -> ExtensionPagingHelper.availableLanguages(
-            Injekt.get<MangaExtensionManager>().availableExtensionsFlow.value
-        )
-        MediaType.NOVEL -> ExtensionPagingHelper.availableLanguages(Injekt.get<NovelExtensionManager>())
-    }
+    private fun selectedMediaType(): MediaType = extensionManagerMediaType(selectedTab)
 
     private fun pickLanguage() {
-        val offered = repoLanguages()
-        val languages = listOf("all") + offered.sortedWith(
-            compareBy({ it != LanguageMapper.MULTI_FILTER }, { LanguageMapper.getLanguageName(it).lowercase() })
-        )
-        val names = languages.map { if (it == "all") getString(R.string.all) else LanguageMapper.getLanguageName(it) }
-        customAlertDialog().apply {
-            setTitle(getString(R.string.language))
-            singleChoiceItems(names.toTypedArray(), languages.indexOf(ExtensionPagingHelper.activeLanguage(offered))) { selected ->
-                PrefManager.setVal(PrefName.LangSort, languages[selected])
-                (supportFragmentManager.findFragmentByTag("f$selectedTab") as? SearchQueryHandler)?.notifyDataChanged()
-            }
-            show()
+        openExtensionLanguagePicker(this, selectedMediaType()) {
+            (supportFragmentManager.findFragmentByTag("f$selectedTab") as? SearchQueryHandler)?.notifyDataChanged()
         }
     }
 
     private fun openRepositories() {
-        val type = selectedMediaType()
-        val repos: Set<String> = when (type) {
-            MediaType.ANIME -> PrefManager.getVal(PrefName.AnimeExtensionRepos)
-            MediaType.MANGA -> PrefManager.getVal(PrefName.MangaExtensionRepos)
-            MediaType.NOVEL -> PrefManager.getVal(PrefName.NovelExtensionRepos)
-        }
-        AddRepositoryBottomSheet.newInstance(
-            type, repos.toList(), AddRepositoryBottomSheet::addRepo, AddRepositoryBottomSheet::removeRepo
-        ).show(supportFragmentManager, "add_repo")
+        openExtensionRepositories(this, selectedMediaType(), supportFragmentManager)
     }
+}
+
+internal val EXTENSION_MANAGER_TABS = listOf(
+    "Installed Anime", "Available Anime", "Installed Manga", "Available Manga", "Installed Novels", "Available Novels",
+)
+
+internal fun createExtensionManagerTab(position: Int): Fragment = when (position) {
+    0 -> InstalledAnimeExtensionsFragment()
+    1 -> AnimeExtensionsFragment()
+    2 -> InstalledMangaExtensionsFragment()
+    3 -> MangaExtensionsFragment()
+    4 -> InstalledNovelExtensionsFragment()
+    5 -> NovelExtensionsFragment()
+    else -> AnimeExtensionsFragment()
+}
+
+internal fun extensionManagerMediaType(tabIndex: Int): MediaType {
+    val name = EXTENSION_MANAGER_TABS.getOrElse(tabIndex) { "" }
+    return when {
+        name.contains("Manga") -> MediaType.MANGA
+        name.contains("Novels") -> MediaType.NOVEL
+        else -> MediaType.ANIME
+    }
+}
+
+internal fun extensionManagerRepoLanguages(type: MediaType): Set<String> = when (type) {
+    MediaType.ANIME -> ExtensionPagingHelper.availableLanguages(
+        Injekt.get<AnimeExtensionManager>().availableExtensionsFlow.value,
+    )
+    MediaType.MANGA -> ExtensionPagingHelper.availableLanguages(
+        Injekt.get<MangaExtensionManager>().availableExtensionsFlow.value,
+    )
+    MediaType.NOVEL -> ExtensionPagingHelper.availableLanguages(Injekt.get<NovelExtensionManager>())
+}
+
+internal fun openExtensionLanguagePicker(
+    activity: FragmentActivity,
+    type: MediaType,
+    onPicked: () -> Unit,
+) {
+    val offered = extensionManagerRepoLanguages(type)
+    val languages = listOf("all") + offered.sortedWith(
+        compareBy({ it != LanguageMapper.MULTI_FILTER }, { LanguageMapper.getLanguageName(it).lowercase() }),
+    )
+    val names = languages.map { if (it == "all") activity.getString(R.string.all) else LanguageMapper.getLanguageName(it) }
+    activity.customAlertDialog().apply {
+        setTitle(activity.getString(R.string.language))
+        singleChoiceItems(names.toTypedArray(), languages.indexOf(ExtensionPagingHelper.activeLanguage(offered))) { selected ->
+            PrefManager.setVal(PrefName.LangSort, languages[selected])
+            onPicked()
+        }
+        show()
+    }
+}
+
+internal fun openExtensionRepositories(
+    activity: FragmentActivity,
+    type: MediaType,
+    fm: FragmentManager = activity.supportFragmentManager,
+) {
+    val repos: Set<String> = when (type) {
+        MediaType.ANIME -> PrefManager.getVal(PrefName.AnimeExtensionRepos)
+        MediaType.MANGA -> PrefManager.getVal(PrefName.MangaExtensionRepos)
+        MediaType.NOVEL -> PrefManager.getVal(PrefName.NovelExtensionRepos)
+    }
+    AddRepositoryBottomSheet.newInstance(
+        type, repos.toList(), AddRepositoryBottomSheet::addRepo, AddRepositoryBottomSheet::removeRepo,
+    ).show(fm, "add_repo")
 }
 
 interface SearchQueryHandler {

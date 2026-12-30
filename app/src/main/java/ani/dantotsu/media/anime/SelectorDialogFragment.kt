@@ -833,6 +833,16 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
         Logger.log(result.data.toString())
     }
 
+private fun Intent.putVideoHeaders(video: Video) {
+    if (video.file.headers.isEmpty()) return
+    val headersList = mutableListOf<String>()
+    video.file.headers.forEach { (k, v) ->
+        headersList.add(k)
+        headersList.add(v)
+    }
+    putExtra("headers", headersList.toTypedArray())
+}
+
     private fun exportMagnetIntent(episode: Episode, video: Video): Intent {
         val amnis = "com.amnis"
         return Intent(Intent.ACTION_VIEW).apply {
@@ -843,11 +853,7 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
             putExtra(Intent.EXTRA_RETURN_RESULT, true)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             putExtra("secure_uri", true)
-            val headersArray = arrayOf<String>()
-            video.file.headers.forEach {
-                headersArray.plus(arrayOf(it.key, it.value))
-            }
-            putExtra("headers", headersArray)
+            putVideoHeaders(video)
         }
     }
 
@@ -1406,12 +1412,17 @@ class SelectorDialogFragment : BottomSheetDialogFragment() {
 
         private fun onRowLongClick(position: Int) {
             val video = extractor.videos.getOrNull(position) ?: return
+            if (video.file.url.startsWith("okhttp://", ignoreCase = true)) {
+                ani.dantotsu.snackString(R.string.ext_stream_external_unsupported)
+                return
+            }
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 if (video.file.url.startsWith("magnet:", ignoreCase = true)) {
                     data = Uri.parse(video.file.url)
                 } else {
                     setDataAndType(Uri.parse(video.file.url), "video/*")
                 }
+                putVideoHeaders(video)
             }
             copyToClipboard(video.file.url, true)
             dismissAllowingStateLoss()

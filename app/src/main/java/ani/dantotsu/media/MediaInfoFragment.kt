@@ -24,7 +24,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -492,9 +494,13 @@ class MediaInfoFragment : Fragment() {
                 return@Box
             }
             Column(Modifier.fillMaxSize().nestedScrollToViews().verticalScroll(scroll).padding(bottom = with(density) { bottomPad.intValue.toDp() })) {
+                ExtensionLibraryBar(m)
                 // rebuilt on each post, as the old screen re-bound every view
                 key(mediaRevision.intValue) {
-                    if (look.classic) {
+                    if (m.origin == MediaServiceType.EXTENSIONS.id) {
+                        ExtensionMainInfo(m)
+                        GenresSection(m)
+                    } else if (look.classic) {
                         MainInfo(m)
                         SectionsBelow(m)
                     } else {
@@ -503,6 +509,196 @@ class MediaInfoFragment : Fragment() {
                     }
                 }
             }
+        }
+    }
+
+    @Composable
+    private fun ExtensionLibraryBar(m: Media) {
+        val snap by ani.dantotsu.connections.extensions.ExtensionLibraryStore.state.collectAsState()
+        val entry = snap.entries.firstOrNull { it.mediaId == m.id }
+        val extMeta = ani.dantotsu.media.manga.ExtensionMetaCache.getForMedia(m.id)
+        val animeMeta = ani.dantotsu.media.manga.ExtensionMetaCache.getAnimeForMedia(m.id)
+        if (m.origin != MediaServiceType.EXTENSIONS.id && entry == null && extMeta == null && animeMeta == null) return
+
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val context = LocalContext.current
+        var showCats by remember { mutableStateOf(false) }
+        var showMigrate by remember { mutableStateOf(false) }
+
+        androidx.compose.foundation.layout.FlowRow(
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        ) {
+            if (m.origin != MediaServiceType.EXTENSIONS.id) {
+                ExtensionLibraryToggleButton(entry, extMeta, animeMeta, scope)
+            }
+            if (m.origin == MediaServiceType.EXTENSIONS.id || entry != null) {
+                ExtensionTrackButton(m, entry)
+            }
+            ExtensionLibrarySecondaryActions(
+                entry = entry,
+                extMeta = extMeta,
+                context = context,
+                onShowCats = { showCats = true },
+                onShowMigrate = { showMigrate = true },
+            )
+        }
+
+        ExtensionLibraryDialogs(
+            entry = entry,
+            categories = snap.categories,
+            showCats = showCats,
+            showMigrate = showMigrate,
+            context = context,
+            scope = scope,
+            onDismissCats = { showCats = false },
+            onDismissMigrate = { showMigrate = false },
+        )
+    }
+
+    @Composable
+    private fun ExtensionTrackButton(
+        m: Media,
+        entry: ani.dantotsu.connections.extensions.LibraryEntry?,
+    ) {
+        val trackCount = entry?.boundTrackers?.size ?: 0
+        val trackLabel = if (trackCount > 0) {
+            stringResource(R.string.ext_track_count, trackCount)
+        } else {
+            stringResource(R.string.ext_track)
+        }
+        androidx.compose.material3.OutlinedButton(
+            onClick = { ani.dantotsu.extensions.ui.ExtensionTrackingSheet.show(parentFragmentManager, m) },
+        ) {
+            androidx.compose.material3.Icon(
+                painterResource(R.drawable.ic_round_sync_24),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(trackLabel, fontFamily = PoppinsFamily, maxLines = 1)
+        }
+    }
+
+    @Composable
+    private fun androidx.compose.foundation.layout.FlowRowScope.ExtensionLibraryToggleButton(
+        entry: ani.dantotsu.connections.extensions.LibraryEntry?,
+        extMeta: ani.dantotsu.media.manga.MangaMetaSnapshot?,
+        animeMeta: ani.dantotsu.media.manga.AnimeMetaSnapshot?,
+        scope: kotlinx.coroutines.CoroutineScope,
+    ) {
+        if (entry != null) {
+            androidx.compose.material3.Button(
+                onClick = {
+                    scope.launch {
+                        ani.dantotsu.connections.extensions.ExtensionLibraryStore.removeFromLibrary(setOf(entry.id))
+                        ani.dantotsu.snackString(getString(R.string.ext_removed_from_library, entry.title))
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.ext_in_library), fontFamily = PoppinsFamily, maxLines = 1)
+            }
+        } else if (extMeta != null || animeMeta != null) {
+            androidx.compose.material3.FilledTonalButton(
+                onClick = {
+                    scope.launch {
+                        val newEntry = if (extMeta != null) {
+                            ani.dantotsu.connections.extensions.ExtensionLibraryStore.fromSManga(
+                                extMeta.sourceId,
+                                extMeta.sourceName,
+                                "",
+                                extMeta.sManga,
+                            )
+                        } else {
+                            val aMeta = animeMeta!!
+                            ani.dantotsu.connections.extensions.ExtensionLibraryStore.fromSAnime(
+                                aMeta.sourceId,
+                                aMeta.sourceName,
+                                "",
+                                aMeta.sAnime,
+                            )
+                        }
+                        ani.dantotsu.connections.extensions.ExtensionLibraryStore.addOrUpdateEntry(newEntry, markFavorite = true)
+                        ani.dantotsu.snackString(getString(R.string.ext_added_to_library, newEntry.title))
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(stringResource(R.string.ext_add_to_library), fontFamily = PoppinsFamily, maxLines = 1)
+            }
+        }
+    }
+
+    @Composable
+    private fun ExtensionLibrarySecondaryActions(
+        entry: ani.dantotsu.connections.extensions.LibraryEntry?,
+        extMeta: ani.dantotsu.media.manga.MangaMetaSnapshot?,
+        context: android.content.Context,
+        onShowCats: () -> Unit,
+        onShowMigrate: () -> Unit,
+    ) {
+        if (entry != null) {
+            androidx.compose.material3.OutlinedButton(onClick = onShowCats) {
+                Text(stringResource(R.string.ext_categories), fontFamily = PoppinsFamily, maxLines = 1)
+            }
+            androidx.compose.material3.OutlinedButton(onClick = onShowMigrate) {
+                Text(stringResource(R.string.ext_migrate_entry), fontFamily = PoppinsFamily, maxLines = 1)
+            }
+        }
+        if (extMeta != null) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = {
+                    ani.dantotsu.media.manga.SMangaAboutSheet.show(parentFragmentManager, extMeta) { related ->
+                        val relEntry = ani.dantotsu.connections.extensions.ExtensionLibraryStore.fromSManga(
+                            extMeta.sourceId,
+                            extMeta.sourceName,
+                            "",
+                            related,
+                        )
+                        ani.dantotsu.extensions.ui.openExtensionMediaDetails(context, relEntry)
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.ext_more_source_info), fontFamily = PoppinsFamily, maxLines = 1)
+            }
+        }
+    }
+
+    @Composable
+    private fun ExtensionLibraryDialogs(
+        entry: ani.dantotsu.connections.extensions.LibraryEntry?,
+        categories: List<ani.dantotsu.connections.extensions.LibraryCategory>,
+        showCats: Boolean,
+        showMigrate: Boolean,
+        context: android.content.Context,
+        scope: kotlinx.coroutines.CoroutineScope,
+        onDismissCats: () -> Unit,
+        onDismissMigrate: () -> Unit,
+    ) {
+        if (showCats && entry != null) {
+            LaunchedEffect(showCats, entry.id) {
+                ani.dantotsu.extensions.ui.showAssignCategoriesDialog(
+                    context = context,
+                    scope = scope,
+                    categories = categories,
+                    entryIds = setOf(entry.id),
+                    initialSelected = entry.categoryIds,
+                )
+                onDismissCats()
+            }
+        }
+
+        if (showMigrate && entry != null) {
+            ani.dantotsu.extensions.ui.SingleEntryMigrationDialog(
+                entry = entry,
+                onMigrated = { migrated ->
+                    ani.dantotsu.extensions.ui.openExtensionMediaDetails(context, migrated)
+                    activity?.finish()
+                },
+                onDismiss = onDismissMigrate,
+            )
         }
     }
 
@@ -535,7 +731,7 @@ class MediaInfoFragment : Fragment() {
     }
 
     private fun totalCount(m: Media): String {
-        val a = m.anime ?: return (m.manga?.totalChapters ?: "~").toString()
+        val a = m.anime ?: return (cardTotalChapters(m) ?: "~").toString()
         return if (a.nextAiringEpisode != null) "${a.nextAiringEpisode} | ${a.totalEpisodes ?: "~"}" else (a.totalEpisodes ?: "~").toString()
     }
 

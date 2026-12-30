@@ -518,15 +518,17 @@ fun AppSlider(
         return
     }
     val interaction = androidx.compose.runtime.remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val currentOnValueChange = androidx.compose.runtime.rememberUpdatedState(onValueChange)
+    val currentOnValueChangeFinished = androidx.compose.runtime.rememberUpdatedState(onValueChangeFinished)
     val state = androidx.compose.runtime.remember(valueRange, steps) {
         androidx.compose.material3.SliderState(value.coerceIn(valueRange), steps, valueRange)
     }
-    // The caller owns the value: follow it while nobody drags.
+    // Keep SliderState callbacks current and mirror state cleanly when not actively dragging.
     if (!state.isDragging && state.value != value.coerceIn(valueRange)) state.value = value.coerceIn(valueRange)
     androidx.compose.material3.Slider(
         state = state, modifier = modifier, enabled = enabled,
-        onValueChange = { v: Float -> state.value = v; onValueChange(v) },
-        onValueChangeFinished = onValueChangeFinished,
+        onValueChange = { v: Float -> state.value = v; currentOnValueChange.value(v) },
+        onValueChangeFinished = { currentOnValueChangeFinished.value?.invoke() },
         colors = colors, interactionSource = interaction,
         thumb = { _: androidx.compose.material3.SliderState ->
             androidx.compose.material3.SliderDefaults.Thumb(

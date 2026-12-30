@@ -32,8 +32,14 @@ class AlertDialogBuilder(private val context: Context) {
     private var onCancel: (() -> Unit)? = null
     private var cancelable: Boolean = true
     private var dismissOnSelect: Boolean = true
+    private var softInputVisible: Boolean = false
     fun setCancelable(cancelable: Boolean): AlertDialogBuilder {
         this.cancelable = cancelable
+        return this
+    }
+
+    fun setSoftInputVisible(visible: Boolean = true): AlertDialogBuilder {
+        this.softInputVisible = visible
         return this
     }
 
@@ -167,47 +173,57 @@ class AlertDialogBuilder(private val context: Context) {
         if (title != null) builder.setTitle(title)
         if (message != null) builder.setMessage(message)
         if (customView != null) builder.setView(customView)
-        if (items != null) {
-            if (onItemSelected != null) {
-                builder.setSingleChoiceItems(items, selectedItemIndex) { dialog, which ->
-                    selectedItemIndex = which
-                    onItemSelected?.invoke(which)
-                    if (dismissOnSelect) {
-                        dialog.dismiss()
-                    }
-                }
-            } else if (checkedItems != null && onItemsSelected != null) {
-                builder.setMultiChoiceItems(items, checkedItems) { _, which, isChecked ->
-                    checkedItems?.set(which, isChecked)
-                    onItemsSelected?.invoke(checkedItems!!)
-                }
+        applyListItems(builder)
+        applyButtons(builder)
+        if (onCancel != null) builder.setOnCancelListener { onCancel?.invoke() }
+        builder.setCancelable(cancelable)
+
+        val dialog = builder.create()
+        configureDialogWindow(dialog)
+        attach?.invoke(dialog)
+        dialog.setOnDismissListener { onDismiss?.invoke() }
+        dialog.setOnShowListener { onShow?.invoke() }
+        dialog.show()
+    }
+
+    private fun applyListItems(builder: AlertDialog.Builder) {
+        val listItems = items ?: return
+        if (onItemSelected != null) {
+            builder.setSingleChoiceItems(listItems, selectedItemIndex) { dialog, which ->
+                selectedItemIndex = which
+                onItemSelected?.invoke(which)
+                if (dismissOnSelect) dialog.dismiss()
+            }
+        } else if (checkedItems != null && onItemsSelected != null) {
+            builder.setMultiChoiceItems(listItems, checkedItems) { _, which, isChecked ->
+                checkedItems?.set(which, isChecked)
+                onItemsSelected?.invoke(checkedItems!!)
             }
         }
-        if (posButtonTitle != null) {
-            builder.setPositiveButton(posButtonTitle) { dialog, _ ->
+    }
+
+    private fun applyButtons(builder: AlertDialog.Builder) {
+        posButtonTitle?.let {
+            builder.setPositiveButton(it) { dialog, _ ->
                 onPositiveButtonClick?.invoke()
                 dialog.dismiss()
             }
         }
-        if (negButtonTitle != null) {
-            builder.setNegativeButton(negButtonTitle) { dialog, _ ->
+        negButtonTitle?.let {
+            builder.setNegativeButton(it) { dialog, _ ->
                 onNegativeButtonClick?.invoke()
                 dialog.dismiss()
             }
         }
-        if (neutralButtonTitle != null) {
-            builder.setNeutralButton(neutralButtonTitle) { dialog, _ ->
+        neutralButtonTitle?.let {
+            builder.setNeutralButton(it) { dialog, _ ->
                 onNeutralButtonClick?.invoke()
                 dialog.dismiss()
             }
         }
-        if (onCancel != null) {
-            builder.setOnCancelListener {
-                onCancel?.invoke()
-            }
-        }
-        builder.setCancelable(cancelable)
-        val dialog = builder.create()
+    }
+
+    private fun configureDialogWindow(dialog: AlertDialog) {
         // A Compose view inside the dialog resolves its recomposer from the window's root view, so the
         // host activity's owners go on the dialog window itself.
         (context.findHostActivity() as? androidx.activity.ComponentActivity)?.let { host ->
@@ -216,13 +232,6 @@ class AlertDialogBuilder(private val context: Context) {
                 decor.setViewTreeSavedStateRegistryOwner(host)
                 decor.setViewTreeViewModelStoreOwner(host)
             }
-        }
-        attach?.invoke(dialog)
-        dialog.setOnDismissListener {
-            onDismiss?.invoke()
-        }
-        dialog.setOnShowListener {
-            onShow?.invoke()
         }
         dialog.window?.apply {
             setDimAmount(0.5f)
@@ -233,8 +242,10 @@ class AlertDialogBuilder(private val context: Context) {
                 params.setBlurBehindRadius(20)
                 attributes = params
             }
+            if (softInputVisible) {
+                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+            }
         }
-        dialog.show()
     }
 }
 

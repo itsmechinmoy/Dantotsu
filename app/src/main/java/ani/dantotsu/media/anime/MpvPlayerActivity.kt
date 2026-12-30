@@ -1120,9 +1120,10 @@ class MpvPlayerActivity : AppCompatActivity() {
         exoPlay.setOnClickListener {
             if (playerManager.isInitialized) {
                 val mpv = playerManager.mpvView
+                val activePlayback = mpv.playWhenReady || mpv.isPlaying.value
                 isPlayerPlaying = mpv.isPlaying.value
                 exoPlay.startIconAnimation()
-                if (isPlayerPlaying || castManager.isCasting()) {
+                if (activePlayback || castManager.isCasting()) {
                     exoPlay.loadAnimatedImage(R.drawable.anim_pause_to_play)
                     mpv.pause()
                     castManager.pause()
@@ -1578,6 +1579,16 @@ class MpvPlayerActivity : AppCompatActivity() {
         if (list.contains(media.id)) list.remove(media.id)
         list.add(media.id)
         PrefManager.setCustomVal("continueAnimeList", list)
+
+        episodes[selEp]?.let { ep ->
+            lifecycleScope.launch(Dispatchers.IO) {
+                ani.dantotsu.connections.extensions.ExtensionLibraryStore.recordHistoryByMedia(
+                    media,
+                    ep.link ?: ep.sEpisode?.url ?: ep.number,
+                    ep.title?.takeIf { it.isNotBlank() } ?: "Episode ${ep.number}",
+                )
+            }
+        }
     }
 
     private fun isForcedOrSignsSubtitle(language: String): Boolean {

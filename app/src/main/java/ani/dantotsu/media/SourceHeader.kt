@@ -86,6 +86,7 @@ class SourceHeaderUi(val subscribeView: ImageView) {
     var showTitle by mutableStateOf(true)
     var titleText by mutableStateOf("")
     var showSource by mutableStateOf(true)
+    var showSourceInfo by mutableStateOf(false)
     var sourceNames by mutableStateOf<List<String>>(emptyList())
     var sourceText by mutableStateOf("")
     var languageVisible by mutableStateOf(false)
@@ -115,6 +116,7 @@ class SourceHeaderUi(val subscribeView: ImageView) {
     var onYt: () -> Unit = {}
     var onSource: (Int) -> Unit = {}
     var onSourceOpen: () -> Unit = {}
+    var onSourceInfo: () -> Unit = {}
     var onSettings: () -> Unit = {}
     var onLanguage: (Int) -> Unit = {}
     var onScanlator: (Int) -> Unit = {}
@@ -218,8 +220,17 @@ private fun SourceRows(ui: SourceHeaderUi) {
         )
     }
     if (ui.showSource) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             HeaderDropdown(stringResource(R.string.source), R.drawable.ic_round_source_24, ui.sourceText, ui.sourceNames, ui.onSource, Modifier.weight(1f), ui.onSourceOpen)
+            if (ui.showSourceInfo) {
+                Icon(
+                    painterResource(R.drawable.ic_round_info_24), null, tint = onBackground,
+                    modifier = Modifier.width(42.dp).clickable { ui.onSourceInfo() }.padding(MaterialTheme.padding.small),
+                )
+            }
             Icon(
                 painterResource(R.drawable.ic_round_settings_24), null, tint = onBackground,
                 modifier = Modifier.width(48.dp).clickable { ui.onSettings() }.padding(MaterialTheme.padding.small),
@@ -229,11 +240,14 @@ private fun SourceRows(ui: SourceHeaderUi) {
     if (ui.languageVisible) {
         HeaderDropdown(
             stringResource(R.string.language), R.drawable.ic_round_source_24, ui.languageText, ui.languageNames, ui.onLanguage,
-            Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(bottom = 10.dp),
         )
     }
     if (ui.scanlatorVisible) {
-        HeaderDropdown(ui.scanlatorHint, R.drawable.ic_round_filter_list_24, ui.scanlatorText, ui.scanlatorNames, ui.onScanlator, Modifier.fillMaxWidth())
+        HeaderDropdown(
+            ui.scanlatorHint, R.drawable.ic_round_filter_list_24, ui.scanlatorText, ui.scanlatorNames, ui.onScanlator,
+            Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        )
     }
     // the old FrameLayout reached 12dp past the header padding on both sides
     Row(

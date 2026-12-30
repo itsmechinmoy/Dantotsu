@@ -716,6 +716,10 @@
         </activity>
 
         <activity
+            android:name=".extensions.ui.SourceCatalogActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".media.anime.cast.CastExpandedControllerActivity"
             android:exported="false"
             android:launchMode="singleTask"

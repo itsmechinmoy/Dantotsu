@@ -123,6 +123,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                 MediaServiceType.MAL -> R.string.myanimelist
                 MediaServiceType.MANGABAKA -> R.string.mangabaka
                 MediaServiceType.COMICK -> R.string.comick
+                MediaServiceType.EXTENSIONS -> R.string.extensions
             }
         )
         val serviceIcon = when (service) {
@@ -130,6 +131,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
             MediaServiceType.MAL -> R.drawable.ic_myanimelist
             MediaServiceType.MANGABAKA -> R.drawable.ic_mangabaka
             MediaServiceType.COMICK -> R.drawable.ic_comick
+            MediaServiceType.EXTENSIONS -> R.drawable.ic_extension
         }
         val card = colorResource(R.color.nav_bg_inv)
         val look = ani.dantotsu.ui.components.rememberInfoLayout()
@@ -215,8 +217,13 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                     .clickable { openActiveServiceProfile(service) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (loggedIn) NetworkImage(serviceAvatarUrl(service), Modifier.size(52.dp))
-                else Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
+                if (service == MediaServiceType.EXTENSIONS) {
+                    Icon(painterResource(R.drawable.ic_extension), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                } else if (loggedIn) {
+                    NetworkImage(serviceAvatarUrl(service), Modifier.size(52.dp))
+                } else {
+                    Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
+                }
             }
             Column(Modifier.weight(1f).padding(start = 16.dp).height(64.dp), verticalArrangement = Arrangement.Center) {
                 if (loggedIn) {
@@ -227,7 +234,13 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                     )
                 }
                 Text(
-                    stringResource(if (loggedIn) R.string.logout else R.string.login),
+                    stringResource(
+                        when {
+                            service == MediaServiceType.EXTENSIONS -> R.string.extension_settings
+                            loggedIn -> R.string.logout
+                            else -> R.string.login
+                        }
+                    ),
                     color = MaterialTheme.colorScheme.secondary,
                     style = TextStyle(fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp),
                     modifier = Modifier.clickable {
@@ -326,8 +339,13 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                     .clickable { openActiveServiceProfile(service) },
                 contentAlignment = Alignment.Center,
             ) {
-                if (loggedIn) NetworkImage(serviceAvatarUrl(service), Modifier.size(42.dp))
-                else Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
+                if (service == MediaServiceType.EXTENSIONS) {
+                    Icon(painterResource(R.drawable.ic_extension), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                } else if (loggedIn) {
+                    NetworkImage(serviceAvatarUrl(service), Modifier.size(42.dp))
+                } else {
+                    Icon(painterResource(R.drawable.ic_round_person_24), null, tint = MaterialTheme.colorScheme.onSurface)
+                }
             }
             // the service switch moved to the icon tiles below. Logout sits under the name, as in
             // the XML sheet, so it is not next to the bell.
@@ -337,7 +355,13 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 Text(
-                    stringResource(if (loggedIn) R.string.logout else R.string.login), color = MaterialTheme.colorScheme.secondary,
+                    stringResource(
+                        when {
+                            service == MediaServiceType.EXTENSIONS -> R.string.extension_settings
+                            loggedIn -> R.string.logout
+                            else -> R.string.login
+                        }
+                    ), color = MaterialTheme.colorScheme.secondary,
                     style = bold(13),
                     modifier = Modifier.clip(RoundedCornerShape(6.dp))
                         .clickable { if (loggedIn) promptLogout(service) else { dismiss(); startServiceLogin(service) } }
@@ -486,6 +510,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
         MediaServiceType.MAL -> MAL.token != null
         MediaServiceType.MANGABAKA -> MangaBaka.token != null
         MediaServiceType.COMICK -> Comick.token != null
+        MediaServiceType.EXTENSIONS -> true
     }
 
     private fun serviceDisplayName(service: MediaServiceType): String? = when (service) {
@@ -493,6 +518,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
         MediaServiceType.MAL -> MAL.username ?: "MAL User"
         MediaServiceType.MANGABAKA -> MangaBaka.username ?: "MangaBaka User"
         MediaServiceType.COMICK -> Comick.username ?: "Comick User"
+        MediaServiceType.EXTENSIONS -> getString(R.string.extensions)
     }
 
     private fun serviceAvatarUrl(service: MediaServiceType): String? = when (service) {
@@ -500,9 +526,15 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
         MediaServiceType.MAL -> MAL.avatar
         MediaServiceType.MANGABAKA -> MangaBaka.avatar
         MediaServiceType.COMICK -> Comick.avatar
+        MediaServiceType.EXTENSIONS -> null
     }
 
     private fun promptLogout(service: MediaServiceType) {
+        if (service == MediaServiceType.EXTENSIONS) {
+            openActiveServiceProfile(service)
+            dismiss()
+            return
+        }
         requireContext().customAlertDialog().apply {
             setTitle(R.string.logout)
             setMessage(R.string.logout_confirm)
@@ -512,6 +544,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
                     MediaServiceType.MAL -> MAL.removeSavedToken()
                     MediaServiceType.MANGABAKA -> MangaBaka.removeSavedToken()
                     MediaServiceType.COMICK -> Comick.removeSavedToken()
+                    MediaServiceType.EXTENSIONS -> Unit
                 }
                 startMainActivity(requireActivity())
             }
@@ -527,6 +560,7 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
             MediaServiceType.MAL -> MAL.loginIntent(act)
             MediaServiceType.MANGABAKA -> MangaBaka.loginIntent(act)
             MediaServiceType.COMICK -> Comick.loginIntent(act)
+            MediaServiceType.EXTENSIONS -> act.startActivity(Intent(act, ExtensionsActivity::class.java))
         }
     }
 
@@ -544,6 +578,11 @@ class SettingsDialogFragment : ComposeBottomSheetFragment() {
             MediaServiceType.ANILIST -> ContextCompat.startActivity(
                 requireContext(),
                 Intent(requireContext(), ProfileActivity::class.java).putExtra("userId", Anilist.userid),
+                null
+            )
+            MediaServiceType.EXTENSIONS -> ContextCompat.startActivity(
+                requireContext(),
+                Intent(requireContext(), ExtensionsActivity::class.java),
                 null
             )
         }

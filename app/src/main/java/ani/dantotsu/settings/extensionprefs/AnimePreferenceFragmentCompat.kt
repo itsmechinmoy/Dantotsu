@@ -3,13 +3,10 @@ package ani.dantotsu.settings.extensionprefs
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Bundle
+import android.view.View
 import androidx.core.os.bundleOf
 import androidx.lifecycle.lifecycleScope
-import androidx.preference.DialogPreference
-import androidx.preference.EditTextPreference
 import androidx.preference.PreferenceFragmentCompat
-import androidx.preference.forEach
-import androidx.preference.getOnBindEditTextListener
 import ani.dantotsu.R
 import ani.dantotsu.getThemeColor
 import ani.dantotsu.snackString
@@ -38,6 +35,13 @@ class AnimeSourcePreferencesFragment : PreferenceFragmentCompat() {
         ThemeManager(requireActivity()).applyTheme()
     }
 
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        view.setBackgroundColor(requireContext().getThemeColor(com.google.android.material.R.attr.backgroundColor))
+        view.isClickable = true
+        view.isFocusable = true
+    }
+
     private var onCloseAction: (() -> Unit)? = null
 
     override fun onDestroyView() {
@@ -59,20 +63,7 @@ class AnimeSourcePreferencesFragment : PreferenceFragmentCompat() {
         preferenceManager.preferenceDataStore = dataStore
         val sourceScreen = preferenceManager.createPreferenceScreen(requireContext())
         source.setupPreferenceScreen(sourceScreen)
-        sourceScreen.forEach { pref ->
-            pref.isIconSpaceReserved = false
-            if (pref is DialogPreference) {
-                pref.dialogTitle = pref.title
-            }
-
-            if (pref is EditTextPreference) {
-                val setListener = pref.getOnBindEditTextListener()
-                pref.setOnBindEditTextListener {
-                    setListener?.onBindEditText(it)
-                    it.setIncognito(lifecycleScope)
-                }
-            }
-        }
+        configureExtensionPreferenceGroup(sourceScreen, lifecycleScope)
         val downloadResPref = androidx.preference.Preference(requireContext()).apply {
             key = "pref_download_resolution_priority"
             title = requireContext().getString(R.string.custom_extension_resolution_priority)
@@ -129,6 +120,7 @@ class InitialAnimeSourcePreferencesFragment(
         preferenceManager.preferenceDataStore = dataStore
         val sourceScreen = preferenceManager.createPreferenceScreen(requireContext())
         source.setupPreferenceScreen(sourceScreen)
+        configureExtensionPreferenceGroup(sourceScreen, lifecycleScope)
         val downloadResPref = androidx.preference.Preference(requireContext()).apply {
             key = "pref_download_resolution_priority"
             title = requireContext().getString(R.string.custom_extension_resolution_priority)

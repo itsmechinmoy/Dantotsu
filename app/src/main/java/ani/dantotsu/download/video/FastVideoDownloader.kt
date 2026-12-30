@@ -32,16 +32,26 @@ import kotlin.time.Duration.Companion.seconds
 
 enum class DownloadType { Hls, Dash, Direct }
 
-data class DownloadTrack(val name: String, val ffmpegInput: String)
+data class DownloadTrack(
+    val name: String,
+    val ffmpegInput: String,
+    val ffmpegStreamArgs: List<Pair<String, String>> = emptyList(),
+)
 
 sealed interface TrackResult {
     val name: String
-    data class Url(val url: String, override val name: String) : TrackResult
+    val ffmpegStreamArgs: List<Pair<String, String>> get() = emptyList()
+    data class Url(
+        val url: String,
+        override val name: String,
+        override val ffmpegStreamArgs: List<Pair<String, String>> = emptyList(),
+    ) : TrackResult
     data class Playlist(
         val type: DownloadType,
         val content: String,
         val fragments: List<DownloadFragment>,
         override val name: String,
+        override val ffmpegStreamArgs: List<Pair<String, String>> = emptyList(),
     ) : TrackResult
 }
 
@@ -98,31 +108,35 @@ class FastVideoDownloader(
         try {
             val client = network.downloadClient
             val headers = headersMap.toHeaders()
-            val isTorrent = videoUrl.contains("127.0.0.1") || videoUrl.contains("localhost")
+            val cleanVideoUrl = ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.resolveOkhttpForDownload(videoUrl)
+            val isTorrent = cleanVideoUrl.contains("127.0.0.1") || cleanVideoUrl.contains("localhost")
 
-            val type = getType(client, videoUrl, headers)
+            val type = getType(client, cleanVideoUrl, headers)
             val playlistResult = when (type) {
-                DownloadType.Hls -> hlsDownloader.parsePlaylist(videoUrl, headers, client, "vid")
-                DownloadType.Dash -> dashDownloader.parsePlaylist(videoUrl, headers, client)
-                DownloadType.Direct -> PlaylistResult.Url(videoUrl, emptyList(), emptyList())
+                DownloadType.Hls -> hlsDownloader.parsePlaylist(cleanVideoUrl, headers, client, "vid")
+                DownloadType.Dash -> dashDownloader.parsePlaylist(cleanVideoUrl, headers, client)
+                DownloadType.Direct -> PlaylistResult.Url(cleanVideoUrl, emptyList(), emptyList())
             }
 
             val allSubtitles = buildList {
-                playlistResult.subtitleTracks.forEach { add(it) }
+                playlistResult.subtitleTracks.forEach { add(normalizeTrackUrl(it)) }
                 externalSubtitles.forEachIndexed { idx, (subUrl, lang) ->
-                    val resolved = if (subUrl.startsWith("http", true)) {
-                        subUrl
+                    val args = ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.getTrackArgs(subUrl)
+                    val cleanSub = subUrl.replace("okhttp://", "https://")
+                    val resolved = if (cleanSub.startsWith("http", true)) {
+                        cleanSub
                     } else {
-                        PlayerSubtitleManager.resolveSubtitleUrl(subUrl, videoUrl)
+                        PlayerSubtitleManager.resolveSubtitleUrl(cleanSub, videoUrl.replaceFirst("okhttp://", "https://", ignoreCase = true))
                     }
-                    add(TrackResult.Url(resolved, lang.ifBlank { "Subtitle ${idx + 1}" }))
+                    add(TrackResult.Url(resolved, lang.ifBlank { "Subtitle ${idx + 1}" }, args))
                 }
             }
 
             val allAudios = buildList {
-                playlistResult.audioTracks.forEach { add(it) }
+                playlistResult.audioTracks.forEach { add(normalizeTrackUrl(it)) }
                 externalAudios.forEachIndexed { idx, (audUrl, lang) ->
-                    add(TrackResult.Url(audUrl, lang.ifBlank { "Audio ${idx + 1}" }))
+                    val args = ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.getTrackArgs(audUrl)
+                    add(TrackResult.Url(audUrl.replace("okhttp://", "https://"), lang.ifBlank { "Audio ${idx + 1}" }, args))
                 }
             }
 
@@ -137,7 +151,7 @@ class FastVideoDownloader(
             val subDownloadTracks = allSubtitles.mapIndexedNotNull { i, track ->
                 try {
                     val input = downloadItem(track, headers, client, subProgress[i], threadCount, tempDir, "sub$i", forceSingle = true)
-                    DownloadTrack(track.name, input)
+                    DownloadTrack(track.name, input, track.ffmpegStreamArgs)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -149,7 +163,7 @@ class FastVideoDownloader(
             val audDownloadTracks = allAudios.mapIndexedNotNull { i, track ->
                 try {
                     val input = downloadItem(track, headers, client, audioProgress[i], threadCount, tempDir, "aud$i")
-                    DownloadTrack(track.name, input)
+                    DownloadTrack(track.name, input, track.ffmpegStreamArgs)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -171,11 +185,18 @@ class FastVideoDownloader(
                 }
             }
 
+            val videoStreamArgs = ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.getTrackArgs(videoUrl)
+                .ifEmpty { ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.getTrackArgs(cleanVideoUrl) }
+            val videoOutputArgs = ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.getVideoArgs(videoUrl)
+                .ifEmpty { ani.dantotsu.media.anime.mpv.ExtensionStreamHttpServer.getVideoArgs(cleanVideoUrl) }
+            val formattedVideoInput = formatTrackInput(DownloadTrack("vid", videoInput, videoStreamArgs))
+
             onProgress(93, 0.0)
             remuxToMatroska(
-                videoInput = videoInput,
+                videoInput = formattedVideoInput,
                 subtitleTracks = subDownloadTracks,
                 audioTracks = audDownloadTracks,
+                videoOutputArgs = videoOutputArgs,
                 outputPath = outputPath,
                 onRemuxProgress = { pct, durMs ->
                     val scaled = (93 + pct * 0.06f).toInt().coerceIn(93, 99)
@@ -293,20 +314,49 @@ class FastVideoDownloader(
             .first()
     }
 
+    private fun normalizeTrackUrl(track: TrackResult): TrackResult = when (track) {
+        is TrackResult.Url -> track.copy(url = track.url.replace("okhttp://", "https://"))
+        is TrackResult.Playlist -> track
+    }
+
+    private fun formatFfmpegArgs(args: List<Pair<String, String>>): String {
+        if (args.isEmpty()) return ""
+        return args.joinToString(" ") { (k, v) ->
+            val flag = if (k.startsWith("-")) k else "-$k"
+            "$flag \"${v.replace("\"", "\\\"")}\""
+        }
+    }
+
+    private fun formatTrackInput(track: DownloadTrack): String {
+        val isLocal = !track.ffmpegInput.contains("http://", ignoreCase = true) &&
+            !track.ffmpegInput.contains("https://", ignoreCase = true)
+        val filteredArgs = if (isLocal) {
+            track.ffmpegStreamArgs.filterNot { (k, _) ->
+                k.trimStart('-').lowercase() in HTTP_ONLY_FFMPEG_ARGS
+            }
+        } else {
+            track.ffmpegStreamArgs
+        }
+        val extraArgs = formatFfmpegArgs(filteredArgs)
+        return if (extraArgs.isEmpty()) track.ffmpegInput else "$extraArgs ${track.ffmpegInput}"
+    }
+
     private suspend fun remuxToMatroska(
         videoInput: String,
         subtitleTracks: List<DownloadTrack>,
         audioTracks: List<DownloadTrack>,
+        videoOutputArgs: List<Pair<String, String>>,
         outputPath: String,
         onRemuxProgress: (percent: Int, durationMs: Double) -> Unit,
     ) {
         val durationSec = probeDurationSeconds(videoInput)
-        val subInputs = subtitleTracks.joinToString(" ") { it.ffmpegInput }
-        val audInputs = audioTracks.joinToString(" ") { it.ffmpegInput }
+        val subInputs = subtitleTracks.joinToString(" ", transform = ::formatTrackInput)
+        val audInputs = audioTracks.joinToString(" ", transform = ::formatTrackInput)
         val subMaps = subtitleTracks.indices.joinToString(" ") { "-map ${it + 1}:s" }
         val audMaps = audioTracks.indices.joinToString(" ") { "-map ${it + 1 + subtitleTracks.size}:a" }
         val subMeta = subtitleTracks.mapIndexed { i, t -> "-metadata:s:s:$i \"title=${t.name.replace("\"", "'")}\"" }.joinToString(" ")
         val audMeta = audioTracks.mapIndexed { i, t -> "-metadata:s:a:$i \"title=${t.name.replace("\"", "'")}\"" }.joinToString(" ")
+        val extraVideoOut = formatFfmpegArgs(videoOutputArgs)
 
         val command = listOf(
             "-hide_banner",
@@ -319,6 +369,7 @@ class FastVideoDownloader(
             subMaps,
             "-map 0:s? -map 0:t?",
             "-f matroska -c:a copy -c:v copy -c:s copy",
+            extraVideoOut,
             subMeta,
             audMeta,
             "-y \"$outputPath\"",
@@ -364,5 +415,27 @@ class FastVideoDownloader(
         private const val VIDEO_WEIGHT = 100.0
         private const val AUDIO_WEIGHT = 8.0
         private const val SUBTITLE_WEIGHT = 0.5
+        private val HTTP_ONLY_FFMPEG_ARGS = setOf(
+            "headers",
+            "user_agent",
+            "referer",
+            "cookies",
+            "http_proxy",
+            "tls_verify",
+            "reconnect",
+            "reconnect_at_eof",
+            "reconnect_streamed",
+            "reconnect_delay_max",
+            "reconnect_on_network_error",
+            "reconnect_on_http_error",
+            "rw_timeout",
+            "timeout",
+            "method",
+            "post_data",
+            "seekable",
+            "multiple_requests",
+            "icy",
+            "send_expect_100",
+        )
     }
 }

@@ -94,6 +94,7 @@ object HomePageAdapterHelper {
         MediaServiceType.MAL -> MAL.avatar
         MediaServiceType.MANGABAKA -> MangaBaka.avatar
         MediaServiceType.COMICK -> Comick.avatar
+        MediaServiceType.EXTENSIONS -> null
     }
 
     fun isCurrentServiceLoggedIn(): Boolean = when (MediaServiceType.current()) {
@@ -101,6 +102,7 @@ object HomePageAdapterHelper {
         MediaServiceType.MAL -> MAL.token != null
         MediaServiceType.MANGABAKA -> MangaBaka.token != null
         MediaServiceType.COMICK -> Comick.token != null
+        MediaServiceType.EXTENSIONS -> true
     }
 
     fun bindServiceAvatar(imageView: ImageView, isReady: Boolean = true) {
@@ -149,6 +151,13 @@ object HomePageAdapterHelper {
                 } else {
                     toast(context.getString(R.string.login))
                 }
+            }
+            MediaServiceType.EXTENSIONS -> {
+                ContextCompat.startActivity(
+                    context,
+                    Intent(context, ani.dantotsu.settings.ExtensionsActivity::class.java),
+                    null
+                )
             }
         }
     }

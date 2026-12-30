@@ -8,6 +8,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import ani.dantotsu.ui.components.ListDivider
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.runtime.saveable.rememberSaveable
 import ani.dantotsu.ui.theme.padding
@@ -57,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ani.dantotsu.R
@@ -268,17 +270,17 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
 
     @Composable
     private fun FilterFields(anilist: Boolean, isAnime: Boolean, v: FilterValues, set: FilterSetters) {
-        Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.small)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
             if (anilist) FilterDrop(stringResource(R.string.source), Anilist.source.toList(), v.source, Modifier.weight(1f), onPick = set.source)
             FilterDrop(stringResource(R.string.format), if (isAnime) Anilist.animeFormats else Anilist.mangaFormats, v.format, Modifier.weight(1f), onPick = set.format)
         }
-        Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.small)) {
-            FilterDrop(stringResource(R.string.status_title), if (isAnime) Anilist.animeStatus.toList() else Anilist.mangaStatus.toList(), v.status, Modifier.weight(1f), onPick = set.status)
-            if (anilist && isAnime) FilterDrop(stringResource(R.string.season), Anilist.seasons, v.season, Modifier.weight(1f), onPick = set.season)
-            FilterDrop(stringResource(R.string.year), (1970 until Calendar.getInstance().get(Calendar.YEAR) + 2).map { it.toString() }.reversed(), v.year, Modifier.weight(1f), onPick = set.year)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+            FilterDrop(stringResource(R.string.status_title), if (isAnime) Anilist.animeStatus.toList() else Anilist.mangaStatus.toList(), v.status, Modifier.weight(1.1f), onPick = set.status)
+            if (anilist && isAnime) FilterDrop(stringResource(R.string.season), Anilist.seasons, v.season, Modifier.weight(1.05f), onPick = set.season)
+            FilterDrop(stringResource(R.string.year), (1970 until Calendar.getInstance().get(Calendar.YEAR) + 2).map { it.toString() }.reversed(), v.year, Modifier.weight(0.85f), onPick = set.year)
         }
         if (anilist) {
-            Row(Modifier.fillMaxWidth().padding(MaterialTheme.padding.small)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                 FilterDrop(stringResource(R.string.filter_on_list), listOf(v.onAll, v.onIn, v.onNot), v.onList, Modifier.weight(1f), clearable = false, onPick = set.onList)
             }
         }
@@ -362,10 +364,11 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
     @Composable
     private fun FilterDrop(label: String, options: List<String>, value: String, modifier: Modifier, clearable: Boolean = true, onPick: (String) -> Unit) {
         var open by rememberSaveable { mutableStateOf(false) }
-        Box(modifier.padding(horizontal = 8.dp)) {
+        Box(modifier.padding(horizontal = 4.dp)) {
             OutlinedTextField(
                 value = value.uppercase(), onValueChange = {}, readOnly = true, singleLine = true,
-                label = { Text(label) }, modifier = Modifier.fillMaxWidth(),
+                label = { Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 textStyle = TextStyle(
                     fontFamily = PoppinsFamily, fontWeight = FontWeight.Bold, fontSize = 14.sp,
@@ -375,7 +378,11 @@ class SearchFilterBottomDialog : ComposeBottomSheetFragment() {
                 colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = MaterialTheme.colorScheme.primaryContainer),
             )
             Box(Modifier.matchParentSize().clickable { open = true })
-            ani.dantotsu.ui.components.AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            ani.dantotsu.ui.components.AppDropdownMenu(
+                expanded = open,
+                onDismissRequest = { open = false },
+                modifier = Modifier.heightIn(max = 264.dp),
+            ) {
                 if (clearable) DropdownMenuItem(text = { DropdownLabel("—") }, onClick = { open = false; onPick("") })
                 options.forEach { o -> DropdownMenuItem(text = { DropdownLabel(o) }, onClick = { open = false; onPick(o) }) }
             }

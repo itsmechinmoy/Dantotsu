@@ -344,6 +344,8 @@ fun ChapterListCard(
     onDownloadLongClick: () -> Unit,
     index: Int = -1,
     count: Int = 0,
+    badges: ani.dantotsu.media.manga.ChapterBadges? = null,
+    onInfoClick: (() -> Unit)? = null,
 ) {
     val grouped = ani.dantotsu.ui.components.groupedRowShape(index, count, outer = 20.dp, inner = 4.dp)
     val shape = grouped ?: RoundedCornerShape(12.dp)
@@ -354,38 +356,108 @@ fun ChapterListCard(
             .clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().alpha(if (badges?.isLocked == true && !viewed) 0.58f else 1f)) {
             Row(Modifier.fillMaxWidth().height(65.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    number, color = onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, style = bold(16),
-                    modifier = Modifier.weight(1f).height(48.dp).padding(start = 10.dp).wrapContentHeight(Alignment.CenterVertically),
-                )
-                if (viewed) {
-                    Box(Modifier.padding(end = 5.dp).size(width = 24.dp, height = 48.dp), contentAlignment = Alignment.Center) {
-                        Icon(painterResource(R.drawable.ic_round_remove_red_eye_24), null, tint = onBackground)
-                    }
-                }
-                Box(Modifier.padding(end = 5.dp)) { DownloadButton(download, onDownloadClick, onDownloadLongClick, width = 24.dp) }
+                ChapterTitleRow(number, badges, onBackground, Modifier.weight(1f))
+                ChapterTrailingActions(viewed, badges, onBackground, onInfoClick, download, onDownloadClick, onDownloadLongClick)
             }
-            val hasDate = !date.isNullOrEmpty()
-            val hasScan = !scanlator.isNullOrEmpty()
-            if (hasDate || hasScan) {
-                // the XML's negative margin also made the card shorter, which an offset does not
-                Row(Modifier.fillMaxWidth().pullUp(20).padding(start = 10.dp, end = 100.dp, bottom = 10.dp)) {
-                    // on one baseline, so the dot sits in the middle of the line
-                    if (hasDate) Text(date!!, maxLines = 1, overflow = TextOverflow.Ellipsis, color = onBackground, style = bold(12), modifier = Modifier.alignByBaseline().padding(end = 3.dp).alpha(0.6f))
-                    if (hasDate && hasScan) Text("\u2022", color = onBackground, style = bold(16), modifier = Modifier.alignByBaseline().padding(end = 3.dp).alpha(0.6f))
-                    if (hasScan) Text(scanlator!!, maxLines = 1, overflow = TextOverflow.Ellipsis, color = onBackground, style = bold(12), modifier = Modifier.alignByBaseline().alpha(0.6f))
-                }
-            }
-            if (!status.isNullOrEmpty()) {
-                Text(
-                    status, color = onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, style = bold(14),
-                    modifier = Modifier.pullUp(10).padding(start = 10.dp, bottom = 10.dp).alpha(0.66f),
-                )
-            }
+            ChapterMetaFooter(date, scanlator, status, badges, onBackground)
         }
         if (viewed) Box(Modifier.matchParentSize().alpha(0.33f).background(MaterialTheme.colorScheme.background))
+    }
+}
+
+@Composable
+private fun ChapterTitleRow(
+    number: String,
+    badges: ani.dantotsu.media.manga.ChapterBadges?,
+    onBackground: Color,
+    modifier: Modifier,
+) {
+    Row(
+        modifier = modifier.height(48.dp).padding(start = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (badges?.isLocked == true) {
+            Icon(painterResource(R.drawable.ic_round_lock_24), null, tint = onBackground, modifier = Modifier.size(16.dp))
+        } else if (badges?.isUnlocked == true) {
+            Icon(painterResource(R.drawable.ic_round_lock_open_24), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+        }
+        Text(
+            number, color = onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, style = bold(16),
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (badges?.hasMusic == true) {
+            Icon(painterResource(R.drawable.ic_round_music_note_24), null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+        }
+    }
+}
+
+@Composable
+private fun ChapterTrailingActions(
+    viewed: Boolean,
+    badges: ani.dantotsu.media.manga.ChapterBadges?,
+    onBackground: Color,
+    onInfoClick: (() -> Unit)?,
+    download: DownloadUi,
+    onDownloadClick: () -> Unit,
+    onDownloadLongClick: () -> Unit,
+) {
+    if (viewed) {
+        Box(Modifier.padding(end = 4.dp).size(width = 24.dp, height = 48.dp), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_round_remove_red_eye_24), null, tint = onBackground)
+        }
+    }
+    val hasDetails = badges != null && (badges.hasNote || badges.isLocked || badges.scheduledText != null || badges.viewsText != null || badges.likesText != null || badges.volume != null)
+    if (onInfoClick != null && hasDetails) {
+        Box(
+            Modifier.size(width = 32.dp, height = 48.dp).clickable(onClick = onInfoClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_round_info_24), null, tint = onBackground.copy(alpha = 0.72f), modifier = Modifier.size(18.dp))
+        }
+    }
+    Box(Modifier.padding(end = 5.dp)) { DownloadButton(download, onDownloadClick, onDownloadLongClick, width = 24.dp) }
+}
+
+@Composable
+private fun ChapterMetaFooter(
+    date: String?,
+    scanlator: String?,
+    status: String?,
+    badges: ani.dantotsu.media.manga.ChapterBadges?,
+    onBackground: Color,
+) {
+    val extras = buildList {
+        badges?.volume?.let { add(it) }
+        badges?.language?.let { add(it) }
+        badges?.scheduledText?.let { add(it) }
+        badges?.viewsText?.let { add("👁 $it") }
+        badges?.likesText?.let { add("♥ $it") }
+    }
+    val metaParts = listOfNotNull(
+        date?.takeIf { it.isNotEmpty() },
+        scanlator?.takeIf { it.isNotEmpty() },
+        extras.takeIf { it.isNotEmpty() }?.joinToString(" • "),
+    )
+    if (metaParts.isNotEmpty()) {
+        Row(Modifier.fillMaxWidth().pullUp(20).padding(start = 10.dp, end = 100.dp, bottom = 10.dp)) {
+            Text(
+                metaParts.joinToString(" \u2022 "),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = onBackground,
+                style = bold(12),
+                modifier = Modifier.alpha(0.6f),
+            )
+        }
+    }
+    if (!status.isNullOrEmpty()) {
+        Text(
+            status, color = onBackground, maxLines = 1, overflow = TextOverflow.Ellipsis, style = bold(14),
+            modifier = Modifier.pullUp(10).padding(start = 10.dp, bottom = 10.dp).alpha(0.66f),
+        )
     }
 }
 
@@ -400,6 +472,8 @@ fun ChapterThumbnailCard(
     onLongClick: (() -> Unit)?,
     onDownloadClick: () -> Unit,
     onDownloadLongClick: () -> Unit,
+    badges: ani.dantotsu.media.manga.ChapterBadges? = null,
+    onInfoClick: (() -> Unit)? = null,
 ) {
     val onBackground = MaterialTheme.colorScheme.onBackground
     Box(
@@ -407,7 +481,7 @@ fun ChapterThumbnailCard(
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick),
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().alpha(if (badges?.isLocked == true && !state.viewed) 0.58f else 1f)) {
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.fillMaxHeight().heightIn(min = 109.dp).width(thumbnailWidth.dp)
@@ -430,13 +504,30 @@ fun ChapterThumbnailCard(
                             modifier = Modifier.align(Alignment.BottomStart).padding(start = 8.dp, bottom = 8.dp),
                         )
                     }
+                    if (badges?.isLocked == true) {
+                        Icon(
+                            painterResource(R.drawable.ic_round_lock_24), null, tint = Color.White,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(16.dp),
+                        )
+                    } else if (badges?.hasMusic == true) {
+                        Icon(
+                            painterResource(R.drawable.ic_round_music_note_24), null, tint = Color.White,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(16.dp),
+                        )
+                    }
                 }
                 Column(
                     Modifier.weight(1f).heightIn(min = 92.dp).padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(state.title, color = onBackground, maxLines = 3, overflow = TextOverflow.Ellipsis, style = bold(14, 17))
-                    val meta = listOfNotNull(state.date?.takeIf { it.isNotEmpty() }, scanlator?.takeIf { it.isNotEmpty() })
+                    val meta = listOfNotNull(
+                        badges?.volume,
+                        badges?.language,
+                        state.date?.takeIf { it.isNotEmpty() },
+                        scanlator?.takeIf { it.isNotEmpty() },
+                        badges?.scheduledText,
+                    )
                     if (meta.isNotEmpty()) {
                         Text(
                             meta.joinToString(" \u2022 "), color = onBackground, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -449,6 +540,14 @@ fun ChapterThumbnailCard(
                             state.downloadStatus, color = onBackground, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             style = bold(12), modifier = Modifier.padding(top = 4.dp).alpha(0.66f),
                         )
+                    }
+                }
+                if (onInfoClick != null && (badges?.hasNote == true || badges?.isLocked == true || badges?.scheduledText != null || badges?.viewsText != null || badges?.likesText != null || badges?.volume != null)) {
+                    Box(
+                        Modifier.size(width = 32.dp, height = 48.dp).clickable(onClick = onInfoClick),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_round_info_24), null, tint = onBackground.copy(alpha = 0.72f), modifier = Modifier.size(18.dp))
                     }
                 }
                 DownloadButton(state.download, onDownloadClick, onDownloadLongClick)

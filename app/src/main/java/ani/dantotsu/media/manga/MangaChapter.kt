@@ -14,7 +14,8 @@ data class MangaChapter(
     var sChapter: SChapter,
     val scanlator: String? = null,
     val date: Long? = null,
-    var progress: String? = ""
+    var progress: String? = "",
+    val scanlators: List<String> = emptyList(),
 ) : Serializable {
     constructor(chapter: MangaChapter) : this(
         chapter.number,
@@ -23,7 +24,9 @@ data class MangaChapter(
         chapter.description,
         chapter.sChapter,
         chapter.scanlator,
-        chapter.date
+        chapter.date,
+        "",
+        chapter.scanlators,
     )
 
     private val images = mutableListOf<MangaImage>()

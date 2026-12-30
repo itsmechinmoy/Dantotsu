@@ -200,3 +200,9 @@
 -dontwarn aQute.bnd.annotation.**
 -dontwarn com.ctc.wstx.shaded.msv_core.driver.textui.Driver
 -dontwarn org.osgi.framework.**
+
+#############################################
+# Extension Library & Streamable Models (extensions-lib 18)
+#############################################
+-keep class eu.kanade.tachiyomi.animesource.model.MPVStreamable { public protected *; }
+

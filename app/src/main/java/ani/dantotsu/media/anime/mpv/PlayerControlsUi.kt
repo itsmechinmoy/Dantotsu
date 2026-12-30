@@ -44,6 +44,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -242,7 +243,14 @@ private fun CenterTransport(c: PlayerControls, modifier: Modifier) {
             MediaButton(c.fastRewindButton, Modifier.margins(end = (-32).dp).handleLayer(c.fastRewindButtonCont))
         }
         if (c.play.shown) {
-            HandleIconButton(c.play, Modifier.padding(32.dp).clip(RoundedCornerShape(16.dp)), size = 72.dp, iconSize = 48.dp)
+            // Keep center play/pause invisible while the buffering spinner sits in the middle, so
+            // pause never peeks from behind the spinner while tapping center still toggles pause.
+            HandleIconButton(
+                c.play,
+                Modifier.padding(32.dp).clip(RoundedCornerShape(16.dp)).alpha(if (c.buffering.shown) 0f else 1f),
+                size = 72.dp,
+                iconSize = 48.dp,
+            )
         }
         if (c.fastForwardButtonCont.shown) {
             MediaButton(c.fastForwardButton, Modifier.margins(start = (-32).dp).handleLayer(c.fastForwardButtonCont))
@@ -434,9 +442,12 @@ private fun SkipTimestampCard(c: PlayerControls, modifier: Modifier) {
     if (!c.skipTimestamp.shown) return
     val secondary = MaterialTheme.colorScheme.secondary
     val style = poppins(14, secondary, FontWeight.Bold)
+    val seekLift = if (ani.dantotsu.ui.theme.LocalExpressive.current) ExpressiveSeekLift else 0.dp
+    val bottomClearance = (if (c.isCompact) 42.dp else 36.dp) + seekLift + 60.dp
+    val endInset = with(LocalDensity.current) { c.controllerMargin.marginEnd.toDp() }
     CardButton(
         c.skipTimestamp, Color(0x54000000), RoundedCornerShape(16.dp), Color(0x54FFFFFF),
-        modifier.padding(end = 16.dp, bottom = 64.dp).height(48.dp),
+        modifier.padding(end = 16.dp + endInset, bottom = bottomClearance).height(48.dp),
         outlined = true,
     ) {
         Text(stringResource(R.string.skip), style = style, modifier = Modifier.padding(start = 4.dp, top = 1.dp, end = 4.dp))

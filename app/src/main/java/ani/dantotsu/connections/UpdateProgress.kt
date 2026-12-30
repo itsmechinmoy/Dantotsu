@@ -37,6 +37,14 @@ fun updateProgress(media: Media, number: String) {
         return
     }
 
+    if (media.origin == MediaServiceType.EXTENSIONS.id) {
+        CoroutineScope(Dispatchers.IO).launch {
+            ani.dantotsu.connections.extensions.ExtensionLibraryStore.recordProgressByMedia(media, number, progressInt)
+            Refresh.all()
+        }
+        return
+    }
+
     val isolated = ServiceWrites.isolatedFor(media)
     if (isolated != null) {
         val loggedIn = if (isolated == MediaServiceType.MANGABAKA) MangaBaka.token != null else Comick.token != null

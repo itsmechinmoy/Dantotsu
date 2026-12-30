@@ -157,12 +157,17 @@ class AnilistQueries {
         return true
     }
 
-    suspend fun getMedia(id: Int, mal: Boolean = false, type: String? = null): Media? {
+    suspend fun getMedia(
+        id: Int,
+        mal: Boolean = false,
+        type: String? = null,
+        allowOfflineFallback: Boolean = true,
+    ): Media? {
         if (!Anilist.shouldBypassAnilistForFallback()) {
             try {
                 val typeArg = if (type != null) "type: $type," else ""
                 val response = executeQuery<Query.Media>(
-                    """{Media($typeArg${if (!mal) "id:" else "idMal:"}$id){id idMal status chapters episodes nextAiringEpisode{episode}previousAiringEpisode{episode}type meanScore isAdult isFavourite format bannerImage coverImage{large}title{english romaji userPreferred}mediaListEntry{progress private score(format:POINT_100)status}}}""",
+                    """{Media($typeArg${if (!mal) "id:" else "idMal:"}$id){id idMal status chapters episodes nextAiringEpisode{episode}previousAiringEpisode{episode}type meanScore isAdult isFavourite format bannerImage coverImage{large}title{english romaji userPreferred}mediaListEntry{id progress private score(format:POINT_100)status}}}""",
                     force = true,
                     cacheSpec = AnilistCacheSpec(
                         category = AnilistCacheCategory.MEDIA_DETAILS,
@@ -176,6 +181,7 @@ class AnilistQueries {
                 Logger.log("getMedia online query failed: ${e.message}")
             }
         }
+        if (!allowOfflineFallback) return null
         val isAnime = if (type != null) type.uppercase() == "ANIME" else null
         val targetId = if (mal) {
             IdMapper.getAnilistId(id, isAnime = isAnime ?: true) ?: id
